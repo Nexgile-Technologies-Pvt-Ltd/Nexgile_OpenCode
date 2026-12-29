@@ -16,7 +16,7 @@ const MOST_LINES = 100
 const MOST_SAID = 4
 
 /** What the approved entries of the package let this read answer, by the day on which the run began. Whether an entry holds now is asked at each call. */
-export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers'>, { call }: Pick<Read, 'call'>, day: string): Askable | null =>
+export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, { call }: Pick<Read, 'call'>, day: string): Askable | null =>
   'question' in call ? askableOf(pkg, call.question, day) : null
 
 export const QUERY_INPUT = 'One SELECT over the names of the tables, as your instructions say it.'
@@ -27,6 +27,8 @@ export interface TablesOf {
   text: string
   /** Tables that stand there by their names alone. */
   onlyNamed: string[]
+  /** The examples of right answers that it gets as patterns. */
+  examples: string[]
 }
 
 /** What a model reads about the tables of its tools, chosen by the words of the question. */
@@ -35,7 +37,7 @@ export function tablesOf(tools: readonly StepTool[], request: Pick<AgentStepRequ
   if (asking.length === 0) return []
   const said = wordsOf(request)
   return asking.map(({ name, asks }) => {
-    if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', onlyNamed: [] }
+    if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', onlyNamed: [], examples: [] }
     return { tool: name, ...tellTables(asks!, said) }
   })
 }

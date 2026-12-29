@@ -15,6 +15,8 @@ export interface FieldDraft {
   back(): void
   /** What stands in the field is what is stored: with `data-is-stored` on the field nothing of it is kept when the sign-in ends (`shell/kept-typing.ts`). */
   isStored: boolean
+  /** The stored text that they began from: `was` of a save, where a row has no version. */
+  from: string
   /** What the person typed is what they began from: nothing is meant, also when something else is stored by now. */
   isAsBefore(): boolean
   /** This text is sent now, so it is no longer something begun. */
@@ -58,6 +60,7 @@ export function useFieldDraft(value: string, version = 0): FieldDraft {
     type: setDraft,
     back: follow,
     isStored: draft.trim() === value.trim(),
+    from,
     isAsBefore: () => draft.trim() === from.trim(),
     send(next) {
       sent.current = next

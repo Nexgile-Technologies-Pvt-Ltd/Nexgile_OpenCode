@@ -29,6 +29,7 @@ import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -37,11 +38,13 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
+import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -149,6 +152,8 @@ export interface Runtime {
   readonly network: Network
   /** The models that the settings give each area. */
   readonly models: ModelClient
+  /** Those of them that make pictures for agents. */
+  readonly pictureModels: PictureModels
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
   /** Since when a price that people wrote down counts (CNX-2). */
@@ -166,6 +171,9 @@ export interface Runtime {
   readonly starts: Starts
   /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
   readonly schedules: ScheduleDesk
+  /** Where events come in whose address the area can set up, and the page about these addresses: who sent what, and what came of it. */
+  readonly addressDoor: AddressDoor
+  readonly eventAddresses: AddressDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */
@@ -220,8 +228,10 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
-  /** The websites that they read again by themselves. */
+  /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
+  /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */
+  readonly documentSystems: Pick<DocumentSystemsOfAreas, 'connectionsOf'>
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

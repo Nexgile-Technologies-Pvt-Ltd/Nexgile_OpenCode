@@ -25,10 +25,14 @@ number is the same in all of these places.
   itself). Differences of a pull request that is not merged yet wait for nobody and are not in them.
 - **Cards**: the designs that are behind the code, the requirements, and documents that contradict each other. **Group by** makes cards
   by document, by pull request or by person instead. A card shows four lines; **more** opens the others.
+- **Search** finds differences by the words of the question, of what a side says, of its document and its heading, by the name of a file, and by
+  their number (`#12`); every word has to be in it, in any order. It searches the view that is open, and offers to search in all of them when it finds
+  nothing. An answer is only for the lines that the search shows; what is chosen of the others stays chosen. A short list has no search. Nobody
+  finds a word on a side that they may not see.
 - **A line** has the document, the question with what the sides come to, what the agent thinks, the person who is asked first, and since when.
   Press the question to open [its page](#the-page-of-a-difference), where **Next** goes on through the list. A requirement has **Decide**.
 - **The address keeps the view**: `?show=mine|waiting|decided|gone|all`, `?by=document|pull_request|person`, and `?found=2026-12` for those that a check found
-  in that month (UTC), whatever became of them; the page of the automations links to it.
+  in that month (UTC), whatever became of them, and `?q=basket` for a search; the page of the automations links to it.
 - A Viewer reads the list and chooses nothing. A guest, and who works in a part of the project, has the lines of the documents they
   may open; the code's side has no words for who may not see the repository.
 
@@ -305,11 +309,16 @@ project Admins and Owners change the settings.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Check linked pull requests | on | Off, no pull request gets a check from this project |
+| Check linked pull requests | on | Each pull request that names a work item of the project gets a check. When it is off, none does. The words under a switch say what holds now |
 | When the code and the spec differ | Neutral | **Neutral** shows the differences without failing; **Failure** fails the check |
 | Comment on pull requests | off | One comment on each checked pull request holds the latest result and is updated in place; it starts with the hidden marker `<!-- nexgile-drift-check -->`. Never on a public repository |
 | Check pull requests from forks | off | Pull requests from forks are checked too. Their text and code come from outside the organisation |
 | When nobody answers | 3 and 7 working days, UTC | After how many days a second person, and the project's Owners and Admins, are asked about a [difference](#who-is-asked) too, and the time zone its days are counted in |
+
+**After each merge** stands below them: the other check that finds differences, which is no setting of the project but the
+automation [Detect code drift](#switching-the-checks-on), one for each repository. The page of the automations calls it **Compare code
+and documents**, and so does the tab. The tab says whether it is on, or for which repositories it is off, and leads to that page. An
+Owner or Admin switches it on in the tab, with what it costs in a month beside the button.
 
 The comment shows the same table as the check run: work item keys, verdicts and evidence, to everyone who can read the
 repository.
@@ -516,7 +525,10 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 - **A card for each side**: its place, its words, who wrote them and when, or the pull request that brought the code. The words that
   differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
   same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
-  beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host.
+  beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host. When somebody said the
+  passage in a meeting or it was named from a document, its card says so ("It comes from these words:", with the sentence, who said it and
+  the way to that minute), as [Why?](rule-evidence.md) does. The words stand there only for who may open where they come from, and a guest
+  never sees them.
 - **Which one is right?** Each side is an answer, and sides that say the same are one. An answer says
   [what follows from it](#what-follows-from-an-answer) and who does it, before you press. Between two documents the question is "Which text is right?". One press answers. The difference keeps which side it was, so
   that everybody reads "The requirement is right", also where three sides say three things.
@@ -528,7 +540,9 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   agent is told when it finds the same again; tick **The code must stay as it is: do not touch** when somebody relies on it, and it is an
   [entry](oddities.md#do-not-touch) that whoever changes these lines is told of. **Give it to somebody else** asks another person instead of you, with a line for them that
   stands above the answers, and **Not today** takes it off your home until tomorrow.
-- **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
+- **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. When it reports that the code is right
+  or that it cannot say, while people's words stand behind the passage, the answer of `report_difference` gives it these words, so that it
+  looks at its opinion again; the same run may report the difference once more, and its later opinion counts while nobody has answered. **Ask about it** opens a chat with
   the question and what each side says; nothing is sent before you press Send.
 - **Who is asked** stands under that: who is asked too when nobody answers, and after how many working days, who was asked too already, and
   why its person is asked first. [Who is asked](#who-is-asked) has the rule.
@@ -545,7 +559,7 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 
 | Answer | What happens | How it ends |
 | --- | --- | --- |
-| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It goes to the author of the pull request when they are a member who may have work items, else to nobody. A test for the criterion is drafted, unless there is an active one. | When the code says the same: with the push that did it. When the bug is canceled, deleted, or done and the code still says something else ten minutes later, the difference is open again. |
+| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It goes to the author of the pull request when they are a member who may have work items, else to nobody. A test for the criterion is drafted, unless there is an active one. When another document says the same as the code, the agent suggests the change there too, as under "The code is right"; the button counts these documents ("Change the others"). | When the code and the documents say the same: with the push or the suggestion that did it last. When the bug is canceled, deleted, or done and the sides still say different things ten minutes later, the difference is open again, but not while the agent works on suggestions or some of them wait. Rejected suggestions do not open it: the page then offers **Suggest it again**. |
 | **The code is right**, or another document ("Change the documents") | The agent suggests the change in every document that says the old thing, and lists what it would change in tests. | When the documents say the same: with the suggestion that did it. When all suggestions are rejected, or the sides still differ once they are decided, it is open again. |
 | **Somebody else must say** ("Ask a person") | The person is told, with your words. | When they, or anybody else who may decide, answer. |
 | **It is not a difference** | The agent reads your reason when it finds the same again. | At once. |
@@ -566,8 +580,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   look at it again, once nothing of this answer waits there any more.
 - **A guest, or somebody with a role on a part of the project**, may give this answer too. The agent does not start for them: the answer
   stays, and somebody who works in the whole project presses **Try again**.
-- **When the agent cannot suggest** (no AI connection, a limit is used up, or its answer could not be read), the answer stays, and the
-  page says why and lists the documents with their links. **Try again** starts it once more. When the side that is right changes
+- **When the agent cannot suggest** (no AI connection, a limit is used up, or its answer could not be read), the answer stays, its bug too, and
+  the page says why and lists the documents with their links. **Try again** starts it once more. When the side that is right changes
   while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.
 - **Taking an answer back** takes its work back as far as nobody started on it: the bug is canceled and its draft of a test deleted, the
   agent is stopped, and suggestions that wait are withdrawn. A bug that somebody works on stays, with a comment. What was accepted stays.

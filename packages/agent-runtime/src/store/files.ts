@@ -63,6 +63,15 @@ export interface FileRow {
   madeFrom: string | null
   /** How much is in one that the Runtime has written, by `pages`, `sheets`, `rows` and `slides`. Null: nobody has counted it. */
   holds: FileCount[] | null
+  /** Of a picture that a model has made: which one, and how large the picture is, in dots. */
+  drawn: DrawnBy | null
+}
+
+export interface DrawnBy {
+  connection: string
+  model: string
+  width: number
+  height: number
 }
 
 export interface FileCount {
@@ -70,17 +79,19 @@ export interface FileCount {
   count: number
 }
 
-interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds'> {
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn'> {
   parts: string
   holds: string | null
+  drawn: string | null
   dataKey: Uint8Array | null
   keyId: string | null
   givenAs: FileGiver['kind']
   giver: string
 }
-const fromRow = ({ parts, holds, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+const fromRow = ({ parts, holds, drawn, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
   ...row,
   holds: holds === null ? null : (JSON.parse(holds) as FileCount[]),
+  drawn: drawn === null ? null : (JSON.parse(drawn) as DrawnBy),
   parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
   dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
   givenBy: { kind: givenAs, id: giver },
@@ -88,7 +99,7 @@ const fromRow = ({ parts, holds, dataKey, keyId, givenAs, giver, ...row }: Row):
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -217,6 +228,8 @@ export interface WrittenFile extends MadeFile {
   holds: readonly FileCount[] | null
   /** Of a PDF that stands in for a real one in a try. */
   told: ToldFile | null
+  /** Of a picture that a model has made. */
+  drawn?: DrawnBy | null
 }
 /** What one case may have of files that the Runtime has written, with all of their versions. */
 export interface MostWritten {
@@ -232,6 +245,12 @@ export async function lastWritten(tx: AreaTx, { caseId, name }: { caseId: string
   return row ? fromRow(row) : null
 }
 
+/** The pictures that were kept for one call of an agent's tool, in the order in which they came. */
+export async function listDrawn(tx: AreaTx, { runId, step, requestKey }: { runId: string; step: string; requestKey: string }): Promise<FileRow[]> {
+  return all(await sqlOf(tx)<Row>`
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and request_key = ${requestKey} and drawn is not null and state = 'ready' order by length(name), name`).map(fromRow)
+}
+
 /** Adds a file that the Runtime has written, whose bytes are there, as the next version of its name in this case. */
 export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritten): Promise<VersionKept> {
   const sql = sqlOf(tx)
@@ -245,7 +264,8 @@ export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritt
     select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and case_id = ${f.caseId} and version is not null and state <> 'gone'`)!
   if (held.files >= most.files || held.bytes + f.size > most.bytes) return { kind: 'too_many' }
   await addMadeFile(tx, f)
-  await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told}, holds = ${f.holds && JSON.stringify(f.holds)}::text::jsonb where area_id = ${tx.area} and id = ${f.id}`
+  await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told}, holds = ${f.holds && JSON.stringify(f.holds)}::text::jsonb,
+    drawn = ${(f.drawn ?? null) && JSON.stringify(f.drawn)}::text::jsonb where area_id = ${tx.area} and id = ${f.id}`
   if (last) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and id = ${last.id}`
   return { kind: 'kept', file: (await getFile(tx, f.id))!, isNew: true }
 }

@@ -2,6 +2,7 @@
 import {
   AGENT_JOB_ERRORS,
   OLD_SPEC_DIFFERENCE_KINDS,
+  OLD_SPEC_DIFFERENCE_LIMITS,
   OLD_SPEC_DIFFERENCE_STATES,
   OLD_SPEC_LIMITS,
   OLD_SPEC_VERDICTS,
@@ -45,6 +46,9 @@ export interface OldSpecsQuery {
   /** OLD-4, of the differences: those of this kind, and what became of them; null: those that wait for somebody. */
   kind: OldSpecDifferenceKind | null
   state: OldSpecDifferenceState | null
+  /** Of the differences: those with these words, and those about this document of today (`none`: about none). */
+  words: string | null
+  document: string | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -56,6 +60,7 @@ export function readOldSpecsQuery(search: string): OldSpecsQuery {
   // an address of the platform (in a bug) names only the kind and the state
   const show = SHOWN.find((s) => s === params.get('show')) ?? (kind || state ? 'differs' : 'files')
   const file = params.get('file')
+  const document = params.get('document')
   return {
     show,
     verdict: show === 'files' ? (OLD_SPEC_VERDICTS.find((v) => v === params.get('verdict')) ?? null) : null,
@@ -63,13 +68,15 @@ export function readOldSpecsQuery(search: string): OldSpecsQuery {
     code: show === 'only_old' ? (CODE_STATES.find((c) => c === params.get('code')) ?? null) : null,
     kind: show === 'differs' ? kind : null,
     state: show === 'differs' && state !== 'open' ? state : null,
+    words: (show === 'differs' && params.get('q')?.trim().slice(0, OLD_SPEC_DIFFERENCE_LIMITS.search)) || null,
+    document: show === 'differs' && document && (document === 'none' || UUID.test(document)) ? document.toLowerCase() : null,
   }
 }
 
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function oldSpecsSearch(q: Partial<OldSpecsQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  for (const [name, value] of Object.entries({ show: q.show === 'files' ? null : q.show, verdict: q.verdict, file: q.file, code: q.code, kind: q.kind, state: q.state === 'open' ? null : q.state })) {
+  for (const [name, value] of Object.entries({ show: q.show === 'files' ? null : q.show, verdict: q.verdict, file: q.file, code: q.code, kind: q.kind, state: q.state === 'open' ? null : q.state, q: q.words, document: q.document })) {
     if (value) params.set(name, value)
     else params.delete(name)
   }

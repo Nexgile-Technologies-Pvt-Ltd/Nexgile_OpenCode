@@ -114,12 +114,12 @@ const Measurement = z.object({
   ways: z.array(Way),
 })
 const Compared = z.object({ compared: z.array(z.object({ /** Names it, to take it away. */ key: z.string(), tries: Other })) })
-const Found = z.object({ /** Null: the document was deleted. */ name: z.string().nullable(), title: z.string().nullable(), part: z.int(), score: z.number(), is: z.enum(['right', 'wrong']).nullable() })
+const Found = z.object({ /** Null: the document was deleted, or the caller may not read it in the system from which it comes. */ name: z.string().nullable(), title: z.string().nullable(), part: z.int(), score: z.number(), is: z.enum(['right', 'wrong']).nullable() })
 const Measured = z.object({
   id: Id,
   question: z.string(),
   /** The documents with a right part. */
-  right: z.array(z.object({ name: z.string(), title: z.string() })),
+  right: z.array(z.object({ /** Null: it is a document of another system, and the caller may not read it there. */ name: z.string().nullable(), title: z.string().nullable() })),
   /** What it found with each of the settings of the measurement, in their order. Null: it was not asked yet. */
   ways: z.array(z.object({
     /** Of its first right part, from 1. Null: it is not among those that an agent gets. */

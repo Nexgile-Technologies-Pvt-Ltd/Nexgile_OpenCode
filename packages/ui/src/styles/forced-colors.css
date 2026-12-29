@@ -63,6 +63,12 @@
     outline-offset: -2px;
   }
 
+  /* A notice and its buttons (Sonner) say with rules of their own that they have no line */
+  [data-sonner-toast]:focus-visible,
+  [data-sonner-toast][data-styled] :is([data-button], [data-close-button]):focus-visible {
+    outline: 2px solid Highlight;
+  }
+
   /* The ring is around the card or the drawn box of a control that has the focus */
   [class*="has-[:focus-visible]:ring"]:has(:focus-visible),
   [class*="focus-within:ring"]:has(:focus-visible),
@@ -150,6 +156,11 @@
   /* A bar that fills up: its end says how far it may go */
   :is(.h-1\.5, .h-2).rounded-full:is(.overflow-hidden, .bg-fill-selected) {
     outline: 1px solid CanvasText;
+  }
+  /* A dot (of a state, of who wrote something) in a colour of its own or in a pale one is a ring, a full one stays filled */
+  :is(.size-1\.5, .size-2, .size-2\.5, .h-2.w-2).rounded-full:empty:not(.bg-transparent) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 
   /* Where a field, a menu or a dialog ends was said by a shadow */

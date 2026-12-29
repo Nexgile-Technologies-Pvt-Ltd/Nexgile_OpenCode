@@ -96,7 +96,7 @@ describe('a source in the list', () => {
     // and whoever may say so has one button: of the lines as they are, or of the new ones
     const buttons = (lines: RequirementSource) => view([lines], { onStillRight: noop }).match(/data-source-still-right/g)?.length ?? 0
     expect([code(), code({ earlier: true }), code({ ...CHANGED, earlier: true }), code({ earlier: true, state: 'gone' }), code({ earlier: true, text: null })].map(buttons)).toEqual([0, 1, 1, 0, 0])
-    expect(textOf(view([code({ earlier: true })], { onStillRight: noop }))).toContain('The lines do what the text says now.')
+    expect(textOf(view([code({ earlier: true })], { onStillRight: noop }))).toContain('Press it when you have read the lines and they do what the text says now.')
     expect(view([code({ earlier: true })])).not.toContain('data-source-still-right')
   })
   test('DBR-7: lines of a test say that they are one, and that it is switched off; other lines say neither', () => {
@@ -133,6 +133,15 @@ describe('a source in the list', () => {
     expect(textOf(view([code({ ...CHANGED, now: { ...CHANGED.now!, path: 'src/money.ts' } })]))).toContain('As it is now · src/money.ts · lines 44 to 46')
     // lines that are gone, or as they were, have no new ones to say yes to
     for (const state of ['checked', 'gone', 'wrong'] as const) expect(view([code({ state })], { onStillRight: noop })).not.toContain('data-source-still-right')
+  })
+  test('who changed the lines: a way to the host’s page of their authors, at the lines of now; none where the server knows no such page', () => {
+    const authorsUrl = 'https://github.com/octo-org/shop/blame/beef001/src/billing/refund.ts#L44-L46'
+    const markup = view([code({ ...CHANGED, now: { ...CHANGED.now!, authorsUrl } })])
+    expect(markup.match(/data-source-authors/g)).toHaveLength(1)
+    expect(markup).toContain(`href="${authorsUrl}"`)
+    expect(textOf(markup)).toContain('Who changed them, on GitHub src/billing/refund.ts:44-46 (opens in a new tab)')
+    expect(markup.indexOf('data-source-authors')).toBeGreaterThan(markup.indexOf('data-source-code="now"'))
+    expect(view([code({ ...CHANGED })])).not.toContain('data-source-authors')
   })
   test('RUL-1.2: a commit that a forced push took away is said to be gone, and has no link', () => {
     const markup = view([code({ ...CHANGED, commitGone: true, url: null })])

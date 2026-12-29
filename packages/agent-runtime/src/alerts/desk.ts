@@ -224,7 +224,7 @@ export class AlertDesk {
     if (cause.isNear && !isOpen) return null
     const isForgotten = before !== null && !isOpen && now.getTime() - before.seenAt.getTime() > ALERT_TIMES.gapMs
     const since = cause.since ?? (before && !isForgotten ? before.since : now)
-    const isDue = now.getTime() - since.getTime() >= rule.forMinutes * MINUTE
+    const isDue = (cause.seenUntil ?? now).getTime() - since.getTime() >= rule.forMinutes * MINUTE
     // the tables say since when: they say it again the next time, and an older one that was solved counts no more
     if (cause.since !== null && !isDue) return null
     const row: AlertTimeRow = before ?? {

@@ -147,7 +147,11 @@ test('IMP-4: a log with user names is refused by the column; one without says wh
   await editor.locator('[data-api-callers-filter]').selectOption('all')
   await editor.locator('[data-api-callers-find]').fill('delete')
   await expect(editor.locator('[data-api-route]')).toHaveCount(1)
+  await reloadShown(editor, team, editor.locator('[data-api-route]').first())
+  await expect(editor.locator('[data-api-callers-find]')).toHaveValue('delete')
+  await expect(editor.locator('[data-api-route]')).toHaveCount(1)
   await editor.locator('[data-api-callers-find]').fill('')
+  await get.locator('[data-api-route-open]').press('Enter')
 
   // whom to tell: the contact of a caller of the log, by keyboard
   await get.locator('[data-api-outside="Warehouse sync"] [data-api-outside-add-contact]').press('Enter')

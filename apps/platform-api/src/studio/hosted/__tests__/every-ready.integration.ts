@@ -82,7 +82,7 @@ test.each([...READY_IDS])('%s', async (id) => {
   expect(plan.obstacles).toEqual([])
   await until((await all.look()).trial!.id, (look) => look.release?.releaseId === release.id && look.release.state !== 'waiting', 60_000)
   const { sent } = StudioTrialOffer.parse(ok(await app.call(A.editor, 'GET', trial)))
-  expect(sent).toMatchObject({ state: 'active', problem: null, answered: plan.systems.map(({ name }) => name).sort() })
+  expect(sent).toMatchObject({ state: 'active', problem: null, answered: plan.systems.map(({ name }) => name).sort(), ownData: [] })
 
   // "Open the start form": the page has the example filled in
   const { workflow, trigger, example: first } = plan.starts[0]!

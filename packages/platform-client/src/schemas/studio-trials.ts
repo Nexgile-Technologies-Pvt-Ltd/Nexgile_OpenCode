@@ -139,6 +139,8 @@ export const StudioTrialRelease = z.strictObject({
   isReplaced: z.boolean(),
   /** The connections whose made-up system answered. */
   answered: z.array(Text),
+  /** Those of them that could not hold the data of the project's test cases, and have begun with their own: an example may not find what it names. */
+  ownData: z.array(Text),
   plan: StudioTrialPlan,
 })
 export type StudioTrialRelease = z.infer<typeof StudioTrialRelease>

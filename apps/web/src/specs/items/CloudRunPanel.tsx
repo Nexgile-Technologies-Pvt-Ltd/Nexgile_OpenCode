@@ -45,6 +45,8 @@ function PullRequestLink({ url }: { url: string }) {
 }
 
 export interface CloudRunPanelViewProps {
+  client: SpecsClient
+  orgId: string
   orgSlug: string
   projectKey: string
   /** Newest first. */
@@ -135,7 +137,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           <time dateTime={started} className="text-foreground/70">{relativeTime(started, now, locale) ?? ''}</time>
         </dd>
       </dl>
-      <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
+      <RunNotes client={props.client} orgId={props.orgId} orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
       {(openThreadHref(orgSlug, run) || trustHref(orgSlug, projectKey, run) || resumeHref(orgSlug, run) || stop || review) && (
         <div className="flex flex-wrap gap-2">
           {review && (

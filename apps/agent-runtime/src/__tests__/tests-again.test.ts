@@ -6,6 +6,8 @@ import { lastTestsOf, placesFor, studioForTests, whyAgain } from '../tests-again
 
 const main: OtherModel = { role: 'main', here: 'large-2', there: 'large-1', values: [] }
 const warmer: OtherModel = { role: 'small', here: 'small-1', there: 'small-1', values: ['another temperature'] }
+/** The release that is active. */
+const A = { digest: 'a', version: '1.0.0' }
 const reason = (code: string, message = `Because of ${code}.`) => ({ code, message }) as never
 
 describe('why they have to run again', () => {
@@ -25,23 +27,48 @@ describe('why they have to run again', () => {
   })
 })
 
+describe('a role whose easy requests go to a cheaper model (MDL-3)', () => {
+  const fine = { at: null, others: [], reasons: [] }
+  test('needs tests with both, and only new tests can say more: one that failed or fell with them does not run again by itself', () => {
+    for (const why of ['not_tested', 'other_model', 'less_sure']) expect(whyAgain(fine, 'main', why)).toEqual({ why: 'levels', was: null, message: null })
+    for (const why of ['failed', 'fell', 'nothing_easy', null]) expect(whyAgain(fine, 'main', why)).toBeNull()
+    // another model of the role itself is the larger reason
+    expect(whyAgain({ ...fine, others: [main] }, 'main', 'not_tested')).toMatchObject({ why: 'other_model' })
+    expect(whyAgain({ ...fine, reasons: [reason('too_old')] }, 'main', 'not_tested')).toMatchObject({ why: 'other' })
+  })
+  test('the last tests count when somebody asked for them after its last change', () => {
+    const asked = { state: 'passed', askedAt: new Date(1_000), models: {} } as unknown as AskedTestsNow
+    const asNow = (since: Date | null) => lastTestsOf(asked, A, 'main', () => [], since).asNow
+    expect([asNow(null), asNow(new Date(999)), asNow(new Date(1_000)), asNow(new Date(1_001))]).toEqual([true, true, true, false])
+  })
+})
+
 describe('the last ones', () => {
   const asked = { id: '7', package: 'refund', releaseDigest: 'a', place: 'sandbox', state: 'passed', testedDigest: 'a', testedVersion: '1.0.0', models: { main: { name: 'large-2' } }, seenAt: new Date(0) } as unknown as AskedTestsNow
   const saw: Array<ReportPart['models']> = []
   const others = (all: OtherModel[]) => (tested: ReportPart['models']) => (saw.push(tested), all)
 
   test('that ran say whether the model is still the same, and whether the files are', () => {
-    expect(lastTestsOf(asked, { digest: 'a' }, 'main', others([]))).toMatchObject({ asNow: true, sameFiles: true, state: 'passed' })
-    expect(lastTestsOf({ ...asked, state: 'failed' }, { digest: 'b' }, 'main', others([main]))).toMatchObject({ asNow: false, sameFiles: false })
+    expect(lastTestsOf(asked, A, 'main', others([]))).toMatchObject({ asNow: true, sameFiles: true, older: false, state: 'passed' })
+    expect(lastTestsOf({ ...asked, state: 'failed' }, { digest: 'b', version: '1.0.0' }, 'main', others([main]))).toMatchObject({ asNow: false, sameFiles: false })
     // the model of another role is another one
-    expect(lastTestsOf(asked, { digest: 'a' }, 'main', others([warmer]))).toMatchObject({ asNow: true })
+    expect(lastTestsOf(asked, A, 'main', others([warmer]))).toMatchObject({ asNow: true })
     expect(saw[0]).toEqual({ main: { name: 'large-2' } } as never)
+  })
+
+  test('of a version before the active one say nothing about it, and those of a later one do', () => {
+    const older = (testedVersion: string | null, version: string, digest = 'b') => lastTestsOf({ ...asked, testedVersion }, { digest, version }, 'main', others([])).older
+    expect([older('1.1.0', '1.3.0'), older('1.9.0', '1.10.0'), older('1.4.0-draft', '1.4.0')]).toEqual([true, true, true])
+    // the newest one of the project, which waits for its release, also after somebody went back to one before
+    expect([older('1.4.0', '1.3.0'), older('1.4.0-draft', '1.3.0'), older('1.3.0', '1.3.0')]).toEqual([false, false, false])
+    // these very files, whatever their number says, and numbers that nobody can compare
+    expect([older('1.1.0', '1.3.0', 'a'), older(null, '1.3.0'), older('first', 'second')]).toEqual([false, false, false])
   })
 
   test('that are not over, or did not run, say neither, and nobody asks', () => {
     for (const state of ['waiting', 'running', 'not_run'] as const) {
-      const last = lastTestsOf({ ...asked, state }, { digest: 'a' }, 'main', () => { throw new Error('is not asked') })
-      expect(last).toMatchObject({ state, asNow: null, sameFiles: null })
+      const last = lastTestsOf({ ...asked, state }, A, 'main', () => { throw new Error('is not asked') })
+      expect(last).toMatchObject({ state, asNow: null, sameFiles: null, older: null })
       expect(Object.keys(last)).not.toContain('models')
       expect(Object.keys(last)).not.toContain('releaseDigest')
     }

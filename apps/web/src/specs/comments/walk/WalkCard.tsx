@@ -184,7 +184,7 @@ export function WalkCard(props: WalkCardProps) {
           onFocus={() => draft.trim() && choose('own')}
           className={`field-sizing-content max-h-48 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${chosen === 'own' ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
           data-walk-own=""
-          data-keeps-itself=""
+          data-keeps-itself="page"
         />
         {chosen === 'own' && canPlace && (
           <div role="radiogroup" aria-label={t('specs.comments.walk.own.where')} className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm" data-walk-own-where="">

@@ -79,7 +79,7 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
     '3. Decide which it is:',
     '   - **It differs:** a document says something that the old statement does not allow: another number, limit, time, role, channel or result. Two statements of one limit from its two sides are one difference. Other words, more detail or another structure are no difference, and when you are not sure, it is none. Say of which `kind` it is:',
     ...DIFFERENCE_KIND_LINES.map((line) => `   ${line}`),
-    '     When the statement of today has a condition that the old one does not mention at all, name in `silent` what the old one says nothing about, in at most five words, such as "the age of the customer".',
+    '     When the statement of today has a condition that the old one does not mention at all, name in `silent` what the old one says nothing about, in at most five words, such as "the age of the customer". Read the sentences around it once more first: a condition that they name in any words is mentioned ("a contract that is a full year old" says how old the contract is).',
     '   - **It agrees:** a document says the same. Leave it out of your answer.',
     '   - **Only the old spec says it:** no document says anything about it.',
     repository

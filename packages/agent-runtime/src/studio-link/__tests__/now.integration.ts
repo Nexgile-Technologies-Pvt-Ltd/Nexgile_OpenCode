@@ -167,6 +167,21 @@ test('what judges said stands with the day; what is kept back is marked, and the
   expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
 }, 120_000)
 
+test('the address of the Console goes to Studio only when the settings say so, and is told at once when they change', async () => {
+  await pair()
+  program()
+  await pass(MINUTE)
+  expect(now()).not.toHaveProperty('console')
+  await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
+  program([], { console: 'https://agents.example.com/console' })
+  await pass(MINUTE)
+  expect(now()).toMatchObject({ console: 'https://agents.example.com/console' })
+  await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
+  program()
+  await pass(MINUTE)
+  expect(now()).not.toHaveProperty('console')
+})
+
 test('what waits, the budget and the agents kept back: none of them leaves, and nothing says how much it was', async () => {
   await pair()
   await count()

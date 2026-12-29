@@ -24,7 +24,7 @@ const DRAFT = { subject: 'Fixed: The basket is empty', words: 'You told us about
 const tell = (o: Partial<ThemeTell> = {}): ThemeTell => ({ emails: 4, members: 2, more: 0, silent: 0, tickets: [], draft: DRAFT, goesOutAt: null, ...o })
 const told = (o: Partial<ThemeTold> = {}): ThemeTold => ({ at: '2027-01-14T10:00:00.000Z', by: { userId: uuid('0501', 1), name: 'Mia Member' }, byItself: false, emails: 4, members: 2, waiting: 0, retrying: 0, failed: 0, again: 0, message: DRAFT, ...o })
 const box = (live: Partial<ThemeLiveState>, o: Partial<LiveBoxProps> = {}, more: Partial<ThemeDetail> = {}) =>
-  render(<LiveBox orgSlug="acme" projectKey="SHOP" theme={detail({ theme: { status: 'shipped', ...more }, live: { now: now(), ...live } })} canTriage now={NOW} busy={null} problem={null} onSend={noop} onHold={noop} {...o} />)
+  render(<LiveBox orgSlug="acme" from="Rain & Lamps" projectKey="SHOP" theme={detail({ theme: { status: 'shipped', ...more }, live: { now: now(), ...live } })} canTriage now={NOW} busy={null} problem={null} onSend={noop} onHold={noop} {...o} />)
 
 describe('a theme that is live', () => {
   test('since when, with which version, and the draft with one button that says how many people get it', () => {
@@ -42,6 +42,12 @@ describe('a theme that is live', () => {
     expect([...markup.matchAll(/<label for="([^"]+)"/g)].every(([, id]) => markup.includes(`id="${id}"`))).toBe(true)
     expect(markup).not.toContain('data-desk-told')
     expect(markup).not.toContain('data-desk-goes-out')
+  })
+
+  test('says who the email comes from, while there is one and the organisation has a name for people outside', () => {
+    expect(textOf(box({ tell: tell() }))).toContain('The email comes from “Rain & Lamps”, sent through Nexgile.')
+    expect(textOf(box({ tell: tell({ emails: 0 }) }))).not.toContain('The email comes from')
+    expect(textOf(box({ tell: tell() }, { from: null }))).not.toContain('The email comes from')
   })
 
   test('said by a person, without a version, in another year; one person alone', () => {
@@ -198,7 +204,7 @@ describe('it came back', () => {
 describe('the other places that say it', () => {
   test('Connected: everybody is told when it is live, and people who sort feedback say that it is; then since when, and how many were told', () => {
     const line = (live: Partial<ThemeLiveState>, onMark?: () => void, status: ThemeDetail['status'] = 'open') => render(<WhenLive theme={{ live: { ...NOT_LIVE, ...live }, status }} now={NOW} onMark={onMark} />)
-    expect(textOf(line({}, noop))).toMatch(/Everybody who wrote is told when it is live\s*It is live now/)
+    expect(textOf(line({}, noop))).toMatch(/Everybody who wrote can be told when it is live\.\s*Mark as live/)
     expect(line({})).not.toContain('<button')
     expect(line({}, undefined, 'archived')).toBe('')
     expect(textOf(line({ now: now(), told: told() }))).toMatch(/Live since January 12, with 4\.12\s*\. 6 people were told\./)

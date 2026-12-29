@@ -67,7 +67,13 @@ export interface StepsPlace {
   mayConnect: boolean
 }
 
-/** Null: the person cannot do it, and reads who can. */
+/** What begins the first item, in the place of the list. */
+const WORK_EMPTY = '[data-place-empty] [data-piece-action="main"]'
+
+/**
+ * Null: the person cannot do it, and reads who can. Each place names a control to lead to: the person may stand on that page already, and the
+ * address alone would then change nothing.
+ */
 export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
   switch (step) {
     case 'documents':
@@ -80,16 +86,19 @@ export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'
       return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: FIRST_DRAFT_REQUESTS[begun.begins], title: begun.title } }
     }
     case 'design':
-      return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: FIRST_DRAFT_REQUESTS.design, title: next.design.title } } : { href: designPath(orgSlug, projectKey) }
+      return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: FIRST_DRAFT_REQUESTS.design, title: next.design.title } } : { href: designPath(orgSlug, projectKey), controls: ['[data-map-empty] [data-piece-action="main"]', '[data-map-add-button]'] }
     case 'work_items': {
       const planned = next.workItems
-      if (!planned) return { href: workItemsPath(orgSlug, projectKey) }
+      if (!planned) return { href: workItemsPath(orgSlug, projectKey), controls: [WORK_EMPTY] }
       const href = specPath(orgSlug, projectKey, planned.slug, 'tasks')
       return planned.hasTasks ? { href, controls: ['[data-create-work-items-button]'] } : { href, ask: { key: FIRST_DRAFT_REQUESTS.tasks, title: planned.title } }
     }
     case 'build':
       // an item that says nothing yet has no run: what has to be done comes first
-      return next.build ? { href: workItemPath(orgSlug, projectKey, next.build), controls: ['[data-run-in-cloud]', '[data-item-say="purpose"]'] } : { href: workItemsPath(orgSlug, projectKey) }
+      return next.build
+        ? { href: workItemPath(orgSlug, projectKey, next.build), controls: ['[data-run-in-cloud]', '[data-item-say="purpose"]'] }
+        // what stands there says why nothing can begin
+        : { href: workItemsPath(orgSlug, projectKey), controls: ['[data-next-item]', '[data-next-way]', WORK_EMPTY] }
   }
 }
 

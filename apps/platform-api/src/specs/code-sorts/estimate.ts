@@ -6,11 +6,9 @@
  * token costs, the jobs that ended say. Before that it is what the agent's other work cost lately, or the price entered for the model
  * (`agent-jobs/token-price.ts`), and only without both it is assumed.
  */
-import { KNOWN, WRITTEN } from '../agent-jobs/token-price.ts'
+import { ASSUMED, KNOWN, WRITTEN } from '../agent-jobs/token-price.ts'
 import { BATCH_CHARS, BATCH_PIECES } from './batches.ts'
 
-/** US dollars for a million tokens of input, while nothing says what the model costs: a small model, and a large one. */
-export const ASSUMED = { low: 0.15, high: 3 } as const
 /** Jobs that have to end before their cost says something. */
 export const MEASURED_FROM = 3
 /** The next pieces are never quite like the last ones. */

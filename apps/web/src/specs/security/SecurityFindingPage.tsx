@@ -32,6 +32,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -51,6 +52,8 @@ import { SeverityBadge, StateBadge } from './parts'
 const SELECT = 'h-9 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 export interface FindingViewProps {
+  /** A personal space: nobody else is there who could see it. */
+  alone?: boolean
   orgSlug: string
   projectKey: string
   finding: SecurityFinding
@@ -67,7 +70,7 @@ export interface FindingViewProps {
   onMakeWorkItem(): void
 }
 
-export function FindingView({ orgSlug, projectKey, finding, me, people, now, busy, problem, said, onChange, onAdd, onRemove, onMakeWorkItem }: FindingViewProps) {
+export function FindingView({ alone = false, orgSlug, projectKey, finding, me, people, now, busy, problem, said, onChange, onAdd, onRemove, onMakeWorkItem }: FindingViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
@@ -161,7 +164,7 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
             </>
           )}
         </section>
-        <section aria-labelledby={`${id}-people`} className={SIDE}>
+        {!alone && <section aria-labelledby={`${id}-people`} className={SIDE}>
           <h2 id={`${id}-people`} className="text-label font-semibold">{t('specs.security.people.title')}</h2>
           <p className="text-label-sm text-foreground/70">{t('specs.security.people.description')}</p>
           <ul className={SPECS_LIST} data-finding-people="">
@@ -184,7 +187,7 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
             <PersonPicker people={people} exclude={exclude} busy={busy} label={t('specs.security.people.add')} addLabel={t('specs.security.people.addButton')} onAdd={person => onAdd({ userId: person.userId, name: personLabel(person, unnamed) })} />
           )}
           {finding.people.some(p => p.userId === me) && finding.people.length === 1 && finding.mayChange && <p className="text-label-sm text-foreground/70" data-finding-only-you="">{t('specs.security.people.onlyYou')}</p>}
-        </section>
+        </section>}
       </div>
       <p className="sr-only" role="status" data-finding-said="">{said}</p>
     </div>
@@ -260,6 +263,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
     }
   }
 
+  useShownAs(state.status === 'ready' && state.finding.id === findingId ? state.finding.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   const finding = state.status === 'ready' ? state.finding : null
   const remove = (userId: string) => client.call('specs.findings.removePerson', { params: { ...params, userId } })
@@ -272,6 +276,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
       {state.status === 'error' && <SpecsProblemNotice problem={findingProblem(state.error)} onRetry={() => void load()} />}
       {finding && (
         <FindingView
+          alone={org.personal}
           orgSlug={org.slug}
           projectKey={project.key}
           finding={finding}

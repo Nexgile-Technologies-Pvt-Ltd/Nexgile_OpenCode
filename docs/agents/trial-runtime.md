@@ -24,7 +24,7 @@ You need not ask for one first. A release that is signed makes its trial itself,
 1. Make a project, for example with **Use it** at one of the ready projects. Ask for a [release](studio-releases.md) and let it be signed, as always. A release for a
    trial has no way of its own: the second person is asked where your organisation wants one. An Owner or an Admin can ask for a release only for tests, which needs none.
 2. Open the release. Under **Try it hosted by Nexgile** stands what the release finds in the trial, before you press anything:
-   - **Made up there:** the business systems that the trial has as made-up ones, with the data of the first example. Nothing goes to your real systems.
+   - **Made up there:** the business systems that the trial has as made-up ones, with the data of the first example. When such a system cannot hold that data, such as a field that it does not have, it begins with its own, and the page of the trial names it: an example may then not find what it names. Nothing goes to your real systems.
    - **Left out there:** connections without a made-up system. A step that needs one stops there and says so, and everything else works.
    - **No trial can have this release:** it needs a knowledge base of your company, a search by meaning, a script, a model with a mark of your company, or flows and agents of [other packages](other-packages.md). Then there is no button.
    - Which version it takes the place of. The versions of one package follow each other, and other packages in the trial stay active.

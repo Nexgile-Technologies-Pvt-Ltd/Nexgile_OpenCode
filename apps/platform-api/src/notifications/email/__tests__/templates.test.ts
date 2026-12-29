@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -45,6 +45,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
   // QAL-1: each role, and nobody's name
   for (const role of SPECS_ROLES) one('specs.member.added', { ...SAMPLE_PAYLOADS['specs.member.added'], role, actorName: null }, ctx)
+  for (const role of [null, ...SPECS_SHARE_ROLES]) one('specs.document.shared', { ...SAMPLE_PAYLOADS['specs.document.shared'], role, actorName: null }, ctx)
+  one('specs.document.shared', SAMPLE_PAYLOADS['specs.document.shared'], { ...ctx, detail: 'minimal' })
   // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
   one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
@@ -179,6 +181,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
+  // QAL: each reason why an AI connection stopped
+  for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
   for (const role of GUEST_ROLES) {
@@ -381,10 +385,24 @@ describe('every type', () => {
     expect(types.length).toBeGreaterThan(10)
     for (const type of types) {
       const data = SAMPLE_PAYLOADS[type]
-      expect([type, renderEmail(type, data, ctx).text.includes('requirements.md of the spec sign-in-links in NEX')]).toEqual([type, true])
-      expect([type, renderDigest([{ type, data }], ctx).text.includes('(requirements.md of sign-in-links in NEX)')]).toEqual([type, true])
+      expect([type, /Requirements”? of the spec sign-in-links in NEX/.test(renderEmail(type, data, ctx).text)]).toEqual([type, true])
+      expect([type, renderDigest([{ type, data }], ctx).text.includes('(Requirements of sign-in-links in NEX)')]).toEqual([type, true])
       for (const email of [renderEmail(type, data, { ...ctx, guest: true }), renderDigest([{ type, data }], { ...ctx, guest: true })]) expect([type, /sign-in-links|NEX/.test(email.text)]).toEqual([type, false])
     }
+  })
+
+  test('QAL-1: a document is called what its page is called, not by its file; a contract, which has a name of its own, by that', () => {
+    const { ctx } = ctxRecording()
+    const asked = (more: object) => renderEmail('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], ...more }, ctx)
+    const names = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks' }
+    for (const [documentKind, name] of Object.entries(names)) {
+      const email = asked({ documentKind })
+      expect(email.subject).toEndWith(` asked you to review “${name}”`)
+      expect(email.text).toContain(`Open “${name}” and read it.`)
+      expect(email.text).toContain(`The document: ${name} of the spec sign-in-links in NEX.`)
+    }
+    for (const { type, email } of renderEveryBranch(ctx)) expect([type, /\b(?:requirements|bugfix|design|tasks)\.md\b/.exec(`${email.subject}\n${email.text}`)]).toEqual([type, null])
+    expect(asked({ documentKind: 'contract', fileName: 'orders.yaml' }).text).toContain('Open “orders.yaml” and read it.')
   })
 
   test('no remote image, no tracking pixel; every link stays on PLATFORM_PUBLIC_URL; the text part has the main link', () => {
@@ -580,6 +598,12 @@ describe('organisation detail', () => {
     expect(mail.text).toContain(`Hello,\n\nit is <i>fixed</i>.\n\nThank you.\n\n-- \nYou get this one email because you wrote to ${SAMPLE_ORG.name} on 2 December 2026 and agreed that they may write back.`)
     expect(mail.text).toContain(`Do not write to me again, and delete my address: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget`)
     expect(mail.html.match(/href="[^"]*"/g)).toEqual([`href="${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget"`])
+    // it comes from the organisation, as they know nobody of the name of this product; every other email keeps its sender
+    const from = (more: Partial<RenderContext>) => renderEmail('feedback.live', data, { ...ctx, ...more }).from
+    expect([from({}), from({ product: 'Nexgile Staging' })]).toEqual([`${SAMPLE_ORG.name} via Nexgile`, `${SAMPLE_ORG.name} via Nexgile Staging`])
+    expect(renderEmail('feedback.live', data, { ...ctx, orgName: '<b>Rain</b> & Lamps' }).html).toContain('&lt;b&gt;Rain&lt;/b&gt; &amp; Lamps via Nexgile</p>')
+    for (const none of [{ personal: true }, { orgName: 'https://rain.example' }]) expect(from(none)).toBeUndefined()
+    expect(renderEmail('specs.feedback.live', SAMPLE_PAYLOADS['specs.feedback.live'], ctx).from).toBeUndefined()
     // in a personal space it names no organisation
     const own = renderEmail('feedback.live', data, { ...ctx, personal: true })
     expect(own.text).toContain('because you wrote to us on 2 December 2026')
@@ -623,10 +647,10 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctxRecording().ctx).subject).toBe('Someone gave you tests to run in NEX')
   })
 
-  test("SPC-05: a comment email names the spec's document (file, spec, project) and links to the thread; a project document's names none", () => {
+  test("SPC-05: a comment email names the spec's document (its name, spec, project) and links to the thread; a project document's names none", () => {
     for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
       const spec = renderEmail(type, SAMPLE_PAYLOADS[type], ctxRecording().ctx)
-      for (const part of [spec.text, spec.html]) expect(part).toContain('requirements.md of the spec sign-in-links in NEX')
+      for (const part of [spec.text, spec.html]) expect(part).toContain('“Requirements” of the spec sign-in-links in NEX')
       expect(spec.text).toContain('/o/acme/specs/NEX/s/sign-in-links/requirements?thread=')
       const project = renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null, documentKind: 'steering' }, ctxRecording().ctx)
       expect(project.text).toContain('Open the document')
@@ -657,6 +681,21 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('QAL-1: with whom a document is shared reads who did it, what they can do and the way in; its title only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.document.shared']
+    const full = renderEmail('specs.document.shared', data, ctxRecording().ctx)
+    expect(full.subject).toBe('Sam Rivera shared “Sign-in links: Requirements” with you')
+    expect(full.text).toContain('You can read this document. Nothing else of the work it belongs to is open to you.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/shared/${data.documentId}`)
+    // somebody with a role on the project opens the page itself
+    const member = renderEmail('specs.document.shared', { ...data, role: null }, ctxRecording().ctx)
+    expect(member.text).toContain('You already work there, so it opens in its usual place.')
+    expect(member.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/s/sign-in-links/requirements`)
+    const minimal = renderEmail('specs.document.shared', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text + minimal.subject).not.toContain(data.title)
+    expect(minimal.subject).toBe('Sam Rivera shared a document with you')
+  })
+
   test('QAL-1: who was given a role reads who gave it, what they can do and the way in; the name of the project only with full detail', () => {
     const data = SAMPLE_PAYLOADS['specs.member.added']
     const full = renderEmail('specs.member.added', data, ctxRecording().ctx)

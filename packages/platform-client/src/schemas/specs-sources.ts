@@ -407,6 +407,8 @@ export const RequirementSourceCode = z.strictObject({
       commit: z.string().max(64),
       text: z.string().max(L.codeChars + 1000),
       url: z.string().max(4096).nullable(),
+      /** The lines on the host with who wrote each of them last. Absent for a host whose page for it is not known. */
+      authorsUrl: z.string().max(4096).optional(),
     })
     .nullable(),
 })

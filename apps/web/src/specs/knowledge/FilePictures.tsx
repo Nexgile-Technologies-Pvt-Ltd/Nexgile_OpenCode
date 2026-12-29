@@ -19,6 +19,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { settingsPath } from '../../settings/registry'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
+import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, isActive, jobErrorKey } from '../agent/model'
 import { ShellLink } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
@@ -76,6 +77,7 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
   const [draft, setDraft] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const [broken, setBroken] = useState(false)
+  const [isAsked, setIsAsked] = useState(false)
   const { description } = picture
   const state = stateOf(picture)
   const stored = description?.text ?? ''
@@ -153,8 +155,15 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
                 {t(proposed ? (text.trim() === stored ? 'specs.knowledge.pictures.confirm' : 'specs.knowledge.pictures.confirmCorrected') : 'specs.knowledge.pictures.save')}
               </PrimaryButton>
             )}
-            {description ? (
-              <DangerButton onClick={() => send(onRemove)} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
+            {description && isAsked && !proposed ? (
+              <span className="inline-flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.knowledge.pictures.removeAsk')}>
+                <span className="text-label-sm">{t('specs.knowledge.pictures.removeAsk')}</span>
+                <DangerButton autoFocus onClick={() => (setIsAsked(false), send(onRemove))} disabled={busy} data-knowledge-picture-remove-confirm="">{t('specs.knowledge.pictures.removeConfirm')}</DangerButton>
+                <SecondaryButton onClick={() => setIsAsked(false)} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
+              </span>
+            ) : description ? (
+              // the agent proposes again what somebody rejects; words that a person confirmed are gone, so those are asked for
+              <DangerButton onClick={() => (proposed ? send(onRemove) : setIsAsked(true))} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
                 {t(proposed ? 'specs.knowledge.pictures.reject' : 'specs.knowledge.pictures.remove')}
               </DangerButton>
             ) : (
@@ -200,6 +209,7 @@ export function DescribeDrawings({ data, settingsHref, busy, problem, setup, onD
       ) : (
         <>
           {last && <p role="status" className="text-label-sm" data-knowledge-described={job?.status ?? ''}>{t(last.key, last.values)}</p>}
+          {job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
           {open > 0 ? (
             <PrimaryButton onClick={onDescribe} disabled={busy} data-knowledge-describe-start="">{t('specs.knowledge.pictures.describe')}</PrimaryButton>
           ) : (

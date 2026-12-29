@@ -12,6 +12,19 @@ import { ApiError } from '../../http/errors.ts'
 const inOrder = (tx: OrgTx) => tx.fragment`string_to_array(split_part(r.version, '-', 1), '.')::numeric[] desc, r.version like '%-%', r.published_at desc, r.id desc`
 
 type Offers = StudioPackageReleases['releases'][number]['offers']
+type Shape = { properties?: Record<string, Shape>; required?: string[]; items?: Shape }
+/** The database keeps the order of a list, and not that of the fields of a shape. So what has to be there stands first, in the order of whoever wrote it. */
+function inTheirOrder(shape: Shape): Shape {
+  const { properties, required = [], items } = shape
+  if (items) return { ...shape, items: inTheirOrder(items) }
+  if (!properties) return shape
+  const names = new Set([...required.filter((name) => Object.hasOwn(properties, name)), ...Object.keys(properties)])
+  return { ...shape, properties: Object.fromEntries([...names].map((name) => [name, inTheirOrder(properties[name]!)])) }
+}
+const asWritten = (offers: Offers): Offers => offers.map(({ expects, ...offer }) => {
+  const { input, output, ...more } = expects as unknown as { input: Shape; output?: Shape }
+  return { ...offer, expects: { ...more, input: inTheirOrder(input), ...(output && { output: inTheirOrder(output) }) } as unknown as typeof expects }
+})
 const sizeOf = (offers: unknown): number => JSON.stringify(offers).length
 
 export async function packagesFor(tx: OrgTx, caller: string): Promise<StudioPackageList> {
@@ -32,7 +45,7 @@ export async function packagesFor(tx: OrgTx, caller: string): Promise<StudioPack
   for (const row of rows.slice(0, L.packages)) {
     size += sizeOf(row.offers)
     if (size > L.answer && packages.length > 0) break
-    packages.push(row)
+    packages.push({ ...row, offers: asWritten(row.offers) })
   }
   return { packages, more: packages.length < rows.length }
 }
@@ -47,7 +60,7 @@ export async function packageFor(tx: OrgTx, name: string, caller: string): Promi
   const releases: StudioPackageReleases['releases'] = []
   let size = 0
   for (const { version, publishedAt, offers } of rows) {
-    const some = offersFor(offers ?? [], caller) as unknown as Offers
+    const some = asWritten(offersFor(offers ?? [], caller) as unknown as Offers)
     size += sizeOf(some)
     if (size > L.answer && releases.length > 0) break
     releases.push({ version, publishedAt: publishedAt.toISOString(), offers: some })

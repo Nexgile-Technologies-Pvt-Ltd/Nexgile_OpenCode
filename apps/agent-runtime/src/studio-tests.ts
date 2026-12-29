@@ -3,7 +3,9 @@
  * They run in a program of their own (studio-program.ts), which is this one with its command `test`.
  */
 import { OrderFailed, type OrderInput, OrderLeft, type OrderRunner, type StudioLink, StudioRefused, type TestsEnd, type WantedTests } from '@nexgile/agent-runtime/studio-link'
-import { mainPart, numbersOf, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { unpackPackage } from '@nexgile/agent-spec/release'
+import { mainPart, modelsInTests, numbersOf, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 import { errorWords, type Log } from './log.ts'
 import { endedWithout, type OrderPrograms } from './studio-program.ts'
 import type { TestLine } from './test-command.ts'
@@ -66,7 +68,7 @@ export function createStudioTests({ programs, log, fileOf, wanted }: StudioTests
     try {
       await says()
       const report = await runTests(input, area)
-      await end(endOf(report))
+      await end(endOf(report, input.archive))
       return answer(report)
     } catch (error) {
       if (error instanceof OrderFailed) await end({ state: 'not_run', why: error.code, message: error.message })
@@ -78,9 +80,11 @@ export function createStudioTests({ programs, log, fileOf, wanted }: StudioTests
   }
 }
 
-function endOf(report: TestReportFile): TestsEnd {
+function endOf(report: TestReportFile, archive: Uint8Array): TestsEnd {
   const { models, decision } = mainPart(report)
   const { version, digest } = report.package
   const { tests, right } = numbersOf(report)
-  return { state: decision.result === 'failed' ? 'failed' : 'passed', testedVersion: version, testedDigest: digest, models, tests, testsRight: right }
+  const unpacked = unpackPackage(archive)
+  const read = unpacked.ok ? readPackage(unpacked.files) : null
+  return { state: decision.result === 'failed' ? 'failed' : 'passed', testedVersion: version, testedDigest: digest, models, tests, testsRight: right, ...(read?.ok && { byModel: modelsInTests(report, read.package.model) }) }
 }

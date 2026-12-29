@@ -23,6 +23,7 @@ import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-r
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, type InnerRunsOptions, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
@@ -40,6 +41,7 @@ export interface InterpreterBase {
   content: ContentChecks
   harm: HarmDesk
   models: ModelClient
+  pictureModels: PictureModels
   stops: Stops
   releases: Releases & RulesInUseParts['releases'] & RepeatSupportOptions['releases']
   /** Chooses the releases of other packages when a run begins. */

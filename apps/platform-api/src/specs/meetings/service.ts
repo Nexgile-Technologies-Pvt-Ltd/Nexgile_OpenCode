@@ -9,9 +9,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { isFinalAgentJobStatus, MEETING_LIMITS, type MeetingPoint, type MeetingPoints, type MeetingReading, type UpdateMeetingPointBody } from '@nexgile/platform-client'
-import { isDecision } from '@nexgile/spec-model/meeting-points'
+import { isDecision, meetingParts } from '@nexgile/spec-model/meeting-points'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { priceOfQuestion } from '../agent-jobs/token-price.ts'
 import { allowedSpecsActions, documentActions, findLiveProject, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
 import { knownPath } from '../folders/for-agent.ts'
 import { readFolders } from '../folders/store.ts'
@@ -131,18 +132,29 @@ async function resultsOf(tx: OrgTx, points: readonly PointRow[]): Promise<Map<st
 const STATUSES = ['pending', 'accepted', 'rejected', 'open', 'resolved'] as const satisfies ReadonlyArray<Result['status']>
 const isStatus = (s: string | undefined): s is (typeof STATUSES)[number] => STATUSES.some((known) => known === s)
 
+/** Tokens that the agent reads and writes for one part of a meeting beside its words: the project's pages that the part may be about, and what it found. */
+const PAGES_TOKENS = 5_000
+const FOUND_TOKENS = 1_500
+const CHARS_OF_TOKEN = 4
+
+async function priceOfReading(tx: OrgTx, passages: Parameters<typeof meetingParts>[0]): Promise<MeetingPoints['price']> {
+  const { parts } = meetingParts(passages)
+  const chars = parts.flat().reduce((n, p) => n + p.text.length, 0)
+  return priceOfQuestion(tx, { read: chars / CHARS_OF_TOKEN + parts.length * PAGES_TOKENS, write: parts.length * FOUND_TOKENS, turns: parts.length })
+}
+
 /** The meeting as this person sees it. */
 export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<MeetingPoints> {
   const { actor, projectId, fileId } = asked
   const { project, isPrivate } = await opened(tx, asked)
-  const none = { fileId, reading: null, points: [], mayTake: false, isRestricted: false }
+  const none = { fileId, reading: null, points: [], mayTake: false, isRestricted: false, price: null }
   if (isPrivate) return { ...none, notReadable: 'private' }
   const rights = new Rights(tx, actor.userId, project)
   const mayRead = await rights.inProject('document.suggest')
   const reading = await readingOf(tx, projectId, fileId)
   const text = await meetingPassages(tx, fileId)
   const base = { notReadable: !text?.passages.length ? ('no_text' as const) : mayRead ? null : ('role' as const), isRestricted: (await restrictedAmong(tx, projectId, await peopleOf(tx, projectId), [fileId])).length > 0 }
-  if (!reading) return { ...none, ...base, mayTake: mayRead }
+  if (!reading) return { ...none, ...base, mayTake: mayRead, price: text && base.notReadable === null ? await priceOfReading(tx, text.passages) : null }
 
   const points = await pointsOf(tx, reading.id)
   const job = await jobOf(tx, reading)
@@ -187,6 +199,7 @@ export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<Me
   return {
     fileId,
     ...base,
+    price: null,
     mayTake: mayRead || shown.some((p) => p.maySuggest),
     points: shown,
     reading: {

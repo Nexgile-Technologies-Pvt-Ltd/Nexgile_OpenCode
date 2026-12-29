@@ -92,6 +92,10 @@ describe('the kinds', () => {
       { kind: 'azure-openai', address: 'https://contoso-eu.openai.azure.com', access: { tenant: 'contoso', clientId: 'loan-agents', certificate: 'stored', password: 'stored' }, api: 'chat', firstAnswerWithin: 60, labels: ['eu'] },
       { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'stored', secretAccessKey: 'stored' } },
     ],
+    eventAddresses: [
+      { title: 'Returned orders', sign: { form: 'hmac', header: 'x-shop-signature', hash: 'sha512', encoding: 'base64', before: 'v1=', signs: '{headers.x-time}.{body}', time: 'headers.x-time' }, event: 'body.type', id: 'headers.x-id', take: ['order.*'], input: { order: { from: 'body.id' }, note: { from: 'body.note', or: null }, pieces: { value: 3 } }, most: { kilobytes: 64, perMinute: 60 }, keepDays: 0, case: 'each_event' },
+      { title: 'Issues', sign: { form: 'github' } },
+    ],
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
@@ -108,7 +112,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

@@ -71,7 +71,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'approvals', 'run_facts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}

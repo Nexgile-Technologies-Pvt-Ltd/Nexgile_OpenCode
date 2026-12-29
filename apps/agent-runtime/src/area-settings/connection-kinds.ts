@@ -8,7 +8,8 @@ import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { isOfSites } from '@nexgile/agent-spec/schema'
-import { wayOfDatabase } from '@nexgile/agent-connectors/secrets'
+import { GRAPH_HOST, siteOf } from '@nexgile/agent-runtime/connectors/document-systems'
+import { wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import type { AreaFeature } from '../features.ts'
 
@@ -140,6 +141,13 @@ interface IndexRules {
   everybody?: string
 }
 
+/** A site more is one that nobody of the area has looked at. The account may read it, and sources could take what is in it. */
+function documentsAllowMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map(({ sites = [] }) => (sites as string[]).map(siteOf)) as [string[], string[]]
+  const added = after.filter((one) => !before.includes(one))
+  return added.length === 0 ? [] : [{ path: ['settings', 'sites'], message: `has more in it: ${named(added)}` }]
+}
+
 interface AgentRules {
   skills: Record<string, string>
   hide: string[]
@@ -213,6 +221,14 @@ const KINDS = {
       [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],
     ],
     allowsMore: appAllowsMore,
+  },
+  // an account that only reads. The clouds have addresses that the Runtime knows, and no setting leads to another one
+  document_system: {
+    switch: 'knowledge',
+    addresses: ({ url }) => (typeof url === 'string' ? [{ path: ['settings', 'url'], address: url }] : []),
+    way: (settings) => wayOfDocuments(settings).map(([field, value]) => [['settings', field], value]),
+    machineAt: ({ sign_in: signIn }) => (typeof signIn === 'object' && signIn !== null && 'machine' in signIn ? GRAPH_HOST : null),
+    allowsMore: documentsAllowMore,
   },
   http,
   // where the parts of a knowledge base are searched: a service with an address, or a database

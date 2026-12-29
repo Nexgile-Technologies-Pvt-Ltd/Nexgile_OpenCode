@@ -49,7 +49,7 @@ export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: Are
     if (trigger?.kind !== 'schedule') return none([], 'No active release of this area has this schedule.')
     settings = packageSettings(trigger, workflow.time_zone, pkg)
   }
-  const row = { id: place.id, settings, byArea: value as JsonObject | null }
+  const row = { id: place.id, kind: 'schedule' as const, settings, byArea: value as JsonObject | null }
   const next = plannedTimes(scheduleOf(row), now, NEXT)
   const starts = next.filter(({ leftOut }) => !leftOut)
   if (starts.length === 0) return { ...none(value?.at || next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? 'No day has this time.' : 'Every day with this time is left out, so nothing would ever start.'), next }
@@ -62,7 +62,7 @@ export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: Are
 }
 
 /** `n`: which of the starts it is. Each run has an id of its own, and a case that is named after it is a new one each time. */
-function beginning(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'settings' | 'byArea'>, at: Date, n: number): { input: JsonObject; caseKey: string } | { problems: ScheduleProblem[] } {
+function beginning(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea'>, at: Date, n: number): { input: JsonObject; caseKey: string } | { problems: ScheduleProblem[] } {
   const trigger = triggerOf(start, row)
   if (!trigger) return { problems: [{ path: [], message: 'No active release of this area has this schedule.' }] }
   const run: NonNullable<ExprValues['run']> = { id: `00000000-0000-7000-8000-00000000000${n}`, caseId: null, startedAt: at.toISOString(), timeZone: start.workflow.time_zone }

@@ -1159,6 +1159,11 @@ export const AgentChatMessage = z.strictObject({
   stepCount: z.number().int().min(1).optional(),
   /** QAL-1: how many of the steps that are kept did not work, so that the line of an answer says it before anybody opens it. Absent for none. */
   failedSteps: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /**
+   * QAL-1: a finished answer that tried to write something in the project (a suggestion, a proposal, a comment), this many times, and
+   * not one of them worked: whatever its words say, nothing of it is there. Absent for any other answer.
+   */
+  nothingWritten: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
   /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */

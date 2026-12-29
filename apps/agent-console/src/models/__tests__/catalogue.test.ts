@@ -11,7 +11,7 @@ const known = (yes: boolean, from: 'list' | 'settings' | 'test' = 'list') => ({ 
 const numbers = (tests: number, right: number): Numbers => ({ tests, right, runs: tests, costUsd: null, ms: null }) as unknown as Numbers
 const model = (name: string, more: Partial<ModelOfCatalogue> = {}): ModelOfCatalogue =>
   ({
-    connection: 'house', model: name, knownAs: null, title: null, writes: 'writes', price: cost('1.00', '5.00'), listed: null, reads: 200_000, answers: null, tools: known(true), pictures: known(true), streams: known(true),
+    connection: 'house', model: name, knownAs: null, title: null, writes: 'writes', price: cost('1.00', '5.00'), perPicture: null, listed: null, reads: 200_000, answers: null, tools: known(true), pictures: known(true), streams: known(true),
     profile: null, ends: null, usedIn: [], notAllowed: null, lacks: [], facts: null, headline: null, results: [], ...more,
   }) as ModelOfCatalogue
 const at = (name: string, labels: string[] = []) => ({ name, kind: 'openai-compatible', labels, at: null }) as ConnectionOfCatalogue
@@ -52,9 +52,10 @@ describe('what somebody asks of a model', () => {
     expect(of(models, { search: 'large nowhere' })).toEqual([[], []])
   })
   test('what makes vectors or puts a list in order stands apart from what writes', () => {
-    const models = [model('writes'), model('vectors', { writes: 'vectors' as never })]
+    const models = [model('writes'), model('vectors', { writes: 'vectors' as never }), model('pictures', { writes: 'pictures' as never, perPicture: '0.04' })]
     expect(of(models)[0]).toEqual(['writes'])
     expect(of(models, { kind: 'search' })[0]).toEqual(['vectors'])
+    expect(of(models, { kind: 'pictures' })[0]).toEqual(['pictures'])
   })
   test('in the order that was asked, and what nobody knows comes last in each', () => {
     const models = [model('a', { price: null, reads: null }), model('b', { price: cost('3', '15'), reads: 8_000, headline: { tests: 10, right: 9, packages: 1, isPart: false } }), model('c', { price: cost('1', '5'), headline: { tests: 100, right: 99, packages: 1, isPart: false } })]
@@ -123,6 +124,7 @@ test('why nobody can choose a model: the rules come first', () => {
   expect(whyNot(model('a', { notAllowed: { labels: [] }, lacks: ['eu'] }))).toBe('not_allowed')
   expect(whyNot(model('a', { lacks: ['eu'] }))).toBe('lacks')
   expect(whyNot(model('a', { writes: 'vectors' as never }))).toBe('search')
+  expect(whyNot(model('a', { writes: 'pictures' as never }))).toBe('pictures')
 })
 test('those that work somewhere and end soon, the next one first', () => {
   const ends = (day: string, state: string) => ({ day, state, isFixed: true, instead: null, from: 'list' }) as never

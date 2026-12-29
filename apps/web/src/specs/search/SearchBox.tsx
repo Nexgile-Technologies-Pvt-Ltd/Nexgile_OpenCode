@@ -20,7 +20,7 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
+import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
@@ -53,7 +53,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
         <KeyBadge projectKey={result.projectKey} />
         {result.programme && <span className="min-w-0 truncate text-caption text-muted-foreground" data-search-programme="">{result.programme}</span>}
         <span className="min-w-0 break-words font-medium [overflow-wrap:anywhere]" data-search-title="">
-          {result.title}
+          {resultTitle(t, result)}
         </span>
         {result.objectType === 'comment' && result.anchor.resolved && <span className="text-label-sm text-foreground/70">{t('specs.search.result.resolved')}</span>}
       </div>

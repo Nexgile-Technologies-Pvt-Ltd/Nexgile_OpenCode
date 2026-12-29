@@ -65,6 +65,8 @@ const Listed = z.object({
     /** Null: nobody knows it any more. */
     name: z.string().nullable(),
   }),
+  /** A model made this picture for an agent. */
+  isDrawn: z.boolean(),
   case: z.object({
     id: Id,
     /** Null: its personal data is deleted. */
@@ -120,9 +122,9 @@ const namesFor = (runtime: Runtime, area: string, files: readonly ListedFile[]) 
 }
 
 function shown(file: ListedFile, who: z.input<typeof Listed>['who'], titles: Titles, mayOpen: boolean): z.input<typeof Listed> {
-  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere } = file
+  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere, isDrawn } = file
   return {
-    id, name, type, size, addedAt, who, package: pkg, personal, sameElsewhere, mayOpen,
+    id, name, type, size, addedAt, who, isDrawn, package: pkg, personal, sameElsewhere, mayOpen,
     case: caseId === null ? null : { id: caseId, key: caseKey, run: runId, isTry },
     workflow: workflow === null ? null : { id: workflow, title: titles.workflow(pkg!, workflow) },
     base: baseId === null ? null : { id: baseId, title: baseTitle },

@@ -29,7 +29,7 @@ const PLAN: StudioTrialPlan = {
 }
 const SENT: StudioTrialRelease = {
   projectId: IDS.created, projectTitle: 'Refunds', releaseId: IDS.user, package: 'refunds', version: '1.0.0', forTests: false, approvedBy: { id: IDS.user, name: 'Olivia Owner' }, isTakenBack: false, askedBy: { id: IDS.user, name: 'Adam Admin' }, askedAt: AT,
-  state: 'active', problem: null, said: null, activeAt: AT, isReplaced: false, answered: ['desk', 'ledgerly'], plan: PLAN,
+  state: 'active', problem: null, said: null, activeAt: AT, isReplaced: false, answered: ['desk', 'ledgerly'], ownData: [], plan: PLAN,
 }
 const TRIAL: StudioTrial = {
   id: IDS.created, state: 'ready', steps: STUDIO_TRIAL_STEPS.map((step) => ({ step, doneAt: AT })), askedBy: { id: IDS.user, name: 'Olivia Owner' }, createdAt: AT, readyAt: AT, place: 'Europe (Frankfurt)', endsAt: AT, limitUsd: '20', spentUsd: '0', version: '1.14.0',
@@ -119,9 +119,28 @@ describe('beside the trial', () => {
     expect(markup).toContain(`href="/o/acme-dev/studio/projects/${IDS.created}/releases?release=${IDS.user}"`)
   })
 
+  test('for a Viewer it is ready too, and not their turn', () => {
+    const markup = card(SENT, { use: false })
+    expect(hows(markup)).toEqual({ signed: 'done', sent: 'done', systems: 'done', ready: 'done' })
+    expect(textOf(markup)).toMatch(/Ready to try \(done\).*Owners, Admins and Editors can open it\./)
+    expect(textOf(markup)).toContain('The release is ready to try.')
+    expect(textOf(markup)).not.toMatch(/your turn|with an example/)
+    expect(has(markup, 'data-way', 'data-way-more')).toEqual([])
+    expect(hows(card({ ...SENT, isTakenBack: true }, { use: false }))).toMatchObject({ ready: 'next' })
+  })
+
   test('released for tests, or by somebody who is gone', () => {
     expect(textOf(card({ ...SENT, forTests: true, approvedBy: null }))).toContain('Released only for tests, which needs no second person')
     expect(textOf(card({ ...SENT, approvedBy: null }))).toContain('Approved by somebody who is not here any more')
+  })
+
+  test('a made-up system that could not hold the data of the test cases: which one, and what that means for an example', () => {
+    const text = textOf(card({ ...SENT, ownData: ['ledgerly'] }))
+    expect(text).toContain('Ledgerly could not take the data of your test cases and has its own. An example may not find what it names.')
+    // it is ready all the same
+    expect(hows(card({ ...SENT, ownData: ['ledgerly'] }))).toEqual({ signed: 'done', sent: 'done', systems: 'done', ready: 'yours' })
+    expect(textOf(card({ ...SENT, ownData: ['desk', 'ledgerly'] }))).toContain('Ledgerly and Help desk could not take the data of your test cases and have their own.')
+    expect(textOf(card(SENT))).not.toContain('could not take')
   })
 
   test('on its way: what it waits for, and nothing to open yet', () => {

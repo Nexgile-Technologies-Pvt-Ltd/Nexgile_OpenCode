@@ -148,6 +148,22 @@ describe('SharePoint', () => {
     expect((await r.of([one(ids[0]!)], NOTHING_KNOWN, signal())).stopped).toBeNull()
   })
 
+  // KBS-8 (#2001)
+  test('files that are broken there: the others are asked about all the same, until too many in a row were broken', async () => {
+    const ids = Array.from({ length: 30 }, (_, i) => library.addFile(`Rules/${i}.md`, 'x'))
+    const broken = [3, 4, 17]
+    for (const at of broken) server.fail({ path: `items/${ids[at]}/permissions`, times: Infinity }, { kind: 'status', status: 500 })
+    const found = await (await readers()).of(ids.map((x) => one(x)), NOTHING_KNOWN, signal())
+    expect([found.stopped?.code, found.files.size, [...found.broken!].toSorted()]).toEqual(['unavailable', 27, broken.map((at) => ids[at]!).toSorted()])
+
+    server.fail({ path: /\/items\/.*\/permissions/, times: Infinity }, { kind: 'status', status: 500 })
+    const none = await (await readers()).of(ids.map((x) => one(x)), NOTHING_KNOWN, signal())
+    expect([none.stopped?.code, none.files.size]).toEqual(['unavailable', 0])
+    // eight are under way when the fifth has failed
+    expect(none.broken!.size).toBeGreaterThanOrEqual(5)
+    expect(none.broken!.size).toBeLessThanOrEqual(12)
+  })
+
   describe('a list', () => {
     const people = () => ['ada', 'mia'].map((name) => graph.person(name, `${name}@fabrikam.test`)) as [FakePerson, FakePerson]
     /** Of each file of the list, 2,000 rows in each. */

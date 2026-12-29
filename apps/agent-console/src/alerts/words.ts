@@ -48,7 +48,7 @@ export interface Rule {
 export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rule as unknown as Rule
 
 /** Here the time says it all, so there is always one. */
-export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 
 const ROLES: Readonly<Record<string, TextKey>> = { operator: 'role.operator', administrator: 'role.administrator', approver: 'role.approver', builder: 'role.builder', auditor: 'role.auditor' }
 /** Those that every area has, in the order in which a form shows them. */
@@ -106,6 +106,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'budget': return when.budget === undefined ? t('alerts.when.budget', { percent: when.percent! }) : t('alerts.when.budget.one', { budget: quoted(texts, when.budget), percent: when.percent! })
     case 'score': return t('alerts.when.score', { score: scoreIn(language, when.under!) })
     case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
+    case 'model_away': return t('alerts.when.model_away')
     case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
     case 'schedule_late': return t('alerts.when.schedule_late')
     case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
@@ -156,6 +157,8 @@ type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
 const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
 const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
 
+const MODEL_SAYS = ['away', 'slow', 'limit', 'refused', 'gone'] as const
+
 /** What was wrong, in one sentence without its end: `orders-old does not answer`, `6.1 % of the runs failed`. */
 export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): string {
   const { t, language } = texts
@@ -174,6 +177,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
     case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    case 'model_away': return t(`alerts.found.model.${MODEL_SAYS.find((one) => one === found.reason) ?? 'away'}`, { model: text('model') })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
     case 'schedule_late': return t('alerts.found.schedule_late', { schedule: typeof found.title === 'string' ? visible(found.title) : text('schedule') })
@@ -272,6 +276,8 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    // it stands there with what the vendor has said, and with the way to the page "Models"
+    case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
   }
 }

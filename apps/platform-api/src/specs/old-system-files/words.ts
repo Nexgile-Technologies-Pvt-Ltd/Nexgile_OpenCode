@@ -44,8 +44,12 @@ export class Words {
       observed: this.t('specs.oldSystemFiles.file.state.observed'),
       without_evidence: this.t('specs.oldSystemFiles.file.state.without_evidence'),
     })[state]
-  /** The state of a rule; of one that rests on something else than code or a screen it says that, and not that nothing is there. */
-  stateOf = (r: Pick<DataRule, 'state' | 'sources'>): string => (r.state === 'without_evidence' && r.sources.length > 0 ? this.t('specs.oldSystemFiles.file.state.withoutCode') : this.state(r.state))
+  /** The state of a rule; of one that was reworded since its code was read, or rests on something else than code or a screen, it says that, and not that nothing is there. */
+  stateOf = (r: Pick<DataRule, 'state' | 'sources' | 'codeRead'>): string =>
+    r.state !== 'without_evidence' ? this.state(r.state) : r.codeRead ? this.t('specs.oldSystemFiles.file.state.reworded') : r.sources.length > 0 ? this.t('specs.oldSystemFiles.file.state.withoutCode') : this.state(r.state)
+  /** What the rule of a difference says by now, when it was reworded after the comparison. */
+  since = (d: Pick<DataDifference, 'today'>, rule: Pick<DataRule, 'text'> | undefined): string =>
+    !d.today.changed ? '' : rule ? this.t('specs.oldSystemFiles.file.rewordedTo', { text: rule.text }) : this.t('specs.oldSystemFiles.file.reworded')
   /** "Knowledge file: 2, Statement: 1" */
   sources = (r: Pick<DataRule, 'sources'>): string => r.sources.map((s) => `${sourceKindWord(s.kind, this.t)}: ${number(s.count)}`).join(', ')
   kind = (kind: DataRule['kind']): string =>
@@ -134,7 +138,10 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   const names = data.areas.slice(0, AREAS).map((a) => a.title)
   const where = choice.areas === null ? '' : `, ${t('specs.oldSystemFiles.file.choice.areas', { count: choice.areas.length, number: number(choice.areas.length), names: `${names.join(', ')}${data.areas.length > AREAS ? ', …' : ''}` })}`
   const refuted = data.rules.filter((r) => r.otherwise.length > 0).length
-  const others = STATES.filter((s) => s !== 'confirmed' && counts.states[s] > 0).map((s) => `${w.state(s)}: ${number(counts.states[s])}`)
+  // counted by what each rule says of itself, so that one that was reworded is not among those without evidence
+  const others = [...Map.groupBy(data.rules.filter((r) => r.state !== 'confirmed'), w.stateOf)]
+    .toSorted(([a, x], [b, y]) => STATES.indexOf(x[0]!.state) - STATES.indexOf(y[0]!.state) || (a < b ? -1 : 1))
+    .map(([state, rules]) => `${state}: ${number(rules.length)}`)
   return [
     line(t('specs.oldSystemFiles.file.head.system'), t('specs.oldSystemFiles.file.head.systemOf', { system: data.system.name, project: data.system.project })),
     line(t('specs.oldSystemFiles.file.head.made'), minute(data.madeAt)),

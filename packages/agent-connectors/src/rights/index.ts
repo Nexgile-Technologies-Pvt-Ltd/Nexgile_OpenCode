@@ -30,7 +30,7 @@ export interface SignedInAs {
   /** The settings name mailboxes beside the one of the account, or for a program (`acts_for`). */
   hasMailboxes?: boolean
 }
-type Needing = Pick<ActionDescription, 'right' | 'right_with'>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'person_only'>>
 
 /** The name that a right has for a program. Null: only a person can have it. */
 export const ofProgram = ({ rights }: Rights, right: string): string | null => {
@@ -38,13 +38,18 @@ export const ofProgram = ({ rights }: Rights, right: string): string | null => {
   return name === undefined ? right : name
 }
 
+/** A program without a person can never do this over there, whatever stands in the input. */
+export const isForPeopleOnly = (app: Rights, { right, right_with: more = {}, person_only: only }: Needing): boolean =>
+  only === true || [right, ...Object.values(more)].every((one) => rightsOf({ right: one }).some((name) => ofProgram(app, name) === null))
+
 /** The fewest rights with which these actions and starts work, by the names that they have for whoever signs in. An id that the system does not have needs none. */
 export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for'>, { actions, starts }: Chosen = { actions: null, starts: null }, { isProgram = false, hasMailboxes = false }: SignedInAs = {}): string[] {
   const of = <One,>(all: Readonly<Record<string, One>>, chosen: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => chosen === null || chosen.has(id)).map(([, one]) => one)
   const used = of(app.actions, actions)
   // somebody has to say which fields the company has added
   const looks = app.fields_of !== undefined && used.some((one) => one.own_fields !== undefined) ? [app.fields_of] : []
-  const all = [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(({ right, right_with: more = {} }: Needing): string[] => {
+  const all = [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(({ right, right_with: more = {}, person_only }: Needing): string[] => {
+    if (isProgram && person_only) return []
     const mailbox = app.acts_for?.field
     const isForMailbox = mailbox !== undefined && Object.hasOwn(more, mailbox)
     return [

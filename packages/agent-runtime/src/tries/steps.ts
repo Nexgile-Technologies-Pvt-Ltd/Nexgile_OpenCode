@@ -260,11 +260,11 @@ export class TrySteps {
         return
       }
       case 'database.asked': {
-        const { system, sql, values, tables, numbers, today, limits } = event
+        const { system, sql, values, tables, numbers, today, limits, example } = event
         const found = toolOf(event.requestKey)
         if (found) found.tool.query = {
           system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(example !== undefined && { example }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
         }
         return
       }

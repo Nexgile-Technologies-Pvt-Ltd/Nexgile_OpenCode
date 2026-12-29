@@ -6,7 +6,7 @@
  * the price only when neither the agent's other work nor the model's entry says it (`agent-jobs/token-price.ts`).
  */
 import type { WordChangeEstimate } from '@nexgile/platform-client'
-import { KNOWN, WRITTEN } from '../agent-jobs/token-price.ts'
+import { ASSUMED, KNOWN, WRITTEN } from '../agent-jobs/token-price.ts'
 import type { WordStep } from './store.ts'
 
 /** Texts of one job, and their characters. Whoever checks a rule reads its code too, so that job gets few. */
@@ -20,8 +20,6 @@ const BESIDES: Readonly<Record<WordStep, number>> = { read: 60, write: 60, check
 const CODE_OF_RULE = 1_500
 const CHARS_OF_TOKEN = 4
 
-/** US dollars for a million tokens of input, while nothing says what the model costs: a small model, and a large one. */
-const ASSUMED = { low: 0.15, high: 3 } as const
 /** The next texts are never quite like the last ones. */
 const WIDTH = 0.2
 

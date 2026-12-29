@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import {
   addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, linesOf, md, menuOf, noWiderThanScreen, openRowMenu, READ_MS, rowAction, rowOf, stripOf,
@@ -409,6 +410,24 @@ test('what one person changes, another one sees without loading the page again',
     await expectNoSeriousViolations(viewer)
     await viewer.locator('[data-knowledge-file-gone]').getByRole('link').click()
     await expect(homeOf(viewer)).toBeVisible()
+  })
+  await test.step('a folder is deleted while somebody else types the name of what goes in it', async () => {
+    for (const [action, asks, name] of [['New page', 'knowledge-note', 'What people told us'], ['New folder', 'knowledge-folder', 'Joiners']] as const) {
+      const folderId = await shop.folder(name)
+      await rowAction(page, name, action)
+      const field = dialogOf(page, asks).locator('[data-knowledge-name]')
+      await field.fill(name)
+      await clientOf(team).call('specs.knowledge.folders.delete', { params: { orgId: team.orgId, folderId } })
+      await expectLines(page, ['Ours', '  Interviews'])
+      // the window stays, with the name
+      team.owner.consoleGuard.allow(/status of 404/)
+      await page.locator('[data-knowledge-name-save]').click()
+      await expect(dialogOf(page, asks).getByRole('alert')).toHaveText(en('specs.knowledge.tree.placeGone', { name }))
+      await expect(field).toHaveValue(name)
+      await page.keyboard.press('Escape')
+      await expect(dialogOf(page, asks)).toHaveCount(0)
+      await expectLines(page, ['Ours', '  Interviews'])
+    }
   })
   expect(await viewer.evaluate(() => document.body.dataset.e2eSame), 'the page was never loaded again').toBe('yes')
 })

@@ -27,6 +27,11 @@ export const OLD_SPEC_DIFFERENCE_LIMITS = {
   places: 5,
   /** Decisions shown at one file. */
   ofFile: 200,
+  /** Characters of what is looked for in them, and how many words of it count. */
+  search: 200,
+  words: 10,
+  /** Documents of today that they are about, as the filter offers them. */
+  documents: 200,
 } as const
 const L = OLD_SPEC_DIFFERENCE_LIMITS
 
@@ -143,6 +148,13 @@ export const OldSpecDifferences = z.strictObject({
   /** Rules that the old files have too, in the same or in other words: they are counted and not shown. */
   same: Count,
   mayDecide: z.boolean(),
+  /**
+   * The documents of today that those of the kind and the state are about, most differences first; `document` null: those about
+   * none. Neither what is searched for nor the chosen document counts here.
+   */
+  documents: z.array(z.strictObject({ document: z.strictObject({ id: Id, title: z.string(), specTitle: z.string().nullable() }).nullable(), count: Count })).max(L.documents + 1),
+  /** How many the query asks for, on all pages. */
+  found: Count,
   /** Those that the query asks for, the largest amounts of money first. */
   differences: z.array(OldSpecDifference).max(L.page),
   nextCursor: z.string().max(200).nullable(),
@@ -152,6 +164,10 @@ export type OldSpecDifferences = z.infer<typeof OldSpecDifferences>
 export const ListOldSpecDifferencesQuery = z.strictObject({
   kind: z.enum(OLD_SPEC_DIFFERENCE_KINDS).optional(),
   state: z.enum(OLD_SPEC_DIFFERENCE_STATES).optional(),
+  /** Each of these words stands in the question, on one of the sides, or in the name of the file or the document. */
+  q: z.string().max(L.search).optional(),
+  /** Those about this document of today; `none`: about none. */
+  document: z.union([Id, z.literal('none')]).optional(),
   cursor: z.string().min(1).max(200).optional(),
 })
 export type ListOldSpecDifferencesQuery = z.input<typeof ListOldSpecDifferencesQuery>

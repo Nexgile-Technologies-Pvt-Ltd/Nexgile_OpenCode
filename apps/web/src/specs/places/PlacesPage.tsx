@@ -19,6 +19,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, featuresPath } from '../paths'
@@ -37,6 +38,7 @@ type Dialog =
   | { kind: 'rename' | 'delete'; place: Column }
 
 const STATES = ['live', 'pilot', 'not_yet', 'off', 'not_planned'] as const
+const MATRIX = { view: 'matrix' } as const
 
 function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
@@ -45,7 +47,7 @@ function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const [data, setData] = useState<Places | null>(null)
   const [problem, setProblem] = useState<PlaceProblem | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [view, setView] = useState<'matrix' | 'places'>('matrix')
+  const [{ view }, setView] = useChoicesInAddress<{ view: 'matrix' | 'places' }>(MATRIX, { view: ['matrix', 'places'] })
   const [done, setDone] = useState<{ text: string; undo: string | null } | null>(null)
   const round = useRef(0)
   const statusLine = useRef<HTMLParagraphElement>(null)
@@ -158,7 +160,7 @@ function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProj
           {data.steps.map((s) => <OpenStep key={s.stepId} step={s} names={matrix.columns.filter((c) => s.places.includes(c.place.id)).map((c) => placeName(c.place, c.n + 1, t))} mayEdit={data.mayEdit} busy={busy} day={day} onAnswer={(answer) => answerStep(s, answer)} />)}
           <div data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border" role="group" aria-label={t('specs.places.view.label')}>
             {(['matrix', 'places'] as const).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} className={`px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`} onClick={() => setView(v)} data-places-view={v}>
+              <button key={v} type="button" aria-pressed={view === v} className={`px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`} onClick={() => setView({ view: v })} data-places-view={v}>
                 {t(v === 'matrix' ? 'specs.places.view.matrix' : 'specs.places.view.places')}
               </button>
             ))}

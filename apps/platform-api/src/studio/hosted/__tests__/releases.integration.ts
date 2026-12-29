@@ -332,7 +332,23 @@ describe('when something fails', () => {
     t.says.push({ ok: true, systems: [{ name: 'desk', ok: true }] })
     await send(id, release.id)
     await settle(id, release.id)
-    expect((await offer(id, release.id)).sent).toMatchObject({ state: 'active', problem: null, answered: ['desk'] })
+    expect((await offer(id, release.id)).sent).toMatchObject({ state: 'active', problem: null, answered: ['desk'], ownData: [] })
+  })
+
+  test('a made-up system that could not hold the data of the test cases has answered, and the step says which it is', async () => {
+    const id = await project('it-tickets')
+    const release = await released(id)
+    t.says.push({ ok: true, systems: [{ name: 'desk', ok: true, ownData: true }] })
+    await send(id, release.id)
+    await settle(id, release.id)
+    expect((await offer(id, release.id)).sent).toMatchObject({ state: 'active', problem: null, answered: ['desk'], ownData: ['desk'] })
+    // one that does not answer is said to be silent, and nothing else
+    const other = await project('it-tickets')
+    const next = await released(other)
+    for (let i = 0; i < 5; i++) t.says.push({ ok: true, systems: [{ name: 'desk', ok: false, ownData: true }] })
+    await send(other, next.id)
+    await settle(other, next.id)
+    expect((await offer(other, next.id)).sent).toMatchObject({ state: 'failed', problem: 'systems', answered: [], ownData: [] })
   })
 
   test('the program that sends it is stopped in the middle: the next one sends it, and nothing is there twice', async () => {

@@ -302,6 +302,10 @@ export async function updatePhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
   await lockPhases(tx, projectId)
   const phase = await readPhase(tx, phaseId)
   if (!phase) throw new ApiError('not_found')
+  const { name, startDate, targetDate, note } = phase
+  if (Object.entries(body.was ?? {}).some(([field, was]) => was !== phase[field as keyof NonNullable<typeof body.was>])) {
+    throw new ApiError('version_conflict', 'Somebody else changed this phase since it was read; nothing was changed.', { details: { name, startDate, targetDate, note } })
+  }
   const start = body.startDate !== undefined ? body.startDate : phase.startDate
   const target = body.targetDate !== undefined ? body.targetDate : phase.targetDate
   if (start && target && target < start) throw invalid('body.targetDate', 'must not be before the start date')

@@ -12,6 +12,7 @@ import { AUTOMATION_LIMITS, type Automation, type AutomationFacts, type Automati
 import { formatDate, formatDateTime, formatDay, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { AlertCard } from '../components/AlertCard'
+import { useOnlyReadWords } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { listSearchOf } from '../differences/list-model'
@@ -366,13 +367,14 @@ export function Lines(p: LinesProps) {
   const { t } = useTranslation()
   const id = useId()
   const { ask, canManage } = p.overview
+  const onlyRead = useOnlyReadWords()
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} flex min-w-0 flex-col px-4 py-4 sm:px-5`} data-automation-lines="">
       <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.lines.title')}</h2>
       <p className="mt-1 text-label-sm text-foreground/75">{t('specs.automations.lines.intro')}</p>
       {!canManage && (
         <p id="automation-lines-ask" className="mt-1 text-label-sm text-foreground/75" data-lines-ask="">
-          {ask.manage.length > 0 ? t('specs.automations.lines.askSomebody', { people: ask.manage.join(', ') }) : t('specs.automations.lines.askNobody')}
+          {onlyRead ?? (ask.manage.length > 0 ? t('specs.automations.lines.askSomebody', { people: ask.manage.join(', ') }) : t('specs.automations.lines.askNobody'))}
         </p>
       )}
       <div role="status" className="text-label-sm" data-lines-said="">

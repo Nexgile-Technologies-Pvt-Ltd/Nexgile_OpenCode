@@ -1,0 +1,13 @@
+# Goes on when somebody says that the order is paid.
+id: hears
+title: Wait for the payment
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input: { type: object, properties: { order: { type: string, maxLength: 200 } }, required: [order] }
+output: { paid: "${steps.paid.output.amount}" }
+steps:
+  - { id: paid, title: The payment, kind: wait, event: order-paid, key: "${input.order}", deadline: 1h, output: { type: object, properties: { amount: { type: string } }, required: [amount] } }
+  - { id: over, title: Over, kind: end, result: paid }
+deadline: 1d

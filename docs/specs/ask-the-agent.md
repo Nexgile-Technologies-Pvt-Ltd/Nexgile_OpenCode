@@ -530,7 +530,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
   note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
-  suggestions, one per top-level section, that you accept or reject like any other. A spec gets the text in its first
+  suggestions, one per top-level section, and one for each requirement of a spec's requirements, that you accept or reject like any other. A spec gets the text in its first
   document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
   with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
   placeholders beside them; the spec's other documents start as usual. A system design document starts with its
@@ -601,7 +601,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   proposal changes after the agent proposed it, so nothing was changed. Ask the agent again."
   ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
-A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
+A move and a deletion first open a dialog naming the item and saying what follows (a spec or a document can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
 deleting a spec, a document or a work item needs a project Admin or Owner, a rename or a new document an Editor, a note
 someone who may manage the project's knowledge files. The agent cannot propose what you could not do yourself, and a
@@ -963,6 +963,9 @@ Over the text of the answer you see:
 The list is changed in place and does not move what you read: the panel follows the answer only when you were at its end, and
 while you write the next question the question box stays where it is. When the answer is finished, the list and the steps are folded into one
 line ("9 steps, 17 s"), which opens both again. What you open or fold stays so, also after a reload, on this device.
+When the agent tried to write something, such as a suggestion or a new page, and it never worked, "Nothing was written" stands under
+the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** puts your
+question back into the box.
 
 - **The connection breaks**: "Connecting again…" in place of "The agent is answering…"; the agent goes on meanwhile. What happened is
   fetched when the connection is back.

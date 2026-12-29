@@ -20,6 +20,7 @@ import { SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareSystemsPath } from '../paths'
 import { ComparisonTable } from './ComparisonTable'
+import { JobTrouble } from '../agent/JobTrouble'
 import { compareProblem, exportPath, isAtWork, jobFailure, titleOf } from './model'
 import { FeatureOf, LINK, once, usePress, useRead, useWhileAtWork } from './parts'
 
@@ -64,6 +65,7 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" role="status" data-compare-job={c.job?.status ?? 'none'}>
           {running && <p>{t('specs.compareSystems.one.running')}</p>}
           {failure && <p className="text-destructive wrap-anywhere" data-compare-failed={c.job?.errorCode ?? ''}>{t(failure)}</p>}
+          {c.job?.status === 'failed' && <JobTrouble projectId={c.job.projectId} errorCode={c.job.errorCode} at={c.job.at} />}
           {c.comparedAt ? (
             <p className="text-foreground/70">{c.comparedByName ? t('specs.compareSystems.one.comparedBy', { name: c.comparedByName, date: formatDate(c.comparedAt, { locale }) }) : t('specs.compareSystems.one.comparedOn', { date: formatDate(c.comparedAt, { locale }) })}</p>
           ) : (

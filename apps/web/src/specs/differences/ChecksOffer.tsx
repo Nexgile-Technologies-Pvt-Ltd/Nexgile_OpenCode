@@ -224,7 +224,7 @@ function Check({ id, name, isOn, isOnAlready, month, onChange, t }: { id: string
 }
 
 /** Null while it is worked out; `unknown` when nobody could. */
-function useCost(client: SpecsClient, orgId: string, projectId: string, isWanted: boolean): DifferenceChecksCost | 'unknown' | null {
+export function useCost(client: SpecsClient, orgId: string, projectId: string, isWanted: boolean): DifferenceChecksCost | 'unknown' | null {
   const [cost, setCost] = useState<{ of: string; is: DifferenceChecksCost | 'unknown' } | null>(null)
   const of = `${orgId}:${projectId}`
   useEffect(() => {
@@ -247,7 +247,7 @@ export function monthOf(cost: DifferenceChecksCost, wants: { pullRequests: boole
   return parts.reduce<number | null>((sum, { usd: one }) => (sum === null || one === null ? null : sum + one), 0)
 }
 
-function Cost({ cost, wants, asksMerges, t }: { cost: DifferenceChecksCost | 'unknown' | null; wants: { pullRequests: boolean; merges: boolean }; asksMerges: boolean; t: T }) {
+export function Cost({ cost, wants, asksMerges, t }: { cost: DifferenceChecksCost | 'unknown' | null; wants: { pullRequests: boolean; merges: boolean }; asksMerges: boolean; t: T }) {
   if (cost === null) return <p className="text-foreground/75" data-checks-cost="loading">{t('specs.differences.offer.cost.loading')}</p>
   const month = cost === 'unknown' ? null : monthOf(cost, wants)
   const first = cost !== 'unknown' && wants.merges && asksMerges ? cost.first : null

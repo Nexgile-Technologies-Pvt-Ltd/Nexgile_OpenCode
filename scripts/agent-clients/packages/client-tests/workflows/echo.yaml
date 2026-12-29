@@ -1,0 +1,48 @@
+# Gives back what it got. Many of the fields are words of a language, so that a library that makes names of them is found out.
+id: echo
+title: Give it back
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input:
+  type: object
+  properties:
+    order: { type: string, maxLength: 200 }
+    amount: { type: string, format: decimal }
+    due: { type: string, format: date-time }
+    day: { type: string, format: date }
+    pieces: { type: integer, minimum: 1 }
+    class: { type: string }
+    def: { type: string }
+    event: { type: string }
+    from: { type: string }
+    import: { type: string }
+    namespace: { type: string }
+    None: { type: string }
+    params: { type: string }
+    public: { type: string }
+    lines:
+      type: array
+      maxItems: 100
+      items: { type: object, properties: { sku: { type: string }, price: { type: string, format: decimal } }, required: [sku] }
+  required: [order]
+output:
+  order: ${input.order}
+  amount: ${input.amount}
+  due: ${input.due}
+  day: ${input.day}
+  pieces: ${input.pieces}
+  class: ${input.class}
+  def: ${input.def}
+  event: ${input.event}
+  from: ${input.from}
+  import: ${input.import}
+  namespace: ${input.namespace}
+  None: ${input.None}
+  params: ${input.params}
+  public: ${input.public}
+  lines: ${input.lines}
+steps:
+  - { id: over, title: Over, kind: end, result: given-back }
+deadline: 1d

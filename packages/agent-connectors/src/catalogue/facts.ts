@@ -2,10 +2,10 @@
 import type { AppActionFacts, AppFacts, AppStartFacts, OwnFieldsFacts } from '@nexgile/agent-spec/apps'
 import { type ActionDescription, type AppDescription, isList, type OwnFields, rightsOf, type StartDescription } from '../schema/index.ts'
 
-const ownFacts = ({ of, input, output, is_new: isNew, filled }: OwnFields): OwnFieldsFacts => ({
-  of, ...(input !== undefined && { input }), ...(output !== undefined && { output }), ...(isNew && { isNew }), ...(filled && { filled }),
+const ownFacts = ({ of, input, output, is_new: isNew, filled }: OwnFields, byName: boolean): OwnFieldsFacts => ({
+  of, ...(byName && 'field' in of && { byName }), ...(input !== undefined && { input }), ...(output !== undefined && { output }), ...(isNew && { isNew }), ...(filled && { filled }),
 })
-const actionFacts = (action: ActionDescription, rights: AppDescription['rights']): AppActionFacts => ({
+const actionFacts = (action: ActionDescription, { rights, fields_of: reader }: AppDescription): AppActionFacts => ({
   version: action.version,
   title: action.title.en,
   changes: action.changes,
@@ -15,7 +15,7 @@ const actionFacts = (action: ActionDescription, rights: AppDescription['rights']
   undo: action.undo ?? null,
   input: action.input,
   output: action.output,
-  ...(action.own_fields && { own: ownFacts(action.own_fields) }),
+  ...(action.own_fields && { own: ownFacts(action.own_fields, reader?.by_name === true) }),
   rights: rightsOf(action).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 const startFacts = (start: StartDescription, rights: AppDescription['rights']): AppStartFacts => ({
@@ -29,6 +29,6 @@ const startFacts = (start: StartDescription, rights: AppDescription['rights']): 
 export const factsOf = (app: AppDescription): AppFacts => ({
   name: app.name,
   access: app.sign_in.consent ? ['itself', 'person'] : ['itself'],
-  actions: Object.fromEntries(Object.entries(app.actions).map(([id, action]) => [id, [action, ...(app.older?.[id] ?? [])].map((one) => actionFacts(one, app.rights))])),
+  actions: Object.fromEntries(Object.entries(app.actions).map(([id, action]) => [id, [action, ...(app.older?.[id] ?? [])].map((one) => actionFacts(one, app))])),
   starts: Object.fromEntries(Object.entries(app.starts ?? {}).map(([id, start]) => [id, [start, ...(app.older_starts?.[id] ?? [])].map((one) => startFacts(one, app.rights))])),
 })

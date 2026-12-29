@@ -31,6 +31,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
 import { seesLess } from '../permissions'
@@ -218,14 +219,12 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
   )
 }
 
-const searchNow = () => (typeof window === 'undefined' ? '' : window.location.search)
-
 export function Points({ org, project, client, view = null }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; view?: PointView }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
-  const [filters, setFilters] = useState<PointFilters>(() => pointFiltersOf(searchNow(), view))
+  const [filters, setFilters] = useInAddress((search) => pointFiltersOf(search, view), pointFiltersSearch)
   const [list, setList] = useState<PointsList>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
   const reads = useRef(0)
@@ -261,15 +260,6 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   }, [read])
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void read(true))
 
-  useEffect(() => {
-    const url = `${window.location.pathname}${pointFiltersSearch(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [filters])
-  useEffect(() => {
-    const onPop = () => setFilters(pointFiltersOf(searchNow(), view))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [view])
 
   async function more() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return

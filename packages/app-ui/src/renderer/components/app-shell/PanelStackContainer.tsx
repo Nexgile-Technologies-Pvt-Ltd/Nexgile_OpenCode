@@ -37,6 +37,7 @@ import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react
 import { flushSync } from 'react-dom'
 import { useAtomValue } from 'jotai'
 import { FlipOnChange, cancelFlip, cancelSlideOut, playSlideX, SPRING, type FlipTarget } from '@nexgile/ui/motion'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { cn } from '@/lib/utils'
 import { useToastAnchor } from '@/components/ui/sonner'
 import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
@@ -157,7 +158,7 @@ export function PanelStackContainer({
       requestAnimationFrame(() => {
         scrollRef.current?.scrollTo({
           left: scrollRef.current.scrollWidth,
-          behavior: 'smooth',
+          behavior: slideThere(),
         })
       })
     }

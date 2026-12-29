@@ -148,6 +148,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
             </section>
             {!isFirst && beside}
           </div>
+          <p className="text-label text-secondary xl:col-span-2">{t('models.zone', { zone: data.timeZone })}</p>
         </div>
       )}
     </Page>

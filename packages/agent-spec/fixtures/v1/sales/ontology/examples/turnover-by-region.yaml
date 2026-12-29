@@ -1,0 +1,11 @@
+id: turnover-by-region
+title: Turnover by region
+description: The regions with the most turnover come first.
+question: Which countries brought us the most turnover last quarter?
+also: [Where did we sell the most in the last three months?]
+query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+state: approved
+source: { kind: person, ref: Olivia Owner, quote: This answer was right. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

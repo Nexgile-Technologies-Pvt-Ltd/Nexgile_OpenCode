@@ -64,6 +64,17 @@ describe('the sides', () => {
     expect(render(<SideCards difference={difference({ places: [requirement(), code({ code: { ...code().code!, unread: null } })] })} />)).not.toContain('data-difference-unread')
   })
 
+  test('the words a passage comes from stand on its card, with the way to their file: the code may not know of them yet', () => {
+    const named = { name: 'Weekly, 28 December.md', quote: 'From now on a basket is kept for <b>21</b> days.', at: '2026-12-28T09:00:00.000Z', fileId: PROJECT_ID }
+    const html = render(<SideCards difference={difference({ places: [requirement({ named }), design(), code()] })} />)
+    expect(cards(html)[0]).toContain('It comes from these words: From now on a basket is kept for <b>21</b> days. Weekly, 28 December.md , named on Dec 28, 2026')
+    expect(html).not.toContain('<b>21')
+    expect(html.match(/data-difference-named/g)).toHaveLength(1)
+    // a statement has no name and no file
+    const said = render(<SideCards difference={difference({ places: [requirement({ named: { ...named, name: null, fileId: null } }), code()] })} />)
+    expect(cards(said)[0]).toContain('</b> days. named on Dec 28, 2026')
+  })
+
   test('words that look like markup stay words', () => {
     const html = view(difference({ places: [requirement({ says: '<img src=x onerror=alert(1)> 90 days' }), code({ says: 'if (a < b && c > 60) {}' })], pullRequest: { ...difference().pullRequest!, title: '<b>big</b>' } }))
     expect(html).not.toContain('<img')
@@ -102,9 +113,12 @@ describe('the answers', () => {
     const odd = answers(view(difference({ places: [requirement(), design({ value: '30 days' }), code({ value: '90 days' })] })))
     expect(odd[0]).toContain('The agent suggests the change in the design, and')
     expect(odd[0]).toEndWith('Change the design')
-    expect(odd[1]).toContain('The requirement and the code have to change. Makes a bug for the code')
-    // the bug is for the code, and a design has no criterion that a test could check
-    expect(odd[1]).toEndWith('gives it to Mia Member. Change the others Send it to Cowork now')
+    // the bug is for the code alone, so the requirement gets its suggestion beside it; a design has no criterion that a test could check
+    expect(odd[1]).toEndWith('Makes a bug for the code that holds what each side says, and gives it to Mia Member. The agent suggests the change in the requirement, and in the other documents and tests that say the same. Nothing changes until somebody accepts it. Change the others Send it to Cowork now')
+    // for a guest the agent does not start, and who had agreed is asked again
+    const agreed = { by: EDDIE, at: AT, others: 0 }
+    const later = answers(view(difference({ places: [requirement({ value: '21 days' }), design({ agreed }), code()], plan: plan({ suggests: false }) })))
+    expect(later[0]).toContain('Somebody who works in the whole project then lets the agent suggest the change in the design. Eddie Editor is asked to agree again.')
   })
 
   const follows = (o: Partial<Difference>) => answers(view(difference(o)))
@@ -144,7 +158,7 @@ describe('the answers', () => {
 
   test('open again: why, above the answers; also for who only reads', () => {
     const again = (by: NonNullable<Difference['openedAgain']>['by'], problem: string | null = null) => textOf(view(difference({ openedAgain: { by, at: AT, problem }, may: NOTHING })))
-    expect(again('item')).toMatch(/It is open again: the bug for it was closed, and the code still says something else \(.+2026.*\)\./)
+    expect(again('item')).toMatch(/It is open again: the bug for it was closed, and the sides still say different things \(.+2026.*\)\./)
     expect(again('suggestions')).toContain('the suggestions for the documents were decided, and the sides still say different things')
     for (const by of ['person', 'check', 'code', 'text'] as const) expect(again(by)).toMatch(/open(ed it)? again/)
     // one answer for several was given, and the agent could not suggest anything for this one
@@ -252,6 +266,9 @@ describe('after an answer', () => {
     const d = difference({ state: 'code_wrong', waits: false, decision: decision(1), item: bug('in_progress'), test: { id: PROJECT_ID, key: 'TC-3', title: 'A basket is there after 89 days', status: 'draft' } })
     expect(said(d).slice(3)).toEqual(['The bug for it: SHOP-41 Keep a basket for 90 days (In progress)', 'The draft of a test for it: TC-3 A basket is there after 89 days'])
     expect(view(d)).toContain('href="/o/acme/specs/SHOP/tests/cases/3"')
+    // another document says the old thing too: it ends when all of them say the same
+    const both = { ...d, places: [requirement({ value: '21 days' }), design(), code()] }
+    expect(said(both)[2]).toBe('The design and the code have to change. The question ends by itself when the code and the documents say the same.')
     expect(said({ ...d, test: { ...d.test!, status: 'active' } }).at(-1)).toStartWith('The test for it: TC-3')
     expect(said({ ...d, item: null, test: null }).at(-1)).toBe('There is no bug for it yet.')
     expect(said({ ...d, item: null, test: null, beforeMerge: true }).at(-1)).toBe('This starts when the pull request is merged.')
@@ -324,7 +341,19 @@ describe('after an answer', () => {
       expect(section(wrong({ left: [{ document: requirement().document!, why: '', isRequirement: true }] }))).toEndWith('The agent left these as they are: Saved basket › Requirements : This requirement says the old thing too. A requirement is not changed together with others, so decide it by itself.')
     })
 
-    test('it is not there after another answer', () => {
+    test('beside the bug for the code: the documents that say the old thing too, and "Try again" that makes no second bug', () => {
+      const beside = (o: Parameters<typeof changes>[0], again: boolean) => difference({ state: 'code_wrong', waits: false, decision: decision(1), item: bug(), may: { ...NOTHING, again }, changes: changes(o) })
+      expect(section(beside({}, false))).toStartWith('The change in the documents 3 suggestions wait for a decision.')
+      const failed = beside({ status: 'failed', problem: 'feature_disabled', waiting: 0 }, true)
+      expect(section(failed)).toEndWith('Try again')
+      expect(view(failed)).not.toContain('data-difference-make-bug')
+      // no bug yet: that comes first, with its own button
+      const none = view({ ...failed, item: null })
+      expect(none).toContain('data-difference-make-bug')
+      expect(none).not.toContain('data-changes-again')
+    })
+
+    test('it is not there where the code alone was wrong', () => {
       expect(view(difference({ state: 'code_wrong', waits: false, decision: decision(1), item: bug() }))).not.toContain('data-difference-changes')
       expect(view(difference())).not.toContain('data-difference-changes')
     })

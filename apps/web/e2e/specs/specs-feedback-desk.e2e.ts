@@ -370,7 +370,7 @@ test('FDB-2: what changes while the page is open: a message arrives, the item is
 })
 
 test('FDB-2: messages are dragged onto a theme, moved with the menu, several at once, declined and taken out, each with Undo; one that somebody changed meanwhile stays', async ({ browser, specsTeam }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(280_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const d = await deskOf(team, 'DSM', { [EDITOR]: 'editor' })
   const { orgId } = team
@@ -398,8 +398,11 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(notice(page)).toHaveText(en('specs.feedback.desk.move.undone_one', { count: 1 }))
   await expect(newLine(page, first!.key)).toBeVisible()
   expect(await stored(first!)).toEqual([null, 'new'])
-  await page.locator('[data-desk-dismiss]').click()
-  await expect(notice(page)).toHaveCount(0)
+  // it goes by itself, but not from under the pointer
+  await notice(page).hover()
+  await holds(() => notice(page).count(), 1, 12_000, 'the notice under the pointer')
+  await themeLine(page, pay.key).hover()
+  await expect(notice(page)).toHaveCount(0, { timeout: 12_000 })
 
   // let go beside every theme: nothing happens
   const line = (await newLine(page, first!.key).boundingBox())!
@@ -424,8 +427,23 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   expect(await stored(fourth!)).toEqual([basket.key, 'triaged'])
 
   // several at once into a new theme; one of them was changed by somebody else after the page showed it
-  await newLine(page, first!.key).hover()
-  await page.locator(`[data-desk-choose="${first!.key}"]`).check()
+  // "Choose several" shows the boxes in all rows before anybody is at one of them (QAL-1), and takes them away again
+  const several = page.locator('[data-desk-choose-several]')
+  const box = page.locator(`[data-desk-choose="${first!.key}"]`)
+  const isShown = () => box.evaluate((el) => getComputedStyle(el).opacity)
+  await page.mouse.move(2, 2)
+  await several.focus()
+  expect(await isShown()).toBe('0')
+  await several.press('Enter')
+  await expect(several).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(isShown).toBe('1')
+  await expectNoSeriousViolations(page)
+  await several.press('Enter')
+  await expect(several).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(isShown).toBe('0')
+  await several.press('Enter')
+  await box.check()
+  await expect(several).toHaveCount(0)
   await page.locator(`[data-desk-choose="${second!.key}"]`).check()
   await page.locator(`[data-desk-choose="${third!.key}"]`).check()
   await expect(page.locator('[data-desk-chosen="3"]')).toBeVisible()
@@ -442,11 +460,15 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await page.locator('[data-desk-move-give]').click()
   await expect(notice(page)).toContainText(en('specs.feedback.desk.move.conflicts_one', { count: 1 }))
   await expect(notice(page)).toHaveAttribute('data-desk-moved', '1')
+  await holds(() => notice(page).count(), 1, 12_000, 'the notice that one was not moved')
+  await page.locator('[data-desk-dismiss]').click()
+  await expect(notice(page)).toHaveCount(0)
   const made = (await d.client.call('specs.themes.list', { params: { orgId, projectId: d.projectId }, query: {} })).items.find((t) => t.title === 'Other ways to pay')!
   expect(await stored(first!)).toEqual([made.key, 'triaged'])
   expect(await stored(second!)).toEqual([null, 'triaged'])
   await expect(newLine(page, second!.key)).toHaveCount(0)
   await expect(page.locator('[data-desk-chosen]')).toHaveCount(0)
+  await expect(page.locator('[data-desk-choose-several][aria-pressed="true"]')).toHaveCount(0)
   await expect(themeLine(page, made.key)).toBeVisible()
 
   // declined, and back
@@ -545,7 +567,7 @@ test('FDB-2: a Viewer reads and decides nothing; for a guest of a part of the pr
   const viewer = team.people[VIEWER]!.page
   await openTheme(viewer, d, theme.key, '')
   await expect(viewer.locator('[data-desk-read-only]')).toHaveText(en('specs.feedback.desk.readOnly'))
-  await expect(viewer.locator('[data-desk-answers], [data-desk-again], [data-desk-ask], [data-desk-choose], [data-desk-new-menu], [data-desk-grip]')).toHaveCount(0)
+  await expect(viewer.locator('[data-desk-answers], [data-desk-again], [data-desk-ask], [data-desk-choose], [data-desk-choose-several], [data-desk-new-menu], [data-desk-grip]')).toHaveCount(0)
   await expect(viewer.locator('[data-desk-new]')).toHaveCount(1)
   await viewer.locator(`[data-desk-theme-menu="${theme.key}"]`).click()
   await expect(viewer.locator('[data-desk-action]')).toHaveCount(2)

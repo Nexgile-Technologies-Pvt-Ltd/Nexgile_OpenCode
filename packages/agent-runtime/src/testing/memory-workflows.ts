@@ -10,6 +10,7 @@ import {
 import { spelled } from '../ledger/key.ts'
 import { chooseOthers } from '../others/index.ts'
 import { sameCall } from '../runs/inner-runs.ts'
+import { MadeUpPictures } from '../pictures/index.ts'
 import type { Store } from '../store/index.ts'
 import { ManualClock, turn } from './manual-clock.ts'
 import { MemoryEngine, type RunEnd } from './memory-engine.ts'
@@ -122,6 +123,7 @@ export class MemoryWorkflows {
       sources: this.sources,
       files: this.files,
       writtenFiles: this.writtenFiles,
+      pictureModels: new MadeUpPictures(),
       memory: this.memory,
       kept: this.kept,
       record: this.record,

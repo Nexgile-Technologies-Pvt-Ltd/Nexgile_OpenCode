@@ -214,7 +214,7 @@ export function WhatNext(props: WhatNextProps) {
           {canTriage && !isArchived && !asks && (
             <div className="flex flex-wrap gap-2 pt-1">
               {item && isStartable && <PrimaryButton className="min-h-9 text-label-sm pointer-coarse:min-h-11" onClick={() => onStart(item.key)} data-desk-start="">{t('specs.feedback.desk.decision.start')}</PrimaryButton>}
-              {isBuilt && onMark && <PrimaryButton className="min-h-9 text-label-sm pointer-coarse:min-h-11" onClick={onMark} data-desk-mark-built="">{t('specs.feedback.desk.connected.markLive')}</PrimaryButton>}
+              {isBuilt && onMark && <PrimaryButton className="min-h-9 text-label-sm pointer-coarse:min-h-11" onClick={onMark} aria-describedby={`${id}-mark`} data-desk-mark-built="">{t('specs.feedback.desk.live.mark.title')}</PrimaryButton>}
               <SecondaryButton
                 className="min-h-9 text-label-sm pointer-coarse:min-h-11"
                 onClick={() => {
@@ -225,6 +225,7 @@ export function WhatNext(props: WhatNextProps) {
               >{t('specs.feedback.desk.decision.again')}</SecondaryButton>
             </div>
           )}
+          {isBuilt && onMark && !asks && <p id={`${id}-mark`} className="text-secondary" data-desk-mark-first="">{t('specs.feedback.desk.live.mark.first')}</p>}
         </div>
       )}
 

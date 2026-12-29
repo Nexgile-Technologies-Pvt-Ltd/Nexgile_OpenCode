@@ -7,7 +7,7 @@ import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from 
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
-import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, whoseTurn } from './model'
+import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
 
 const NEXT_KEYS = {
   sort: {
@@ -39,7 +39,7 @@ export function inCard(sentences: readonly string[]): { text: string; below: str
 /** What people do with the documents of a run, before the steps after it can begin. */
 const AWAITED: ReadonlyArray<OldSystemStep['reason']> = ['documents_to_review', 'texts_to_accept']
 
-export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo, onShow, onAuto }: {
+export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAcceptAll, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
   mayStart: boolean
   /** Says what the steps may cost when they go on by themselves. */
@@ -48,12 +48,14 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
   userId?: string
   /** Where the text of the first new document is read and accepted; the bar there goes on to the next one. */
   acceptHref: string | null
+  /** Accepts the text of all of them, once the person has said yes to the numbers; undefined for who may not. */
+  onAcceptAll?: (() => Promise<void>) | undefined
   /** Does what is next, or opens the question what it may cost. */
   onGo(next: OldSystemNext): Promise<void> | void
   onShow(step: OldSystemStepName): void
   onAuto(): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { next, auto, steps } = system
   const goesOn = auto !== null && auto.error === null
   // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
@@ -87,6 +89,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
       )
     }
     const { text, below } = inCard(sentences)
+    const whole = wholeWords(system, t, i18n.language || 'en')
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
         <AlertCard
@@ -97,6 +100,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
           {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
         />
         {below !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-more="">{below}</p>}
+        {whole !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-whole="">{whole}</p>}
         {autoLine}
       </div>
     )
@@ -107,7 +111,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
     const why = reasonWords(waits, userId)
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${waits.step} waits`}>
-        <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={waits.reason === 'texts_to_accept' && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} />
+        <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={waits.reason === 'texts_to_accept' && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} {...(waits.reason === 'texts_to_accept' && acceptHref && onAcceptAll ? { quiet: { label: t('specs.suggestions.dock.acceptAll'), onPress: onAcceptAll } } : {})} />
         {autoLine}
       </div>
     )

@@ -53,6 +53,8 @@ export interface AreaFile {
   field: string | null
   step: string | null
   template: string | null
+  /** A picture that a model has made for an agent (FIL-6). */
+  isDrawn: boolean
   runId: string | null
   caseId: string | null
   /** Null: there is no case, or its key is deleted. */
@@ -151,14 +153,14 @@ export async function getAreaFiles(tx: AreaTx, ids: readonly string[]): Promise<
   const sql = sqlOf(tx)
   const rows = await sql<Row>`
     with wanted as materialized (select id, place from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) with ordinality as w (id, place)), found as materialized (
-      select w.place, f.id, null as question, f.state, f.name, f.type, f.size, f.digest, f.added_at, f.given_as, f.given_by, false as is_outside, f.field, f.step, f.template, f.run_id, f.case_id, f.base_id, f.until, f.personal
+      select w.place, f.id, null as question, f.state, f.name, f.type, f.size, f.digest, f.added_at, f.given_as, f.given_by, false as is_outside, f.field, f.step, f.template, f.drawn is not null as is_drawn, f.run_id, f.case_id, f.base_id, f.until, f.personal
       from wanted w join files f on f.area_id = ${tx.area} and f.id = w.id
       union all
-      select w.place, f.id, f.question_id, f.state, f.name, f.type, f.size, f.digest, f.added_at, 'person', f.person_id, f.outside_id is not null, f.field, null, null, q.run_id, r.case_id, null, null, f.personal
+      select w.place, f.id, f.question_id, f.state, f.name, f.type, f.size, f.digest, f.added_at, 'person', f.person_id, f.outside_id is not null, f.field, null, null, false, q.run_id, r.case_id, null, null, f.personal
       from wanted w join question_files f on f.area_id = ${tx.area} and f.id = w.id join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     )
     select f.id, f.question, f.state, case when f.name <> '[deleted]' or f.state <> 'gone' then f.name end as name, f.type, f.size::float8 as size, f.added_at as "addedAt", f.given_as as "givenAs", f.given_by as giver, f.is_outside as "isOutside",
-      f.field, f.step, f.template, f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
+      f.field, f.step, f.template, f.is_drawn as "isDrawn", f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
       f.until, ends.at as "endedAt", r.ended_at as "runEndedAt", l.keep_files_days as "packageDays", f.case_id is not null and case_is_held(${tx.area}, f.case_id) as "isHeld", to_jsonb(f.personal)::text as personal, twins.count::int as "sameElsewhere"
     from found f
       left join runs r on r.area_id = ${tx.area} and r.id = f.run_id

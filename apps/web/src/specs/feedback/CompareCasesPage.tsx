@@ -15,6 +15,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { themePath } from '../paths'
 import { CASE_FIELD_KEYS, CASE_FIELD_ORDER, CASE_SORT_KEYS, CASE_STATE_KEYS, comparedCases, compareFiltersOfSearch, searchOfCompare, unitsDiffer, type CompareFilters } from './case-model'
@@ -129,11 +130,10 @@ export function CompareCasesView({ orgSlug, projectKey, cases, filters, problem,
   )
 }
 
-const readSearch = (): string => (typeof window === 'undefined' ? '' : window.location.search)
 
 function CompareController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [filters, setFilters] = useState<CompareFilters>(() => compareFiltersOfSearch(readSearch()))
+  const [filters, setFilters] = useInAddress(compareFiltersOfSearch, searchOfCompare)
   const [cases, setCases] = useState<readonly ThemeCaseSummary[] | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const read = useRef(0)
@@ -155,11 +155,6 @@ function CompareController({ org, project, client }: { org: CurrentOrg; project:
   useEffect(() => {
     void load()
   }, [load])
-  // the address follows the choice and the order (no history entry)
-  useEffect(() => {
-    const url = `${window.location.pathname}${searchOfCompare(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [filters])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={t('specs.cases.compare.heading')}>

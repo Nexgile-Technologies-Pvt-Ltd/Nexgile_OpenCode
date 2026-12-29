@@ -65,9 +65,9 @@ describe('where a step leads', () => {
     expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] })
     expect(to('code')?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
     expect(to('requirement')).toEqual({ href: '/o/acme/specs/SHOP/new', controls: ['[data-change-form] textarea'] })
-    expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design' })
-    expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items' })
-    expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items' })
+    expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design', controls: ['[data-map-empty] [data-piece-action="main"]', '[data-map-add-button]'] })
+    expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-place-empty] [data-piece-action="main"]'] })
+    expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-next-item]', '[data-next-way]', '[data-place-empty] [data-piece-action="main"]'] })
   })
 
   test('to what is there already: the text with the first sentence for the agent, the button that makes the work items, the item to build', () => {

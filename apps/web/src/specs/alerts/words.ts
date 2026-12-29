@@ -7,7 +7,7 @@ import type { AlertKind } from '../components/AlertCard'
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** The order of the server among the other cards of a page, all of which ask the person something. */
-export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, untested: 61, source_changed: 59, summary_behind: 58.5, design_behind: 58, ready: 45 }
+export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, value_elsewhere: 61.5, untested: 61, source_changed: 59, summary_behind: 58.5, design_behind: 58, ready: 45 }
 /** The one that a link leads to comes before all that do not stop the person. */
 export const ASKED_WEIGHT = 79
 
@@ -15,6 +15,7 @@ export const LOOKS: Readonly<Record<PageAlertKind, AlertKind>> = {
   difference: 'warning',
   contradiction: 'warning',
   flags: 'question',
+  value_elsewhere: 'warning',
   untested: 'warning',
   source_changed: 'info',
   summary_behind: 'warning',
@@ -33,6 +34,7 @@ export const KIND_KEYS: Readonly<Record<PageAlertKind, string>> = {
   difference: 'specs.alerts.kind.difference',
   contradiction: 'specs.alerts.kind.contradiction',
   flags: 'specs.alerts.kind.flags',
+  value_elsewhere: 'specs.alerts.kind.valueElsewhere',
   untested: 'specs.alerts.kind.untested',
   source_changed: 'specs.alerts.kind.sourceChanged',
   summary_behind: 'specs.alerts.kind.summaryBehind',
@@ -66,6 +68,18 @@ export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate)
       return { title: t('specs.alerts.contradiction.title', { count }), text: alert.question ?? t('specs.alerts.whichIsRight') }
     case 'flags':
       return { title: t('specs.alerts.flags.title', { count }), text: t('specs.alerts.flags.text', { kinds: list(alert.kinds.map((k) => t(FLAG_KEYS[k.kind], { count: k.count }))) }) }
+    case 'value_elsewhere': {
+      const { rule, was, now, others, places } = alert
+      const names = places.map((p) => (p.on === 'design' ? t('specs.alerts.valueElsewhere.design', { title: p.name }) : p.name))
+      const said = now === null ? t('specs.alerts.valueElsewhere.gone', { rule, was }) : t('specs.alerts.valueElsewhere.changed', { rule, now })
+      // with several rules `count` holds the places of them all: how many are left out is known for one rule only
+      const more = others > 0 ? 0 : count - places.length
+      const where = more > 0 ? t('specs.alerts.valueElsewhere.more', { places: names.join(', '), count: more }) : t('specs.alerts.valueElsewhere.places', { places: list(names) })
+      return {
+        title: others > 0 ? t('specs.alerts.valueElsewhere.titleSeveral', { count }) : t('specs.alerts.valueElsewhere.title', { count, was }),
+        text: [said, where, ...(others > 0 ? [t('specs.alerts.valueElsewhere.others', { count: others })] : [])].join(' '),
+      }
+    }
     case 'untested': {
       const more = count - alert.criteria.length
       return {

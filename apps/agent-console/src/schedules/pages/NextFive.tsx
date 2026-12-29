@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { clockAt, shortDay } from '../words.ts'
+import { clockAt, shortDay } from '../clock.ts'
 
 export type Look = Answer<'schedules.look'>
 

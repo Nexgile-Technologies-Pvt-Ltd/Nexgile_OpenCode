@@ -11,6 +11,9 @@ import { FINAL_RUN_STATES, type RunFilter, type RunState, type StarterKind } fro
 /** The runs with an error, as the list of the Console has always had them. */
 export const BAD_RUN_STATES = ['failed', 'overdue'] as const satisfies readonly RunState[]
 
+/** In place of the name of a model. */
+export const ANY_MODEL = '*'
+
 export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases'> {
   /** Made at this time or later. */
   from?: Date
@@ -22,7 +25,7 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   /** Whose run it is: whoever started it, or in whose name it works, with the runs that these have started. An access key has its id too. */
   who?: { kind: 'person' | 'api'; id: string }
   startedBy?: StarterKind
-  /** The connection and the name, as in `RunUse`. */
+  /** The connection and the name, as in `RunUse`. `ANY_MODEL`: it has asked one, no matter which. */
   model?: string
   /** A read or an action of the package. */
   tool?: string
@@ -33,6 +36,8 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   /** The code of its error. */
   error?: string
   tag?: string
+  /** The one that its use counts for. Null: it has none. */
+  costCentre?: string | null
   /** As in `searchRuns`. */
   text?: string
 }
@@ -64,8 +69,8 @@ function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStar
 export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
-  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, text, onlyCases } = finder
-  const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
+  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases } = finder
+  const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined || model === ANY_MODEL ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
   return part`true
     ${name === undefined ? nothing : part`and f.package = ${name}`}
     ${workflow === undefined ? nothing : part`and f.workflow = ${workflow}`}
@@ -74,6 +79,8 @@ export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
     ${startedBy === undefined ? nothing : part`and f.started_by_kind = ${startedBy}`}
     ${error === undefined ? nothing : part`and f.error = ${error}`}
     ${uses.length === 0 ? nothing : part`and f.uses @> array(select jsonb_array_elements_text(${JSON.stringify(uses)}::text::jsonb))`}
+    ${model === ANY_MODEL ? part`and exists (select 1 from unnest(f.uses) use where use ^@ 'model:')` : nothing}
+    ${costCentre === undefined ? nothing : part`and f.cost_centre is not distinct from ${costCentre}::text`}
     ${longerThanMs === undefined ? nothing : part`and ${workedOf(tx)} > ${longerThanMs}::bigint`}
     ${dearerThanUsd === undefined ? nothing : part`and f.cost_usd > ${dearerThanUsd}::numeric`}
     ${who === undefined ? nothing : part`and f.run_id in (${ownRuns(tx, who, true)})`}
@@ -145,8 +152,10 @@ export const numbersFrom = ({ timesOf, ...sums }: Omit<RunNumbers, 'timed' | 'ha
 export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' | 'to'>, edges: readonly Date[]): Promise<{ all: number; total: RunNumbers; parts: RunNumbers[] }> {
   const sql = sqlOf(tx)
   const isTimed = partOf(tx)`f.worked_ms is not null and f.state = any(string_to_array(${FINAL_RUN_STATES.join(',')}, ','))`
-  // PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and alone.
-  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true)`
+  // PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and alone. And from the sixth time on it would
+  // take one plan for whatever is asked, which is four times as slow
+  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true),
+    set_config('plan_cache_mode', 'force_custom_plan', true)`
   const rows = await sql<{ place: number; every: string; runs: string; errors: string; cost: string; whole: string; times: string | null }>`
     with known as (
       select (select array_agg(edge::timestamptz order by edge::timestamptz) from jsonb_array_elements_text(${JSON.stringify(edges)}::text::jsonb) edge) as edges,
@@ -166,6 +175,7 @@ export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' |
   await sql`set local work_mem to default`
   await sql`set local parallel_setup_cost to default`
   await sql`set local parallel_tuple_cost to default`
+  await sql`set local plan_cache_mode to default`
 
   const parts = edges.slice(1).map((_, index) => {
     const row = rows.find(({ place }) => place === index + 1)
@@ -250,6 +260,8 @@ export interface RunChoices {
   agents: Array<{ package: string; name: string }>
   tools: Array<{ package: string; name: string }>
   models: string[]
+  /** Null: there are runs without one. */
+  costCentres: Array<string | null>
   /** Of the whole area, whatever the time is. */
   tags: string[]
 }
@@ -259,8 +271,8 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
   const where = mayBeSeen(tx, seen)
   // ids of runs that runs have started say nothing, and there are as many of them as runs
   const [names, uses, people, tags, versions] = await Promise.all([
-    sql<{ package: string; workflow: string; releaseId: string; kind: StarterKind; id: string | null; error: string | null }>`
-      select distinct f.package, f.workflow, f.release_id as "releaseId", f.started_by_kind as kind, case when f.started_by_kind <> 'workflow' then f.started_by end as id, f.error from run_facts f where ${where}`,
+    sql<{ package: string; workflow: string; releaseId: string; kind: StarterKind; id: string | null; error: string | null; centre: string | null }>`
+      select distinct f.package, f.workflow, f.release_id as "releaseId", f.started_by_kind as kind, case when f.started_by_kind <> 'workflow' then f.started_by end as id, f.error, f.cost_centre as centre from run_facts f where ${where}`,
     sql<{ package: string; use: string }>`select distinct f.package, use from run_facts f cross join unnest(f.uses) use where ${where}`,
     sql<{ id: string }>`select distinct s.for_person as id from starts s join run_facts f on f.area_id = s.area_id and f.run_id = s.run_id where s.area_id = ${tx.area} and s.for_person is not null and ${where}`,
     sql<{ tag: string }>`select distinct tag from run_tags where area_id = ${tx.area}`,
@@ -275,7 +287,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
     hasInner: names.some(({ kind }) => kind === 'workflow'),
     forPeople: people.map(({ id }) => id),
     errors: each(names.flatMap(({ error }) => (error === null ? [] : [error]))),
-    agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)),
+    agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
     tags: tags.map(({ tag }) => tag).sort(),
   }
 }

@@ -13,8 +13,9 @@ import { FIELD } from '../ui/field.ts'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Waiting } from '../ui/Page.tsx'
+import { Said } from '../ui/Voice.tsx'
 import { Comparison } from './Comparison.tsx'
-import { TableLook } from './MadeFile.tsx'
+import { Picture, TableLook } from './MadeFile.tsx'
 import { Pager } from './PageViewer.tsx'
 import { EVERY_LONG_MS, MOST_WAITED_MS } from './waits.ts'
 
@@ -65,6 +66,7 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
     else setOwn(to)
   }
   const shown = { ...file, id }
+  const isPicture = wordOfType(file.type) === 'picture'
   return (
     <div className="min-w-0 space-y-3">
       <div>
@@ -110,7 +112,24 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
               </select>
             </label>
           )}
-          <Comparison key={`${id} ${against.id}`} area={area} file={id} other={against.id} />
+          {isPicture ? (
+            // what is different between two pictures, only somebody who looks at them can say
+            <>
+              <Said key={`${id} ${against.id}`} className="text-label" isAnswer>
+                {t('written.compare.pictures', { before: against.version, after: now.version })}
+              </Said>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {[against, now].map((one) => (
+                  <figure key={one.id} className="min-w-0 space-y-2">
+                    <Picture area={area} file={{ ...file, id: one.id }} isOfModel />
+                    <figcaption className="text-label font-medium">{nameOf(one)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </>
+          ) : (
+            <Comparison key={`${id} ${against.id}`} area={area} file={id} other={against.id} />
+          )}
         </>
       ) : (
         <Look key={id} area={area} file={shown} standsIn={standsIn} {...paging} />
@@ -135,8 +154,30 @@ function Look({ standsIn, ...props }: LookProps & { standsIn: boolean }) {
         <LinesLook area={area} file={file} />
       </>
     )
+  if (word === 'picture') return <PictureLook area={area} file={file} />
   if (word === 'excel' || word === 'csv') return <TableLook area={area} file={file} />
   return word === 'text' ? <LinesLook area={area} file={file} /> : <PagesLook {...props} />
+}
+
+/** What a model has drawn (FIL-6). It never stands there without the words that say so. */
+function PictureLook({ area, file }: Pick<LookProps, 'area' | 'file'>) {
+  const { t, language } = useTexts()
+  const { data } = useAnswer('files.get', { params: { area, file: file.id } }, { every: EVERY_LONG_MS })
+  const drawn = data?.madeBy?.drawn
+  const number = (value: number): string => new Intl.NumberFormat(language).format(value)
+  return (
+    <figure className="min-w-0 space-y-2">
+      <Picture area={area} file={file} isOfModel />
+      <figcaption className="text-label break-words">
+        <span className="font-medium">{t('written.drawn')}</span>
+        {drawn && (
+          <span className="block text-secondary">
+            {t('written.drawn.about', { model: visible(drawn.model) })} {t('written.drawn.dots', { width: number(drawn.width), height: number(drawn.height) })}
+          </span>
+        )}
+      </figcaption>
+    </figure>
+  )
 }
 
 /** The pages as pictures. Where nobody draws them, the text of the file stands in their place. */
@@ -189,7 +230,7 @@ function TextOfFile({ area, file }: Pick<LookProps, 'area' | 'file'>) {
   const [isOpen, setOpen] = useState(false)
   return (
     <details className="rounded-lg border bg-paper px-3 py-2 text-label" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="flex min-h-6 items-center font-medium pointer-coarse:min-h-11">{t('written.lines')}</summary>
+      <summary className="min-h-6 cursor-pointer font-medium pointer-coarse:py-3">{t('written.lines')}</summary>
       {isOpen && (
         <div className="mt-2">
           <LinesLook area={area} file={file} />

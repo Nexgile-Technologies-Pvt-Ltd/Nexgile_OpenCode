@@ -6,6 +6,7 @@ import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { madeFor, reportOf, sayingOf, type DifferenceChangesReport } from './changes.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
 import type { DifferenceRow, PlaceRow } from './store.ts'
+import { hasNoBug } from './work.ts'
 
 const L = DIFFERENCE_LIMITS
 
@@ -47,9 +48,11 @@ export async function workOf(tx: OrgTx, rows: readonly DifferenceRow[], isWhole:
   return { jobs: new Map(jobs.map((j) => [j.id, j])), suggestions: new Map(suggestions.map((s) => [s.id, s])), versions: new Map(versions.map((t) => [t.id, t.version])) }
 }
 
+/** Which side the answer was about: the row of one that ended says only that it is gone. */
+const answerOf = (row: DifferenceRow, followed: 'code_wrong' | undefined): 'code_wrong' | 'text_wrong' => followed ?? (row.state === 'code_wrong' || (row.state === 'gone' && row.workItemId !== null) ? 'code_wrong' : 'text_wrong')
+
 /** The documents of the sides that have to change: a person looks at them where the agent suggests nothing. */
-const namedDocuments = (row: DifferenceRow, places: readonly PlaceRow[]): string[] => {
-  const right = rightPlaceOf({ state: 'text_wrong', rightPosition: row.rightPosition }, places)
+const namedDocuments = (right: PlaceRow | null, places: readonly PlaceRow[]): string[] => {
   const texts = right ? otherPlacesOf(right, places, 'text') : places.filter((p) => p.kind !== 'code' && p.goneAt === null)
   return [...new Set(texts.flatMap((p) => p.documentId ?? []))]
 }
@@ -57,7 +60,7 @@ const namedDocuments = (row: DifferenceRow, places: readonly PlaceRow[]): string
 /** What the agent suggests, or why it does not. `documentOf`: a document as the reader sees it; null when they do not. */
 export function changesOf(row: DifferenceRow, places: readonly PlaceRow[], work: WorkOf, documentOf: (id: string) => z.input<typeof DifferenceChanges>['documents'][number]['document'] | null): z.input<typeof DifferenceChanges> | null {
   const job = row.changesJobId ? work.jobs.get(row.changesJobId) : undefined
-  if (!job && !(row.state === 'text_wrong' && row.changesProblem)) return null
+  if (!job && !(row.changesProblem && (row.state === 'text_wrong' || (row.state === 'code_wrong' && !hasNoBug(row))))) return null
   const report: Partial<DifferenceChangesReport> = reportOf(job?.result ?? null)
   const mine = <T extends { differences: string[] }>(all: readonly T[] | undefined): T[] => (all ?? []).filter((x) => x.differences.includes(row.id))
   const made = madeFor(report, row).flatMap((id) => (work.suggestions.has(id) ? [{ id, ...work.suggestions.get(id)! }] : []))
@@ -69,14 +72,16 @@ export function changesOf(row: DifferenceRow, places: readonly PlaceRow[], work:
   const tests = mine(report.tests)
   const count = (of: SuggestionStatus) => made.filter((m) => m.status === of).length
   const isWriting = job !== undefined && !job.isFinished
-  const problem = !job ? row.changesProblem : isWriting ? null : job.status !== 'succeeded' ? (job.errorCode ?? 'failed') : !report.counts?.suggestions && !report.counts?.tests ? 'nothing_written' : null
-  const documentIds = [...new Set([...mine(report.documents).map((d) => d.documentId), ...namedDocuments(row, places)])]
-  const right = rightPlaceOf({ state: 'text_wrong', rightPosition: row.rightPosition }, places)
   const was = report.differences?.find((d) => d.id === row.id)
+  // of several that one job works on, this one may have got nothing; a report that was cleared has only its counts
+  const isNothing = report.cleared ? !report.counts?.suggestions && !report.counts?.tests : madeFor(report, row).length === 0 && (report.tests ? tests.length === 0 : !report.counts?.tests)
+  const problem = !job ? row.changesProblem : isWriting ? null : job.status !== 'succeeded' ? (job.errorCode ?? 'failed') : isNothing ? 'nothing_written' : null
+  const right = rightPlaceOf({ state: answerOf(row, was?.answer), rightPosition: row.rightPosition }, places)
+  const documentIds = [...new Set([...mine(report.documents).map((d) => d.documentId), ...namedDocuments(right, places)])]
   return {
     status: isWriting ? 'writing' : problem ? 'failed' : 'written',
     problem,
-    outdated: row.state === 'text_wrong' && right !== null && was !== undefined && sayingOf(right) !== was.right,
+    outdated: (row.state === 'text_wrong' || row.state === 'code_wrong') && right !== null && was !== undefined && sayingOf(right) !== was.right,
     waiting: count('pending'),
     accepted: count('accepted'),
     rejected: count('rejected'),

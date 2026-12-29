@@ -746,7 +746,7 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(heading(page, 'told')).toBeVisible()
   const ofEvents = card(page, 'Secret of its events')
   const typed = ofEvents.getByLabel(/^Secret of its events/)
-  await expect(ofEvents).toContainText('Nobody has given it yet, so nothing of this system can start work.')
+  await expect(ofEvents).toContainText('Nobody has given it yet. Until then the Runtime refuses the events of this system and only asks it what is new.')
   await settled(page)
   await ofEvents.getByRole('button', { name: 'Give the secret' }).click()
   // nothing typed, and a day that is over
@@ -920,6 +920,73 @@ test('messages and dates: Discord and Calendly with a key, only into the channel
   await testNow(page)
   await expect(card(page, 'Test')).toContainText('the bot of the channel "slack"')
   await remove(page, 'chat')
+})
+
+test('Microsoft 365 tells of a new mail by itself: the page makes the secret, the Runtime gives it to Microsoft, and the page of the starts says so', async ({ context, bench }) => {
+  const { page, route, systems: { microsoft }, get } = await open(bench, context, 'coppersmith', 'connections/new-connection?kind=app&app=microsoft-365', { roles: ['administrator', 'operator'] })
+  await settled(page)
+  await field(page, 'Name of the connection').fill('mails')
+  await main(page).getByRole('radio', { name: 'Program', exact: true }).check()
+  await main(page).getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(microsoft.url)
+  await main(page).getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await field(page, 'Client ID, or application ID').fill(microsoft.client)
+  await main(page).getByLabel(/^Tenant of your company/).fill(microsoft.tenant)
+  await secret(page, 'Client secret').fill(microsoft.key)
+  await field(page, 'Mailboxes in which it works').fill('invoices@fabrikam.test')
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'mails')).toBeVisible()
+
+  // nobody has made it yet: the start works, and the page says what is missing
+  await bench.tell('mailStart', { area: 'coppersmith', connection: 'mails' })
+  const app = async () => (await get('starts')).starts.find((one: { app: { connection: string } | null }) => one.app?.connection === 'mails')?.app
+  await expect.poll(async () => (await app())?.askedAt ?? null, { timeout: 20_000 }).not.toBeNull()
+  const starts = await context.newPage()
+  await starts.goto(`${bench.address}/areas/coppersmith/starts`)
+  const start = main(starts).getByRole('listitem').filter({ hasText: 'mails' })
+  await expect(start).toContainText('Microsoft 365: A mail came. The connection is “mails”.')
+  await expect(start).toContainText('The Runtime asks Microsoft 365 every minute what is new.')
+  await expect(start).toContainText('Microsoft 365 can also tell it at once. The Runtime gives it this address by itself:')
+  await expect(start.getByRole('code')).toHaveText(`${bench.address}/api/v1/connection-events/coppersmith.mails`)
+  await expect(start).toContainText('For that, an administrator makes the secret of its events on the page of the connection “mails”. Until then the Runtime only asks Microsoft 365.')
+  await expect(start.getByRole('link')).toHaveCount(0)
+  await expectAccessible(starts)
+
+  // the page makes one, which nobody has to see
+  const ofEvents = card(page, 'Secret of its events')
+  const typed = ofEvents.getByLabel(/^Secret of its events/)
+  await expect(ofEvents).toContainText('The Runtime gives it to the system by itself, with the address of the events.')
+  await ofEvents.getByRole('button', { name: 'Make the secret' }).click()
+  await expect(typed).toBeFocused()
+  await expect(ofEvents).toContainText('This page has made a new one. You can write another one: 24 to 128 characters that nobody can guess.')
+  const made = await typed.inputValue()
+  expect(made).toMatch(/^[\w-]{43}$/)
+  await nothingIsCut(page)
+  await expectAccessible(page)
+  await ofEvents.getByRole('button', { name: 'Keep the new secret' }).click()
+  await expect(ofEvents).toContainText('It is kept, and nobody can read it.')
+  await expect.poll(async () => (await app()).events.hasSecret).toBe(true)
+
+  // Microsoft knows the address now, and tells of a mail at once
+  await expect.poll(async () => {
+    await bench.tell('microsoft', { command: 'mail', to: 'invoices@fabrikam.test', from: 'otto@northwind.test', subject: `Invoice ${Date.now()}`, text: 'Please pay.' })
+    return (await app()).eventAt
+  }, { timeout: 20_000, intervals: [1_000] }).not.toBeNull()
+  await starts.reload()
+  await expect(start).toContainText(/The last event of Microsoft 365 came on \d+ \w+ \d{4} at \d+:\d+\./)
+  await expect(start).not.toContainText('an administrator makes the secret')
+  await starts.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(start).toContainText('Microsoft 365 kann es auch sofort sagen. Die Runtime gibt ihm diese Adresse von selbst:')
+  await expectAccessible(starts)
+  await starts.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+
+  // another one in its place is a new one, and leaving the form forgets it
+  await ofEvents.getByRole('button', { name: 'Replace the secret' }).click()
+  expect(await typed.inputValue()).not.toBe(made)
+  await ofEvents.getByRole('button', { name: 'Throw the change away' }).click()
+  await expect(typed).toHaveCount(0)
+  const shown = await (await page.request.get(`${route}/connections/mails`)).text()
+  for (const text of [shown, await page.content(), await starts.content()]) expect(text).not.toContain(made)
 })
 
 test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {

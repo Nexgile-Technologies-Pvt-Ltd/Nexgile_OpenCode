@@ -2,7 +2,7 @@
  * RUL-1: lines of code in the Sources tab: where they stand, the lines, and what is known of them. Lines that a push
  * changed are shown with what stands in their place now, side by side where there is room for it (the panel is narrow on
  * most screens: then one above the other); the lines that differ have a sign, a colour and nothing else to tell them
- * apart by sight alone. No line is cut: the depth at which all of them stand is left out, and what is still too long goes on below. Of lines of a test it says so (DBR-7), and when that test is switched off. A reader who may edit the document says there that the rule still holds (**Still right**).
+ * apart by sight alone. Below those of now stands the way to who changed them, on GitHub and GitLab. No line is cut: the depth at which all of them stand is left out, and what is still too long goes on below. Of lines of a test it says so (DBR-7), and when that test is switched off. A reader who may edit the document says there that the rule still holds (**Still right**).
  */
 import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
@@ -12,7 +12,7 @@ import { MarkButton } from '../do-not-touch/MarkButton'
 import { changedLines, CODE_STATE_KEYS, codeHost, codePlace, toRename, withoutSharedIndent } from './model'
 import { StillRight } from './PassageChange'
 
-type Place = Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo' | 'commit' | 'text'> & { url: string | null }
+type Place = Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo' | 'commit' | 'text'> & { url: string | null; authorsUrl?: string | undefined }
 
 interface CodeBlockProps {
   place: Place
@@ -50,6 +50,15 @@ function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
       {place.url && (
         <a href={place.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-source-open={name}>
           {host === null ? t('specs.sources.code.openHere') : t('specs.sources.code.openOn', { host })}
+          <span className="sr-only">
+            {' '}
+            {codePlace(place, exported)} {t('specs.sources.newTab')}
+          </span>
+        </a>
+      )}
+      {place.authorsUrl && host !== null && (
+        <a href={place.authorsUrl} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-source-authors="">
+          {t('specs.sources.code.authorsOn', { host })}
           <span className="sr-only">
             {' '}
             {codePlace(place, exported)} {t('specs.sources.newTab')}

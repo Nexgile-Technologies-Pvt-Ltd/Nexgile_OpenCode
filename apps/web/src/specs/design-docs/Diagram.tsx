@@ -3,7 +3,7 @@
  * because the same code draws it (`diagram-drawer.ts`). A press opens it large. Its text stands folded under it, for whoever cannot
  * see the drawing; until it is drawn, and when it cannot be, the text is what shows, with the reason in one line.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Maximize2 } from 'lucide-react'
 import { drawDiagram, type DrawDiagram } from './diagram-drawer'
@@ -11,9 +11,19 @@ import { drawingOf, fitIntoText } from './drawing-svg'
 import { openLargeDiagram } from './mermaid-large'
 import { previewMessage, type MermaidPreview } from './mermaid-preview'
 
+/** Code as it was written. One with a line that is wider than its place can be moved with the arrow keys, so it takes the focus. */
 export function CodeText({ text }: { text: string }) {
+  const place = useRef<HTMLPreElement>(null)
+  const [isWide, setIsWide] = useState(false)
+  useEffect(() => {
+    const code = place.current
+    if (!code) return
+    const observer = new ResizeObserver(() => setIsWide(code.scrollWidth > code.clientWidth))
+    observer.observe(code)
+    return () => observer.disconnect()
+  }, [text])
   return (
-    <pre className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
+    <pre ref={place} tabIndex={isWide ? 0 : undefined} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em] outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <code>{text}</code>
     </pre>
   )

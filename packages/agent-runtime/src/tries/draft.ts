@@ -41,7 +41,7 @@ export function asTried(pkg: AgentPackage): AgentPackage {
   })
   return {
     ...pkg,
-    objects: approved(pkg.objects), links: approved(pkg.links), reads: approved(pkg.reads), rules: approved(pkg.rules), actions: approved(pkg.actions),
+    objects: approved(pkg.objects), links: approved(pkg.links), numbers: approved(pkg.numbers), reads: approved(pkg.reads), rules: approved(pkg.rules), actions: approved(pkg.actions),
     workflows: { ...pkg.workflows, ...Object.fromEntries([...agents, ...scripts]) },
   }
 }

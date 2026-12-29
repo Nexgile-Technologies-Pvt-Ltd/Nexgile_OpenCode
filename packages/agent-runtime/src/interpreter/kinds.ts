@@ -317,7 +317,7 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     const { id, name: called, type: mediaType, size, digest, lookedBy, version, template, madeFrom } = result.file
     await record.append({
       scope, eventKey: `file.written:${key}:${id}`, actor: run.actor,
-      event: { type: 'file.written', v: 1, step: key, file: id, name: called, mediaType, size, digest: digest!, lookedBy, version: version!, isNew: result.isNew, template, madeFrom },
+      event: { type: 'file.written', v: 2, step: key, file: id, name: called, mediaType, size, digest: digest!, lookedBy, version: version!, isNew: result.isNew, template, madeFrom, drawn: null },
     })
     return result.file
   }

@@ -285,7 +285,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           )}
           <div className="start-go">
             <p role="status" data-spec-start-step={step?.at ?? ''}>
-              {step ? stepWords(step) : project ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
+              {step ? stepWords(step) : project && !org.personal ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
             </p>
             <button type="submit" className="start-button" disabled={busy || !isRead} data-spec-start-go="">
               {busy ? t('specs.start.starting') : t('specs.start.go')}

@@ -63,6 +63,9 @@ export function whatChanged(texts: T, { what, backTo, added, changed, removed, n
 
 export const VERSION_TONES: Record<Version['state'], PillTone> = { answers: 'good', waits: 'info', refused: 'bad', before: 'none' }
 
+/** `“IT Service / Guides” and “Laptops”` */
+export const quotedList = ({ t, language }: T, names: readonly string[]): string => new Intl.ListFormat(language === 'en' ? 'en-GB' : 'de-DE', { type: 'conjunction' }).format(names.map((name) => t('bases.quoted', { name: visible(name) })))
+
 /** Who made something: a person, an access key, or a source that is read by itself. */
 export const makerName = ({ t }: T, { kind, id, name }: Base['madeBy']): string => (kind === 'access_key' ? t('bases.by.key', { name: visible(id) }) : kind === 'system' && !name ? t('bases.by.itself') : visible(name ?? id))
 

@@ -217,6 +217,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', requestId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.document.shared') {
+        // QAL-1: the document, with what a share of it gives
+        const documentId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectKey: 'NEX', documentId } as never, 'org-1')).toEqual({ type: 'spec_document_shared', id: documentId, orgId: 'org-1' })
+        continue
+      }
       if (type === 'specs.member.added') {
         // QAL-1: what the person may open now
         const projectId = Bun.randomUUIDv7()

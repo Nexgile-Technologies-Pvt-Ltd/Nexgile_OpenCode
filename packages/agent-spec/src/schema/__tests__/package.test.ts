@@ -156,6 +156,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, examples: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

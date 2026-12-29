@@ -1,0 +1,194 @@
+# Libraries for your programs
+
+A shop, an ERP or a script wants to start a run, wait until it is over, and use what comes out. It can do that with a few HTTP requests ([over the API](starts.md#a-person-or-a-program-over-the-api)). But then it has to know by itself when a request may be sent again, how long to wait, and where to go on after a line has broken. These libraries know it. There is one for **Python**, **TypeScript**, **Java** and **C#**, with the same words in each, and none of them needs a package of somebody else.
+
+They are for programs that **use** agents. To **write** an agent package, take the kit for [TypeScript](kit-typescript.md) or [Python](../../sdks/python/README.md).
+
+## Six lines
+
+An administrator makes an [access key](runtime.md#access-keys) of the area for the program. The library takes it from the variable `NEXGILE_ACCESS_KEY`, and the address of the Runtime from `NEXGILE_RUNTIME`.
+
+```python
+from nexgile_runtime import Runtime
+
+finance = Runtime().area("finance")
+run = finance.start("refund", LETTER, key="letter-104")
+for event in run.events():
+    print(event.name)
+print(run.result().output)
+```
+
+```js
+import { Runtime } from '@nexgile/runtime'
+
+const finance = new Runtime().area('finance')
+const run = await finance.start('refund', LETTER, { key: 'letter-104' })
+for await (const event of run.events()) console.log(event.name)
+console.log((await run.result()).output)
+```
+
+```java
+var finance = new NexgileRuntime().area("finance");
+var run = finance.start("refund", LETTER, "letter-104");
+run.events().forEach(event -> System.out.println(event.name()));
+System.out.println(run.result().output());
+```
+
+```csharp
+var finance = new NexgileRuntime().Area("finance");
+var run = await finance.StartAsync("refund", Letter, key: "letter-104");
+await foreach (var happened in run.EventsAsync()) Console.WriteLine(happened.Name);
+Console.WriteLine((await run.ResultAsync()).Output);
+```
+
+`letter-104` is the **key** of this start. Take a name that the thing itself has, such as the number of the letter. The same key is the same start for 30 days, also from another machine: there is one run, however often your program asks. With another input under the same key the answer is a no, so nobody gets the result of another letter.
+
+The events are only for a program that wants to show or keep what happens. Without them, `result` waits.
+
+The same stands to copy in the Console, on the page **For programs** of an area that has it, there with the area and the address of your Runtime, and in Studio under **Studio for programs**.
+
+## Get one
+
+They are on no public registry yet, so take them from a checkout of this repository. Each language has its page there:
+
+| | Needs | Page |
+| --- | --- | --- |
+| Python, also with `async` | Python 3.10 | [sdks/clients/python](../../sdks/clients/python/README.md) |
+| TypeScript and JavaScript | Node 20, Bun, or a page in a browser | [sdks/clients/typescript](../../sdks/clients/typescript/README.md) |
+| Java | Java 17 | [sdks/clients/java](../../sdks/clients/java/README.md) |
+| C# | .NET 8 | [sdks/clients/csharp](../../sdks/clients/csharp/README.md) |
+
+A company can put them into a store of packages of its own. [How to publish them](../../sdks/clients/README.md#publish-them) stands beside them.
+
+### Try it on your machine
+
+The [stack on your machine](local-stack.md) has everything: the Runtime, a made-up finance system and a scripted model.
+
+1. `bun run agents:dev --detach --features=programs,files,chat,a2a`
+2. Sign the example of a refund. It is installed within ten seconds:
+
+   ```sh
+   bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/refund --released-by person:mia@acme.test \
+     --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/refund.tar.gz
+   ```
+
+3. In the Console at http://127.0.0.1:5182, sign in as `admin@acme.test`. Under **Agents**, **Releases**, activate it. Under **People and keys**, make an access key with the role operator.
+4. Give both to your program, and run the first example of your language. Its page says how:
+
+   ```sh
+   export NEXGILE_RUNTIME=http://127.0.0.1:4150 NEXGILE_ACCESS_KEY=nxr_…
+   ```
+
+A second time it prints the same at once, because the same key is the same start.
+
+## What a library does by itself
+
+- **It asks again when that is safe.** The machine is not reached, the line breaks, or the answer is 429, 502, 503 or 504: it waits a little, each time longer, and asks again. When the Runtime says with `Retry-After` how long to wait, it waits so long. After two minutes without an answer it gives up (the *patience*). A wait that is longer than that is told at once, with the time.
+- **Nothing starts twice.** Each start goes out with a key. Without one of yours the library makes one, so a request that is repeated finds its run. For a start of your program that is repeated after a crash, give your own.
+- **It never repeats what could do something twice**, such as a `call` of your own that is no reading and has no key.
+- **Events come once and in their order.** After a break it goes on behind the last one. An area where [`programs`](programs.md) is off gives them page by page, and your program sees no difference.
+- **It never follows an address that the answer names.** A key goes only to the address that you gave.
+- **The key stands in no error**, in no `toString` and in no log of the library.
+
+## Wait, but not for ever
+
+A run can wait for days, because a person has to agree. So say how long your program waits. When the time is over the library raises *took too long*, **and the run goes on**. Ask for its result later, by its id or with the same start.
+
+| | A limit | Stop it from outside | Go on later |
+| --- | --- | --- | --- |
+| Python | `run.result(limit=600)` | `stop = Stop()`, `with stop: run.result()`, and from another thread `stop()`. With `async`, cancel the task | `finance.run(run_id)` |
+| TypeScript | `run.result({ limitMs: 600_000 })` | `run.result({ signal })` | `finance.run(id)` |
+| Java | `run.result(Duration.ofMinutes(10))` | Interrupt the thread | `finance.run(id)` |
+| C# | `run.ResultAsync(TimeSpan.FromMinutes(10))` | `cancellationToken` | `finance.Run(id)` |
+
+To hear of the ends of many runs, do not wait for each: [follow all of them](#follow-all-your-runs), or let the Runtime [call your program](#a-call-of-the-runtime).
+
+## What can go wrong
+
+Every error of a library is a `NexgileError` (Java and C#: `NexgileException`).
+
+| What | Python, TypeScript | Java | C# |
+| --- | --- | --- | --- |
+| The Runtime says no. `reason` is the word to look at, such as `input_wrong`, `other_input` or `not_found`, and `fields` names what is wrong in the input | `Refused` | `NexgileException.Refused` | `RefusedException` |
+| Nobody answers, or the certificate is not trusted | `NotReached` | `NexgileException.NotReached` | `NotReachedException` |
+| The time that you gave is over | `TookTooLong` | `NexgileException.TookTooLong` | `TookTooLongException` |
+| It was stopped | `Stopped` | `NexgileException.Stopped` | `OperationCanceledException`, as everywhere in .NET |
+| The run has failed, was canceled or came too late: `state`, `code`, and the id of the run | `RunFailed` | `NexgileException.RunFailed` | `RunFailedException` |
+| A file was refused after a look into it, such as one with a virus | `FileRefused` | `NexgileException.FileRefused` | `FileRefusedException` |
+| A call is not from the Runtime, or it is old | `WrongSignature` | `NexgileException.WrongSignature` | `WrongSignatureException` |
+
+A run that is over with a result such as "refused by the rule" has not failed. That is in its `output`.
+
+## Everything it can do
+
+| | Python | TypeScript | Java | C# |
+| --- | --- | --- | --- | --- |
+| Start | `area.start(…)` | `area.start(…)` | `area.start(…)` | `area.StartAsync(…)` |
+| Wait | `run.result()` | `run.result()` | `run.result()` | `run.ResultAsync()` |
+| Its events | `run.events()` | `run.events()` | `run.events()` | `run.EventsAsync()` |
+| How it stands | `run.info()` | `run.info()` | `run.info()` | `run.InfoAsync()` |
+| Its files | `run.files()` | `run.files()` | `run.files()` | `run.FilesAsync()` |
+| All runs that you started | `area.follow()` | `area.follow()` | `area.follow(…)` | `area.FollowAsync()` |
+| Look for runs | `area.runs(state="failed")` | `area.runs({ state: 'failed' })` | `area.runs(Map.of("state", "failed"))` | `area.RunsAsync(…)` |
+| What can be started | `area.starts()` | `area.starts()` | `area.starts()` | `area.StartsAsync()` |
+| Tell a run what it waits for | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.TellAsync(event, key, value)` |
+| Hand in a file | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
+| Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
+| Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
+| Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
+| Check a call | `check_webhook(…)` | `checkWebhook(…)` | `Webhook.check(…)` | `Webhook.Check(…)` |
+| Any other route | `area.call("schedules.list")` | `area.call('schedules.list')` | `area.call("schedules.list", Map.of())` | `area.CallAsync("schedules.list")` |
+
+The last line takes each route that an access key may call, by the name that it has in [the description of the API](runtime-openapi.json).
+
+**Amounts are texts**, such as `"1250.10"`, in what goes in and in what comes out, so that no place gets lost. **A time has a zone.** One without is refused before it is sent. A name that is a word of the language, such as `for` or `class`, is written in the input as it is.
+
+### Follow all your runs
+
+`follow` gives the ends of all runs that this key has started, also through other runs, from now on. With names it gives other [events](programs.md#the-names). Keep the `id` of the last one, and give it as `after` when your program starts again: then nothing is missed. The Runtime keeps the places for 30 days.
+
+### Files
+
+A file is handed in first and stands in the input like any other value: `area.start("claim", {"photo": photo})`. The library sends it in pieces, goes on after a break and waits until the [look into it](files.md) is over. A file that comes back is compared with its checksum. The area needs the part `files`.
+
+### Questions, approvals and conversations
+
+A run stops where a person has to decide, and **an access key never decides**. Your program can bring the answer of a person when it comes in the name of that person: instead of the key, it shows a token of your sign-in service, and the person has the role that is asked for. That goes over the door for [other platforms](asked-by-others.md): an administrator opens the workflow or the agent there, and puts your program on its list.
+
+```python
+desk = Runtime().area("finance").agent("refunds").talk()
+print(desk.say("Is inv-1011 paid?").text)
+
+said = desk.say("Then please refund it.")
+if said.approval:
+    print("It asks for a yes:", said.approval["action"], said.approval["amount"])
+    said = said.refuse("Please send the parcel once more.")
+print(said.text)
+```
+
+`question` holds the fields that are asked for, and `answer({…})` gives them. `approval` says what would be done, and `approve()` and `refuse(reason)` answer it. Whoever has asked for something cannot approve it, as everywhere, except for the small actions that a policy names. To give a fresh token each time, hand the library a function instead of a key.
+
+### A call of the Runtime
+
+When a run is over, the Runtime can [call your program](programs.md#a-call-when-something-happens). The library says whether a call is from the Runtime, and not older than five minutes. Give it the bytes as they came, before anything reads them as JSON. The same call can come twice: keep its `webhook-id` for a day, and do nothing a second time.
+
+## Behind a proxy, and with certificates of your company
+
+| | The proxy | Certificates of your company |
+| --- | --- | --- |
+| Python | `Runtime(proxy="http://name:password@proxy.acme.example:3128")`. Without it, `HTTPS_PROXY` and `NO_PROXY` hold | `Runtime(ca_file="acme.pem")` |
+| TypeScript, in Node and Bun | `new Runtime({ fetch: overProxy({ proxy, ca }) })` with `import { overProxy } from '@nexgile/runtime/node'` | The same `ca`: the text of the file |
+| Java | `NexgileRuntime.with().proxy("http://…").build()`. Without it, the settings of the Java machine hold | `.certificates(Path.of("acme.pem"))` |
+| C# | `new RuntimeOptions { Proxy = "http://…" }`. Without it, the settings of the machine hold | `Certificates = "acme.pem"` |
+
+They are trusted besides those of the machine. There is no way to switch the check off.
+
+## In a web page
+
+**Never put an access key into a page.** Everybody who opens it can read the key. Let the page ask a server of yours, and the library runs there.
+
+A page that comes from the address of the Runtime itself, such as one that your company has put beside the Console on the same name, needs no key: without `accessKey` the library asks with the session of the person who is signed in, and that person sees and starts what they may in the Console.
+
+## What was tried, and what was not
+
+One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.

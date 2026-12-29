@@ -65,20 +65,24 @@ connected to any of it; when some of its requirements have a test and others do 
 
 - **For one criterion** it has one or two pages, for a page of requirements a part for each criterion. One file holds up to 30; with more,
   the app says how many there are. Press one requirement in the text then, and download its file.
-- **It says** the words and their version; who agreed, when and to which version; where it comes from, with the words that were said; who
+- **It says** the words and their version; who agreed, when and to which version, and who accepted a decision of a meeting into the text; where it comes from, with the words that were said; who
   asked for it; the design; the work items and the pull requests with their commit; each test with its last result, its date and its
   version; and what is missing. It never says that something is built in code that was read before the text changed: that stands among
   what is missing, until somebody says that the lines do what the text says now ([rule-evidence.md](rule-evidence.md)).
 - **For a rule that an old handbook was compared with** ([old-specs.md](old-specs.md#where-code-and-handbook-differ)) it has the words of the handbook
   with their file and place, whether they say the same, and, where they do not, what a person decided: which of the two is right, who said so, when, and
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.
+- **When the text was changed since its code was read** it says both: what the text said then, with the place of those lines, and which rules
+  and designs still say the old value. The questions about it that nobody decided yet are named too.
 - **At its end** stand who made it, when, and from which versions of which texts, and a **number** that is also in the head of each page.
   The file is not kept by the app, so it does not change with the text. A new one names the new versions.
 - **Is it still as it was made?** Press the three dots beside the button, then **Check a file…**, and choose the file. The app says who made
   it and when, or that something in it was changed. The file stays in your browser: only its SHA-256 is compared.
   Somebody from outside who has the file, such as an auditor, does the same at the end of **Shared with you**, as a
   [guest](guests.md#for-guests) of the project.
-- **Under the three dots** you choose the paper too, A4 or US Letter. The browser remembers it.
+- **Under the three dots** you choose the paper too, A4 or US Letter, and whether the file has the **lines of code**. Without them it names the
+  file, the lines and the commit, and says that the lines are not in it: the file is made for people outside, who may not have a right to
+  your code. The browser remembers both.
 
 It holds what the person who makes it may read. A source that is not for them is written as "a source that the person who made this file
 may not open", without its name. Where a [restricted source](restricted-sources.md) is part of it, the app asks first. Everybody who can

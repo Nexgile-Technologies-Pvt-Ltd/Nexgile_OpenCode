@@ -1,6 +1,6 @@
 # The review of the business map
 
-The [business map](business-map.md) says what a company's objects, links, reads, rules, actions and [numbers](questions.md) are. A program or a person writes an
+The [business map](business-map.md) says what a company's objects, links, reads, rules, actions, [numbers](questions.md) and [examples of right answers](questions.md#examples-of-right-answers) are. A program or a person writes an
 entry, and a person who answers for it approves it. This page is about that decision: who may make it, what it is bound to, and where it is
 kept.
 
@@ -71,7 +71,7 @@ and in the history of the entry with the note.
 ## The order of the review
 
 What can do the most harm comes first: actions, and rules and numbers about money. Then guesses of a machine with a high risk, other rules and
-numbers, tables that agents may be asked about, links, reads and objects. Among equals, what a model wrote comes before what a key of the database proves (`reviewRank`).
+numbers, examples, tables that agents may be asked about, links, reads and objects. Among equals, what a model wrote comes before what a key of the database proves (`reviewRank`).
 
 Who approved how many, and in which time, is there for every member. 50 approvals of one person within two minutes are marked, and written
 to the audit log once.

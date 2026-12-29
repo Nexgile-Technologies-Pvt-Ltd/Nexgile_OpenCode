@@ -19,12 +19,12 @@ import {
   type OldSystemStepOf,
   type RecoveryError,
 } from '@nexgile/platform-client'
-import { formatDate, formatNumber, formatPercent, numberFormat } from '../../format'
+import { formatDate, formatList, formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
-import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS } from '../recovery/model'
+import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS, usd } from '../recovery/model'
 import { figureWords, gradedPercent, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -74,6 +74,16 @@ export const STEP_KEYS = {
   publish: 'specs.oldSystem.step.publish',
 } as const satisfies Record<OldSystemStepName, string>
 
+/** What all steps that are left cost together, with their names, and that a comparison is not in it while no old handbook is chosen. Empty when only one of them has a price. */
+export function wholeWords({ next, steps }: Pick<OldSystem, 'next' | 'steps'>, t: Translate, locale: string): string {
+  const whole = next?.whole
+  if (!whole) return ''
+  const names = formatList(whole.steps.map((step) => t(STEP_KEYS[step])), { locale })
+  const compare = steps.find((s) => s.step === 'compare')
+  const isWithout = compare?.step === 'compare' && compare.state !== 'unavailable' && compare.numbers !== null && compare.numbers.planId === null
+  return [t('specs.oldSystem.next.whole', { steps: names, low: usd(whole.lowUsd), high: usd(whole.highUsd) }), ...(isWithout ? [t('specs.oldSystem.next.wholeWithout')] : [])].join(' ')
+}
+
 const STATE_KEYS = {
   not_begun: 'specs.oldSystem.state.notBegun',
   going: 'specs.oldSystem.state.going',
@@ -120,7 +130,7 @@ function numberOf(step: OldSystemStep): number {
   if (step.step === 'sort') return step.numbers?.person ?? 0
   if (step.step === 'write') return (step.reason === 'areas_failed' ? step.numbers?.areas.failed : step.reason === 'texts_to_accept' ? step.numbers?.toAccept : step.numbers?.toReview) ?? 0
   if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
-  if (step.step === 'compare') return countsOf(step.numbers?.kinds ?? [], null).open
+  if (step.step === 'compare') return step.reason === 'rules_left' ? (step.numbers?.rules?.left ?? 0) : countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
 /** The one person who can go on with this step, when that is somebody else: the documents of a run are created by whom it worked for. */
@@ -134,7 +144,7 @@ export function reasonWords(step: OldSystemStep, userId?: string): Words | null 
   if (step.reason === null) return null
   const count = numberOf(step)
   const name = whoseTurn(step, userId)?.name
-  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
+  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: step.step === 'compare' && step.reason === 'rules_left' ? 'specs.oldSystem.reason.rulesToCompare' : REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
 }
 
 export interface Card {

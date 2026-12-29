@@ -1,4 +1,4 @@
-/** The form of a connection, a new one or one that a page has saved. Which form it is, the kind says, and of a database its system. */
+/** The form of a connection, a new one or one that a page has saved. Which form it is, the kind says, and of a database or a document system its system. */
 import type { ReactNode } from 'react'
 import { ConnectionForm } from '../../http-services/pages/ConnectionForm.tsx'
 import type { EditProps } from '../../http-services/pages/use-edit.tsx'
@@ -6,6 +6,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 
 /** Most connections need none of them. */
 const DATABASE = { path: 'connections/form/sql', load: async () => (await import('../../databases/pages/DatabaseForm.tsx')).DatabaseForm }
+const DOCUMENTS = { path: 'connections/form/documents', load: async () => (await import('./DocumentSystemForm.tsx')).DocumentSystemForm }
 const APP = { path: 'connections/form/app', load: async () => (await import('./AppForm.tsx')).AppForm }
 const WEB = { path: 'connections/form/web', load: async () => (await import('./WebForm.tsx')).WebForm }
 
@@ -23,6 +24,7 @@ interface FormOfProps extends EditProps {
 export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
   const { form } = props
   // another system is another database: the form and what somebody typed into it begin anew
+  if (form.system && form.kind === 'document_system') return <OpenPage key={form.system.id} page={DOCUMENTS} {...props} form={{ ...form, system: form.system }} />
   if (form.system) return <OpenPage key={form.system.id} page={DATABASE} {...props} form={{ ...form, system: form.system }} {...(heard && { heard })} />
   // the page of its knowledge base has that one
   if (form.kind === 'index') return null

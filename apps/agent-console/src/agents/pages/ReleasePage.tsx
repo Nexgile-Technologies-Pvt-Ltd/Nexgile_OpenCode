@@ -4,6 +4,7 @@ import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { eachOnce } from '../../runs/used.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -111,7 +112,7 @@ function Head({ release }: { release: OneRelease }) {
     [t('agents.release.head.installed'), t('agents.release.by', { who: whoIn(release.installedBy), at: times.moment(release.installedAt) })],
     ...(activated ? [[t('agents.release.head.activated'), `${t('agents.release.by', { who: whoIn(activated.by), at: times.moment(activated.at) })}: ${visible(activated.reason)}`] as [string, string]] : []),
     [t('agents.release.head.runs'), t('agents.release.open', { count: release.openRuns })],
-    ...(release.uses.length > 0 ? [[t('agents.release.head.uses'), list.format(release.uses.map(({ package: other, range, version }) => (version === null ? t('agents.release.uses.none', { package: visible(other), range: visible(range) }) : `${visible(other)} ${version}`)))] as [string, string]] : []),
+    ...(release.uses.length > 0 ? [[t('agents.release.head.uses'), list.format(eachOnce(release.uses).map(({ package: other, range, version }) => (version === null ? t('agents.release.uses.none', { package: visible(other), range: visible(range) }) : `${visible(other)} ${version}`)))] as [string, string]] : []),
     ...(release.usedBy.length > 0 ? [[t('agents.release.head.usedBy'), list.format(release.usedBy.map((one) => visible(one.package)))] as [string, string]] : []),
     [t('agents.release.head.tests'), tests === null ? t('agents.release.tests.notAsked') : tests.result === null ? t('agents.release.tests.none') : t(`agents.release.tests.${tests.result}`) + (tests.testedAt === null ? '' : ` · ${times.moment(tests.testedAt)}`)],
   ]

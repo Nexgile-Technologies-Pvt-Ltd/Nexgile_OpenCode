@@ -30,6 +30,8 @@ export type LiveBusy = 'send' | 'hold' | 'mark' | 'unmark' | null
 
 export interface LiveBoxProps {
   orgSlug: string
+  /** Who the email comes from, as the people outside know them; null: a person's own space, which has no such name. */
+  from: string | null
   projectKey: string
   theme: ThemeDetail
   canTriage: boolean
@@ -49,7 +51,7 @@ function Said({ words }: { words: Words }) {
 }
 
 /** Subject and words of the message, as a draft that a person reads, changes and sends. */
-function MessageForm({ tell, isFirst, busy, now, onSend, onHold }: { tell: ThemeTell; isFirst: boolean } & Pick<LiveBoxProps, 'busy' | 'now' | 'onSend' | 'onHold'>) {
+function MessageForm({ tell, isFirst, from, busy, now, onSend, onHold }: { tell: ThemeTell; isFirst: boolean } & Pick<LiveBoxProps, 'from' | 'busy' | 'now' | 'onSend' | 'onHold'>) {
   const { t } = useTranslation()
   const id = useId()
   // null: as the server drafted it, also when that changes
@@ -74,7 +76,7 @@ function MessageForm({ tell, isFirst, busy, now, onSend, onHold }: { tell: Theme
     <form ref={form} noValidate onSubmit={send} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken p-3" aria-labelledby={`${id}-title`} data-desk-tell={people}>
       <div className="flex min-w-0 flex-col gap-0.5">
         <h4 id={`${id}-title`} className="text-label font-semibold">{t(isFirst ? 'specs.feedback.desk.live.tell' : 'specs.feedback.desk.live.tellMore', { count: people, n: formatNumber(people) })}</h4>
-        <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('specs.feedback.desk.live.hint')}</p>
+        <p id={`${id}-hint`} className="text-label-sm text-secondary wrap-anywhere">{from && tell.emails > 0 && `${t('specs.feedback.desk.live.from', { name: from })} `}{t('specs.feedback.desk.live.hint')}</p>
       </div>
       {tell.goesOutAt && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-desk-goes-out="">
@@ -89,7 +91,7 @@ function MessageForm({ tell, isFirst, busy, now, onSend, onHold }: { tell: Theme
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-words`} className="text-label-sm font-medium">{t('specs.feedback.desk.live.words')}</label>
-        <textarea id={`${id}-words`} rows={4} value={message.words} maxLength={THEME_LIVE_LIMITS.wordsChars * 2} readOnly={busy === 'send'} onChange={(event) => setTyped({ ...message, words: event.target.value })} aria-invalid={problems.words ? true : undefined} aria-describedby={described('words')} className={SPECS_AREA} dir="auto" data-desk-message="words" />
+        <textarea id={`${id}-words`} rows={6} value={message.words} maxLength={THEME_LIVE_LIMITS.wordsChars * 2} readOnly={busy === 'send'} onChange={(event) => setTyped({ ...message, words: event.target.value })} aria-invalid={problems.words ? true : undefined} aria-describedby={described('words')} className={SPECS_AREA} dir="auto" data-desk-message="words" />
         {problemLine('words')}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -144,7 +146,7 @@ function Tickets({ tickets, orgSlug, projectKey }: { tickets: ThemeTell['tickets
   )
 }
 
-export function LiveBox({ orgSlug, projectKey, theme, canTriage, now, busy, problem, onSend, onHold }: LiveBoxProps) {
+export function LiveBox({ orgSlug, from, projectKey, theme, canTriage, now, busy, problem, onSend, onHold }: LiveBoxProps) {
   const { t } = useTranslation()
   const id = useId()
   const { now: live, told, tell } = theme.live
@@ -174,7 +176,7 @@ export function LiveBox({ orgSlug, projectKey, theme, canTriage, now, busy, prob
         {told ? <Told told={told} now={now} tellAgain={canTriage} /> : !canTriage && <p className="text-label-sm text-secondary" data-desk-not-told="">{t('specs.feedback.desk.live.notTold')}</p>}
       </div>
       <div aria-live="polite" className="empty:hidden"><FeedbackProblemNotice problem={problem} /></div>
-      {tell && people > 0 && <MessageForm key={`${live.id} ${toldAt ?? ''}`} tell={tell} isFirst={told === null} busy={busy} now={now} onSend={onSend} onHold={onHold} />}
+      {tell && people > 0 && <MessageForm key={`${live.id} ${toldAt ?? ''}`} tell={tell} isFirst={told === null} from={from} busy={busy} now={now} onSend={onSend} onHold={onHold} />}
       {tell && <Tickets tickets={tell.tickets} orgSlug={orgSlug} projectKey={projectKey} />}
       {isNobodyThere && <p className="text-label-sm text-secondary" data-desk-nobody="">{t('specs.feedback.desk.live.nobody')}</p>}
       {tell && tell.silent > 0 && <p className="text-label-sm text-secondary" data-desk-silent={tell.silent}>{t('specs.feedback.desk.live.silent', { count: tell.silent, n: formatNumber(tell.silent) })}</p>}

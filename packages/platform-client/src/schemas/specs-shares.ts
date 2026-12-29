@@ -50,6 +50,8 @@ export type SpecDocumentSharesList = z.infer<typeof SpecDocumentSharesList>
 
 export const PutSpecDocumentShareBody = z.strictObject({
   role: SpecsShareRoleSchema,
+  /** As for a member of the project (`PutSpecProjectMemberBody.was`): what the person may do as far as the sender knows, null for nothing yet. */
+  was: SpecsShareRoleSchema.nullable().optional(),
   /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
   acceptRestricted: AcceptRestricted,
 })

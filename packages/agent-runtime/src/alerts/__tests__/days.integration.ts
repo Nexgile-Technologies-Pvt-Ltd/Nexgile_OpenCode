@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { BudgetToSee } from '../../budgets/index.ts'
+import { statesInStore } from '../../models/index.ts'
 import { ALERT_KINDS, ALERT_NUMBERS, type AlertKind } from '../index.ts'
 import { AlertsWorld, MINUTE } from './world.ts'
 
@@ -38,6 +39,14 @@ const slow = (seconds: number, workflow: string): Deed => async (at) => {
   await w.over(await w.begun(new Date(at.getTime() - seconds * 1000), 'running', workflow), at, seconds * 1000)
 }
 const says = (how: 'away' | 'refused' | 'yes', name = 'orders'): Deed => () => void w.connections.set(name, how)
+const MODEL = { connection: 'main', model: 'large' }
+/** What the calls of the runs find out about a model. */
+const model = (how: 'away' | 'refused' | 'yes'): Deed => async (at) => {
+  const [states, call] = [statesInStore({ store: w.t.store }), { message: 'The vendor said no.', begun: at, at }]
+  if (how === 'yes') await states.answered('finance', MODEL)
+  else if (how === 'away') await states.failed('finance', MODEL, { ...call, reason: 'away', retryAfterMs: null, isTry: true })
+  else await states.refused('finance', MODEL, { ...call, reason: 'refused' })
+}
 const queued = new Set<string>()
 const queue = (more: number): Deed => async (at) => {
   for (; more > 0; more--) queued.add(await w.begun(at, 'queued', 'queue'))
@@ -114,6 +123,21 @@ const MONTH: Record<AlertKind, Month> = {
       ['22 10:00', says('refused')], ['22 11:00', async () => { w.connections.set('orders', 'yes'); await w.test('orders') }],
     ],
     told: [[{ connection: 'orders' }, '8 10:10', '8 16:00'], [{ connection: 'orders' }, '22 10:10', '22 11:00']],
+  },
+  model_away: {
+    when: {}, forMinutes: ALERT_NUMBERS.modelMinutes,
+    does: [
+      ['3 14:00', model('away')], ['3 14:01', model('away')], ['3 14:04', model('yes')],
+      // a step that waits asks again and again
+      ...['9 14:00', '9 14:01', '9 14:06', '9 14:12', '9 14:20', '9 14:40', '9 15:10'].map((time): [string, Deed] => [time, model('away')]), ['9 15:30', model('yes')],
+      // it was asked once and never again: whether it was away for long, nobody knows
+      ['16 14:00', model('away')], ['17 14:00', model('yes')],
+      // somebody has taken the key away
+      ['23 14:00', model('refused')], ['23 14:07', model('refused')], ['23 14:30', model('refused')], ['23 14:50', model('yes')],
+      // whatever waited for it was canceled
+      ['26 14:00', model('away')], ['26 14:08', model('away')],
+    ],
+    told: [[MODEL, '9 14:06', '9 15:30'], [MODEL, '23 14:07', '23 14:50'], [MODEL, '26 14:08', '26 16:08']],
   },
   approval_waits: {
     when: {}, forMinutes: ALERT_NUMBERS.approvalMinutes,

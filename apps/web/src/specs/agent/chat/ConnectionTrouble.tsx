@@ -29,14 +29,16 @@ export interface ConnectionTroubleProps {
   orgSlug: string
   projectId: string
   message: Pick<AgentChatMessage, 'status' | 'errorCode' | 'createdAt'>
+  /** No setup card stands near by: a connection that stops the agent is said here too. */
+  isAlone?: boolean
 }
 
-export function ConnectionTrouble({ client, orgId, orgSlug, projectId, message }: ConnectionTroubleProps) {
+export function ConnectionTrouble({ client, orgId, orgSlug, projectId, message, isAlone = false }: ConnectionTroubleProps) {
   const { t } = useTranslation()
   const state = useAgentReadiness(client, orgId, projectId)
   const trouble = connectionTrouble(message, state.readiness)
   // the setup card says the same in the place of the question box
-  if (!trouble || needsSetup(state, 'chat')) return null
+  if (!trouble || (!isAlone && needsSetup(state, 'chat'))) return null
   return (
     <p className="text-label-sm wrap-anywhere text-foreground/75" role="status" data-connection-trouble="">
       {t('specs.agent.setup.failing', { name: trouble.name, error: t(trouble.error) })}{' '}

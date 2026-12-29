@@ -1,4 +1,4 @@
-/** The websites that a knowledge base reads by itself, in words, and what somebody writes about one (KBS-6, #1999). Pure. */
+/** What a knowledge base reads by itself, in words, and what somebody writes about a website (KBS-6, #1999). For a place in a document system see `document-systems.ts`. Pure. */
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
@@ -7,6 +7,12 @@ import { momentIn, sinceIn } from '../ui/time.ts'
 import { whyUnreadable } from './words.ts'
 
 export type Source = Answer<'knowledge_bases.sources'>['sources'][number]
+export type Website = NonNullable<Source['website']>
+export type WebsiteSource = Source & { website: Website }
+/** A place in a document system, such as a folder of SharePoint. */
+export type SystemSource = Source & { system: NonNullable<Source['system']> }
+export const isWebsite = (source: Source): source is WebsiteSource => source.website !== null
+export const isOfSystem = (source: Source): source is SystemSource => source.system !== null
 export type Reading = NonNullable<Source['last']>
 export type Report = Answer<'knowledge_bases.source_pages'>
 export type ReportedPage = Report['pages'][number]
@@ -59,9 +65,9 @@ export const dayName = ({ language }: Pick<Texts, 'language'>, day: string): str
 /** What stands before a page that is left out. Several, because people write the one that they are used to. */
 const NOT = /^(?:not|nicht|ohne|except|without|[-!])$/i
 /** `/guides/*, not /guides/old/*` */
-export const takenText = ({ t }: Pick<Texts, 't'>, { take, leave }: Pick<Source['website'], 'take' | 'leave'>): string => [...take, ...leave.map((one) => t('bases.sources.take.not', { pages: one }))].join(', ')
+export const takenText = ({ t }: Pick<Texts, 't'>, { take, leave }: Pick<Website, 'take' | 'leave'>): string => [...take, ...leave.map((one) => t('bases.sources.take.not', { pages: one }))].join(', ')
 /** The other way round. A comma can stand in an address too, so only one with another page behind it parts two of them. */
-export function takenOf(text: string): Pick<Source['website'], 'take' | 'leave'> {
+export function takenOf(text: string): Pick<Website, 'take' | 'leave'> {
   const [take, leave] = [new Set<string>(), new Set<string>()]
   let isLeft = false
   for (const one of text.split(/\s+|[,;](?=\s|$|[/*!-]|https?:)/)) {
@@ -114,7 +120,7 @@ export function numberOf(text: string): number | null {
 }
 
 export const newSource = (texts: T): WrittenSource => ({ start: '', title: '', taken: '', depth: String(USUAL.depth), most: numberText(texts, USUAL.most), repeats: USUAL.repeats, files: false, connection: '' })
-export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection } }: Source): WrittenSource => ({
+export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection } }: Pick<WebsiteSource, 'title' | 'repeats' | 'website'>): WrittenSource => ({
   start: start.join('\n'), title, taken: takenText(texts, { take, leave }), depth: String(depth), most: numberText(texts, most), repeats, files, connection: connection ?? '',
 })
 
@@ -136,16 +142,16 @@ export function wrongSource({ start, title, taken, depth, most, repeats }: Writt
   return wrong
 }
 
-type Given = Pick<Source, 'repeats' | 'title'> & { website: Source['website'] }
+type Given = Pick<Source, 'repeats' | 'title'> & { website: Website }
 /** What the Runtime gets. Only for something that is not wrong. */
 export function givenOf({ start, title, taken, depth, most, repeats, files, connection }: WrittenSource): Given {
   return { title: title.trim(), repeats, website: { start: linesOf(start), ...takenOf(taken), depth: numberOf(depth)!, most: numberOf(most)!, files, connection: connection === '' ? null : connection } }
 }
 /** Only what is another one than before. Null: nothing. */
-export function changedSource(before: Source, written: WrittenSource): { title?: string; repeats?: string | null; website?: Partial<Source['website']> } | null {
+export function changedSource(before: WebsiteSource, written: WrittenSource): { title?: string; repeats?: string | null; website?: Partial<Website> } | null {
   const now = givenOf(written)
   const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
-  const website = Object.fromEntries(Object.entries(now.website).filter(([name, value]) => !isSame(value, before.website[name as keyof Source['website']]))) as Partial<Source['website']>
+  const website = Object.fromEntries(Object.entries(now.website).filter(([name, value]) => !isSame(value, before.website[name as keyof Website]))) as Partial<Website>
   const all = { ...(now.title !== before.title && { title: now.title }), ...(now.repeats !== before.repeats && { repeats: now.repeats }), ...(Object.keys(website).length > 0 && { website }) }
   return Object.keys(all).length > 0 ? all : null
 }
@@ -155,10 +161,13 @@ export const readsAnew = (changed: ReturnType<typeof changedSource>): boolean =>
 // --- How it stands ----------------------------------------------------------------------------------------------------------------------------
 
 /** `https://help.example.com`, without the "/" that nobody says. */
-export const siteOf = ({ website: { start } }: Pick<Source, 'website'>): string => (start[0] ?? '').replace(/\/$/, '')
+export const siteOf = ({ website: { start } }: Pick<WebsiteSource, 'website'>): string => (start[0] ?? '').replace(/\/$/, '')
 
 /** What its owner has called it. The Runtime calls it like its host when nobody says a name, and then its address says more. */
-export const nameOf = (source: Pick<Source, 'title' | 'website'>): string => (source.title === siteOf(source).replace(/^https?:\/\//, '') ? siteOf(source) : source.title)
+export function nameOf({ title, website }: Pick<Source, 'title' | 'website'>): string {
+  const site = website && siteOf({ website })
+  return site !== null && title === site.replace(/^https?:\/\//, '') ? site : title
+}
 
 /** `today, 09:40`, as it stands in the middle of a sentence. In German the sentence begins with it. */
 const since = ({ language }: T, at: string, now: number, timeZone: string): string => {
@@ -166,9 +175,9 @@ const since = ({ language }: T, at: string, now: number, timeZone: string): stri
   return language === 'en' ? said.charAt(0).toLowerCase() + said.slice(1) : said
 }
 
-export function stateOfSource(texts: T, { open, last, pausedAt, pausedBy }: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy'>, now: number, timeZone: string): { tone: PillTone; text: string } {
+export function stateOfSource(texts: T, { open, last, pausedAt, pausedBy, website }: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy' | 'website'>, now: number, timeZone: string): { tone: PillTone; text: string } {
   const { t, language } = texts
-  if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t('bases.sources.state.rests', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
+  if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t(website ? 'bases.sources.state.rests' : 'bases.sources.state.rests.there', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
   if (open) return { tone: 'info', text: t(open.asked === 0 ? 'bases.sources.state.begins' : 'bases.sources.state.reads', { count: open.asked, known: open.known }) }
   if (pausedAt) return { tone: 'none', text: t('bases.sources.state.paused', { who: visible(pausedBy?.name ?? pausedBy?.id ?? '') }) }
   if (!last?.endedAt) return { tone: 'none', text: t('bases.sources.state.new') }
@@ -195,20 +204,46 @@ export function countsOf({ last }: Pick<Source, 'last'>): Array<{ of: 'changed' 
 export const PAGE_WHYS = {
   robots: 'bases.sources.why.robots', robots_away: 'bases.sources.why.robotsAway', noindex: 'bases.sources.why.noindex', sign_in: 'bases.sources.why.signIn', forbidden: 'bases.sources.why.forbidden', not_found: 'bases.sources.why.notFound', status: 'bases.sources.why.status',
   other_site: 'bases.sources.why.otherSite', loop: 'bases.sources.why.loop', timeout: 'bases.sources.why.timeout', no_host: 'bases.sources.why.noHost', host_inside: 'bases.sources.why.hostInside', host_never: 'bases.sources.why.hostNever', certificate: 'bases.sources.why.certificate',
+  elsewhere: 'bases.sources.why.elsewhere', blocked: 'bases.sources.why.blocked', not_published: 'bases.sources.why.notPublished', being_edited: 'bases.sources.why.beingEdited', too_many_rows: 'bases.sources.why.tooManyRows',
+  export_too_large: 'bases.sources.why.exportTooLarge', unsupported_type: 'bases.sources.why.unsupportedType', empty_file: 'bases.sources.why.emptyFile',
   connection: 'bases.sources.why.connection', too_large: 'bases.sources.why.tooLarge', type: 'bases.sources.why.type', busy: 'bases.sources.why.busy', scripts: 'bases.sources.why.scripts', pictures: 'bases.sources.why.pictures', empty: 'bases.sources.why.empty', unreadable: 'bases.sources.why.unreadable',
   settings: 'bases.sources.why.settings', person: 'bases.sources.why.person', most: 'bases.sources.why.most', refused: 'bases.sources.why.refused', of_others: 'bases.sources.why.ofOthers', leads_out: 'bases.sources.why.leadsOut', next_time: 'bases.sources.why.nextTime',
 } as const satisfies Record<string, TextKey>
+/** Where a file of a document system has another sentence than a page of a website. */
+export const FILE_WHYS = {
+  status: 'bases.sources.why.there.status', connection: 'bases.sources.why.there.connection', not_found: 'bases.sources.why.there.notFound', too_large: 'bases.sources.why.there.tooLarge', type: 'bases.sources.why.there.type',
+  scripts: 'bases.sources.why.empty', pictures: 'bases.sources.why.there.pictures', most: 'bases.sources.why.there.most',
+} as const satisfies Partial<Record<keyof typeof PAGE_WHYS, TextKey>>
 export const READING_WHYS = {
-  no_answer: 'bases.sources.ended.noAnswer', busy: 'bases.sources.ended.busy', too_long: 'bases.sources.ended.tooLong', connection: 'bases.sources.ended.connection', no_room: 'bases.sources.ended.noRoom', changed: 'bases.sources.ended.changed', paused: 'bases.sources.ended.paused',
+  no_answer: 'bases.sources.ended.noAnswer', busy: 'bases.sources.ended.busy', too_long: 'bases.sources.ended.tooLong', connection: 'bases.sources.ended.connection', no_room: 'bases.sources.ended.noRoom', refused: 'bases.sources.ended.refused', place_gone: 'bases.sources.ended.placeGone', changed: 'bases.sources.ended.changed', paused: 'bases.sources.ended.paused',
 } as const satisfies Record<string, TextKey>
 
-/** The other codes are those of the readers of files: what a file behind a link has. */
-export const whyOfPage = (texts: T, why: string | null): string | null => (why === null ? null : Object.hasOwn(PAGE_WHYS, why) ? texts.t(PAGE_WHYS[why as keyof typeof PAGE_WHYS]) : whyUnreadable(texts, why))
-export function whyOfReading(texts: T, { why, aboutWhy, message }: Pick<Reading, 'why' | 'aboutWhy' | 'message'>): string | null {
-  const { t } = texts
-  if (why === null || !Object.hasOwn(READING_WHYS, why)) return message && visible(message)
-  const said = t(READING_WHYS[why as keyof typeof READING_WHYS])
-  if (why !== 'no_answer' || aboutWhy === null) return said
-  const more = /^\d+$/.test(aboutWhy) ? t('bases.sources.ended.says', { status: aboutWhy }) : whyOfPage(texts, aboutWhy)
-  return `${said} ${more}`
+/** Where a document system has another sentence than a website. */
+export const SYSTEM_ENDED = { no_answer: 'bases.sources.ended.there.noAnswer', busy: 'bases.sources.ended.there.busy', connection: 'bases.sources.ended.there.connection' } as const satisfies Partial<Record<keyof typeof READING_WHYS, TextKey>>
+/** What is wrong with the connection to a document system, beside `refused` and `no_answer`. */
+export const PROBLEM_WHYS = {
+  unreachable: 'bases.sources.problem.unreachable', address_unknown: 'bases.sources.problem.addressUnknown', address_invalid: 'bases.sources.problem.addressInvalid', not_trusted: 'bases.sources.problem.notTrusted', too_many_requests: 'bases.sources.problem.tooManyRequests',
+  credential_refused: 'bases.sources.problem.credentialRefused', rights_missing: 'bases.sources.problem.rightsMissing', policy_blocked: 'bases.sources.problem.policyBlocked', api_disabled: 'bases.sources.problem.apiDisabled', not_confluence: 'bases.sources.problem.notConfluence',
+  version_too_old: 'bases.sources.problem.versionTooOld', personal_token: 'bases.sources.problem.personalToken', places_closed: 'bases.sources.problem.placesClosed', no_secret: 'bases.sources.problem.noSecret', held: 'bases.sources.problem.held',
+} as const satisfies Record<string, TextKey>
+const keyOf = (words: Readonly<Record<string, TextKey>>, why: string): TextKey | undefined => (Object.hasOwn(words, why) ? words[why] : undefined)
+
+/** The other codes are those of the readers of files: what a file behind a link has. `isThere`: it is a file or a page of a document system. */
+export function whyOfPage(texts: T, why: string | null, isThere = false): string | null {
+  if (why === null) return null
+  const key = (isThere ? keyOf(FILE_WHYS, why) : undefined) ?? keyOf(PAGE_WHYS, why)
+  return key ? texts.t(key) : whyUnreadable(texts, why)
 }
+export function whyOfReading(texts: T, { why, aboutWhy, message }: Pick<Reading, 'why' | 'aboutWhy' | 'message'>, isThere = false): string | null {
+  const { t } = texts
+  const key = why === null ? undefined : ((isThere ? keyOf(SYSTEM_ENDED, why) : undefined) ?? keyOf(READING_WHYS, why))
+  if (key === undefined) return message && visible(message)
+  const said = t(key)
+  if (aboutWhy === null) return said
+  const problem = keyOf(PROBLEM_WHYS, aboutWhy)
+  if (problem) return `${said} ${t(problem)}`
+  if (why !== 'no_answer') return said
+  return `${said} ${/^\d+$/.test(aboutWhy) ? t('bases.sources.ended.says', { status: aboutWhy }) : whyOfPage(texts, aboutWhy, isThere)}`
+}
+/** What a group is called. A file that is locked may well have a text. */
+export const groupName = ({ t }: Pick<Texts, 't'>, group: PageGroup, isThere = false): string => t(isThere && group === 'unreadable' ? 'bases.sources.group.notRead' : `bases.sources.group.${group}`)

@@ -52,6 +52,7 @@ import { FIRST_DRAFT_REQUESTS } from './first-draft'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, selectionText, targetBody } from './model'
+import { askAtOnce } from './ask-at-once'
 import { agentMayStart } from './readiness'
 import { wantSetup } from './setup-wanted'
 import { agentJobStoreFor, resetAgentJobStores } from './store'
@@ -97,14 +98,14 @@ function draft(ctx: SpecDocumentContext): void {
 }
 
 /**
- * The card of a page that nobody wrote yet (PGE-2): the request stands in the agent's box, in the words of **Get started**, and nothing is
- * sent. The form with its sources is in the page's menu; it opens from the card too while the chat may not write.
+ * The card of a page that nobody wrote yet (PGE-2): the request, in the words of **Get started**, goes to the agent at once (QAL-1). The form
+ * with its sources is in the page's menu; it opens from the card too while the chat may not write.
  */
 function askForDraft(ctx: SpecDocumentContext): void {
   const title = ctx.specTitle ?? ctx.title
   if (!title || !Object.hasOwn(FIRST_DRAFT_REQUESTS, ctx.kind) || !CHAT_WRITES_FLAGS.every((flag) => flagsStore.isOn(ctx.orgId, flag))) return draft(ctx)
   const request = i18n.t(FIRST_DRAFT_REQUESTS[ctx.kind as SpecDocKind], { title: requestTitle(title) })
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request, source: null, from: document.activeElement })
+  void askAtOnce({ orgId: ctx.orgId, projectId: ctx.projectId, request, source: null, context: { kind: 'document', documentId: ctx.documentId }, from: document.activeElement })
 }
 
 function refine(ctx: SpecDocumentContext): void {

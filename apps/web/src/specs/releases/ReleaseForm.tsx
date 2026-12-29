@@ -17,7 +17,11 @@ import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { formatDate } from '../../format'
+import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
@@ -240,16 +244,19 @@ export interface ReleaseFormProps {
   client: SpecsClient
   /** The planned release to change; absent: a new one. */
   release?: Release
+  /** Somebody else was faster: the page reads the release again. */
+  onStale?(): void
   onClose(): void
   onSaved(answer: ReleaseAnswer): void
 }
 
 type Loaded<T> = readonly T[] | null
+const valuesOf = (release: Release | undefined): ReleaseValues => (release ? releaseValues(release) : emptyRelease())
 
-export function ReleaseForm({ orgId, projectId, client, release, onClose, onSaved }: ReleaseFormProps) {
-  const { t } = useTranslation()
+export function ReleaseForm({ orgId, projectId, client, release, onStale, onClose, onSaved }: ReleaseFormProps) {
+  const { t, i18n } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<ReleaseValues>(() => (release ? releaseValues(release) : emptyRelease()))
+  const { values, setValues, theirs } = useLiveForm(release, valuesOf)
   const [touched, setTouched] = useState(false)
   const [refused, setRefused] = useState(0)
   const [busy, setBusy] = useState<'plan' | 'freeze' | null>(null)
@@ -296,7 +303,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
     if (gone === 0) return
     setDropped(gone)
     setValues((v) => (release.scope.type === 'features' ? { ...v, featureIds: new Set([...v.featureIds].filter((one) => live.has(one))) } : { ...v, specIds: new Set([...v.specIds].filter((one) => live.has(one))) }))
-  }, [features, release, specChoices])
+  }, [features, release, specChoices, setValues])
 
   // what a freeze of this choice would take, now
   const scope = JSON.stringify(scopeOf(values))
@@ -356,7 +363,9 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
       if (outcome.kind === 'done') onSaved(outcome.value)
       else if (outcome.kind === 'failed') setProblem(releaseProblem(outcome.error))
     } catch (error) {
-      if (open.current) setProblem(releaseProblem(error))
+      const isChanged = codeOf(error) === 'version_conflict'
+      if (open.current) setProblem(isChanged ? CHANGED_MEANWHILE : releaseProblem(error))
+      if (isChanged) onStale?.()
     } finally {
       sending.current = false
       if (open.current) setBusy(null)
@@ -364,6 +373,14 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
   }
 
   const running = busy !== null
+  const repositoryName = (one: string) => {
+    const found = repositories?.find((r) => r.id === one)
+    return found?.upload?.name ?? found?.fullName ?? ''
+  }
+  const scopeWords = (of: Release['scope']): string => {
+    const [ids, choices] = of.type === 'features' ? [of.featureIds, features] : of.type === 'specs' ? [of.specIds, specChoices] : [[], null]
+    return [t(SCOPE_KEYS[of.type]), ...ids.map((one) => choices?.find((c) => c.id === one)?.title ?? '')].filter(Boolean).join('\n')
+  }
   const radio = (name: string, checked: boolean, label: ReactNode, onPick: () => void, data: Record<string, string>, hint?: string) => (
     <label className="flex min-w-0 items-start gap-2 text-label-sm">
       <input type="radio" name={`${id}-${name}`} className="mt-1 size-4 shrink-0" checked={checked} disabled={running} onChange={onPick} {...data} />
@@ -428,6 +445,16 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
       </div>
       {repositories !== null && repositories.length > 0 && <Repositories orgId={orgId} projectId={projectId} client={client} repositories={repositories} values={values} busy={running} faults={faults} missing={check.value?.codeMissing ?? []} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
       {fault('repositories') && <p role="alert" className="text-label-sm text-destructive">{t(fault('repositories')!.key, fault('repositories')!.values)}</p>}
+      <BothChanged
+        fields={[
+          theirs.name !== undefined && [t('specs.releases.form.name'), theirs.name],
+          theirs.kind !== undefined && [t('specs.releases.form.kind'), t(KIND_CHOICES[theirs.kind].label)],
+          release !== undefined && (theirs.scope ?? theirs.featureIds ?? theirs.specIds) !== undefined && [t('specs.releases.form.scope'), scopeWords(release.scope)],
+          theirs.date !== undefined && [t('specs.releases.form.date'), theirs.date && formatDate(`${theirs.date}T00:00:00Z`, { timeZone: 'UTC', locale: i18n.language })],
+          theirs.note !== undefined && [t('specs.releases.form.note'), theirs.note],
+          theirs.repositories !== undefined && [t('specs.releases.form.code'), [...theirs.repositories].map(([one, { ref }]) => `${repositoryName(one)} ${ref}`.trim()).join('\n')],
+        ]}
+      />
       {problem && problem.field !== 'name' && <SpecsProblemNotice problem={problem} />}
     </SettingsDialog>
   )

@@ -300,7 +300,7 @@ test('a run of the program takes its steps from the installed release, and its p
   const { body } = await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${runId}`)
   expect(body).toMatchObject({ state: 'done', error: null, release: { version: '5.0.0' }, names: { workflows: { short: 'A short one', refund: 'Refund a customer' }, steps: { decide: { title: 'Is it allowed?', kind: 'rule' } }, agents: { 'letter-reader': expect.any(String) } } })
   // its record names the release
-  expect(await call(program, operator, 'POST', `${at}/${releaseId}/delete`, { reason: 'Old' })).toMatchObject({ status: 409, body: { error: { message: 'This release cannot be deleted. The record still has runs of it.' } } })
+  expect(await call(program, operator, 'POST', `${at}/${releaseId}/delete`, { reason: 'Old' })).toMatchObject({ status: 409, body: { error: { message: 'This release cannot be deleted. The record still has runs of it, or of a package that uses it.' } } })
 })
 
 test('20 runs that wait on version 1 end with its limit although version 2 with another limit is active, also over a restart; a new run takes version 2', async () => {

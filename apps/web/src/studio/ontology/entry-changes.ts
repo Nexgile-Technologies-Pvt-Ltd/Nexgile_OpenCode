@@ -14,7 +14,7 @@ import { fieldLabel, valueWords } from './entry-words'
 
 type Content = Readonly<Record<string, unknown>>
 
-export const PART: Readonly<Record<StudioMapKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers' }
+export const PART: Readonly<Record<StudioMapKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
   | { form: 'sentence'; sentence: Sentence; risk: Risk }

@@ -451,6 +451,8 @@ export const OpenPointDetail = z.strictObject({
   log: OpenPointDocument.nullable(),
   /** RUL-8: of a rule, the cases that did not pass on the system that runs today; empty for who may not read tests. */
   tests: z.array(OpenPointTest).max(OPEN_POINT_TESTS_LISTED),
+  /** OLD-4: the difference between code and an old handbook that waits for the same decision, in the newest comparison that has it: it is decided in the words of that list (`specs.oldSpecs.decide`). Null without one, and while it cannot be decided there: a side that the reader may not open, a rule with other words by now, or several old statements that say different things. */
+  oldDifference: z.strictObject({ planId: Id, id: Id }).nullable(),
 })
 export type OpenPointDetail = z.infer<typeof OpenPointDetail>
 

@@ -69,6 +69,7 @@ import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROB
 import type { DeputiesAt } from '../deputies/store.ts'
 import { decideRule, keepRuleOfNow, requireRuleDecisions, ruleColumns, ruleThere, ruleWithCode, type RuleDecisionsEnv, type RuleWithCode } from './behaviour.ts'
 import { createProjectDoc, designPlace, lockProject } from '../project-docs.ts'
+import { differenceOfPoint } from '../old-specs/of-point.ts'
 import { lockSourceDocument } from '../source-rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -390,7 +391,13 @@ export async function record(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeAc
 
 /** A point with its history, as this reader may see it. */
 export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPointRow): Promise<OpenPointDetail> {
-  return { point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!, history: await historyOf(tx, row.id), log: await decisionDocumentOf(tx, row), tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [] }
+  return {
+    point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!,
+    history: await historyOf(tx, row.id),
+    log: await decisionDocumentOf(tx, row),
+    tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [],
+    oldDifference: await differenceOfPoint(tx, row),
+  }
 }
 
 const detailOf = async (tx: OrgTx, reader: SourceReader, projectId: string, number: number) => pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)

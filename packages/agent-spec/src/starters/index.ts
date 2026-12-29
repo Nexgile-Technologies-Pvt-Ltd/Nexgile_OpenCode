@@ -153,6 +153,11 @@ description: Write here what this number means in your company.
 object: ${first('objects', 'write-an-object')}
 formula: count()
 ${entry(owner, day)}`,
+  examples: ({ id, title, owner, day, first }) => `id: ${id}
+title: ${title}
+question: Write here what a person asked.
+query: SELECT count(*) FROM ${first('objects', 'write-an-object').replaceAll('-', '_')}
+${entry(owner, day)}`,
   // no YAML, so nothing stands in quotes here
   python: () => `def run(input):
     # Write here what the script works out. "input" has the fields of the step.

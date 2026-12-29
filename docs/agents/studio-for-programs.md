@@ -16,6 +16,10 @@ ticked. Under it stand [the request and the examples for a build server](build-s
 with every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token
 back.
 
+**Libraries for your programs** on the same page is for another kind of program: a shop or an ERP that starts runs in a Runtime and uses what comes out.
+It shows a run and its result in Python, TypeScript, Java and C#, to copy. [Libraries for your programs](program-libraries.md) says how to get one. A
+token of Studio opens no Runtime: such a program needs an access key of its area.
+
 ## The three rights
 
 You can make the token on your account page too, under **API tokens**, and choose under **Studio** what it may do. A route takes exactly one of the three:

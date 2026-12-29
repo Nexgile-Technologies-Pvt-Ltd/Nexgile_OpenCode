@@ -23,6 +23,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up web, with `--features=web` | http://127.0.0.1:4158/_dev | `infra/dev/fake-web.ts`: four searches, and sites whose names end in `.example.test`, for which it is the proxy ([below](#the-made-up-web)) |
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, and a DynamoDB on 4171, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
+| Made-up document systems, with `--features=knowledge` | http://127.0.0.1:4172/_dev | `infra/dev/fake-document-company.ts`: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service, which a knowledge base reads ([document-systems.md](document-systems.md)). The area `finance` has a connection to each, and the test people have an account there ([below](#the-made-up-document-systems)) |
 | Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4167/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search and an OpenSearch on the three ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index is kept** of a knowledge base ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
@@ -60,7 +61,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
     --out infra/.data/agents-releases/finance/my-agent.tar.gz
   ```
 
-  It is installed within ten seconds. An operator [activates it](releases.md). The area `finance` takes a release without a test report too.
+  It is installed within ten seconds. An operator [activates it](releases.md). Both areas take a release without a test report too, because they are areas for tests (`forTests`).
 - **Two areas**, with the test people of `infra/dev/seed/users.json`, so that the wall between areas can be tried:
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
@@ -69,6 +70,13 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
+
+A program signs in there too, when it wants to [ask an agent](asked-by-others.md) (`--features=a2a`). `made-up-platform` is its name, and `dev-only` its password. With `person` it gets a token in the name of one of the test people, who has to have signed in to the console once:
+
+```sh
+curl http://127.0.0.1:4153/token -d grant_type=client_credentials -d scope=agents.ask \
+  -d client_id=made-up-platform -d client_secret=dev-only --data-urlencode person=member@acme.test
+```
 
 ## A help desk to talk with
 
@@ -331,6 +339,20 @@ A second program, on port 4154, plays the services of other companies that an ag
 - **http://127.0.0.1:4158/_dev** is a page with the keys, the sites and the last requests. `GET /_dev/requests` gives the same to a program: what was asked, which other hosts somebody wanted, and in `outside` how often anything went past the list. `DELETE /_dev/requests` forgets them.
 - **When a search fails:** `POST /_dev/faults` with `{ "service": "brave", "fault": "busy", "times": 2 }`. The faults are `busy`, `used_up`, `away`, `inside` and `paused`; `DELETE /_dev/faults` ends them.
 
+## The made-up document systems
+
+`bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on.
+
+- **The area `finance` has four connections:** `company-sharepoint`, `company-drive`, `company-wiki` and `company-notes`. An administrator chooses a place with them under **Sources** of a knowledge base ([document-systems.md](document-systems.md)).
+- **The people of the sign-in page have an account there** with the same address. All of them may open the guides of the site "IT Service". Only `owner@acme.test` and `admin@acme.test` may open its folder "Server room". Ask as `member@acme.test` for the code of the server room: the answer does not say that there is one.
+- **http://127.0.0.1:4172/_dev** lists the connections and the commands that change something there. This one takes the guides away from everybody but the owner:
+
+```sh
+curl -H 'content-type: application/json' http://127.0.0.1:4172/_dev/file -d '{ "site": "/sites/it-service", "library": "Documents", "path": "Guides", "grants": [{ "person": "owner@acme.test" }] }'
+```
+
+`"grants": null` gives them back, `"rename"`, `"moveTo"`, `"remove"` and `"content"` do what they say, and `/_dev/fail` makes a system fail. `GET /_dev/requests` shows what was asked and which other hosts somebody wanted. After a new start everything is there as in the beginning, with the same ids.
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.
@@ -417,13 +439,14 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
 | 4167 | `NEXGILE_DEV_INDEXES_PORT` |
+| 4172 | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

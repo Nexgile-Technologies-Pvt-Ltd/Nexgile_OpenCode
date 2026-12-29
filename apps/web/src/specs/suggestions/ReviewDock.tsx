@@ -20,7 +20,7 @@ import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { isFocusLost, standInFor } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
@@ -34,6 +34,7 @@ import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { inOrder, isOpenFinding } from '../comments/kinds'
 import { useDocumentComments, useFindings } from '../comments/useFindings'
 import { useGoThrough } from '../comments/walk/useGoThrough'
+import { useOnlyReadWords } from '../components/only-read'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { choosingWords } from '../editor/chosen-words'
@@ -49,11 +50,12 @@ import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
+import { useRunDecision } from './RunDecision'
 import { useMarksInDocument, withMarks } from './marks-in-document'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
-import { currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
+import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
@@ -368,6 +370,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const { t, i18n } = useTranslation()
   const { client } = deps
   const { editor, documentId, orgId, projectId } = ctx
+  const onlyRead = useOnlyReadWords()
   const mac = deps.mac ?? isMac
   const navigate = deps.navigate ?? navigateShell
   const me = useSession().session?.user.id ?? null
@@ -408,10 +411,16 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
   useEffect(() => () => clearOpenChanges(documentId), [documentId])
 
-  // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it
+  // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it.
+  // In a document that is approved already it stays too: with the last change rejected, Undo and the focus are here
   const [wasShown, setWasShown] = useState(false)
   const [isClosed, setClosed] = useState(false)
-  const isWanted = marks.size > 0 || isFiltered(filters) || (wasShown && !ctx.locked)
+  const [wasLocked, setWasLocked] = useState(ctx.locked)
+  if (wasLocked !== ctx.locked) {
+    setWasLocked(ctx.locked)
+    if (ctx.locked) setWasShown(false)
+  }
+  const isWanted = marks.size > 0 || isFiltered(filters) || wasShown
   if (isWanted && !wasShown) setWasShown(true)
   if (isClosed && list.length > 0) setClosed(false)
   const isVisible = isWanted && !(isClosed && list.length === 0)
@@ -799,15 +808,43 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── every document of the chat ─────────────────────────────────────────────
   const chatId = goesOn && canDecide ? filters.chat : null
   const chat = useChatChanges(client, orgId, projectId, chatId)
-  const everywhere = useEverywhere({ orgId, projectId, chatId, ...chat, place, stack, onDone: () => {
-    const outcome = chat.store?.snapshot().outcome
-    const words = outcome ? outcomeWords(outcome, t, i18n.language) : []
+  const onEverywhere = (words: string[]) => {
     setNote({ words })
     announce(words.join(' '))
     focusNext.current = { until: Date.now() + MARKS_GO_MS }
     void records.refresh()
     lookAhead()
+  }
+  const everywhere = useEverywhere({ orgId, projectId, chatId, ...chat, place, stack, onDone: () => {
+    const outcome = chat.store?.snapshot().outcome
+    onEverywhere(outcome ? outcomeWords(outcome, t, i18n.language) : [])
   } })
+  // … or of the run that wrote them from the code (OLD-1)
+  const ofRun = useRunDecision({ client, orgId, projectId, runId: goesOn && canDecide ? filters.recovery : null, place, stack, onDone: onEverywhere })
+
+  // ── a button of the bar or the card that had the focus is gone ─────────────
+  const wasInside = useRef(false)
+  useEffect(() => {
+    const look = ({ target }: Event) => {
+      wasInside.current = target instanceof Node && (area.current?.contains(target) === true || host?.contains(target) === true)
+    }
+    document.addEventListener('focusin', look)
+    // a press on the empty page takes the focus from everything, and tells nobody
+    document.addEventListener('pointerdown', look)
+    return () => {
+      document.removeEventListener('focusin', look)
+      document.removeEventListener('pointerdown', look)
+    }
+  }, [host])
+  useEffect(() => {
+    if (!wasInside.current || busy !== null || settling !== null || returning !== null || focusNext.current !== null || !isFocusLost()) return
+    // the bar takes it, and the text once the bar is closed
+    const next = dock() ?? (editor && !editor.isDestroyed ? editor.view.dom.closest<HTMLElement>('[data-frame-scroll]') : null)
+    if (!next) return
+    // only for as long as what the press opens is not there: that takes the focus from it
+    standInFor(next)
+    next.focus({ preventScroll: true })
+  })
 
   // ── on what a change rests ─────────────────────────────────────────────────
   const sourcesStore = useMemo(() => sourcesStoreFor(client, orgId, documentId), [client, documentId, orgId])
@@ -824,6 +861,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const menu: PageBarGroup[] = [
     { id: 'here', entries: [waiting.length > list.length && list.length > 0 && { id: 'show-all', label: t('specs.suggestions.dock.showAll', { count: waiting.length }), icon: Check, onSelect: () => filterStore.set(NO_REVIEW_FILTERS) }] },
     everywhere.menu,
+    ofRun.menuOf(ahead?.waiting ?? null),
   ]
   const reopening = lockedFile ? asking : null
   return (
@@ -834,13 +872,13 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         hidden={waiting.length - list.length}
         isReading={!isCounted}
         canDecide={canDecide}
-        whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : t('specs.suggestions.dock.whoDecides')}
+        whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : onlyRead ?? t('specs.suggestions.dock.whoDecides')}
         busy={busy}
         nextBusy={isLeaving}
         place={ahead?.place ?? null}
         next={nextDocument ? { name: changedDocumentName(nextDocument, t) } : null}
         back={back?.name ?? null}
-        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
+        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? countedAsOne(filters) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
         approveFile={approvePhase ? documentName(approvePhase) : null}
@@ -892,6 +930,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         />
       )}
       {everywhere.dialog}
+      {ofRun.dialog}
     </div>
   )
 }

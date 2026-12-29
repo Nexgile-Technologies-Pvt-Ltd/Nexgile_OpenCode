@@ -1,0 +1,163 @@
+/**
+ * Where the small libraries are tried (`bun run test:clients`): the real program of `agents:dev` on ports and in a folder of its own, with the
+ * packages of the tests, access keys for programs, and people who answer. Everything is made up and stays on this machine.
+ */
+import { SQL } from 'bun'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
+import { join, resolve } from 'node:path'
+import { DEV_OIDC_PROGRAM } from '../../apps/platform-api/scripts/dev-oidc.ts'
+import { DEV_LEDGERLY } from '../../infra/dev/fake-business/ledgerly.ts'
+import { AGENTS_PORTS, type AgentsPorts, type PortName, RELEASE_KEY_FILE, RUNTIME_DATABASE, runAgentsDev } from '../agents-dev.ts'
+
+const REPOSITORY = resolve(import.meta.dir, '../..')
+/** Each run begins with an empty one. */
+export const WORLD_FOLDER = join(REPOSITORY, 'infra/.data/clients')
+const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs']
+const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
+/** What agents of other platforms may ask for: a workflow that asks somebody, one that ends at once, and the agent of the help desk. */
+const OFFERS = [
+  { kind: 'workflow', package: 'client-tests', name: 'asks' }, { kind: 'workflow', package: 'client-tests', name: 'echo' }, { kind: 'workflow', package: 'client-files', name: 'claim' },
+  { kind: 'workflow', package: 'client-tests', name: 'long' }, { kind: 'agent', package: 'helpdesk', name: 'refunds' },
+] as const
+const PEOPLE = ['owner@acme.test', 'admin@acme.test', 'editor@acme.test', 'member@acme.test', 'owner@globex.test'] as const
+export type PersonOf = (typeof PEOPLE)[number]
+
+export interface ClientsWorld {
+  /** Where the Runtime listens. */
+  address: string
+  /** Access keys: two programs that start runs in the area `finance`, one that asks agents over A2A, and one of the area `support`, which has none of the new parts. */
+  keys: Record<'caller' | 'other' | 'platform' | 'support', string>
+  /** A token of the sign-in service for a program that comes in the name of this person. */
+  tokenOf(person: PersonOf): Promise<string>
+  /** `/api/v1/areas/<path>`, as a person does it in the Console. */
+  as(person: PersonOf, method: string, path: string, body?: unknown): Promise<any>
+  /** An access key of its own in the area `finance`, so that what it starts can be counted. */
+  newKey(): Promise<{ id: string; key: string }>
+  /** How many runs an access key has started. */
+  runsOf(key: string): Promise<number>
+  /** A paid invoice in the made-up finance system, over so many euros. */
+  newInvoice(total: string): Promise<string>
+  /** Stops all of it, or leaves it for the next run. */
+  end(isKept?: boolean): Promise<void>
+}
+
+/** What the next run needs to go on in the same world (`--keep`). */
+interface Kept { ports: AgentsPorts; cookies: Record<PersonOf, string>; keys: ClientsWorld['keys'] }
+const KEPT_FILE = join(WORLD_FOLDER, 'world.json')
+
+async function freePorts(count: number): Promise<number[]> {
+  const servers = Array.from({ length: count }, () => createServer())
+  const ports = await Promise.all(servers.map((server) => new Promise<number>((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))))
+  await Promise.all(servers.map((server) => new Promise((done) => server.close(done))))
+  return ports
+}
+
+/** Signs somebody in as a browser does it, and gives what each further request shows. */
+async function signIn(address: string, person: string): Promise<string> {
+  const jar = new Map<string, string>()
+  for (let to = `${address}/sign-in`, steps = 0; steps < 8; steps += 1) {
+    const url = new URL(to)
+    if (url.pathname.endsWith('/authorize')) url.searchParams.set('login_hint', person)
+    const answer = await fetch(url, { redirect: 'manual', headers: { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } })
+    for (const one of answer.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(one)!
+      if (value === '') jar.delete(name!)
+      else jar.set(name!, value!)
+    }
+    const next = answer.headers.get('location')
+    if (next === null || new URL(next, url).pathname === '/') return [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
+    to = new URL(next, url).href
+  }
+  throw new Error(`${person} could not sign in`)
+}
+
+const NAMES = Object.keys(AGENTS_PORTS) as PortName[]
+/** `agents:dev` with a folder and ports of its own. */
+const devWith = (ports: AgentsPorts, said: string[]) => (...args: string[]): Promise<number> => {
+  const env = { ...process.env, ...Object.fromEntries(NAMES.map((name) => [AGENTS_PORTS[name], String(ports[name])])) }
+  return runAgentsDev(args, { env, dataDir: WORLD_FOLDER, io: { out: (line) => void said.push(line), err: (line) => void said.push(line) } })
+}
+
+const keyFor = async (as: ClientsWorld['as'], area: 'finance' | 'support', role: string, more: Record<string, unknown> = {}): Promise<{ id: string; key: string }> =>
+  await as(area === 'finance' ? 'admin@acme.test' : 'owner@globex.test', 'POST', `${area}/access-keys`, { name: `Tests: ${role}`, role, endsAt: new Date(Date.now() + 86_400_000).toISOString(), ...more })
+
+function worldOf({ ports, cookies, keys }: Kept): ClientsWorld {
+  const runtime = `http://127.0.0.1:${ports.runtime}`
+  const database = new SQL(`postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, { max: 2 })
+  const as: ClientsWorld['as'] = async (person, method, path, body) => {
+    const isBytes = body instanceof Uint8Array
+    const headers = { cookie: cookies[person], origin: `http://127.0.0.1:${ports.console}`, ...(body !== undefined && { 'content-type': isBytes ? 'application/gzip' : 'application/json' }) }
+    const answer = await fetch(`${runtime}/api/v1/areas/${path}`, { method, headers, ...(body !== undefined && { body: isBytes ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) })
+    const text = await answer.text()
+    if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${text.slice(0, 400)}`)
+    return text === '' ? null : JSON.parse(text)
+  }
+  return {
+    address: runtime,
+    keys,
+    as,
+    async tokenOf(person) {
+      const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: DEV_OIDC_PROGRAM.id, client_secret: DEV_OIDC_PROGRAM.secret, scope: 'agents.ask', person })
+      const answer = await fetch(`http://127.0.0.1:${ports.signIn}/token`, { method: 'POST', body })
+      return ((await answer.json()) as { access_token: string }).access_token
+    },
+    newKey: () => keyFor(as, 'finance', 'operator'),
+    async runsOf(key) {
+      const [row] = (await database`select count(*)::int as n from runs where started_by = ${key}`) as [{ n: number }]
+      return row.n
+    },
+    async newInvoice(total) {
+      const headers = { 'content-type': 'application/json', 'x-api-key': DEV_LEDGERLY.apiKeys.clerk }
+      const answer = await fetch(`http://127.0.0.1:${ports.business}/ledgerly/invoices`, { method: 'POST', headers, body: JSON.stringify({ customerId: 'cus-1001', total, currency: 'EUR' }) })
+      return ((await answer.json()) as { id: string }).id
+    },
+    async end(isKept = false) {
+      await database.close()
+      if (!isKept) await devWith(ports, [])('stop')
+    },
+  }
+}
+
+/** `isKept`: takes the world that a run with `--keep` has left, when it still answers. */
+export async function startWorld(say: (line: string) => void, isKept = false): Promise<ClientsWorld> {
+  mkdirSync(WORLD_FOLDER, { recursive: true })
+  if (isKept && existsSync(KEPT_FILE)) {
+    const kept = JSON.parse(readFileSync(KEPT_FILE, 'utf8')) as Kept
+    if (await fetch(`http://127.0.0.1:${kept.ports.runtime}/health/ready`).then(({ ok }) => ok, () => false)) return worldOf(kept)
+  }
+  const free = await freePorts(NAMES.length)
+  const ports = Object.fromEntries(NAMES.map((name, index) => [name, free[index]!])) as AgentsPorts
+  const said: string[] = []
+  const dev = devWith(ports, said)
+  // what an earlier run left behind, also one that was cut off
+  await dev('reset', '--yes')
+  if ((await dev('--detach', `--features=${FEATURES.join(',')}`)) !== 0) throw new Error(`agents:dev does not start:\n${said.slice(-15).join('\n')}`)
+  const address = `http://127.0.0.1:${ports.console}`
+  say(`agents:dev answers at http://127.0.0.1:${ports.runtime}`)
+
+  const cookies = Object.fromEntries(await Promise.all(PEOPLE.map(async (person) => [person, await signIn(address, person)] as const))) as Kept['cookies']
+  const begun = worldOf({ ports, cookies, keys: {} as ClientsWorld['keys'] })
+  const { as } = begun
+
+  const reason = 'For the tests of the libraries'
+  for (const [name, folder] of Object.entries(PACKAGES)) {
+    const file = join(WORLD_FOLDER, `${name}.tar.gz`)
+    const signed = Bun.spawnSync([process.execPath, '--no-env-file', 'packages/adk/src/cli/main.ts', 'sign', folder, '--released-by', 'person:mia@acme.test', '--key-file', join(WORLD_FOLDER, RELEASE_KEY_FILE), '--out', file], { cwd: REPOSITORY, stdout: 'pipe', stderr: 'pipe' })
+    if (!signed.success) throw new Error(`${name} was not signed: ${signed.stdout.toString()}${signed.stderr.toString()}`)
+    const bytes = new Uint8Array(await Bun.file(file).arrayBuffer())
+    for (const [area, person] of name === 'client-tests' ? ([['finance', 'admin@acme.test'], ['support', 'owner@globex.test']] as const) : ([['finance', 'admin@acme.test']] as const)) {
+      const { release } = await as(person, 'POST', `${area}/releases`, bytes)
+      if (!release.isActive) await as(person, 'POST', `${area}/releases/${release.id}/activate`, { reason })
+    }
+  }
+
+  const [caller, other, platform, program, support] = await Promise.all([keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'caller'), keyFor(as, 'finance', 'caller', { client: { id: DEV_OIDC_PROGRAM.id } }), keyFor(as, 'support', 'operator')])
+  await as('admin@acme.test', 'POST', 'finance/asked/switch', { on: true, seen: 0, reason })
+  for (const offer of OFFERS) await as('admin@acme.test', 'POST', 'finance/asked/offers', { ...offer, on: true, callers: [platform.id, program.id], seen: 0, reason })
+  say('packages, keys and offers are there')
+  await begun.end(true)
+  const kept: Kept = { ports, cookies, keys: { caller: caller.key, other: other.key, platform: platform.key, support: support.key } }
+  writeFileSync(KEPT_FILE, JSON.stringify(kept), { mode: 0o600 })
+  return worldOf(kept)
+}

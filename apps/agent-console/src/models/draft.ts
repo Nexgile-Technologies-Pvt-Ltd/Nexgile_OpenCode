@@ -141,3 +141,9 @@ export function asksForTests(draft: Draft, value: unknown): boolean {
   const said = ({ models, values }: Draft) => [models[0] && keyOf(models[0]), values.thinking ?? 'off', values.temperature, values.topP, values.agentsMaySet]
   return !isSame(said(draft), said(before))
 }
+
+/** The tests of every active release ran with the model that stands first here, and with other ones than the role has now: whoever takes it back needs no new tests. */
+export function wereTestedWith(draft: Draft, { usedBy }: Pick<Role, 'usedBy'>): boolean {
+  const all = usedBy.flatMap(({ tests }) => tests ?? [])
+  return all.length > 0 && all.every(({ again }) => again?.why === 'other_model' && again.was === draft.models[0]?.model)
+}

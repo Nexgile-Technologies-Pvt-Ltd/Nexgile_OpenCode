@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { draftOf, type ModelOfRole, moved, type Role, type Test, testKey, withModel, withValue } from '../draft.ts'
-import { linesOf, toneOf } from '../standing.ts'
+import { draftOf, keyOf, type ModelOfRole, moved, type Role, type Test, testKey, withModel, withValue } from '../draft.ts'
+import { type Elsewhere, linesOf, toneOf } from '../standing.ts'
 
 const good: Test = { at: '2026-12-28T08:00:00.000Z', by: null, ms: 900, leftOut: [], problem: null, costUsd: '0.000100' } as unknown as Test
 const bad: Test = { ...good, problem: { code: 'model_gone', message: 'It is gone.' } }
@@ -37,6 +37,15 @@ describe('why a model steps in for nobody', () => {
     expect(after({ ...good, costUsd: null })).toMatchObject({ staysOut: 'no_price', isPriceOpen: false })
     // one that failed has cost nothing, so it says nothing about the price
     expect(after({ ...bad, costUsd: null })).toMatchObject({ staysOut: 'test_failed', isPriceOpen: true })
+  })
+  test('one that the area has tested before is not one that nobody has tested, also when it stands here with nothing', () => {
+    const draft = withModel(draftOf(value(['a'])), 1, { connection: 'house', model: 'before', when: ['away'] })
+    const there = (from: 'test' | 'list') => new Map([[keyOf({ connection: 'house', model: 'before' }), { knownAs: null, price: null, reads: null, usedIn: [], facts: null, tools: { yes: true, from } }]]) as unknown as Elsewhere
+    const second = (elsewhere?: Elsewhere, tests = new Map<string, Test>()) => linesOf(draft, role([model('a')]), tests, new Set(), elsewhere)[1]!
+    expect([second().wasTested, second(there('list')).wasTested, second(there('test')).wasTested]).toEqual([false, false, true])
+    expect(second(there('test'))).toMatchObject({ test: null, staysOut: 'no_price' })
+    // a test of now says more
+    expect(second(there('test'), new Map([[key('before'), good]]))).toMatchObject({ test: good, wasTested: false })
   })
   test('with another name at its vendor, the known price and the old test say nothing any more', () => {
     const saved = [model('large', { price: null, staysOut: 'no_price' })]

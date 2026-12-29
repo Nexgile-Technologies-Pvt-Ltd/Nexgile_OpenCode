@@ -30,6 +30,7 @@ import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../part
 import { useThemeWork, type ThemeViewProps } from '../ThemePage'
 import { ThemeDetails } from '../theme-fields'
 import { countsWords } from '../ThemesPage'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { Connected } from './Connected'
 import { HowOften } from './HowOften'
 import { isUnderWay } from './live-model'
@@ -305,7 +306,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const isMoreOpen = more ?? (holdsMore(theme) || (typeof window !== 'undefined' && window.location.hash === '#case'))
   const showMore = (part?: string) => {
     setMore(true)
-    setTimeout(() => (part ? moreRef.current?.querySelector(part) : moreRef.current)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0)
+    setTimeout(() => (part ? moreRef.current?.querySelector(part) : moreRef.current)?.scrollIntoView({ block: 'start', behavior: slideThere() }), 0)
   }
   const actions: RowAction[] = [
     ...(canTriage
@@ -345,7 +346,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
       </div>
       {theme.live.back && <CameBackBox back={theme.live.back} orgSlug={org.slug} projectKey={project.key} now={now} />}
       {theme.live.now ? (
-        <LiveBox orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} busy={live.busy} problem={live.problem} onSend={live.send} onHold={live.hold} />
+        <LiveBox orgSlug={org.slug} from={org.personal ? null : org.name} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} busy={live.busy} problem={live.problem} onSend={live.send} onHold={live.hold} />
       ) : (
         <>
           {!isMarking && <FeedbackProblemNotice problem={live.problem} />}

@@ -7,13 +7,14 @@ import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type OutsideOfBases } from '../search/index.ts'
 import {
-  addMeasurement, type AreaTx, type BaseRow, endMeasurement, getCompared, getKnownQuestions, getMeasurement, getVersion, hurryMeasurement, listMeasuredOf, listMeasuredShort, listMeasurements, listWorse, type MadeBy, type MeasuredShort, type MeasuredWay, type MeasurementRow, namesOfDocuments, type OtherSettings,
+  addMeasurement, type AreaTx, type BaseRow, endMeasurement, getCompared, getKnownQuestions, getMeasurement, getVersion, hiddenThere, hurryMeasurement, listMeasuredOf, listMeasuredShort, listMeasurements, listWorse, type MadeBy, type MeasuredShort, type MeasuredWay, type MeasurementRow, namesOfDocuments, type OtherSettings,
   questionCounts, questionsChangedSince, type SearchSettings, setCompared, type Store,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, standsOutside } from './allowed.ts'
 import { AMONG, comparedWith, type Numbers, numbersOf } from './known.ts'
 import { actorOf, madeByOf } from './of-version.ts'
-import type { Asker } from './rights.ts'
+import { type Asker, readerOf } from './rights.ts'
+import { ONLY_HERE, readAsThere, type RightsThere } from './there.ts'
 
 /** Beside those of the base. Each one asks every question once more. */
 export const MOST_COMPARED = 6
@@ -54,7 +55,7 @@ export interface MeasuredQuestion {
   id: string
   question: string
   /** Titles and names of the documents with a right part. */
-  right: Array<{ name: string; title: string }>
+  right: Array<{ /** Null: it is a document of another system, and this one may not read it there. */ name: string | null; title: string | null }>
   /** In the order of the ways of the measurement. Null: not asked yet. */
   ways: Array<(Omit<MeasuredShort, 'question' | 'way'> & { found: Array<{ /** Null: the document was deleted. */ name: string | null; title: string | null; part: number; score: number; is: 'right' | 'wrong' | null }> }) | null>
 }
@@ -64,11 +65,17 @@ export interface MeasurementsParts {
   clock: Pick<Clock, 'now'>
   /** Which bases are searched in an index of the company. */
   outside?: Pick<OutsideOfBases, 'of'>
+  /** Who may read the documents that come from another system with their rights. Left out: there are none. */
+  there?: RightsThere
   ring(): void
 }
 
 export class Measurements {
-  constructor(private readonly parts: MeasurementsParts) {}
+  private readonly there: RightsThere
+
+  constructor(private readonly parts: MeasurementsParts) {
+    this.there = parts.there ?? ONLY_HERE
+  }
 
   now(areaId: string, asker: Asker, id: string): Promise<MeasurementsNow> {
     return this.parts.store.inArea(areaId, async (tx) => {
@@ -135,9 +142,9 @@ export class Measurements {
   }
 
   /** What each question found, the newest question first. */
-  questions(areaId: string, asker: Asker, id: string, number: number, { only = 'all', after = null, limit = 50 }: { only?: MeasuredFilter; after?: string | null; limit?: number } = {}): Promise<{ measurement: MeasurementView; questions: MeasuredQuestion[]; count: number }> {
-    return this.parts.store.inArea(areaId, async (tx) => {
-      await baseFor(tx, asker, id, 'change')
+  async questions(areaId: string, asker: Asker, id: string, number: number, { only = 'all', after = null, limit = 50 }: { only?: MeasuredFilter; after?: string | null; limit?: number } = {}): Promise<{ measurement: MeasurementView; questions: MeasuredQuestion[]; count: number }> {
+    const read = () => this.parts.store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'change')
       const row = await measurementAt(tx, id, number)
       const all = await listMeasuredShort(tx, id, [number])
       const wanted = [...(await this.wanted(tx, id, row, all, only))].sort((a, b) => (a < b ? 1 : -1))
@@ -145,7 +152,9 @@ export class Measurements {
       const measured = Map.groupBy(await listMeasuredOf(tx, id, number, page), ({ question }) => question)
       const names = await namesOfDocuments(tx, [...measured.values()].flatMap((rows) => rows.flatMap(({ found }) => found.map(({ d }) => d))))
       const known = new Map((await getKnownQuestions(tx, id, page)).map((one) => [one.id, one]))
+      const named = [...names.values(), ...[...known.values()].flatMap(({ marks }) => marks)].map(({ name }) => name)
       return {
+        named, hidden: await hiddenThere(tx, base, named, await this.there.namesOf(tx, base, readerOf(asker))),
         measurement: shown(row, all), count: wanted.length,
         questions: page.flatMap((question) => {
           const of = known.get(question)
@@ -164,6 +173,10 @@ export class Measurements {
         }),
       }
     }, 'measurements.questions')
+    const { found: { named: _, hidden, questions, ...found }, closed } = await readAsThere(this.there, areaId, id, read, ({ named }) => named)
+    // a document of another system that this one may not read there says only that there is one
+    const seen = <T extends { name: string | null; title: string | null }>(one: T): T => (one.name !== null && (hidden.has(one.name) || closed.has(one.name)) ? { ...one, name: null, title: null } : one)
+    return { ...found, questions: questions.map((one) => ({ ...one, right: one.right.map(seen), ways: one.ways.map((way) => way && { ...way, found: way.found.map(seen) }) })) }
   }
 
   private async wanted(tx: AreaTx, base: string, row: MeasurementRow, all: ReadonlyArray<MeasuredShort>, only: MeasuredFilter): Promise<Set<string>> {

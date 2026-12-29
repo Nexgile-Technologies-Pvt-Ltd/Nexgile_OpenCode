@@ -12,6 +12,12 @@ export type TemplateKind = (typeof TEMPLATE_KINDS)[number]
 export const WRITTEN_KINDS = ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv'] as const
 export type WrittenKind = (typeof WRITTEN_KINDS)[number]
 
+/** A picture is the one file that no program writes: a model makes it, and the model of the agent says what is on it (docs/agents/pictures.md). */
+export const PICTURE_KIND = 'picture'
+/** What an agent can be allowed to make in its own words. */
+export const KINDS_OF_AGENT = [...WRITTEN_KINDS, PICTURE_KIND] as const
+export type KindOfAgent = (typeof KINDS_OF_AGENT)[number]
+
 /** What each way of writing a file can make, the usual one first. */
 export const KINDS_OF_WAY = {
   /** A template of Word can be a file of Word, or a PDF of it, and never one of Excel. */

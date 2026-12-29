@@ -22,6 +22,9 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
   let time = START
   let count = 0
   let connector: AppConnector
+  /** Where the events of the connection go, and what they bring. Null: nobody has given a secret for them. */
+  let events: { address: string; secret: string } | null = null
+  let signedIn: Json = null
   let onTheWay: OnTheWay = (_, send) => send()
   /** The settings of the connection, beside its sign-in. */
   const settings: JsonObject = {}
@@ -41,6 +44,7 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
   afterAll(() => apps.stop())
   const fresh = async () => {
     time = START
+    events = null
     onTheWay = (_, send) => send()
     apps.reset()
     files.clear()
@@ -49,9 +53,12 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     connector = await connected()
   }
   beforeEach(fresh)
-  const connect = (sign_in: Json, secretOf: () => string, scope: string | null = null): AppConnector => createAppConnector({
-    ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope }),
-  })
+  const connect = (sign_in: Json, secretOf: () => string, scope: string | null = null): AppConnector => {
+    signedIn = sign_in
+    return createAppConnector({
+      ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, eventsOf: async () => events, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope }),
+    })
+  }
 
   const callOf = (action: string, input: JsonObject, { known, ...more }: More = {}): { call: ToolCall; written: () => JsonObject | null } => {
     const { changes, repeat, version } = app.actions[action]!
@@ -71,7 +78,11 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     get connector() { return connector },
     /** Whoever asks from now on. */
     use(other: AppConnector) { connector = other },
+    /** As they stand in the area for whoever signed in last. */
+    allSettings: (): JsonObject => ({ app: app.id, sign_in: signedIn, made_up: apps.url, ...settings }),
     now: () => time,
+    /** Whoever has given the secret of the events, and where they go. */
+    eventsGoTo(told: { address: string; secret: string } | null) { events = told },
     later(ms: number) { time = new Date(time.getTime() + ms) },
     onTheWay(what: OnTheWay) { onTheWay = what },
     file(name: string, bytes: string | Uint8Array, mediaType = 'application/pdf'): string {

@@ -520,7 +520,12 @@ test.describe('To "Check", with runner containers', () => {
         const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
         if (step > 1 || !readSkill || !propose) return { content: 'The documents of this area are proposed.' }
         if (step === 0) return { toolCalls: ['requirements-writing-rules', 'design-writing-rules'].map((skill) => ({ name: readSkill, arguments: { project: KEY, skill } })) }
-        return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Reminders', summary: 'When a premium is late', markdown: '## Requirements\n\n- **REQ-REM-001** WHEN a premium is 30 days late THE SYSTEM SHALL send the first reminder.\n', evidence: [{ rule: 'REQ-REM-001', path: 'cobol/PRMDUE02.cbl', lineFrom: 64, quote: 'IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0' }] } }] }
+        const document = (title: string, rule: string, words: string) => ({ name: propose, arguments: { type: 'feature', title, summary: 'When a premium is late', markdown: `## Requirements\n\n- **${rule}** ${words}\n`, evidence: [{ rule, path: 'cobol/PRMDUE02.cbl', lineFrom: 64, quote: 'IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0' }] } })
+        return { toolCalls: [
+          document('Reminders', 'REQ-REM-001', 'WHEN a premium is 30 days late THE SYSTEM SHALL send the first reminder.'),
+          document('Late fees', 'REQ-FEE-001', 'WHEN a premium is more than 14 days late THE SYSTEM SHALL add the fee for a reminder.'),
+          document('Cover', 'REQ-COV-001', 'WHILE a premium is less than 14 days late THE SYSTEM SHALL keep the cover.'),
+        ] }
       }
       // the agent wrote 30 days, and the code says 14: a reader finds it, and the rule is written again before anybody sees the document
       const checked = ruleAnswer(promptOf(body), (rule) => (rule.includes('14 days') ? { verdict: 'agrees' } : { verdict: 'wrong', why: 'The code waits 14 days.' }), (rule) => rule.replace('30 days', '14 days'))
@@ -630,10 +635,10 @@ test.describe('To "Check", with runner containers', () => {
     await editor.locator('[data-recovery-save]').click()
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
-    await expect(next(editor, 'write waits')).toContainText('1')
+    await expect(next(editor, 'write waits')).toContainText('3')
     await expect(work(editor, 'write')).toBeVisible()
     // OLD-3: its rule was read beside the code, and the proposal has the right words
-    await expect(editor.locator('[data-recovery-rule-numbers="1/1/0"]')).toBeVisible()
+    await expect(editor.locator('[data-recovery-rule-numbers="3/1/0"]')).toBeVisible()
     await editor.locator('[data-recovery-rules-show]').selectOption('agrees')
     await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toContainText('14 days late')
     // its step is open already: the press goes to the button that waits
@@ -648,31 +653,86 @@ test.describe('To "Check", with runner containers', () => {
     await expect(create).toBeFocused()
     await create.click()
     await editor.locator('[data-recovery-create-confirm]').click()
-    await expect(editor.locator('[data-recovery-created="1"]')).toBeVisible()
+    await expect(editor.locator('[data-recovery-created="3"]')).toBeVisible()
     await editor.locator('[data-recovery-create-close]').click()
     // the agent only suggests: the new document has no rule until somebody accepts its text, and the page leads there
-    await expect(fact(editor, 'toAccept')).toHaveText('1', { timeout: 30_000 })
+    await expect(fact(editor, 'toAccept')).toHaveText('3', { timeout: 30_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you')
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('0')
-    await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
-    await expect(editor).toHaveURL(/\/features\/reminders\?for=old-system&system=[0-9a-f-]{36}&source=agent$/)
-    // the bar of the changes and the card of the one change, as the new screens have them
+    // one after the other, with the bar of the changes and the card of the one change: through the documents of the run, which keep their numbers
     const review = editor.locator('[data-review-dock]')
-    await expect(review.locator('[data-dock-counter="1/1"]')).toBeVisible({ timeout: 30_000 })
-    await editor.locator('[data-change-card] [data-change-decision="accept"]').click()
-    await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
+    const accepts = async (name: string, position: number) => {
+      await expect(editor).toHaveURL(new RegExp(`/features/${name}\\?for=old-system&system=[0-9a-f-]{36}&source=agent&recovery=[0-9a-f-]{36}$`))
+      await expect(review.locator('[data-dock-counter="1/1"]')).toBeVisible({ timeout: 30_000 })
+      await expect(review.locator(`[data-dock-place="${position}/3"]`)).toBeVisible()
+      await editor.locator('[data-change-card] [data-change-decision="accept"]').click()
+      await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
+      await expect(review.locator(`[data-dock-place="${position}/3"]`)).toBeVisible()
+    }
+    const goOn = review.locator('[data-dock-next-document]')
+    await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
+    await accepts('cover', 1)
+    await goOn.click()
+    await expect(review.locator('[data-dock-place="2/3"]')).toBeVisible({ timeout: 30_000 })
+    // or all that is left at once, also from the menu of the bar
+    const two = { suggestions: '2 suggestions', documents: '2 documents' }
+    await review.locator('[data-dock-menu]').click()
+    await editor.getByRole('menuitem', { name: en('specs.suggestions.dock.acceptEverywhere', two) }).click()
+    await expect(dialog(editor)).toContainText(en('specs.agent.chat.changes.confirm.acceptAllTitle', two))
+    await expect(dialog(editor)).toContainText(en('specs.suggestions.run.notRight', { step: w('step.check') }))
+    await editor.keyboard.press('Escape')
+    await expect(dialog(editor)).toHaveCount(0)
+
+    await openShown(editor, team, `${url}?step=write`, next(editor, 'write waits'))
+    await expect(fact(editor, 'toAccept')).toHaveText('2', { timeout: 30_000 })
+    const acceptAll = next(editor, 'write waits').getByRole('button', { name: en('specs.suggestions.dock.acceptAll') })
+    await acceptAll.focus()
+    await editor.keyboard.press('Enter')
+    await expect(dialog(editor)).toContainText(en('specs.agent.chat.changes.confirm.acceptAllTitle', two))
+    await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+    await fits(editor, 'the question before all texts are accepted')
+    // whoever says no is where they were, and nothing happened
+    await editor.keyboard.press('Escape')
+    await expect(acceptAll).toBeFocused()
+    await expect(fact(editor, 'toAccept')).toHaveText('2')
+    await acceptAll.click()
+    await dialog(editor).locator('[data-run-confirm]').click()
+    const outcome = editor.locator('[data-run-outcome]')
+    await expect(outcome).toContainText(en('specs.agent.chat.changes.outcome.accepted', two), { timeout: 30_000 })
+    await expect(outcome).toBeFocused()
+    await expect(card(editor, 'write')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+    await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('3', { timeout: 60_000 })
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    for (const width of [390, 320]) {
+      await editor.setViewportSize({ width, height: 800 })
+      await fits(editor, `what came of it at ${width}`)
+    }
+    await editor.setViewportSize({ width: 1280, height: 900 })
+    // one press takes it back, in both documents
+    await outcome.locator('[data-run-undo]').click()
+    await expect(outcome).toContainText(en('specs.suggestions.dock.undone_one', { count: 1, name: 'Late fees' }), { timeout: 30_000 })
+    await expect(outcome).toContainText(en('specs.suggestions.dock.undone_one', { count: 1, name: 'Reminders' }))
+    await expect(outcome.locator('[data-run-undo]')).toHaveCount(0)
+    await expect(fact(editor, 'toAccept')).toHaveText('2', { timeout: 30_000 })
+    await outcome.locator('[data-run-outcome-close]').click()
+    await expect(outcome).toHaveCount(0)
+    await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
+    await accepts('late-fees', 2)
+    await goOn.click()
+    await accepts('reminders', 3)
+    await expect(goOn).toHaveCount(0)
     // after the last one the bar leads back to the old system
     await review.getByRole('button', { name: en('specs.suggestions.dock.back', { name: w('title') }) }).click()
     await expect(editor).toHaveURL(/\/old-system\?system=[0-9a-f-]{36}$/)
-    // the rule is counted a moment after its text is accepted
-    await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('1', { timeout: 60_000 })
+    // the rules are counted a moment after their text is accepted
+    await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('3', { timeout: 60_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'done')
     await expect(card(viewer, 'write')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
     const document = (await clientOf(team).call('specs.features.tree', { params })).items.find((f) => f.name === 'reminders')!
     expect(await storedMarkdown(team, document.id)).toContain('14 days late')
     // nobody pays for a second check of the rule that the run has read
     await expect(card(editor, 'check')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
-    await expect(card(editor, 'check')).toContainText('1')
+    await expect(card(editor, 'check')).toContainText('3')
     await card(editor, 'check').click()
     await expect(fact(editor, 'again')).toHaveText('1')
     await expectNoSeriousViolations(editor, { include: 'main' })
@@ -686,8 +746,7 @@ test.describe('To "Check", with runner containers', () => {
 
     // the steps may go on by themselves: with nothing left to start the page does not promise that one does
     await openShown(owner, team, url, next(owner, 'publish'))
-    await owner.locator('[data-page-bar-menu]').click()
-    await owner.getByRole('menuitemcheckbox', { name: w('auto.button') }).click()
+    await menu(owner, 'auto')
     await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
     await owner.keyboard.press('Enter')
     await expect(dialog(owner)).toHaveCount(0)
@@ -700,7 +759,15 @@ test.describe('To "Check", with runner containers', () => {
     await editor.keyboard.press('End')
     await editor.keyboard.type(' It goes to the holder of the contract.')
     await untilStored(team, document.id, (text) => text.includes('holder of the contract'), 'the rule with one more sentence')
-    await theRule.locator('[data-source-mark="REQ-REM-001"]').click()
+    // its lines were named for the words before: the step "Check" says so, and leads to them
+    await openShown(editor, team, `${url}${url.includes('?') ? '&' : '?'}step=check`, work(editor, 'check').locator('[data-old-check-reworded="1"]'))
+    await expect(fact(editor, 'reworded')).toHaveText('1')
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await editor.setViewportSize({ width: 320, height: 800 })
+    await fits(editor, 'a rule in new words')
+    await editor.setViewportSize({ width: 1280, height: 900 })
+    await work(editor, 'check').getByRole('link', { name: w('check.rules.rewordedRule', { rule: 'REQ-REM-001', feature: 'Reminders' }) }).click()
+    await expect(editor).toHaveURL(/\/features\/reminders\?place=REQ-REM-001$/)
     const lines = editor.locator('[data-source]').filter({ has: editor.locator('[data-source-code-earlier]') })
     await expect(lines).toHaveCount(1, { timeout: 30_000 })
     await lines.locator('[data-source-still-right]').click()

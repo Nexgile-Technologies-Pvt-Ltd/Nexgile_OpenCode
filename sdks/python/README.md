@@ -2,7 +2,9 @@
 
 Describe an agent package in Python 3.11 or later: the agents, what they may read and change, the rules and the workflow. And run [your own functions](#your-own-functions) as steps of it. A package describes and runs nothing. The kit writes its files, byte for byte the same ones as [Studio](../../docs/agents/projects.md) and the TypeScript side, so there is one [format](../../docs/agents/package-format.md), one [check](../../docs/agents/checks.md) and one Runtime for all.
 
-It needs nothing outside the standard library. The kit is not on PyPI yet, so install it from a checkout of this repository, in the folder of your project:
+A program that only wants to start a run and use what comes out takes [the small library](../../docs/agents/program-libraries.md) instead.
+
+The kit needs nothing outside the standard library. It is not on PyPI yet, so install it from a checkout of this repository, in the folder of your project:
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate      # on Windows: py -m venv .venv, then .venv\Scripts\activate

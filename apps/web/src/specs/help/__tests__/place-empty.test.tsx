@@ -1,6 +1,7 @@
 /** HLP-3, an empty place and a search without a result, without a browser: who gets which buttons, and what stands there otherwise. */
 import { describe, expect, test } from 'bun:test'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { OnlyRead } from '../../components/only-read'
 import type { WordTipState } from '../../components/word-tips'
 import { filterNames } from '../../views/filter-names'
 import { URL_FILTER_KEYS } from '../../views/model/query-url'
@@ -34,6 +35,12 @@ describe('PlaceEmpty', () => {
     const html = render(<PlaceEmpty place="skills" mayMake={false} ways={[{ label: 'See them', onPress: press }]} />)
     expect(buttons(html)).toEqual([['main', 'See them']])
     expect(textOf(html)).toContain(en('specs.help.empty.who'))
+  })
+
+  test('in a project that can only be read it sends nobody to an Editor', () => {
+    const html = render(<OnlyRead.Provider value><PlaceEmpty place="design" ways={[]} /></OnlyRead.Provider>)
+    expect(textOf(html)).toContain(en('specs.closing.note.onlyRead'))
+    expect(textOf(html)).not.toContain(en('specs.help.empty.who'))
   })
 
   test('its own sentence and its own words for who can do it', () => {

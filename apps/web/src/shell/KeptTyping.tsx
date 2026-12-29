@@ -4,7 +4,7 @@
  * the card, so what was typed in one stands in its fields again as soon as the dialog of that name is open. Whatever has no place any more
  * can be copied. The card stays until the words are back or somebody removes them.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fieldFor, putBack, readKeptTyping, taken, watchTyping, writeKeptTyping, type KeptField, type KeptTyping as Kept } from './kept-typing'
 import { useShellPath } from './router'
@@ -58,10 +58,28 @@ export function KeptTypingCard({ kept, onTaken, onClose }: { kept: Kept; onTaken
   )
 }
 
+/** The words of one field, under its name, to read and to copy. `children`: what else can be done with them. */
+export function WordsToCopy({ field, note, children }: { field: KeptField; note?: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState<'done' | 'failed' | null>(null)
+  const name = [field.dialog, field.label || t('web.keptTyping.unnamed')].filter(Boolean).join(': ')
+  return (
+    <li className="flex min-w-0 flex-col gap-1.5" data-kept-field={field.label}>
+      <p className="text-label-sm font-medium text-foreground">{name}</p>
+      <p dir="auto" tabIndex={0} role="group" aria-label={name} className="max-h-32 overflow-y-auto rounded-md bg-foreground/5 px-2 py-1.5 text-label-sm whitespace-pre-wrap text-foreground wrap-anywhere" data-kept-words="">{field.text}</p>
+      {note}
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <button type="button" className={BUTTON} onClick={() => navigator.clipboard.writeText(field.text).then(() => setCopied('done'), () => setCopied('failed'))} data-kept-copy="">{t('web.keptTyping.copy')}</button>
+        <span role="status" className="text-label-sm text-foreground/75">{copied && t(copied === 'done' ? 'web.keptTyping.copied' : 'web.keptTyping.copyFailed')}</span>
+      </div>
+    </li>
+  )
+}
+
 function KeptWords({ field, onTaken }: { field: KeptField; onTaken(): void }) {
   const { t } = useTranslation()
   const [hasPlace, setHasPlace] = useState(false)
-  const [copied, setCopied] = useState<'done' | 'failed' | null>(null)
   const took = useRef(onTaken)
   useEffect(() => { took.current = onTaken })
   useEffect(() => {
@@ -76,32 +94,24 @@ function KeptWords({ field, onTaken }: { field: KeptField; onTaken(): void }) {
     look()
     return () => clearInterval(timer)
   }, [field])
-  const name = [field.dialog, field.label || t('web.keptTyping.unnamed')].filter(Boolean).join(': ')
   return (
-    <li className="flex min-w-0 flex-col gap-1.5" data-kept-field={field.label}>
-      <p className="text-label-sm font-medium text-foreground">{name}</p>
-      <p dir="auto" tabIndex={0} role="group" aria-label={name} className="max-h-32 overflow-y-auto rounded-md bg-foreground/5 px-2 py-1.5 text-label-sm whitespace-pre-wrap text-foreground wrap-anywhere" data-kept-words="">{field.text}</p>
-      {field.dialog !== '' && <p className="text-label-sm text-foreground/75" data-kept-dialog="">{t('web.keptTyping.inDialog', { name: field.dialog })}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {hasPlace && (
-          <button
-            type="button"
-            className={`${PRESSED} bg-accent-solid text-on-accent`}
-            onClick={() => {
-              const place = fieldFor(field)
-              if (!place) return setHasPlace(false)
-              putBack(place, field.text)
-              place.focus()
-              onTaken()
-            }}
-            data-kept-put-back=""
-          >
-            {t('web.keptTyping.putBack')}
-          </button>
-        )}
-        <button type="button" className={BUTTON} onClick={() => navigator.clipboard.writeText(field.text).then(() => setCopied('done'), () => setCopied('failed'))} data-kept-copy="">{t('web.keptTyping.copy')}</button>
-        <span role="status" className="text-label-sm text-foreground/75">{copied && t(copied === 'done' ? 'web.keptTyping.copied' : 'web.keptTyping.copyFailed')}</span>
-      </div>
-    </li>
+    <WordsToCopy field={field} note={field.dialog !== '' && <p className="text-label-sm text-foreground/75" data-kept-dialog="">{t('web.keptTyping.inDialog', { name: field.dialog })}</p>}>
+      {hasPlace && (
+        <button
+          type="button"
+          className={`${PRESSED} bg-accent-solid text-on-accent`}
+          onClick={() => {
+            const place = fieldFor(field)
+            if (!place) return setHasPlace(false)
+            putBack(place, field.text)
+            place.focus()
+            onTaken()
+          }}
+          data-kept-put-back=""
+        >
+          {t('web.keptTyping.putBack')}
+        </button>
+      )}
+    </WordsToCopy>
   )
 }

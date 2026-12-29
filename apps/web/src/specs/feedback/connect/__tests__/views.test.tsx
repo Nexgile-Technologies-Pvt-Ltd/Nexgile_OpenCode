@@ -9,6 +9,7 @@ import { WORDS } from '@nexgile/feedback-button/words'
 import { PLAIN_LOOK } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { uuid } from '../../__tests__/fixtures'
+import { CannotSend, senderWithoutAddress } from '../CannotSend'
 import { CoworkCard, type CoworkCardProps } from '../CoworkCard'
 import { linesFor, NO_KEY } from '../model'
 import { requestOf } from '../OtherWays'
@@ -22,6 +23,31 @@ const noop = () => {}
 /** The attributes `data-connect-…` of what can be pressed. */
 const presses = (markup: string) => [...markup.matchAll(/<(?:button|a)\b[^>]*?\bdata-connect-([a-z-]+)=/g)].map(([, name]) => name)
 const tagOf = (markup: string, name: string) => new RegExp(`<\\w+[^>]*\\bdata-connect-${name}=[^>]*>`).exec(markup)?.[0] ?? ''
+
+describe('people cannot send', () => {
+  const item = { id: uuid('a17e', 1), key: 'SHOP-7', title: 'Add the feedback button to Shop', status: 'done' as const, open: false }
+  const silent = sender({ addresses: [], workItem: item })
+  const said = (...senders: ReturnType<typeof sender>[]) => render(<CannotSend senders={senders} orgSlug="acme" projectKey="SHOP" now={NOW} />)
+
+  test('the button was asked for and nobody said where the application runs: one press leads there', () => {
+    const markup = said(sender({ id: uuid('a5e4', 2), workItem: item }), silent)
+    expect(textOf(markup)).toBe('Nobody can send with your feedback button yet: it needs to know where your application runs. Enter the address')
+    expect(markup).toContain(`href="/o/acme/specs/SHOP/feedback/connect?sender=${SENDER_ID}"`)
+  })
+
+  test('an address that was refused comes first: it is one press away', () => {
+    const markup = said(silent, sender({ id: uuid('a5e4', 2), refusedFrom: 'https://new.shop.example', refusedAt: '2027-01-14T11:58:00.000Z' }))
+    expect(markup).toContain('data-desk-refused="https://new.shop.example"')
+    expect(markup).not.toContain('data-sender-without-address')
+  })
+
+  test('nothing is said of one that sends, that is switched off, that a server of the application signs for, or that nobody had built', () => {
+    const others = [sender({ workItem: item }), sender({ addresses: [], workItem: item, enabled: false }), sender({ addresses: [], workItem: item, secretMadeAt: '2027-01-14T09:00:00.000Z' }), sender({ addresses: [] })]
+    expect(senderWithoutAddress(others)).toBeUndefined()
+    expect(said(...others)).toBe('')
+    expect(said()).toBe('')
+  })
+})
 
 describe('Let Cowork add it', () => {
   const card = (o: Partial<CoworkCardProps> = {}) =>

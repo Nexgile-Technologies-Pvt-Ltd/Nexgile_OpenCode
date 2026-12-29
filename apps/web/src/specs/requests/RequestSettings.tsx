@@ -23,7 +23,8 @@ import { requestProblem, viewSearch, type RequestProblem } from './model'
 type Rules = Omit<UpdateProjectRequestSettingsBody, 'expected'>
 const rulesOf = (s: ProjectRequestSettings): Rules => ({ allowed: s.allowed, personId: s.person?.userId ?? null })
 
-export function RequestSettingsForm({ settings, people, mayChange, onSave }: { settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(rules: Rules, before: Rules): Promise<ProjectRequestSettings> }) {
+/** `alone`: in a personal space nobody else is there who could hear of a request. */
+export function RequestSettingsForm({ alone = false, settings, people, mayChange, onSave }: { alone?: boolean; settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(rules: Rules, before: Rules): Promise<ProjectRequestSettings> }) {
   const { t } = useTranslation()
   const id = useId()
   // what the form was made from: the page may read newer settings while somebody chooses
@@ -86,7 +87,7 @@ export function RequestSettingsForm({ settings, people, mayChange, onSave }: { s
         </label>
         <p id={`${id}-allowed-hint`} className="text-label-sm text-foreground/70">{t('specs.projectRequests.settings.allowedHint')}</p>
       </div>
-      <Labelled id={`${id}-person`} label={t('specs.projectRequests.settings.person')} hint={t('specs.projectRequests.settings.personHint')}>
+      {!alone && <Labelled id={`${id}-person`} label={t('specs.projectRequests.settings.person')} hint={t('specs.projectRequests.settings.personHint')}>
         <select
           id={`${id}-person`}
           className={`${FIELD} max-w-80`}
@@ -103,7 +104,7 @@ export function RequestSettingsForm({ settings, people, mayChange, onSave }: { s
           {!known && <option value={personId}>{settings.person?.displayName ?? t('specs.members.unnamed')}</option>}
           {people.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
         </select>
-      </Labelled>
+      </Labelled>}
       {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty} aria-disabled={busy || !dirty} data-request-settings-save="">{busy ? t('specs.projectRequests.saving') : t('specs.projectRequests.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-request-settings-read-only="">{t('specs.projectRequests.settings.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.projectRequests.settings.saved')}</Notice>}</div>
@@ -125,6 +126,7 @@ export function RequestSettings({ org, project, client, onNotAllowed }: { org: C
       {state.status === 'error' && <SpecsProblemNotice problem={requestProblem(state.error)} onRetry={() => void reload(false)} />}
       {state.status === 'ready' && (
         <RequestSettingsForm
+          alone={org.personal}
           settings={state.value}
           people={people}
           mayChange={projectAllows(project, 'project.manage')}

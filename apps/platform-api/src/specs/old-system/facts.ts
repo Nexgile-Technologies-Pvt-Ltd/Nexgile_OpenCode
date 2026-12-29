@@ -31,7 +31,7 @@ import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
 import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
-import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
+import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, placesOf, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
   now: () => number
@@ -177,7 +177,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
     const rules = isOn(RULE_VERDICTS_FLAG) ? await countChecked(tx, projectId, withRules, isCompared ? await withCode() : undefined) : null
     return checkStep({
       isOn: isOn(SECOND_LOOK_FLAG),
-      rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed) },
+      rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed), rewordedFirst: await placesOf(tx, rules.rewordedFirst) },
       run: checkRun && { id: checkRun.id, state: checkRun.state, pause: checkRun.pause },
       isWriting: run?.state === 'running' && (await openVerdicts(tx, run.id)).open > 0,
       features: withRules.length,

@@ -33,6 +33,7 @@ import { showPlace } from '../editor/reveal'
 import { projectOfPath } from '../paths'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { useDocumentNames } from '../hooks/useDocumentNames'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { lockedFileOf, useDecideRight } from './decide'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
@@ -325,7 +326,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
 export function selectSuggestion(editor: Editor | null, marks: MarksOf | undefined, select: boolean): void {
   if (!editor || editor.isDestroyed || !marks) return
   if (select) editor.chain().setTextSelection({ from: marks.from, to: marks.to }).focus().scrollIntoView().run()
-  showPlace(editor.view, marks.from, 'smooth')
+  showPlace(editor.view, marks.from, slideThere())
 }
 
 /** What Next document knows from an answer. */

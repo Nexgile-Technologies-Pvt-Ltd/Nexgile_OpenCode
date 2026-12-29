@@ -3,7 +3,7 @@
  * folder, 50 pieces at a time. Each with the reasons, so that a person who knows better can put it back.
  */
 import { SPECS_LIST as LIST } from '../components/specs-styles'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, UNUSED_CODE_VIEWS, type UnusedCode, type UnusedCodeItem, type UnusedCodeLook, type UnusedCodeView } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
@@ -12,6 +12,7 @@ import { folderOf } from '../code-uses/model'
 import { FileLink } from '../code-uses/UsesResult'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { useTyped } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import { knownWords, unusedProblem, VIEW_KEYS } from './model'
 
@@ -32,7 +33,7 @@ export interface CodeListProps {
 export function CodeList({ code: { items, total, counts }, view, words, offset, busy, mayKeep, onView, onSearch, onOffset, onKeep }: CodeListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState(words)
+  const [typed, setTyped] = useTyped(words)
   const count = useRef<HTMLParagraphElement>(null)
   const { busy: sending, problem, run } = useOneAction(unusedProblem)
   const go = (next: number) => {

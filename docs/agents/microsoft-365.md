@@ -1,6 +1,6 @@
 # Microsoft 365
 
-This page says how an administrator connects Outlook with its mails and calendars, OneDrive, SharePoint and Excel, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
+This page says how an administrator connects Outlook with its mails and calendars, OneDrive, SharePoint with its lists, Excel, Planner, To Do and Teams, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
 
 Its description lies in `packages/agent-connectors/apps/microsoft-365`, its functions in `packages/agent-connectors/src/run/microsoft`. It was tried with the [made-up Microsoft](made-up-apps.md#microsoft-365-sign-in-and-microsoft-graph) and not yet with a real account.
 
@@ -94,22 +94,30 @@ The page **Accounts** of the system in the Console shows what the actions that y
 <!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
 | Right | What it opens | For a program | What needs it |
 | --- | --- | --- | --- |
-| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite` | Read, draft, move and mark the own mails | None: it has no mailbox of its own | Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send` | Send mails in the own name | None: it has no mailbox of its own | Send a mail, Answer a mail |
-| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite.Shared` | Read, draft, move and mark mails in shared mailboxes | `Mail.ReadWrite` | With `mailbox`: Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send.Shared` | Send mails from shared mailboxes | `Mail.Send` | With `mailbox`: Send a mail, Answer a mail |
-| `Calendars.ReadBasic` | See when people are busy | `Calendars.ReadBasic.All` | Find free times. With `mailbox`: Find free times |
+| `Calendars.ReadBasic` | See when people are busy | None: it has no mailbox of its own | Find free times |
 | `Calendars.Read` | Read the own calendar | None: it has no mailbox of its own | Find events, Read an event |
 | `Calendars.ReadWrite` | Read the own calendar, and make, change and cancel events in it | None: it has no mailbox of its own | Make an event and invite people, Change an event, Cancel an event |
 | `Calendars.Read.Shared` | Read the calendars of shared mailboxes | `Calendars.Read` | With `mailbox`: Find events, Read an event |
 | `Calendars.ReadWrite.Shared` | Read the calendars of shared mailboxes, and make, change and cancel events in them | `Calendars.ReadWrite` | With `mailbox`: Make an event and invite people, Change an event, Cancel an event |
 | `Place.Read.All` | Look up the rooms of the company. An administrator has to agree, also for the account of a person | `Place.Read.All` | Find a room |
-| `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person |
-| `Files.Read` | Read the own files in OneDrive | Only a person can have it | Find files, Look who has a file, Read a file |
-| `Files.ReadWrite` | Read, make, change, share and delete the own files in OneDrive | Only a person can have it | Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel. With `library`: List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
-| `Sites.Selected` | Work in the sites of SharePoint that have said yes to it | `Sites.Selected` | List the libraries of a site. With `library`: Find files, Look who has a file, Read a file, Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
+| `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person, Find tasks in Planner, Read a task in Planner, Make a task in Planner, Change a task in Planner, Write into a channel of Teams (only a person), Write into a chat of Teams (only a person) |
+| `Files.Read` | Read the own files in OneDrive | None: only for a person | Find files, Look who has a file, Read a file |
+| `Files.ReadWrite` | Read, make, change, share and delete the own files in OneDrive | None: only for a person | Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
+| `Sites.Selected` | Work in the sites of SharePoint that have said yes to it | `Sites.Selected` | List the libraries of a site, List the lists of a site, Find entries of a list, Read an entry of a list, Add an entry to a list, Change an entry of a list, Delete an entry of a list. With `library`: Find files, Look who has a file, Read a file, Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel. The names of own fields |
+| `Tasks.Read` | Read plans in Planner, and the own to-dos | `Tasks.Read.All` | List plans in Planner, Find tasks in Planner, Read a task in Planner, Find to-dos (only a person) |
+| `Tasks.ReadWrite` | Read, make, change and delete tasks in Planner, and the own to-dos | `Tasks.ReadWrite.All` | Make a task in Planner, Change a task in Planner, Delete a task in Planner, Make a to-do (only a person), Change a to-do (only a person), Delete a to-do (only a person) |
+| `Team.ReadBasic.All` | See the names of the own teams | None: only for a person | Find channels of Teams |
+| `Channel.ReadBasic.All` | See the names of the channels | None: only for a person | Find channels of Teams |
+| `ChannelMessage.Send` | Write messages into channels | None: only for a person | Write into a channel of Teams |
+| `Chat.ReadBasic` | See the own chats and who is in them, without what is written | None: only for a person | Find chats of Teams |
+| `Chat.Create` | Begin a chat with somebody | None: only for a person | With `person`: Write into a chat of Teams |
+| `ChatMessage.Send` | Write messages into chats | None: only for a person | Write into a chat of Teams |
 <!-- /rights -->
 
 `User.Read` comes along when a person or an account signs in: it says whose account it is. `offline_access` lets the access last longer than an hour.
@@ -148,25 +156,90 @@ Only whoever has invited can change or cancel an event. The number of a series s
 
 The [check](gateway.md#the-same-work-is-done-once) of `add-rows` has to look for this row, as the page of [Google Workspace](google-workspace.md#what-the-actions-do) shows for its tables.
 
+**Lists of SharePoint.** `list` takes the address of a list as the browser shows it, or its number from `find-lists`. The site has to say yes to the app first, [as for its files](#sharepoint-one-site-after-the-other). A company makes the columns of a list itself, so a package names those that it needs, [like the own fields of other systems](ready-connections.md#fields-that-a-company-has-added). Nobody can list all lists of a company with `Sites.Selected`, so in Studio you enter the address and choose the columns then.
+
+- A column has the name that SharePoint gave it at the beginning: `Visit day` is `Visit_x0020_day` for good, also when somebody calls it something else later. Studio shows both.
+- A day is a day, without a time and without a zone. A person stands in two fields: `HostLookupId` with the number that this site has for them, which can be written, and `Host` with the name, which can only be read.
+- `find-list-items` takes conditions such as `{ field: Status, is: same, value: Open }`, and `changedSince`. SharePoint refuses a condition on a column without an index when the list is long: add one under **List settings**, **Indexed columns**.
+- `change-list-item` and `delete-list-item` hold the version that was read. The same key adds an entry once, also when the answer of SharePoint was lost: the next try asks for what is new in the list since then. When it finds an entry of this account with the same title that says something else, nobody can say whether it is ours, and a person looks.
+
+Hold agents to their lists with `only: { make-list-item: { list: ["https://acme.sharepoint.com/sites/finance/Lists/Approvals"] } }`. The value counts as it is written, so write the address and the number when a package uses both.
+
+**Planner.** `plan` takes the address of a plan in the browser or its number from `find-plans`. The account has to be a member of the team that the plan belongs to. A program sees the plans of every team, so it says in `team` whose, and `only: { make-plan-task: { plan: ["…"] } }` holds it to some of them. A bucket goes by its name. `state` has the three steps that Planner shows, and somebody's 25 percent count as `in_progress`. Days stay the same day in every zone. `read-plan-task` gives the notes and the points to tick off, with a number for each point. `change-plan-task` takes that number in `tickPoints`, adds and takes away people, and leaves the others alone.
+
+The text and the points of a task are a second thing for Planner. When it takes the task and refuses the text, the step is done and a note says what is missing, so nobody makes the task a second time. The same key makes a task once: the next try knows which tasks with this title were there before.
+
+**To Do.** The to-dos are those of the person who signed in, so a program has none: Microsoft gives it no right to write any. `list` goes by its name, and without it a new to-do goes into the usual list. Beside a to-do that an agent has made, Microsoft To Do shows that it comes from "Agents".
+
+**Teams.** `post-in-channel` and `write-in-chat` write in the name of the person who signed in. Microsoft lets no program write there. For a bot with a name of its own, connect [Teams as a channel](teams-channel.md) instead. `channel` and `answerTo` take the address that **Copy link** gives in Teams, or the numbers from `find-channels`. The text is Markdown, and `[@Mia](mention:mia@example.com)` names somebody, who is told of it. `write-in-chat` takes the number of a chat, or in `person` the address of one person of the company.
+
+- A message goes once and is never tried again. When its answer was lost, the step says that nobody knows, and a person looks into the channel. To look by itself, the Runtime would need the right to read what people write to each other, and an administrator would have to give it for the whole company. So no action reads a message either.
+- `only: { post-in-channel: { channel: ["…"] }, write-in-chat: { person: [example.com], chat: ["…"] } }` holds messages to some channels, to the domains of your company and to some chats. A chat can have guests in it, so list the chats when messages must stay inside.
+- Microsoft takes one message a second for each channel or chat, and [does not want Teams used as a log](https://learn.microsoft.com/en-us/graph/api/channel-post-messages).
+
+## A new mail starts a workflow
+
+The start `mail-came` begins a run for each mail that comes into a folder. Without `folder` it is the inbox, without `mailbox` the first one of the program or the own one of the account.
+
+```yaml
+triggers:
+  - id: invoice-came
+    kind: app
+    connection: invoices
+    start: mail-came
+    version: "1"
+    with: { mailbox: invoices@example.com, from: example.org, subject: Invoice, hasFile: true }
+    input: { mail: "${output.mail}", from: "${output.from}", text: "${output.text}" }
+```
+
+`from` takes one address or a whole domain. The domain has to be the same: `example.org` does not mean `shop.example.org` or `my-example.org`. `subject` looks for these words anywhere in the subject, and capital letters do not count. The workflow gets the text as Markdown, at most 20,000 characters, and the names of the files. The files themselves come with `read-mail`.
+
+What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
+
+- **A mail that somebody moves** into the folder later starts nothing, because the time counts at which it came into the mailbox. When a rule in Outlook moves it on arrival, it counts.
+- **A mail that somebody deletes** before the Runtime has read it starts nothing.
+- **A draft** starts nothing.
+
+**The Runtime asks every minute.** Nothing has to be set up for that.
+
+**Microsoft can also tell it at once.** For that:
+
+1. The Runtime has an address that Microsoft reaches over the internet with HTTPS, and lets `POST /api/v1/connection-events/…` through.
+2. An administrator opens the connection in the Console and presses **Make the secret** under **Secret of its events**. In the settings file, it is `events: { secret: … }` with 24 to 128 characters.
+
+The Runtime then makes a subscription in Microsoft Graph for each folder that a workflow waits for. It lasts for three days and is made longer every hour. When nobody needs it any more, it ends by itself. The right to read the mails is enough for it. The page **Starts** shows when the last event came.
+
+| What the operators read (`start.not_told`) | What helps |
+| --- | --- |
+| Microsoft cannot reach the address, or it did not answer in ten seconds | Open the address to the internet, or leave the events out: the Runtime goes on asking |
+| An account hears only what comes into its own mailbox | A connection that signs in as a program hears every mailbox of its list |
+| Something else with the same app hears already of this folder | Microsoft tells one app only once about a folder. Give each area, and each Runtime, an app of its own |
+| The secret has more than 128 characters | Make a new one on the page of the connection |
+
+An event without the secret is refused, and the operators read it as `event.refused`. Whoever knows the secret can do no more than make the Runtime look into the mailbox a little sooner.
+
 ## When Microsoft says no
 
 | What Microsoft says | What the step says | What to do |
 | --- | --- | --- |
 | Too many calls (429), with `Retry-After` | Nothing: the Runtime waits as long as Microsoft wants and goes on. When that takes too long for one call, [the case waits](gateway.md#when-a-system-takes-no-more-calls) | Nothing |
-| The mailbox is full (507 `ErrorQuotaExceeded`) | `not_possible`, with the words of Microsoft | Somebody makes room |
+| The mailbox is full (507 `ErrorQuotaExceeded`) | `server_refused`, with the words of Microsoft. No other try helps | Somebody makes room |
 | `ErrorAccessDenied` | `not_allowed` | Open the mailbox for the account in Exchange, or agree to the right |
 | `ErrorSendAsDenied` | `not_allowed` | Give **Send as** for this mailbox |
 | `ErrorItemNotFound` | `not_found` | Somebody deleted the mail or the event |
-| `ErrorExceededMessageLimit`, `ErrorMessageSubmissionBlocked` | `not_possible` | The mailbox sent too much today, or an administrator has to unblock it |
+| `ErrorExceededMessageLimit`, `ErrorMessageSubmissionBlocked` | `server_refused` | The mailbox sent too much today, or an administrator has to unblock it |
 | A room is taken | The event is made, and `read-event` gives the answer `no` of the room | Choose another time with `find-free-times`, which takes rooms too |
 | `ErrorIrresolvableConflict` (412) | `version_changed` | Read the event again |
 | `accessDenied` for a file | `not_allowed`, with the right and where it is given | Let the site say yes to the app, or give the person access to the site |
 | `itemNotFound` | `not_found` | Somebody moved or deleted it, or this account may not see it. Microsoft does not say which |
 | `resourceModified` (412) | `version_changed` | Read the file again |
 | `resourceLocked` (423) | The step was not done: somebody has the file open | Try it again later |
-| `quotaLimitReached` (507) | `not_possible`, with the words of Microsoft | Somebody makes room in the drive |
+| `quotaLimitReached` (507) | `server_refused`, with the words of Microsoft | Somebody makes room in the drive |
 | `malwareDetected` | The file is not opened | An administrator looks at it |
-| `unsupportedWorkbook` | `not_possible`, with the words of Microsoft | Save the list as `.xlsx` |
+| `unsupportedWorkbook` | `server_refused`, with the words of Microsoft | Save the list as `.xlsx` |
+| 409 or 412 for a task of Planner | `version_changed`. When only its text was refused, the task is there and a note says so | Read the task again |
+| `MaximumTasksInProject` and the other [limits of Planner](https://learn.microsoft.com/en-us/office365/planner/planner-limits) | `server_refused`, with the words of Microsoft | Somebody makes room in the plan |
+| `Forbidden` for a channel or a chat | `not_allowed` | The account has to be in the team or in the chat |
 | `AADSTS90094` at the sign-in | "Your account is not connected" | An administrator chooses **Grant admin consent** for the rights that need it |
 | `invalid_grant` for a person | The connection is broken, and the person is asked to connect again | Agree again |
 

@@ -10,7 +10,9 @@ import { LOST_PROGRAM_LIMITS as L, PROGRAM_FIELD_KINDS, type LostProgram, type P
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { BothChanged } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLiveForm } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useKey } from '../parity/closing/dialogs'
 import { describedBy, Field } from '../parity/parts'
@@ -118,18 +120,16 @@ const PROGRAM_ORDER: ReadonlyArray<keyof ProgramForm> = ['name', 'about', 'testA
 export function ProgramDialog({ client, params, orgSlug, program, onClose, onStale, onSaved }: DialogProps & { program: LostProgram | null; onSaved(program: LostProgram): void }) {
   const { t } = useTranslation()
   const id = useId()
-  // a change of somebody else since then is refused, as for a screen: this form sends every field
-  const [opened] = useState(program)
-  const [form, setForm] = useState(() => programForm(program))
+  const { values: form, set: change, theirs } = useLiveForm(program, programForm)
   const [touched, setTouched] = useState(false)
   const [at, setAt] = useState<keyof ProgramForm | null>(null)
   const { busy, problem, run } = useChange(onStale)
   const keyOf = useKey()
   const faults = programFaults(form)
   const fault = (name: keyof ProgramForm): Words | null => (touched ? (faults.get(name) ?? null) : null)
-  const set = (change: Partial<ProgramForm>) => {
+  const set = (fields: Partial<ProgramForm>) => {
     setAt(null)
-    setForm((now) => ({ ...now, ...change }))
+    change(fields)
   }
   const save = () =>
     run(
@@ -137,7 +137,7 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
         const body = programBody(form)
         onSaved(
           program
-            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: opened?.version ?? program.version, ...body } })
+            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } })
             : await client.call('specs.lostPrograms.create', { params, body }, { idempotencyKey: keyOf(body) }),
         )
       },
@@ -169,6 +169,15 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
       <Text id={`${id}-testAddress`} label={t('specs.lostPrograms.program.address')} hint={t('specs.lostPrograms.program.addressHint')} fault={fault('testAddress')} value={form.testAddress} busy={busy} mono inputMode="url" onChange={(testAddress) => set({ testAddress, ...(testAddress.trim() !== form.testAddress.trim() ? { isTest: false } : {}) })} />
       <Check id={`${id}-isTest`} label={t('specs.lostPrograms.program.isTest')} hint={t('specs.lostPrograms.program.isTestHint')} fault={fault('isTest')} checked={form.isTest} busy={busy} onChange={(isTest) => set({ isTest })} />
       <Text id={`${id}-production`} label={t('specs.lostPrograms.program.production')} hint={t('specs.lostPrograms.program.productionHint')} fault={fault('production')} value={form.production} busy={busy} rows={2} mono onChange={(production) => set({ production })} />
+      <BothChanged
+        fields={[
+          theirs.name !== undefined && [t('specs.lostPrograms.program.name'), theirs.name],
+          theirs.about !== undefined && [t('specs.lostPrograms.program.about'), theirs.about],
+          theirs.testAddress !== undefined && [t('specs.lostPrograms.program.address'), theirs.testAddress],
+          theirs.isTest !== undefined && [t('specs.lostPrograms.program.isTest'), t(theirs.isTest ? 'specs.automations.run.yes' : 'specs.automations.run.no')],
+          theirs.production !== undefined && [t('specs.lostPrograms.program.production'), theirs.production],
+        ]}
+      />
       <div data-lost-problem-at={at ?? undefined}><LostProblemNotice problem={problem} orgSlug={orgSlug} /></div>
     </SettingsDialog>
   )
@@ -195,7 +204,7 @@ function TakeAway({ label, busy, onClick }: { label: string; busy: boolean; onCl
 export function ScreenDialog({ client, params, orgSlug, program, screen, name = '', onClose, onStale, onSaved }: ScreenDialogProps & { screen: ProgramScreenJson | null; name?: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [form, setForm] = useState<ScreenForm>(() => screenForm(screen, name))
+  const { values: form, setValues: setForm, theirs } = useLiveForm(screen, (s) => screenForm(s, name))
   const [touched, setTouched] = useState(false)
   const { busy, problem, run } = useChange(onStale)
   const keyOf = useKey()
@@ -209,7 +218,9 @@ export function ScreenDialog({ client, params, orgSlug, program, screen, name = 
   const message = (rowId: number, part: Partial<MessageRow>) => change({ messages: inRow(form.messages, rowId, part) })
   /** The new row's first field gets the focus once it is there. */
   const add = (part: 'fields' | 'buttons' | 'messages') => {
-    const rowId = next.current++
+    // rows of somebody else may have come in meanwhile
+    const rowId = Math.max(next.current, 1 + Math.max(0, ...[...form.fields, ...form.buttons, ...form.messages].map((row) => row.id)))
+    next.current = rowId + 1
     setForm((now) => (part === 'fields' ? { ...now, fields: [...now.fields, emptyField(rowId)] } : part === 'buttons' ? { ...now, buttons: [...now.buttons, emptyButton(rowId)] } : { ...now, messages: [...now.messages, emptyMessage(rowId)] }))
     requestAnimationFrame(() => focusOn(`${id}-${part === 'fields' ? 'field' : part === 'buttons' ? 'button' : 'message'}-${rowId}-${part === 'messages' ? 'text' : 'name'}`))
   }
@@ -275,6 +286,15 @@ export function ScreenDialog({ client, params, orgSlug, program, screen, name = 
           </div>
         ))}
       </Group>
+      <BothChanged
+        fields={[
+          theirs.name !== undefined && [t('specs.lostPrograms.screen.name'), theirs.name],
+          theirs.place !== undefined && [t('specs.lostPrograms.screen.place'), theirs.place],
+          theirs.fields !== undefined && [t('specs.lostPrograms.screen.fields'), theirs.fields.map((f) => f.name).join('\n')],
+          theirs.buttons !== undefined && [t('specs.lostPrograms.screen.buttons'), theirs.buttons.map((b) => b.name).join('\n')],
+          theirs.messages !== undefined && [t('specs.lostPrograms.screen.messages'), theirs.messages.map((m) => m.text).join('\n')],
+        ]}
+      />
       <LostProblemNotice problem={problem} orgSlug={orgSlug} />
     </SettingsDialog>
   )

@@ -25,6 +25,7 @@ import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
+import { refuseOtherRole } from './changed-since.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
@@ -348,7 +349,7 @@ export interface PutMemberResult {
  * Add `userId` to the project with `role`, or change their role. 422 `not_org_member` (not a member of the
  * organisation), 409 `last_owner`, 422 `limit_reached`, 403 for an owner change by a non-owner.
  */
-export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, role: SpecsRole): Promise<PutMemberResult> {
+export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, role: SpecsRole, was?: SpecsRole | null): Promise<PutMemberResult> {
   // the membership before the project, as `removeOrgMember` locks them: a removal in progress is waited for, and then they are gone
   const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId} for share`
   const project = await requireProject(tx, projectId, { forUpdate: true })
@@ -358,6 +359,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     const rows = await tx.named('specs.member.read')<SpecProjectMemberRow>`select ${MEMBER_COLUMNS(tx)} from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
     return { member: rows[0] as SpecProjectMemberRow, change: 'unchanged' }
   }
+  refuseOtherRole(was, from)
   // The last owner first: of two owners demoting each other at once, the second one gets 409 whatever its role is now.
   if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, role)

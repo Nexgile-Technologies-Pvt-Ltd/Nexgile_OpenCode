@@ -546,3 +546,23 @@ exports[`a new step of the kind "improve" says what it is, and asks for everythi
   ],
 }
 `;
+
+exports[`a new thing in "examples" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "question",
+    "query",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;

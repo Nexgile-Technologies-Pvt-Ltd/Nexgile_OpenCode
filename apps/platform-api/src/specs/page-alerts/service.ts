@@ -12,11 +12,12 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
 import { catchUpDocumentFacts } from '../document-facts.ts'
 import { documentLink } from '../document-link.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { answersOf, hiddenOf, hideAlert, lockAlert, notHidden, rememberTold, showAgain, toldOf } from './answers.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
 import { alertsReader, findAlerts, isAnyBehind, type AlertsEnv, type AlertsReader, type FoundAlert } from './read.ts'
 
 export interface PageAlertsEnv extends AlertsEnv {
@@ -37,6 +38,7 @@ export const RIGHTS: Readonly<Record<PageAlertKind, readonly SpecsAction[]>> = {
   difference: ['workItem.write', 'suggestion.decide'],
   contradiction: ['workItem.write', 'suggestion.decide'],
   flags: ['document.suggest'],
+  value_elsewhere: ['document.suggest'],
   untested: ['workItem.write'],
   source_changed: ['document.suggest'],
   summary_behind: ['document.suggest'],
@@ -49,6 +51,8 @@ interface Page {
   specId: string | null
   allowed: ReadonlySet<SpecsAction>
   isGuest: boolean
+  /** RPL-9: its system was switched off, so nobody can do anything about an alert, or be told of one. */
+  isReadOnly: boolean
   reader: AlertsReader
 }
 
@@ -61,7 +65,7 @@ async function pageOf(tx: OrgTx, env: PageAlertsEnv, { actor, documentId }: Aler
   const project = doc && (await findLiveProject(tx, doc.projectId))
   if (!doc || !project) throw new ApiError('not_found')
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
-  return { project, specId: doc.specId, allowed: new Set(allowed), isGuest: role === null || guest === true, reader: alertsReader(env.deps, tx.orgId, { userId: actor.userId, seesPart: areas === true }) }
+  return { project, specId: doc.specId, isReadOnly: await isReadOnly(tx, project.id), allowed: new Set(allowed), isGuest: role === null || guest === true, reader: alertsReader(env.deps, tx.orgId, { userId: actor.userId, seesPart: areas === true }) }
 }
 
 const mayDo = (page: Page, kind: PageAlertKind) => RIGHTS[kind].some((action) => page.allowed.has(action))
@@ -73,7 +77,7 @@ function alertJson(alert: FoundAlert, page: Page, told: PageAlert['told']): Page
 
 /** The page as the person sees it, in the transaction of the caller. */
 async function see(tx: OrgTx, env: PageAlertsEnv, page: Page, { actor, documentId }: AlertsAsked): Promise<PageAlerts> {
-  if (page.isGuest) return NONE
+  if (page.isGuest || page.isReadOnly) return NONE
   const { reader } = page
   const { items: found, missing } = await findAlerts(env, tx, page.project.id, [documentId], reader)
   const rows = await answersOf(tx, [documentId], actor.userId, { all: true })
@@ -98,6 +102,8 @@ export async function readAlerts(env: PageAlertsEnv, asked: AlertsAsked): Promis
       asked.orgId,
       async (tx) => {
         const page = await pageOf(tx, env, asked)
+        // the rules of a feature that was changed this moment are read from its text first
+        if (!page.isGuest) await syncFeatureRules(tx, asked.documentId, page.reader.now)
         return { projectId: page.project.id, isBehind: !page.isGuest && (await isAnyBehind(tx, [asked.documentId])), alerts: await see(tx, env, page, asked) }
       },
       about(asked, 'read'),

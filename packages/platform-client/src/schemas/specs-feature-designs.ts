@@ -57,6 +57,8 @@ export const FeatureDesign = z.strictObject({
   suggestions: z.number().int().min(0),
   /** The finished specs of the feature that have a design: what a first text is written from. */
   finishedSpecs: z.number().int().min(0),
+  /** QAL-2: a value that a rule of the feature has no more, "14 days", and this design still says; null when there is none. Absent from an older server. */
+  oldValue: z.strictObject({ rule: z.string().max(200), was: z.string().max(200), now: z.string().max(200).nullable() }).nullable().optional(),
 })
 export type FeatureDesign = z.infer<typeof FeatureDesign>
 

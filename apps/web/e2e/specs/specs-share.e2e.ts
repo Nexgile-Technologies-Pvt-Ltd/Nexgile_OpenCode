@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, panelsOffered } from './support/side-panel.ts'
 
@@ -116,10 +116,13 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await expect(row).toBeVisible()
   await expect(row.locator('[data-role]')).toHaveAttribute('data-role', 'commenter')
   await expect(row).toContainText(target.project.name)
+  // QAL-1: whoever is asked to read a page need not know which file it is in
+  await expect(row.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
   await row.locator('[data-shared-link]').click()
   await expect(member.page).toHaveURL(new RegExp(`${sharedPath(team, documentId)}$`))
   await expect(member.page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(member.page.locator('[data-shared-notice="commenter"]')).toBeVisible()
+  await expect(member.page.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
   await expect(editorContent(member.page)).toContainText(WORDS)
   // only the shared document's panels and actions
   const tabs = await panelsOffered(member.page)
@@ -204,7 +207,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await expect(editor.locator('[data-document-toolbar], .frame-page-bar')).toBeVisible()
   await expectNoDocumentAction(editor, 'shares.share')
 
-  // The organisation's view-only member: the dialog says Commenter means view only for them
+  // The organisation's view-only member: the dialog says that they can only view
   const page = team.owner.page
   await openDocument(page, team, target, 'requirements')
   await runDocumentAction(page, 'shares.share')
@@ -215,8 +218,13 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await dialog.locator('[data-share-person]').pressSequentially(viewerName.slice(0, 4))
   await dialog.locator(`[data-share-option="${viewerId}"]`).click()
   await expect(dialog.locator('[data-share-viewer-note]')).toBeVisible()
+  // nothing to choose for them: neither before nor after does the dialog call them a Commenter
+  await expect(dialog.locator('select[data-share-role]')).toHaveCount(1)
   await dialog.locator('[data-share-button]').click()
-  await expect(dialog.locator(`[data-share-row="${viewerId}"]`)).toBeVisible()
+  const theirs = dialog.locator(`[data-share-row="${viewerId}"]`)
+  await expect(theirs.locator('[data-share-role]')).toHaveText(en('specs.members.role.viewer'))
+  await expect(theirs).toContainText(en('specs.shares.dialog.orgViewer'))
+  await expect(theirs.locator('select')).toHaveCount(0)
   const viewer = team.people[VIEWER]!.page
   await openShared(viewer, team, documentId)
   await expect(viewer.locator('[data-shared-notice="viewer"]')).toBeVisible()

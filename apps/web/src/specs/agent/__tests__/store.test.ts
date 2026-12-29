@@ -209,6 +209,25 @@ describe('the agent job store', () => {
     expect(store.snapshot().problem).toEqual({ key: 'specs.agent.errors.jobRunningBy', values: { name: 'Ben Editor' } })
   })
 
+  test('"Wait for it to finish" goes once that job finished; any other sentence stays', async () => {
+    const theirs = job(8, { status: 'running', requestedByName: 'Ben Editor' })
+    const ended = job(8, { status: 'failed', errorCode: 'turn_failed', finishedAt: '2026-12-02T10:00:30.000Z' })
+    const { store } = storeWith({
+      'specs.agentJobs.create': [refused('job_running', 409, { requestedByName: 'Ben Editor' })],
+      'specs.agentJobs.list': [{ jobs: [theirs], next: null }, { jobs: [ended], next: null }],
+    })
+    await store.start({ kind: 'refine', target: 'requirements', specId: SPEC })
+    await flush()
+    await store.load(true)
+    expect(store.snapshot()).toMatchObject({ job: { id: theirs.id, status: 'failed' }, problem: null })
+
+    const other = storeWith({ 'specs.agentJobs.list': [{ jobs: [theirs], next: null }, { jobs: [ended], next: null }] }).store
+    await other.load()
+    other.showProblem({ key: 'specs.agent.errors.selectionTooLong' })
+    await other.load(true)
+    expect(other.snapshot().problem).toEqual({ key: 'specs.agent.errors.selectionTooLong' })
+  })
+
   test('the page reads again for an event of a job of its document, or of a job without one, and for no other event', () => {
     const other = '01a2273d-97a2-7000-9e62-0000000000d2'
     expect(isJobEventOf({ type: 'agent_job.changed', documentId: DOC }, DOC)).toBe(true)

@@ -10,7 +10,8 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Asked, pathTo } from '../asked.ts'
 import type { Schedule } from '../form.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
-import { dayTime, endedWords, nameOf, took, toneOf } from '../words.ts'
+import { dayTime, took } from '../clock.ts'
+import { endedWords, nameOf, toneOf } from '../words.ts'
 import { ScheduleButtons, type ScheduleButtonsProps } from './ScheduleButtons.tsx'
 
 export type Schedules = Answer<'schedules.list'>

@@ -59,7 +59,7 @@ export const STUDIO_MAP_LIMITS = {
 } as const
 const L = STUDIO_MAP_LIMITS
 
-export const STUDIO_MAP_KINDS = ['action', 'rule', 'number', 'link', 'read', 'object'] as const
+export const STUDIO_MAP_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object'] as const
 export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]
 /** The four states of an entry, and `removed` for one that a person took out. */
 export const STUDIO_MAP_STATES = ['draft', 'tested', 'approved', 'outdated', 'removed'] as const

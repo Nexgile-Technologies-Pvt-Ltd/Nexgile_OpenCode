@@ -51,6 +51,8 @@ export class Contents {
   missingBases: MissingBase[] | undefined = undefined
   /** Null: they are switched off in the area. */
   bases: Map<string, MadeUpBase> | null = new Map()
+  /** What it says about the name of each new stop. Without it, it is a Runtime of before, which said nothing. */
+  aboutName: { covered: boolean | null; message: string | null; didYouMean: { covers: string; id: string } | null } | undefined = undefined
   /** The Runtime has read the documents of a change only when it was asked so often. */
   looksUntilRead = 0
   /** After the next change, its database is away. */
@@ -144,7 +146,7 @@ function answerStops(contents: Contents, path: string, { method, json }: Asked):
     if (json.covers === 'run' && json.id !== RUN) return error(404, 'not_found', 'There is no such run in this area.')
     const stop = { ...contents.stops[0]!, ...json, id: json.id ?? null, stopId: STOP.replace(/a$/, 'b'), openRuns: ['tool', 'agent'].includes(json.covers) ? null : 7, waitingRuns: 0 }
     contents.stops.push(stop)
-    return { status: 201, body: { stop } }
+    return { status: 201, body: { stop, ...contents.aboutName } }
   }
   if (method !== 'DELETE') return null
   const at = contents.stops.findIndex(({ stopId }) => `/${stopId}` === path)

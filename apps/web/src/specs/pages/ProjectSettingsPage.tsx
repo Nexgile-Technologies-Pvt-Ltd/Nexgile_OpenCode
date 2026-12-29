@@ -96,6 +96,7 @@ import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
+import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
@@ -440,7 +441,8 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           />
           {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
         </div>
-        <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
+        {/* Nobody else is in a personal space, so there is nobody to show it to or to hide it from */}
+        {!org.personal && <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />}
         <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={busy}>
           <legend className="mb-2 text-label-sm font-medium">{t('specs.project.settings.meetings')}</legend>
           <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
@@ -537,13 +539,13 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
   const actions = useSearchAndAgent(org, project)
   const [archiving, setArchiving] = useState(false)
   const isPrivate = project.visibility === 'private'
-  const copyLink = () => void navigator.clipboard.writeText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
+  const copyLink = () => void copyText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
   return (
     <>
       <PageBar
         title={t('specs.project.settings.label')}
         headingRef={heading}
-        state={{ label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
+        state={org.personal ? undefined : { label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
         fact={t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}

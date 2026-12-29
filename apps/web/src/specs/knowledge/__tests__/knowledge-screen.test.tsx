@@ -7,7 +7,7 @@ import { AudioLines, Clock, Cloud, CloudAlert, FileText, Folder, FolderOpen, Ima
 import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
-import { fileFact, fileState, kindWords } from '../file-facts'
+import { fileFact, fileState, kindWords, readingLine } from '../file-facts'
 import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
 import { KnowledgeFileView, type KnowledgeFileViewProps } from '../KnowledgeFileView'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
@@ -109,6 +109,16 @@ describe('the line above an open file', () => {
     expect(state({ withdrawn: { at: 'x' } })).toMatchObject({ label: 'May be out of date', tone: 'wait' })
     expect(state({ status: 'processing' }).label).toBe('Processing')
     expect(state({ status: 'uploading' }).tone).toBe('neutral')
+  })
+  test('where its text will stand it says that it takes a moment only when it does', () => {
+    const line = (over: object) => en(readingLine(aFile(over)))
+    expect(line({ status: 'uploading' })).toBe('This file is still arriving.')
+    expect(line({ status: 'processing' })).toBe('This file is being read. You can go on, it takes a moment.')
+    const long = 'This file is being read. A long one takes a while: you can go on, or close this page.'
+    expect(line({ status: 'processing', reading: { part: 3, total: 40 } })).toBe(long)
+    for (const doneSeconds of [0, 600]) expect(line({ status: 'processing', recording: { state: 'waiting', seconds: 3600, doneSeconds } })).toBe(long)
+    // written down already: its text is there, and is read like any other
+    expect(line({ status: 'processing', recording: { state: 'written', seconds: 3600, doneSeconds: 3600 } })).toContain('it takes a moment')
   })
   test('who checked it, or who added it and when', () => {
     const fact = (set: object | null) => fileFact(en, aFile({ trust: { level: 'approved', set } }), 'Ann', 'en')

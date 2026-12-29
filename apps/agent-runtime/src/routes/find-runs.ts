@@ -13,7 +13,7 @@ import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { barsFor, FINDER, finderOf, KeptFilter, type FinderQuery, PERIODS, STARTS, Tag } from '../runs/finder.ts'
+import { barsFor, FINDER, finderOf, KeptFilter, type FinderQuery, NO_CENTRE, PERIODS, STARTS, Tag } from '../runs/finder.ts'
 import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { personOf } from './people.ts'
@@ -173,7 +173,7 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/choices',
     who: { kind: 'any_role' },
-    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors and tags of the runs of a time that the caller may see.',
+    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see.',
     query: z.object({ last: FINDER.last, from: FINDER.from, to: FINDER.to }),
     answer: z.object({
       packages: z.array(
@@ -191,6 +191,8 @@ export const findRunRoutes = [
       startedBy: z.array(z.enum(STARTS)),
       models: z.array(z.string()),
       errors: z.array(z.string()),
+      /** Empty when no run counts for one. `-`: runs without one. A title is null when the settings of the area have none for it. */
+      costCentres: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
       /** Of all runs of the area, whatever the time is. Empty for whoever has only a role that a package names. */
       tags: z.array(z.string()),
     }),
@@ -200,6 +202,8 @@ export const findRunRoutes = [
         const { finder } = await asking(tx, { runtime, caller, area, query })
         const found = await listRunChoices(tx, finder)
         const people = [...new Set([...found.startedBy.flatMap(({ kind, id }) => (kind === 'person' ? [id] : [])), ...found.forPeople])]
+        const centres = found.costCentres.filter((id) => id !== null)
+        const titles = new Map(runtime.areaSettings.of(area, 'usage').costCentres.map(({ id, title }) => [id, title ?? null]))
         const keys = found.startedBy.flatMap(({ kind, id }) => (kind === 'api' ? [id] : []))
         const names = await namesOfIds(tx, { people, keys })
         const byName = <T extends { id: string; title?: string | null; name?: string | null }>(list: T[]): T[] => list.sort((a, b) => (a.title ?? a.name ?? a.id).localeCompare(b.title ?? b.name ?? b.id, 'en') || (a.id < b.id ? -1 : 1))
@@ -216,7 +220,9 @@ export const findRunRoutes = [
           })),
           who: byName([...people.map((id) => ({ id: `person:${id}`, kind: 'person' as const, name: names.people[id] ?? null })), ...keys.map((id) => ({ id: `api:${id}`, kind: 'api' as const, name: names.keys[id] ?? null }))]),
           startedBy: STARTS.filter((kind) => found.startedBy.some((one) => one.kind === kind) || (kind === 'workflow' && found.hasInner)),
-          models: found.models.toSorted(), errors: found.errors.toSorted(), tags: seesAllRuns(caller, area) ? found.tags : [],
+          models: found.models.toSorted(), errors: found.errors.toSorted(),
+          costCentres: centres.length === 0 ? [] : [...byName(centres.map((id) => ({ id, title: titles.get(id) ?? null }))), ...(found.costCentres.includes(null) ? [{ id: NO_CENTRE, title: null }] : [])],
+          tags: seesAllRuns(caller, area) ? found.tags : [],
         }
       }, 'runs.choices')
     },

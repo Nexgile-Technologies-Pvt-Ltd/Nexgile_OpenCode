@@ -29,9 +29,9 @@ const Given = z.object({ door: z.string().min(32), models: z.string().min(32), c
 export interface SystemsBeside {
   /**
    * A connection to each of them, as the settings have it, and its secret. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins
-   * anew too.
+   * anew too. `ownData`: it cannot hold the data that the examples of the package bring, such as a field that it does not have, and has begun with its own.
    */
-  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string }>>
+  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string; ownData: boolean }>>
 }
 
 export interface MachineOf {
@@ -133,6 +133,8 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   const file = new SentFile(folder)
   let sent = await file.read()
   let program: Program | null = null
+  /** The connections whose system did not take the data of the examples. */
+  let ownData: ReadonlySet<string> = new Set()
   /** While the Runtime starts once more, whoever comes waits a moment. */
   let isChanging = false
   let server: Server | null = null
@@ -149,6 +151,8 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   const startRuntime = async (now: Sent) => {
     const { systems, ...holds } = wantedOf(now)
     const beside = await of.beside.connect(systems)
+    ownData = new Set(beside.flatMap((one) => (one.ownData ? [one.name] : [])))
+    if (ownData.size > 0) log.info('trial_own_data', { connections: [...ownData].sort().join(', ') })
     const secrets = Object.fromEntries(beside.map(({ secret }, i) => [`TRIAL_SYSTEM_${i}`, secret]))
     const connections = Object.fromEntries(beside.map(({ name, connection }, i) => [name, { ...connection, secret: { env: `TRIAL_SYSTEM_${i}` } }]))
     const all = { ...env, ...secrets }
@@ -178,7 +182,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   // one after the other: the second one finds what the first one brought
   let sending: Promise<unknown> = Promise.resolve()
   function send(asked: z.infer<typeof SendRelease>): Promise<SendAnswer> {
-    const mine = sending.then(() => ready).then(() => sendRelease({ program: () => program!, sent: () => sent, change }, asked, ending.signal)).catch((err: unknown): SendAnswer => {
+    const mine = sending.then(() => ready).then(() => sendRelease({ program: () => program!, sent: () => sent, ownData: () => ownData, change }, asked, ending.signal)).catch((err: unknown): SendAnswer => {
       log.error('trial_not_sent', errorWords(err))
       return { ok: false, why: 'failed', message: 'Something in the trial did not work.' }
     })

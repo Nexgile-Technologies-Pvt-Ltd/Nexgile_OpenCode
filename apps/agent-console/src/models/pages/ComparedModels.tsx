@@ -71,7 +71,11 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
       // with one agent alone, its numbers are those of the package
       ...(one.agents.length < 2 ? [] : one.agents.map(({ id, title }) => ({
         id: `tests-${one.package}-${id}`, name: <span className="block ps-3">{visible(title)}</span>,
-        cell: (model: ModelOfCatalogue) => <Tested numbers={one.results.get(placeOf(model))?.agents.find((agent) => agent.id === id)?.numbers ?? null} />,
+        cell: (model: ModelOfCatalogue) => {
+          const result = one.results.get(placeOf(model))
+          // tests that wrote nothing down about the agents have run all the same
+          return result?.agents.length === 0 ? <span className="text-secondary">{t('models.choose.notKnown')}</span> : <Tested numbers={result?.agents.find((agent) => agent.id === id)?.numbers ?? null} />
+        },
       }))),
     ]),
     ...(packages.length === 0 ? [{ id: 'tests', name: t('models.choose.column.tests'), cell: () => t('models.choose.notRun') }] : []),

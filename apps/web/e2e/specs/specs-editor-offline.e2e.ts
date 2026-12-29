@@ -13,6 +13,8 @@
  *   person it is stored; another person signing in in that browser removes the first one's offline copies.
  * - #1116: a paragraph somebody removed while the person typed in it offline: the banner offers those words, and the rest
  *   is stored.
+ * - #1883: a browser that does not open its storage, never answers, or has no room left: the document opens and is stored all the same;
+ *   offline the line says that nothing is kept, and the browser asks before the page goes.
  * - #1120: a spec or a feature that somebody deletes while the person types in it offline: the page stays, offers those
  *   words, and is "Page not found" once the person let them go.
  */
@@ -99,6 +101,63 @@ test('AC6: offline typing is kept and sent when back, also across a reload; the 
   expect(stored.split('typed-before-the-reload')).toHaveLength(2)
   expect(stored.split(TWO_HUNDRED.trim())).toHaveLength(2)
 })
+
+/** What the storage of a browser does when its profile is broken, in Safari on a bad day, and on a full disk. */
+const BROKEN_STORAGE = {
+  'cannot open its storage': () => {
+    IDBFactory.prototype.open = () => {
+      const request = new EventTarget() as unknown as IDBOpenDBRequest
+      Object.defineProperty(request, 'error', { value: new DOMException('Internal error opening backing store for indexedDB.open.', 'UnknownError') })
+      setTimeout(() => request.onerror?.({ target: request } as unknown as Event), 5)
+      return request
+    }
+  },
+  'gets no answer from its storage': () => {
+    IDBFactory.prototype.open = () => new EventTarget() as unknown as IDBOpenDBRequest
+  },
+  'has no room left in its storage': () => {
+    const add = IDBObjectStore.prototype.add
+    let copies = 0
+    IDBObjectStore.prototype.add = function (...of) {
+      const request = add.apply(this, of)
+      // the first is the document as it was opened
+      if (this.name === 'updates' && ++copies > 1) this.transaction.abort()
+      return request
+    }
+  },
+}
+
+for (const [what, breakStorage] of Object.entries(BROKEN_STORAGE))
+  test(`a browser that ${what}: the document opens and is stored, and offline the page says that it keeps nothing`, async ({ page, browser, specsTeam, consoleGuard }) => {
+    test.setTimeout(120_000)
+    consoleGuard.allow(OFFLINE_ERRORS)
+    // y-indexeddb leaves the first write that the browser gave up to nobody; there is no second one
+    consoleGuard.allow('AbortError: The transaction was aborted')
+    const team = await specsTeam(browser, [])
+    const target = await editorSpec(team, {})
+    await page.addInitScript(breakStorage)
+    await openDocument(page, team, target, 'requirements')
+    await caretAtEndOf(page, 'so that <benefit>')
+    await page.keyboard.type(' typed on this computer')
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('typed on this computer'), 'the words typed on this computer')
+
+    await page.context().setOffline(true)
+    await expect(collabStatus(page).getByRole('status')).toHaveText(en('specs.editor.status.offlineNotKept'))
+    await page.keyboard.type(' and without a network')
+    const asked = page.waitForEvent('dialog')
+    await page.close({ runBeforeUnload: true })
+    const question = await asked
+    expect(question.type()).toBe('beforeunload')
+    await question.dismiss()
+    await expect(editorContent(page)).toContainText('and without a network')
+
+    await page.context().setOffline(false)
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: BACK_WITHIN })
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('typed on this computer and without a network'), 'the words typed without a network')
+    // all is stored: nobody is asked any more
+    await page.reload()
+    await expect(editorContent(page)).toContainText('and without a network')
+  })
 
 test('#1116: words typed offline in a paragraph that somebody removed meanwhile can still be copied', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
   consoleGuard.allow(OFFLINE_ERRORS)

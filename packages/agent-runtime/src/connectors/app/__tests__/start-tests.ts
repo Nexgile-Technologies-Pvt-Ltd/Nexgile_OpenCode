@@ -2,7 +2,7 @@
  * The common list of tests for the starts of a ready connection (CNX-3), from the examples of its description: what is asked and what comes of
  * it, and what the system tells by itself, with every proof that is wrong. `app-tests.ts` plays the system.
  */
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { eventsIn, listIn, signedBytes, valueAt } from '@nexgile/agent-connectors/calls'
@@ -17,12 +17,16 @@ import type { SecretsToTry } from '../../../secrets/index.ts'
 const EVENT_SECRET = 'made-up-secret-for-events-0123456789'
 /** Where the events of the connection go, as an administrator has written it down over there. */
 const ADDRESS = 'https://agents.acme.test/api/v1/connection-events/office.mine'
+/** What the Runtime tells a system that wants to hear it from a function. */
+export const EVENTS = { address: ADDRESS, secret: EVENT_SECRET }
+const TOLD = { ...EVENTS, address: `${ADDRESS}?mark=${createHash('sha256').update(EVENT_SECRET).digest('hex').slice(0, 8)}` }
 const NOW = new Date('2027-03-30T11:00:00Z')
 /** The program that signs for the sender, and somebody else. */
 const [theirs, others] = await Promise.all([generateKeyPair('RS256'), generateKeyPair('RS256')])
 
 export interface StartScene {
-  connected(play: Play, fields?: Record<string, string>): { connector: AppConnector; seen: Seen[]; settings: JsonObject }
+  /** `hasEvents: false`: nobody has given the secret of the events. */
+  connected(play: Play, fields?: Record<string, string>, hasEvents?: boolean): { connector: AppConnector; seen: Seen[]; settings: JsonObject }
   /** What every question of the system begins with, such as which fields there are. The examples of a start do not show it. */
   isBefore(seen: Seen): boolean
   strict(seen: Seen, example: StartExample['ask']['request'], at: string | undefined): string | null
@@ -33,11 +37,13 @@ export interface StartScene {
 const NONE_KEPT: ReadonlySet<string> = new Set()
 /** The question and what a function asks after it, as an example has them. */
 const exchangesOf = ({ ask: { request, answer, then = [] } }: StartExample): ExchangeExample[] => [{ request, answer }, ...then]
+/** The same for what is asked so that the system tells it by itself. */
+const renewalsOf = ({ renew }: StartExample): ExchangeExample[] => (renew ? [renew, ...(renew.then ?? [])] : [])
 
 export function startTests(app: AppDescription, examples: Examples, run: { since: string; until: string }, { connected, isBefore, strict, strictAnywhere }: StartScene): void {
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     describe(`the start ${id}`, () => {
-      const all = examples.starts![id]!.map((one) => withRun(one, run))
+      const all = examples.starts![id]!.map((one) => withRun(one, { ...run, ...TOLD }))
       const [example] = all as [StartExample]
       const { request, answer: how = {} } = start.ask
       const ask = (more: Partial<AskForStart> = {}): AskForStart => ({
@@ -48,8 +54,10 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (!found.ok) throw new Error(`${found.code}: ${found.message}`)
         return found
       }
-      const renewal = start.event?.renew?.request
-      const isRenewal = (seen: Seen): boolean => example.renew !== undefined && strict(seen, example.renew.request, renewal!.at) === null
+      const renewal = start.event?.renew
+      const renewals = renewalsOf(example)
+      const renewalOf = (seen: Seen) => all.flatMap(renewalsOf).find(({ request: one }) => (renewal!.request ? strict(seen, one, renewal!.request.at) : strictAnywhere(seen, one)) === null)
+      const isRenewal = (seen: Seen): boolean => renewalOf(seen) !== undefined
       /** What the function has to know first. It is there in every test, also when somebody has chosen something else (`isOther`). */
       const early = (seen: Seen, isOther = false) => example.ask.before?.find(({ request: one }) => (isOther ? seen.method === one.method && seen.path.endsWith(one.path) : strictAnywhere(seen, one) === null))
       const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one) && !isBefore(one) && !early(one))
@@ -58,7 +66,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         let count = 0
         return connected((seen) => {
           const first = early(seen, isOther)
-          return isRenewal(seen) ? { body: example.renew!.answer } : first ? { status: first.status, body: asSent(first.answer) } : play(seen, ++count)
+          const again = renewalOf(seen)
+          return again ? { status: again.status, body: asSent(again.answer) } : first ? { status: first.status, body: asSent(first.answer) } : play(seen, ++count)
         })
       }
       /** Answers with an example, request by request, and with nothing else. */
@@ -113,15 +122,20 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       }, 30_000)
 
       if (renewal) test.concurrent('the system is asked to go on telling by itself, once in its time, and a no holds up nothing', async () => {
-        const first = withRun(example.renew!, run)
-        const empty: Play = (seen) => (isRenewal(seen) ? { body: first.answer } : { body: nothing })
-        const well = connected(empty)
-        const times = () => well.seen.filter(isRenewal).length
-        expect([(await good(well.connector.happened(ask()))).toldByItself, times()]).toEqual([null, 1])
-        // it holds for a while, and another choice is another one
-        expect([(await good(well.connector.happened(ask()))).toldByItself, times()]).toEqual([undefined, 1])
-        const refused = connected((seen) => (isRenewal(seen) ? { status: 403, body: { message: 'Not for you.' } } : { body: nothing }))
-        for (let count = 0; count < 2; count++) expect((await good(refused.connector.happened(ask()))).toldByItself).toEqual(expect.any(String))
+        const well = asking(() => ({ body: nothing }))
+        const times = ({ seen }: Pick<typeof well, 'seen'> = well) => seen.filter(isRenewal).length
+        expect([(await good(well.connector.happened(ask()))).toldByItself, times()]).toEqual([null, renewals.length])
+        // it holds for a while, unless the system itself says that it stops
+        expect([(await good(well.connector.happened(ask()))).toldByItself, times()]).toEqual([undefined, renewals.length])
+        expect([(await good(well.connector.happened(ask({ renew: true })))).toldByItself, times()]).toEqual([null, 2 * renewals.length])
+        const refused = connected((seen) => { const first = early(seen); return isRenewal(seen) ? { status: 403, body: { message: 'Not for you.' } } : first ? { status: first.status, body: asSent(first.answer) } : { body: nothing } })
+        // it is told each time, and asked for again only after a while
+        for (let count = 0; count < 2; count++) expect([(await good(refused.connector.happened(ask()))).toldByItself, times(refused)]).toEqual([expect.any(String), 1])
+        if (renewal.code !== undefined) {
+          // nobody has given the secret of the events, so nobody asks for them
+          const silent = connected((seen) => { const first = early(seen); return isRenewal(seen) ? { status: 500 } : first ? { status: first.status, body: asSent(first.answer) } : { body: nothing } }, undefined, false)
+          expect([(await good(silent.connector.happened(ask()))).toldByItself, times(silent)]).toEqual([undefined, 0])
+        }
         // without the settings that only the events need, nobody asks for them, and everything else goes on
         const needed = new Set([...JSON.stringify(renewal).matchAll(/\$\{settings\.(\w+)\}/g)].map((match) => match[1]!))
         if (needed.size === 0) return
@@ -136,7 +150,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       const told = asSent(sample.event!.body) as Json
       const body = JSON.stringify(told)
       const waiting: WaitingStart = { trigger: 'p.w.t', connection: 'mine', app: app.id, start: id, version: start.version, chosen: sample.input as JsonObject }
-      const isWrong = event.token ? 'wrong_token' : 'wrong_signature'
+      const isWrong = event.token ? 'wrong_token' : event.secret_in !== undefined ? 'wrong_secret' : 'wrong_signature'
 
       let kept: JsonObject | null = null
       const ourSettings = (): JsonObject => (kept ??= connected(() => ({ status: 500 })).settings)
@@ -158,11 +172,11 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         const token = await new SignJWT({ iss: placed(issuer, ourSettings().made_up as string), aud: ADDRESS, email: examples.settings![email]!, email_verified: true, iat: seconds, exp: seconds + 3600, ...claims }).setProtectedHeader({ alg: 'RS256', ...(kid !== null && { kid }) }).sign(key)
         return sentWith({ ...theirHeaders(), authorization: `Bearer ${token}` }, new TextEncoder().encode(text))
       }
-      const signed = async (text: string): Promise<Signed> => (event.token ? withToken(text) : signedAs(event.signature!, text))
+      const signed = async (text: string): Promise<Signed> => (event.token ? withToken(text) : event.signature ? signedAs(event.signature, text) : sentWith(theirHeaders(), new TextEncoder().encode(text)))
       const publicKeys = async () => Response.json({ keys: [{ ...(await exportJWK(theirs.publicKey)), kid: 'k-1', alg: 'RS256', use: 'sig' }] })
-      const events = ({ settings = ourSettings(), account = { id: examples.account.id, name: examples.account.name } as { id: string; name: string } | null, secret = EVENT_SECRET, program = null as SecretsToTry | null, keys = publicKeys as () => Promise<Response> } = {}) =>
+      const events = ({ settings = ourSettings(), account = { id: examples.account.id, name: examples.account.name } as { id: string; name: string } | null, secret = EVENT_SECRET, program = null as SecretsToTry | null, noSecret = false, keys = publicKeys as () => Promise<Response> } = {}) =>
         new AppEvents({
-          apps: { [app.id]: app }, now: () => NOW, secretOf: () => (program ? Promise.resolve(program) : Promise.reject(new Error('Not asked for'))), eventSecretsOf: () => (program || event.token ? [] : [() => Promise.resolve([secret])]), accountOf: () => Promise.resolve(account),
+          apps: { [app.id]: app }, now: () => NOW, secretOf: () => (program ? Promise.resolve(program) : Promise.reject(new Error('Not asked for'))), eventSecretsOf: () => (program || event.token ? [] : [() => Promise.resolve(noSecret ? [] : [secret])]), accountOf: () => Promise.resolve(account),
           connectionsIn: () => Promise.resolve([{ name: 'mine', settings, secret: 'mine' }]), fetch: keys,
         })
 
@@ -176,13 +190,16 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       })
 
       if (event.list) test.concurrent('a list of events starts what one of them means, once for the same thing', async () => {
-        const [one] = told as Json[]
-        const other = withAt(one, event.is!.at, 'something.else')
-        const read = async (list: Json[]) => events().read('office', 'mine', await signed(JSON.stringify(list)), [waiting])
+        const [one] = eventsIn(event, told)
+        const read = async (list: Json[]) => events().read('office', 'mine', await signed(JSON.stringify(event.list === true ? list : withAt(told, event.list!, list))), [waiting])
         const { found: alone } = (await read([one!])) as Extract<EventFound, { kind: 'proven' }>
+        expect(alone).toHaveLength(1)
+        if (event.tells_only) expect(await read([one!, one!])).toEqual({ kind: 'proven', found: alone })
+        if (event.secret_in !== undefined) for (const list of [[], [7], [one!, 7], [one!, withAt(one!, event.secret_in, 'somebody-else')]]) expect(await read(list)).toEqual({ kind: 'not_proven', reason: 'wrong_secret' })
+        if (!event.is) return
+        const other = withAt(one, event.is.at, 'something.else')
         expect(await read([other, 7, one!, other])).toEqual({ kind: 'proven', found: alone })
         expect(await read([other, 7])).toEqual({ kind: 'proven', found: [] })
-        if (event.tells_only) expect(await read([one!, one!])).toEqual({ kind: 'proven', found: alone })
       })
 
       const { signature } = event
@@ -205,6 +222,32 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (typeof signature.time === 'object') for (const text of ['{}', '7', 'no json', JSON.stringify(withAt(told, signature.time.at, { at: 1 }))]) expect(await events().read('office', 'mine', signedAs({ ...signature, time: undefined }, text), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         expect(await events({ secret: 'short' }).read('office', 'mine', signedAs(signature, body, { secret: 'short' }), [waiting])).toEqual({ kind: 'not_proven', reason: 'short_secret' })
         expect(await events().read('office', 'another', right, [waiting])).toEqual({ kind: 'not_proven', reason: null })
+      })
+
+      const { secret_in: secretIn, question } = event
+      if (secretIn !== undefined) test.concurrent('without the right secret in it nobody uses it', async () => {
+        const read = async (text: string, more?: Parameters<typeof events>[0]) => events(more).read('office', 'mine', await signed(text), [waiting])
+        const withSecret = (secret: Json) => JSON.stringify(withAt(told, [...(event.list === undefined ? [] : event.list === true ? ['*'] : [...stepsOf(event.list), '*']), ...stepsOf(secretIn)], secret))
+        for (const secret of ['', `${EVENT_SECRET}x`, EVENT_SECRET.slice(0, -1), EVENT_SECRET.toUpperCase(), null, 7, [EVENT_SECRET], { secret: EVENT_SECRET }]) expect([secret, await read(withSecret(secret))]).toEqual([secret, { kind: 'not_proven', reason: 'wrong_secret' }])
+        expect(await read(withSecret('short'), { secret: 'short' })).toEqual({ kind: 'not_proven', reason: 'short_secret' })
+        expect(await events().read('office', 'another', await signed(body), [waiting])).toEqual({ kind: 'not_proven', reason: null })
+        expect(events().hasSecret('office', { name: 'mine', settings: ourSettings(), secret: 'mine' }, NONE_KEPT)).toBeTrue()
+      })
+      if (question !== undefined) test.concurrent('asked whether somebody is there, our address gives the words of the system back, and to nobody else', async () => {
+        const words = 'Validation: Größe 4 & <b> +/='
+        const { answerTo } = { answerTo: (query: Record<string, string>, connection = 'mine', more?: Parameters<typeof events>[0]) => events(more).answerTo('office', connection, query) }
+        expect(await answerTo({ [question]: words })).toBe(words)
+        expect([await answerTo({}), await answerTo({ [question]: '' }), await answerTo({ another: words }), await answerTo({ [question]: words }, 'another')]).toEqual([null, null, null, null])
+        expect(await answerTo({ [question]: words }, 'mine', { settings: { ...ourSettings(), starts: [] } })).toBeNull()
+        expect(await answerTo({ [question]: words }, 'mine', { noSecret: true })).toBeNull()
+      })
+      if (renewal?.when !== undefined) test.concurrent('when the system says that it stops telling, it is asked again at once', async () => {
+        const [one] = eventsIn(event, told)
+        const about = withAt(one!, renewal.when!, 'reauthorizationRequired')
+        const read = async (list: Json[]) => events().read('office', 'mine', await signed(JSON.stringify(event.list === true ? list : withAt(told, event.list!, list))), [waiting])
+        expect(await read([about])).toEqual({ kind: 'proven', found: [{ trigger: 'p.w.t', entry: null, renew: true }] })
+        expect(await read([one!, about, one!])).toEqual({ kind: 'proven', found: [{ trigger: 'p.w.t', entry: null, renew: true }] })
+        expect(await read([one!])).toEqual({ kind: 'proven', found: [{ trigger: 'p.w.t', entry: null }] })
       })
 
       if (event.token) test.concurrent('without the right token nobody reads it', async () => {
@@ -249,9 +292,10 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         // without the time in it, nobody knows when it was signed
         const isTimed = typeof event.signature?.time === 'object'
         const undated: EventFound = { kind: 'not_proven', reason: 'old_time' }
-        for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(isTimed ? undated : nothing)
+        const unproven: EventFound | null = isTimed ? undated : secretIn !== undefined ? { kind: 'not_proven', reason: 'wrong_secret' } : null
+        for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(unproven ?? nothing)
         if (event.inside !== undefined) for (const odd of ['', '%', 'bm8gSlNPTg==', '/w==', 7, null]) expect(await read(JSON.stringify(withAt(told, event.inside, odd)))).toEqual(nothing)
-        expect(await read('{"half":')).toEqual(isTimed ? undated : { kind: 'not_json' })
+        expect(await read('{"half":')).toEqual(unproven ?? { kind: 'not_json' })
         expect(await read(body, undefined, [])).toEqual(nothing)
         expect(await read(body, undefined, [{ ...waiting, connection: 'another' }, { ...waiting, version: '999' }, { ...waiting, app: 'another' }])).toEqual(nothing)
         if (event.account !== undefined) {
@@ -291,7 +335,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
 }
 
 /** The way to a value of an event, also when they come as a list. */
-const inEach = ({ list }: Pick<AppEvent, 'list'>, place: Place): Place => (list ? ['*', ...stepsOf(place)] : place)
+const inEach = ({ list }: Pick<AppEvent, 'list'>, place: Place): Place => (list === undefined ? place : [...(list === true ? [] : stepsOf(list)), '*', ...stepsOf(place)])
 const withoutNext = (answer: Json, { ask: { answer: how = {} } }: StartDescription): Json => {
   const { next } = how
   const place = next === undefined ? undefined : 'cursor' in next ? next.cursor : 'link' in next ? next.link : undefined

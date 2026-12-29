@@ -30,6 +30,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
   questions: { about: 'tables that agents may be asked about: what a question may do with each column, words that people use, which rows each role sees, and conditions over rows', page: 'questions', headings: ['A table that may be asked', 'Which rows a person sees', 'A condition over rows', 'A number with one meaning'] },
   numbers: { about: 'a number with one meaning, such as turnover: every field of its file', headings: ['Numbers'] },
+  examples: { about: 'a question whose answer was right, with its query, that later questions like it follow', headings: ['Examples'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents', headings: ['Documents', 'Facts'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
   templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list', kinds: ['write-file'], headings: ['Templates'] },

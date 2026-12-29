@@ -16,6 +16,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
+import { PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
@@ -135,7 +136,7 @@ test('a person makes a token, and a build sends a package with what the page giv
     expect(request).toContain(`${stack.web}/api/v1/orgs/${org.id}/studio`)
     if (browserName === 'chromium') {
       await page.locator('[data-programs-copy="text"]').click()
-      await expect(page.locator('[data-programs-copied]')).toHaveText(en('studio.programs.build.wasCopied'))
+      await expect(page.locator('[data-programs-build] [data-programs-copied]')).toHaveText(en('studio.programs.build.wasCopied'))
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(request)
     }
     // a person made the project, so the first build says that it takes the place of what is there
@@ -470,10 +471,10 @@ test('a copy that the browser refuses, and a token whose answer is lost', async 
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true }))
   await openPrograms(page, org)
   await page.locator('[data-programs-copy="text"]').click()
-  await expect(page.locator('[data-programs-copied]')).toHaveText(en('studio.programs.build.copyFailed'))
+  await expect(page.locator('[data-programs-build] [data-programs-copied]')).toHaveText(en('studio.programs.build.copyFailed'))
   // another example begins without the words about the one before
   await tab(page, 'azure').click()
-  await expect(page.locator('[data-programs-copied]')).toHaveText('')
+  await expect(page.locator('[data-programs-build] [data-programs-copied]')).toHaveText('')
 
   await page.route(/\/me\/api-tokens$/, (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback()))
   await makeButton(page).click()
@@ -484,6 +485,63 @@ test('a copy that the browser refuses, and a token whose answer is lost', async 
   await dialog(page).locator('[data-create-token-submit]').click()
   await expect(revealed(page)).toHaveValue(TOKEN)
   await expect(page.locator('dialog[open] h2')).toContainText('Über <b>名前 🤖')
+})
+
+test('the libraries for programs that start runs: a run in each language, to copy, and what is open stays in the address', async ({ page, org, browserName, context, consoleGuard }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  consoleGuard.allow(/ERR_FAILED|NetworkError|Load failed/)
+  await openPrograms(page, org)
+  const card = page.locator('[data-programs-libraries]')
+  const library = (name: ProgramLibrary) => card.getByRole('tab', { name: PROGRAM_LIBRARY_NAMES[name], exact: true })
+  const said = card.getByRole('status')
+  await expect(card.getByRole('heading', { level: 2, name: en('studio.programs.libraries.title'), exact: true })).toBeVisible()
+  await expect(card).toContainText(en('studio.programs.libraries.again'))
+  await expect(card).toHaveAttribute('data-programs-libraries', 'python')
+
+  // with the keyboard alone, there and back again past the ends
+  const hands = new Hands(page, false)
+  await hands.reach(library('python'))
+  for (const [press, name] of [['ArrowRight', 'typescript'], ['ArrowRight', 'java'], ['ArrowRight', 'csharp'], ['ArrowRight', 'python'], ['ArrowLeft', 'csharp'], ['Home', 'python'], ['End', 'csharp'], ['ArrowLeft', 'java']] as const) {
+    await page.keyboard.press(press)
+    await expect(library(name)).toBeFocused()
+    await expect(library(name)).toHaveAttribute('aria-selected', 'true')
+    await expect(card.getByRole('tabpanel', { name: PROGRAM_LIBRARY_NAMES[name], exact: true })).toBeVisible()
+    expect(await card.locator('[data-programs-library]').evaluate((element) => element.textContent)).toBe(programExample(name))
+  }
+  await expectNoSeriousViolations(page)
+
+  // the one card says nothing about the other
+  await card.locator('[data-programs-copy]').click()
+  await expect(said).toHaveText(en('studio.programs.build.wasCopied'))
+  await expect(page.locator('[data-programs-build] [data-programs-copied]')).toHaveText('')
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(programExample('java'))
+  await tab(page, 'gitlab').click()
+  await library('typescript').click()
+  await expect(said).toHaveText('')
+  expect(new URL(page.url()).search).toBe('?library=typescript&example=gitlab')
+  await page.reload()
+  await expect(library('typescript')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'gitlab')).toHaveAttribute('aria-selected', 'true')
+  // an address that names none that there is
+  await page.goto(`${programsPath(org)}?library=ruby%22%3E%3Cb%3E`)
+  await expect(library('python')).toHaveAttribute('aria-selected', 'true')
+
+  const guide = card.locator('[data-programs-libraries-guide]')
+  await expect(guide).toHaveAttribute('href', PROGRAM_LIBRARIES_GUIDE)
+  await expect(guide).toHaveAttribute('rel', /noopener/)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [720, 450], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      for (const name of PROGRAM_LIBRARIES) {
+        await library(name).click()
+        await expect(() => expectNoSidewaysScroll(page, `${name} at ${width} px`)).toPass({ timeout: 5_000 })
+      }
+      if (width < 400) expect(await tooSmall(card), `the libraries at ${width} px`).toEqual([])
+      await shot(page, `libraries-${colorScheme}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
 })
 
 test('@speed from the press to the page', async ({ page, org }, testInfo) => {

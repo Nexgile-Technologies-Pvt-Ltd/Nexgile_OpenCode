@@ -1,16 +1,20 @@
 /**
  * OBS-1: the list of the runs and all numbers above it answer in under 800 milliseconds, whatever is asked, and to count costs a run under 5.
- * `FIND_RUNS=1000000` measures an area with a million runs in 90 days; to make them takes a minute.
+ * `FIND_RUNS=1000000` measures an area with a million runs in 90 days; to make them takes a minute. With `FIND_RECORD=10` each run also has ten rows in the
+ * record, so 10 million rows (the epic OBS): that takes about ten minutes and 10 GB.
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
   addRun, type AreaTx, factsOfRuns, findRuns, listRunChoices, listRuns, moveRun, numbersOfRuns, type RunFinder, sumRunUses, takeCase,
 } from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
 
 const RUNS = Number(process.env.FIND_RUNS ?? 100_000)
-const TIMES = 8
+/** The rows of the record that each run has. */
+const RECORD = Number(process.env.FIND_RECORD ?? 0)
+const TIMES = Number(process.env.FIND_TIMES ?? 8)
 const DAY = 86_400_000
 const from = new Date('2026-09-20T00:00:00Z')
 const to = new Date(from.getTime() + 90 * DAY)
@@ -39,15 +43,22 @@ beforeAll(async () => {
       select 'finance', id, kind, name, 1, case when state = 'failed' then 1 else 0 end, ms / 3, case when kind = 'model' then (i % 90)::numeric / 1000 else 0 end
       from made cross join (values ('model', 'claude/large'), ('read', 'list-invoices'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or i % 4 = 0`
   })
+  if (RECORD > 0) await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_size, previous_digest, digest)
+      select 'finance', r.id, n, 'row-' || n, r.created_at + n * interval '1 second', (array['run.started', 'model.answered', 'tool.answered', 'step.done'])[1 + n % 4], 1, 'workflow', r.workflow, repeat('a', 64),
+        '{"step": "read", "costUsd": "0.004", "ms": 1200}', 48, case when n > 1 then repeat('b', 64) end, repeat('b', 64)
+      from runs r cross join generate_series(1, ${RECORD}::int) n where r.area_id = 'finance'`
+  })
   await owner`vacuum analyze`
-}, 300_000)
+}, 1_800_000)
 afterAll(async () => {
   await owner?.close()
   await t?.drop()
 })
 
 const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
-async function timesOf(work: () => Promise<unknown>, times: number): Promise<{ half: number; most: number }> {
+async function timesOf(work: () => Promise<unknown>, times: number): Promise<{ half: number; p95: number; most: number }> {
   const all: number[] = []
   for (let time = 0; time < times; time++) {
     const began = performance.now()
@@ -55,7 +66,7 @@ async function timesOf(work: () => Promise<unknown>, times: number): Promise<{ h
     all.push(performance.now() - began)
   }
   all.sort((a, b) => a - b)
-  return { half: all[Math.floor(times / 2)]!, most: all.at(-1)! }
+  return { half: all[Math.floor(times / 2)]!, p95: all[Math.ceil(times * 0.95) - 1]!, most: all.at(-1)! }
 }
 
 const days = Array.from({ length: 91 }, (_, n) => new Date(from.getTime() + n * DAY))
@@ -71,7 +82,7 @@ const FILTERS: Array<[string, RunFinder]> = [
 
 test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 90 days`, async (name, filter) => {
   // as the page asks: the list and the charts at once
-  const { half, most } = await timesOf(async () => {
+  const { half, p95, most } = await timesOf(async () => {
     const [list, numbers] = await Promise.all([
       inArea(async (tx) => {
         const ids = await findRuns(tx, { ...filter, from, to, limit: 50 })
@@ -83,8 +94,22 @@ test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 
     expect(list[1].size).toBe(list[0].length)
     expect(numbers.all).toBe(RUNS - 1)
   }, TIMES)
-  console.log(`[speed] ${RUNS} runs, a filter for ${name}: ${half.toFixed(0)} ms in the middle, ${most.toFixed(0)} ms at most`)
+  console.log(`[speed] ${RUNS} runs${RECORD > 0 ? ` with ${RUNS * RECORD} rows of the record` : ''}, a filter for ${name}: ${half.toFixed(0)} ms in the middle, 95 of 100 under ${p95.toFixed(0)} ms, ${most.toFixed(0)} ms at most`)
   expect(most).toBeLessThan(800)
+}, 60_000)
+
+// PostgreSQL would take one plan for whatever is asked from the sixth time on. Over a million runs that one takes 1.5 seconds in place of 0.4
+test('each question gets a plan of its own, also when a connection has heard it many times', async () => {
+  const one = await createTestStore({ connections: 1 })
+  try {
+    for (let time = 0; time < 8; time++) await one.store.inArea('finance', (tx) => numbersOfRuns(tx, { tool: 'book-refund' }, days))
+    const [known] = await one.store.inArea('finance', (tx) => sqlOf(tx)<{ own: number; same: number }>`
+      select sum(custom_plans)::int as own, sum(generic_plans)::int as same from pg_prepared_statements where statement like '%width_bucket(f.at%' and statement not like '%pg_prepared%'`)
+    expect(known).toEqual({ own: 8, same: 0 })
+    expect(await one.store.inArea('finance', async (tx) => (await numbersOfRuns(tx, {}, days), sqlOf(tx)<{ mode: string }>`select current_setting('plan_cache_mode') as mode`))).toEqual([{ mode: 'auto' }])
+  } finally {
+    await one.drop()
+  }
 }, 60_000)
 
 test('the numbers of tools and models, and the choices of the filter', async () => {

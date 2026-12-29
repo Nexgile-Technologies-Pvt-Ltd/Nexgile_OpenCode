@@ -5,6 +5,7 @@ import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
 import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import { type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { createPictureModels, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -91,12 +92,10 @@ export const modelRulesOf = (settings: Pick<Settings, 'models'>, held: () => Hel
 /** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
 const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
 
-export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, secrets, network, azure, store, stops, releases, rules, whyNot, clock, machineClock, log } = base
-  await warnOfMissing(settings, secrets, log)
-  return createModelClient({
+/** What holds for every model of a run, for those that write and for the one that makes pictures: its settings and its key, and who may ask it. */
+function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, stops, releases, rules, whyNot, clock, machineClock }: ModelsBase) {
+  return {
     settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
-    takeRepair: async ({ areaId, runId }) => (runId === undefined ? undefined : areaSettings.renewRun(areaId, runId)),
     secrets,
     network,
     azure,
@@ -107,17 +106,29 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
         return pkg ? rules.whyNotModel(pkg.manifest.name, names) : rules.whyNotModelIn(areaId, names)
       },
     }),
-    reserveTested: (question) => releases.reserveTested(question),
-    levelsTested: (question) => releases.levelsTested(question),
     whyNot,
-    states: statesOf(base),
     stops,
     tell: tellOperators({ store, clock }),
     clock: machineClock,
-    hasNewWays: (area) => hasFeature(settings, area, 'models'),
     staysAtItsAddress: isOfArea(settings),
+  } satisfies Partial<ModelClientParts>
+}
+
+export async function createModels(base: ModelsBase): Promise<ModelClient> {
+  const { settings, areaSettings, secrets, releases, log } = base
+  await warnOfMissing(settings, secrets, log)
+  return createModelClient({
+    ...ofEveryCall(base),
+    takeRepair: async ({ areaId, runId }) => (runId === undefined ? undefined : areaSettings.renewRun(areaId, runId)),
+    reserveTested: (question) => releases.reserveTested(question),
+    levelsTested: (question) => releases.levelsTested(question),
+    states: statesOf(base),
+    hasNewWays: (area) => hasFeature(settings, area, 'models'),
   })
 }
+
+/** The models that make pictures for agents: only where the area works with files, because a picture is one. */
+export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
 export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {

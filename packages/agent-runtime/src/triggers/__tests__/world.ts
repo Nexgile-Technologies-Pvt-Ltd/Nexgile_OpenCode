@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
+import { AddressDesk, AddressDoor, type EventAddress, placeOfAddress } from '../../event-addresses/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
@@ -13,7 +14,7 @@ import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, keyOfSecret, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -44,6 +45,9 @@ export interface TestProgram {
   budgets: BudgetDesk
   /** What the page of the schedules asks. */
   schedules: ScheduleDesk
+  /** Where events come in when the area has the part `event_addresses`, and what its page asks. */
+  door: AddressDoor
+  addresses: AddressDesk
 }
 
 /** The start of `returns` by an event, and what its sender signs with. */
@@ -86,6 +90,8 @@ export class TestArea {
   passesOn: string[] = []
   /** The area has the part `schedules`. */
   looksAfterSchedules = false
+  /** Where an address names no limit of its own. */
+  mostOfAnEvent = 1024 * 1024
   /** Null: the area has the part not at all. */
   budgets: Budgets | null = null
   /** Dollars for a million tokens of its dearest model. */
@@ -154,15 +160,18 @@ export class TestArea {
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf })
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf })
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
       happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
-    const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting) })
+    const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting), answerTo: async (_area, _connection, { question = null }) => question })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }) })
+    const secretsOf = (_: string, trigger: string) => this.secrets.get(trigger) ?? []
+    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf), secretsOf, mostOf: () => this.mostOfAnEvent })
+    const addresses = new AddressDesk({ store, clock, releases, door, content, keys, hasSecretInFile: (_, trigger) => secretsOf(_, trigger).length > 0 })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }), door, addresses })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. `head`: more of `agent-package.yaml`. */
@@ -183,6 +192,11 @@ export class TestArea {
   /** What a page has saved as `schedules.<name>` holds from now on. Null: it was taken away. */
   async says(name: string, value: AreaSchedule | null): Promise<void> {
     await this.inArea((tx) => followArea(tx, placeOfSchedule(name), value, this.clock.now()))
+  }
+
+  /** The same for `eventAddresses.<name>`. */
+  async saysOfAddress(name: string, value: EventAddress | null): Promise<void> {
+    await this.inArea((tx) => followAreaAddress(tx, placeOfAddress(name), value, this.clock.now()))
   }
 
   start(input: unknown, more: Partial<StartRequest> = {}, program: TestProgram = this.program): Promise<StartResult> {

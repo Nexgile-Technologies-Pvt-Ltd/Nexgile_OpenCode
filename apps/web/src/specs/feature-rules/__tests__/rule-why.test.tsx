@@ -58,6 +58,15 @@ describe('Why? beside a rule', () => {
   })
 })
 
+describe('what it costs', () => {
+  test('is said at the button before it is pressed, and not any more once it is open', () => {
+    const button = (open: boolean, price?: { lowUsd: number; highUsd: number }) => /title="([^"]*)"/.exec(render(createElement(WhyButton, { rule: RULE, controls: controls({ open }), panelId: 'why-1', price })))?.[1]
+    expect(button(false, { lowUsd: 0.0004, highUsd: 0.0021 })).toBe('An agent looks for the reason in the commits, pull requests and tickets. This costs less than $0.01.')
+    expect(button(false, { lowUsd: 0.002, highUsd: 0.029 })).toEndWith('This costs about $0.01 to $0.03.')
+    expect([button(true, { lowUsd: 0.002, highUsd: 0.029 }), button(false)]).toEqual([undefined, undefined])
+  })
+})
+
 describe('the answer', () => {
   test('a reason: why, its words, where they stand, the commit and the tickets; what has an address is a link', () => {
     const html = answer({ why: why({ canKeep: true }) })
@@ -151,5 +160,30 @@ describe('a press that was refused', () => {
     expect(words(refused('feature_disabled', { flag: 'specs.rule_why' }))).toBe('Asking why is turned off right now.')
     for (const error of [refused('rate_limited'), refused('conflict', { reason: 'toString' }), new Error('offline')]) expect(words(error)).toMatch(/^[A-Z].+\.$/)
     expect(textOf(answer({ problem: whyProblem(refused('feature_disabled')) }))).toContain('Asking why is turned off right now.')
+  })
+})
+
+describe('what the document names for the rule', () => {
+  const named: NonNullable<RuleWhy['named']> = [
+    { kind: 'knowledge', name: 'Weekly, 28 December.md', quote: 'From now on a reminder goes out after 21 days.', at: '2026-12-28T09:00:00.000Z', fileId: id(20) },
+    { kind: 'statement', name: null, quote: 'The board wants it so.', at: '2026-12-27T09:00:00.000Z', fileId: null },
+  ]
+  test('nobody asked: the meeting with its words, and the history of the code is asked by a press of its own', () => {
+    const html = answer({ why: why({ state: 'none', askedAt: null, jobId: null, answer: null, canAsk: true, named }) })
+    expect(textOf(html).replace(/\s+/g, ' ')).toContain('The document says where it comes from: From now on a reminder goes out after 21 days. Weekly, 28 December.md , named on 2026-12-28 The board wants it so. named on 2026-12-27')
+    expect(html).toContain('data-why-named=""')
+    expect(html).toContain('aria-label="Ask the history of its code: REQ-PAY-001 An invoice is due after 37 days."')
+    expect(html).toContain('data-why-said="">The answer is there.</p>')
+    expect(html).not.toContain('data-why-not-asked')
+    // whoever may not ask reads them too
+    const reader = answer({ why: why({ state: 'none', askedAt: null, jobId: null, answer: null, named }) })
+    expect([reader.includes('data-why-named'), reader.includes('data-why-again'), reader.includes('data-why-not-asked')]).toEqual([true, false, false])
+  })
+
+  test('it stands before what the history of the code says, also when that gives no reason', () => {
+    const text = textOf(answer({ why: why({ answer: reason({ outcome: 'no_reason', reason: null, source: null }), canAsk: true, named }) }))
+    expect(text.indexOf('From now on')).toBeGreaterThan(-1)
+    expect(text.indexOf('From now on')).toBeLessThan(text.indexOf('The history of its code gives no reason.'))
+    expect(text).toContain('Ask again')
   })
 })

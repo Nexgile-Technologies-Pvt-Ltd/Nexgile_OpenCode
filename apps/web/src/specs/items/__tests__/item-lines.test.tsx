@@ -71,9 +71,11 @@ describe('a line that Cowork tried in the running application', () => {
     expect(triedWords(aLine('none'), false, en, NOW, 'en')).toBeNull()
   })
 
-  test('is no warning when it held; it still has no test', () => {
-    expect(lineChip(aLine('none', { tried: aTry('holds') }), en, 'en')).toEqual({ tone: 'plain', words: 'No test' })
-    expect(lineChip(aLine('none', { tried: aTry('does_not_hold') }), en, 'en')).toEqual({ tone: 'missing', words: 'No test' })
+  test('is no warning when it held, and "No test" does not stand beside it as if nothing had been tried', () => {
+    expect(lineChip(aLine('none', { tried: aTry('holds') }), en, 'en')).toEqual({ tone: 'plain', words: 'Tried in the app' })
+    expect(lineChip(aLine('none', { tried: aTry('does_not_hold') }), en, 'en')).toEqual({ tone: 'missing', words: 'Tried in the app' })
+    expect(lineChip(aLine('none', { tried: null }), en, 'en').words).toBe('No test')
+    expect(lineChip(aLine('draft', { counts: { ...none, drafts: 1 }, tried: aTry('holds') }), en, 'en').words).toBe('1 draft')
     expect(lineChip(aLine('failed', { counts: { ...none, active: 1, failed: 1 }, tried: aTry('holds') }), en, 'en').tone).toBe('bad')
   })
 

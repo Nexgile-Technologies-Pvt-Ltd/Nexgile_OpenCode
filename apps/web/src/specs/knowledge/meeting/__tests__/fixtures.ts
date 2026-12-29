@@ -64,4 +64,4 @@ export const reading = (over: Partial<MeetingReading> = {}): MeetingReading => (
   ...over,
 })
 
-export const meeting = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}): MeetingPoints => MeetingPoints.parse({ fileId: FILE, reading: reading(), points, notReadable: null, mayTake: true, isRestricted: false, ...over })
+export const meeting = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}): MeetingPoints => MeetingPoints.parse({ fileId: FILE, reading: reading(), points, notReadable: null, mayTake: true, isRestricted: false, price: null, ...over })

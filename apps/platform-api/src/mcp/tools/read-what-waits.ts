@@ -81,6 +81,7 @@ const POINT_WORDS: Readonly<Record<OpenPointKind, string>> = {
 }
 
 const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = {
+  value_elsewhere: (n) => `a rule here got another value, and ${many(n, 'other place still says', 'other places still say')} the one it had`,
   untested: (n) => `${many(n, 'criterion has', 'criteria have')} no test`,
   source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
   summary_behind: (n) => `${many(n, 'page that this one-page summary was made from is another one', 'things that this one-page summary was made from are other ones')} now`,

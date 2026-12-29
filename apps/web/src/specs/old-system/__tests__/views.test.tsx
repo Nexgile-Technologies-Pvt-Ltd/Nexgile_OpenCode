@@ -57,12 +57,28 @@ describe('what was not read', () => {
 
 describe('what is next', () => {
   const show = (over: Partial<OldSystem>, props: Partial<Parameters<typeof NextStep>[0]> = {}) => render(<NextStep system={system(over)} mayStart mayBudget={false} acceptHref={null} onGo={nothing} onShow={nothing} onAuto={nothing} {...props} />)
-  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, ...over })
+  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, whole: null, ...over })
   const begun = steps(step('sort', 'not_begun', { businessShare: null }))
+  test('goes on with the handbook for rules that are newer than the comparison, and says how many', () => {
+    const newer = steps(step('compare', 'needs_you', { rules: { all: 5_120, looked: 4_999, left: 121 } }, 'rules_left'))
+    const html = show({ next: next({ step: 'compare', id: uid(80) }), steps: newer })
+    expect(textOf(html)).toStartWith('Question: Next: compare with the handbook 121 rules were not looked for in the handbook yet. It costs about $0.11 to $1.07.')
+    expect(html.match(/<button/g)).toHaveLength(1)
+  })
   test('is one step with its cost and one button', () => {
     const html = show({ next: next(), steps: begun })
     expect(textOf(html)).toBe('Question: Next: sort the code Two agents say of each piece of code whether it is about the business or only technical. It costs about $0.11 to $1.07. Sort the code')
     expect(html.match(/<button/g)).toHaveLength(1)
+  })
+  test('says what all steps that are left cost together, before the first one, and what is not in it', () => {
+    const whole = { lowUsd: 0.6, highUsd: 9.1, steps: ['sort', 'write', 'check'] as Array<'sort' | 'write' | 'check' | 'compare'> }
+    const line = (html: string) => /data-old-next-whole=""[^>]*>([^<]*)</.exec(html)?.[1]
+    const without = steps(step('sort', 'not_begun', { businessShare: null }), step('compare', 'not_begun', { planId: null, name: null }))
+    expect(line(show({ next: next({ whole }), steps: without }))).toBe('All steps that are left cost about $0.60 to $9.10 together (Sort, Write, and Check). A comparison with an old handbook is not in it, because none is chosen yet.')
+    const chosen = steps(step('sort', 'not_begun', { businessShare: null }), step('compare', 'not_begun', { planId: uid(61), name: 'Handbook' }))
+    expect(line(show({ next: next({ whole: { ...whole, steps: [...whole.steps, 'compare'] } }), steps: chosen }))).toBe('All steps that are left cost about $0.60 to $9.10 together (Sort, Write, Check, and Compare).')
+    // where nobody says what comes after, there is no line
+    expect(line(show({ next: next(), steps: without }))).toBeUndefined()
   })
   test('one that stopped says why and goes on where it was, with what it cost', () => {
     const html = show({ next: next({ money: { budgetUsd: 1, spentUsd: 0.98, estimate: { lowUsd: 0.2, highUsd: 0.4, measured: true } } }), steps: steps(step('sort', 'needs_you', {}, 'budget')) })
@@ -149,6 +165,11 @@ describe('what is next', () => {
     const link = show(accept, { acceptHref: '/o/acme/specs/POL/features/reminders?source=agent' })
     expect(textOf(link)).toBe('Question: Write waits for you 2 new documents hold the text of the agent as suggestions. Their rules count once somebody accepts them. Read and accept')
     expect(link).toContain('href="/o/acme/specs/POL/features/reminders?source=agent"')
+    // … or that of all documents at once, for who may
+    const all = { acceptHref: '/x', onAcceptAll: async () => undefined }
+    expect(textOf(show(accept, all))).toEndWith('Read and accept Accept all')
+    expect(textOf(show(accept, { ...all, acceptHref: null }))).toEndWith('Show it')
+    expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, all))).not.toContain('Accept all')
     expect(textOf(show(accept, { mayStart: false, acceptHref: '/x' }))).toBe('Write waits for somebody who edits this project.')
     expect(textOf(show({}))).toBe('Experts is going on. You can leave this page.')
     expect(textOf(show({ steps: steps(step('experts'), step('publish')) }))).toBe('Nothing waits to be started.')
@@ -157,7 +178,8 @@ describe('what is next', () => {
 })
 
 describe('the step Check', () => {
-  const rules = (over: Parameters<typeof checked>[0], shownRun: string | null = uid(71)) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} />)
+  const ways = { runHref: (id: string) => `/recovery?run=${id}`, ruleHref: (feature: string, anchor: string) => `/features/${feature}?place=${anchor}`, mayEdit: true }
+  const rules = (over: Parameters<typeof checked>[0], shownRun: string | null = uid(71), mayEdit = true) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} {...ways} mayEdit={mayEdit} />)
   const facts = (html: string) => [...html.matchAll(/data-old-fact="(\w+)"/g)].map((m) => m[1])
   test('has a number only for what there is', () => {
     expect(facts(rules({}))).toEqual(['agree', 'again'])
@@ -168,6 +190,22 @@ describe('the step Check', () => {
     expect(facts(rules({ agree: 0, again: 0, left: 8_420 }))).toEqual([])
     expect(textOf(rules({ agree: 0, again: 0, left: 8_420 }))).toStartWith('An agent that did not write a rule reads it')
   })
+  test('leads to the rules in new words, which are not compared with their code before somebody says that it still fits', () => {
+    const rewordedFirst = [{ name: 'late', title: 'Late <premiums>', anchor: 'REQ-LAT-001' }, { name: 'late', title: 'Late <premiums>', anchor: 'REQ-LAT-002~2' }]
+    const html = rules({ reworded: 1_202, rewordedFirst })
+    expect(facts(html)).toEqual(['agree', 'again', 'reworded'])
+    expect(textOf(html)).toContain('Words changed since their code was named 1,202')
+    expect(textOf(html)).toContain('press Still right at its lines if they do what it says now. Then it is checked. REQ-LAT-001 in Late <premiums> REQ-LAT-002 in Late <premiums> And 1,200 more')
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/features/late?place=REQ-LAT-001', '/features/late?place=REQ-LAT-002~2'])
+    // also when it is the only rule: nothing is checked, and the page says why
+    const alone = { withCode: 0, agree: 0, again: 0, reworded: 1, rewordedFirst: rewordedFirst.slice(0, 1) }
+    expect(facts(rules(alone))).toEqual(['reworded'])
+    expect(textOf(rules(alone))).not.toContain('more')
+    // who may not write is not told to press
+    expect(textOf(rules(alone, null, false))).toContain('until somebody says that the lines still fit. REQ-LAT-001 in')
+    expect(textOf(rules(alone, null, false))).not.toContain('press')
+    expect(rules({})).not.toContain('data-old-check-reworded')
+  })
   test('leads to the rules that wait in runs that it does not show itself', () => {
     const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]
     const html = rules({ person: 1_203, personIn })
@@ -176,7 +214,7 @@ describe('the step Check', () => {
     expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
   })
   test('leads to the list of the rules where no run shows it here', () => {
-    const at = (over: Parameters<typeof checked>[0], shownRun: string | null, list = { href: '/old-system?step=write&rules=all', onOpen: () => {} }) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} list={list} />)
+    const at = (over: Parameters<typeof checked>[0], shownRun: string | null, list = { href: '/old-system?step=write&rules=all', onOpen: () => {} }) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} {...ways} list={list} />)
     expect(at({}, null)).toContain('href="/old-system?step=write&amp;rules=all"')
     expect(textOf(at({}, null))).toEndWith('Read the rules beside their code')
     expect(at({}, uid(71))).not.toContain('data-old-check-list')

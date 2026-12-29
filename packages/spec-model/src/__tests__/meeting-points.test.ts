@@ -211,6 +211,13 @@ describe('the answer', () => {
     expect(read([voucher, { ...voucher, title: 'vouchers' }, { ...voucher, title: 'Gift cards' }]).points.map((p) => p.title)).toEqual(['vouchers', 'Gift cards']);
   });
 
+  test('a decision that changes several statements is one point for each, with the same words of the meeting', () => {
+    expect(buildMeetingPointsPrompt(input())).toContain('each of them is a point of its own with the same `quote`');
+    const other = { ...change, at: '1.1', text: 'WHEN a customer signs in THE SYSTEM SHALL keep the higher number of each item' };
+    const elsewhere = { ...other, page: 'P2', at: '1' };
+    expect(read([change, other, elsewhere]).points.map((p) => [p.page, p.at, p.quote])).toEqual([[0, '1.2', HIGHER], [0, '1.1', HIGHER], [1, '1', HIGHER]]);
+  });
+
   test('at most so many points, and the rest is counted', () => {
     const many = Array.from({ length: MEETING_POINTS.points + 3 }, (_, i) => ({ what: 'discussed', text: `Whether ${'x'.repeat(i + 1)} is good`, short: 's', quote: HIGHER }));
     const { points, refused } = read(many);

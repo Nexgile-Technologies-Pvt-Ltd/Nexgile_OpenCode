@@ -262,7 +262,7 @@ const SAYS_ORGANISATION = /organi[sz]ation/i
 /** The open space's name, handed to a sentence. In a personal space that is the word "Personal", not a name. */
 const NAMES_THE_SPACE = /\{\{\s*(?:org|orgName|organisation)\s*\}\}/
 /** The other people of a space: a personal space has none, and nobody in it has a role below owner. */
-const SPEAKS_OF_OTHERS = /\b(?:your team|team's|teammates?|every member|other members|an admin|admins|admin or owner|owner or admin|admin or studio approver)\b/i
+const SPEAKS_OF_OTHERS = /\b(?:your team|the team|team's|teammates?|colleagues?|every member|other members|an admin|admins|admin or owner|owner or admin|admin or studio approver)\b/i
 /** Whether a sentence reads wrong in a personal space as it is, so needs a second wording or a reason for none. */
 const readsWrongInPersonalSpace = (text: string) => SAYS_ORGANISATION.test(text) || NAMES_THE_SPACE.test(text) || SPEAKS_OF_OTHERS.test(text)
 /** What a personal wording must not call the space ("your organisations", the person's others, is not that). */

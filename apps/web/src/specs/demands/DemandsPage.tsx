@@ -146,8 +146,9 @@ function Demands({ org, project, client }: PageProps) {
           client={client}
           orgId={org.orgId}
           projectId={project.id}
-          list={peopleOf}
+          list={(state.status === 'ready' && state.value.limited.find((one) => one.id === peopleOf.id)) || peopleOf}
           me={null}
+          onStale={() => void reload(true)}
           onClose={() => setPeopleOf(null)}
           onSaved={() => {
             setPeopleOf(null)

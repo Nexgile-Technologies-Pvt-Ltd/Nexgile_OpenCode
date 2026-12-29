@@ -91,6 +91,8 @@ const tool = z.object({
     tables: z.array(Id).max(L.perStep),
     /** The numbers with one meaning that it uses. */
     numbers: z.array(Id).max(L.perStep),
+    /** The example of a right answer whose query this is, with other values. Not there: it follows none, or the Runtime is from before #2008. */
+    example: Id.optional(),
     /** The day that was "today" in it. */
     today: z.iso.date(),
     most: z.object({ rows: z.int().min(0), bytes: z.number().min(0).nullable() }),

@@ -16,7 +16,7 @@ import type { Entry } from '../entries.ts'
 import { tablesOf } from '../tables.ts'
 import { heldInWords, heldOf } from '../held.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
-import { problemWords } from '../words.ts'
+import { drawsPicture, problemWords } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
 import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
@@ -153,7 +153,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Quiet>
           <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
-          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t('chat.state.writes') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t(drawsPicture(tool) ? 'chat.state.draws' : 'chat.state.writes') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
         </Quiet>
       )
     }

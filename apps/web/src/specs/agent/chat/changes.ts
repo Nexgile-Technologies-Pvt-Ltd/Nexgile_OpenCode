@@ -99,7 +99,7 @@ export function decisionScope(changes: AgentChatChanges, documentId: string | nu
 }
 
 /** The outcome's sentences: what was decided, then what each document left and why. */
-export function outcomeOf(result: DecideAgentChatChangesResult, documents: readonly AgentChatChangedDocument[]): ChangesOutcome {
+export function outcomeOf(result: DecideAgentChatChangesResult, documents: ReadonlyArray<Pick<AgentChatChangedDocument, 'documentId' | 'specName' | 'title'>>): ChangesOutcome {
   const titles = new Map(documents.map((d) => [d.documentId, documentLabel(d)]))
   const decided = result.documents.filter((d) => d.decided.length > 0)
   const count = decided.reduce((n, d) => n + d.decided.length, 0)

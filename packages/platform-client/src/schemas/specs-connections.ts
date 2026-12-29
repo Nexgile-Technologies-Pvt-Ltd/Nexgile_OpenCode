@@ -187,6 +187,9 @@ export const EVIDENCE_MAX_PARTS = 30
 export const EVIDENCE_PAPERS = ['a4', 'letter'] as const
 export type EvidencePaper = (typeof EVIDENCE_PAPERS)[number]
 export const EVIDENCE_MEDIA_TYPE = 'application/pdf'
+/** `place`: code is named by its file, its lines and its commit; `lines`: the lines themselves stand there too. */
+export const EVIDENCE_CODE = ['place', 'lines'] as const
+export type EvidenceCode = (typeof EVIDENCE_CODE)[number]
 /** How often a person may have one made in a minute. */
 export const EVIDENCE_PER_MINUTE = 20
 
@@ -194,6 +197,8 @@ export const EvidenceQuery = AcceptRestrictedQuery.extend({
   /** A page (`document:`, `feature:`, `design:`, `page:`), a spec (its requirements), or a `requirement:` or `criterion:` of one. */
   of: Ref,
   paper: z.enum(EVIDENCE_PAPERS).default('a4'),
+  /** The file is for somebody outside: whoever makes it says whether the code itself goes with it. */
+  code: z.enum(EVIDENCE_CODE).default('place'),
   /** The time zone the days are said in (IANA); else UTC. */
   timeZone: TimeZone.optional(),
 })

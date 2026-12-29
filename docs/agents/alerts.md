@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes five that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes six that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -37,6 +37,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
 | `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
+| `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
 | `queue_long` | More than `runs` runs wait for their turn | |
@@ -45,9 +46,9 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 
 `runs_failed`, `run_slow`, `cost` and `score` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
 
-`forMinutes` says how long the cause has to last. For `connection_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
+`forMinutes` says how long the cause has to last. For `connection_away`, `model_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
 
-The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.
+The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. It asks no model for an alert, because that costs money: what counts is what the calls of the runs find out. So one that was away for a single call and was never asked again tells nobody, and one that nobody has asked for two hours counts as over. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.
 
 ## Who is told, and how
 

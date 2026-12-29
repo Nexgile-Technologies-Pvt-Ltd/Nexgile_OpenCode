@@ -8,15 +8,33 @@ import { PROJECT_REQUEST_LIMITS, type AcceptProjectRequestBody, type ProjectRequ
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { ChangedSince } from '../components/SavedMeanwhile'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
 import { dayWords } from '../urgent/model'
-import { promiseOf, withdrawKeyOf } from './model'
+import { promiseOf, STATE_KEYS, withdrawKeyOf } from './model'
 import { useRun } from './parts'
 
 interface DialogProps {
   request: ProjectRequest
   today: string
   onClose(): void
+}
+
+/** What somebody else changed in the request while this answer was being written. */
+function RequestSince({ request }: { request: ProjectRequest }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <ChangedSince
+      row={request}
+      fields={(r) => [
+        [t('specs.projectRequests.field.state'), t(STATE_KEYS[r.state])],
+        [t('specs.projectRequests.field.title'), r.title],
+        [t('specs.projectRequests.field.need'), r.need],
+        [t('specs.projectRequests.field.neededBy'), dayWords(r.neededBy, i18n.language)],
+        ...(r.acceptedFor ? [[t('specs.projectRequests.field.promised'), dayWords(r.acceptedFor, i18n.language)] as const] : []),
+      ]}
+    />
+  )
 }
 
 /** The date promised, and whether it is in time. */
@@ -63,6 +81,7 @@ export function AcceptDialog({ request, projectKey, today, onAccept, onClose }: 
         </>
       }
     >
+      <RequestSince request={request} />
       <DateField value={date} today={today} neededBy={request.neededBy} disabled={busy} onChange={setDate} />
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1.5 text-label-sm font-medium">{t('specs.projectRequests.accept.item')}</legend>
@@ -95,6 +114,7 @@ export function MoveDialog({ request, today, onMove, onClose }: DialogProps & { 
         </>
       }
     >
+      <RequestSince request={request} />
       <DateField value={date} today={today} neededBy={request.neededBy} disabled={busy} onChange={setDate} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -123,6 +143,7 @@ export function RefuseDialog({ request, onRefuse, onClose }: Omit<DialogProps, '
         </>
       }
     >
+      <RequestSince request={request} />
       <Labelled id={`${id}-reason`} label={t('specs.projectRequests.field.reason')}>
         <textarea id={`${id}-reason`} className={TEXT_AREA} rows={4} maxLength={PROJECT_REQUEST_LIMITS.reasonChars} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} data-request-reason="" />
       </Labelled>
@@ -131,7 +152,7 @@ export function RefuseDialog({ request, onRefuse, onClose }: Omit<DialogProps, '
   )
 }
 
-export function WithdrawDialog({ request, onWithdraw, onClose }: { request: Pick<ProjectRequest, 'spec'>; onWithdraw(): Promise<void>; onClose(): void }) {
+export function WithdrawDialog({ request, onWithdraw, onClose }: { request: ProjectRequest; onWithdraw(): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useRun()
   return (
@@ -149,6 +170,7 @@ export function WithdrawDialog({ request, onWithdraw, onClose }: { request: Pick
         </>
       }
     >
+      <RequestSince request={request} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

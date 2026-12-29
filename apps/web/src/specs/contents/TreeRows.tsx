@@ -6,7 +6,7 @@
  * A row shows its symbol, and in its place the arrow that opens and closes it while somebody is at the row; with a finger the arrow
  * always shows. Of many rows only those in view are drawn.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
@@ -15,6 +15,7 @@ import { navigateShell } from '../../shell/router'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { ShellLink } from '../components/parts'
 import { withRow } from '../views/model/grid-nav'
+import { endsApart } from './names-apart'
 import { treeKey, type TreeArrow, type TreeLine } from './spec-tree'
 
 /** A longer tree draws only the rows in view. */
@@ -232,6 +233,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     end: endDrag,
   }
 
+  const ends = useMemo(() => endsApart(rows.map(({ node }) => node.title)), [rows])
   const draw = (row: R, index: number, place?: { ref(element: HTMLLIElement | null): void; start: number }) => (
     <Row
       key={row.key}
@@ -242,6 +244,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
       isCurrent={row.key === currentKey}
       isPlace={row.key === placeKey}
       look={lookOf(row)}
+      end={ends.get(row.node.title)}
       drop={drop?.key === row.key ? drop.zone : null}
       actions={actionsOf(row)}
       isMovable={isMovable(row)}
@@ -271,6 +274,8 @@ interface RowProps<R extends TreeLine> {
   isCurrent: boolean
   isPlace: boolean
   look: TreeLook
+  /** The end of its name that is never cut off. */
+  end: string | undefined
   drop: TreeDrop['zone'] | null
   actions: readonly RowAction[]
   isMovable: boolean
@@ -283,7 +288,7 @@ interface RowProps<R extends TreeLine> {
 
 const isPlain = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPlace, look, drop, actions, isMovable, onFocus, onToggle, onOpen, onAction, drag }: RowProps<R>) {
+function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPlace, look, end, drop, actions, isMovable, onFocus, onToggle, onOpen, onAction, drag }: RowProps<R>) {
   const { t } = useTranslation()
   const { node } = row
   const hasActions = actions.length > 0
@@ -292,7 +297,11 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
   const name = (
     <>
       {number !== undefined && <><span className="tree-number">{number}</span>{' '}</>}
-      <span dir="auto">{title}</span>
+      {end !== undefined && title.endsWith(end) ? (
+        <span dir="auto" className="tree-name-parts"><span>{title.slice(0, -end.length)}</span><span>{end}</span></span>
+      ) : (
+        <span dir="auto">{title}</span>
+      )}
     </>
   )
   return (

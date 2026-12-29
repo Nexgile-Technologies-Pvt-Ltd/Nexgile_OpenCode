@@ -18,6 +18,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 | | `how many` | a row finds several partners, and the entry says that there is one |
 | A [number](questions.md#a-number-with-one-meaning) | `formula` | it cannot be worked out: a column that is not there, a sum of texts, or the database refuses it |
 | | `known answer` | the database gives another answer than the entry says for these days |
+| An [example](questions.md#examples-of-right-answers) | `query` | it cannot be asked over the tables, links and numbers of the map as they are now. This needs no database |
 | A rule | `rule` | it cannot be evaluated, because a field, an expression or a row of its table is wrong |
 | | `cases` | a past case gets no answer: no row of its table fits, several do, or an expression cannot be worked out |
 | | `decisions` | people decided something else in more than 10% of the cases. Only when the file says what they decided |

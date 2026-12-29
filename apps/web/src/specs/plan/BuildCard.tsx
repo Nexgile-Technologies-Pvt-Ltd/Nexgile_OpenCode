@@ -20,9 +20,11 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
+import { copyText } from '../components/copy-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
@@ -30,12 +32,13 @@ import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
+import { RunHasNoLimit } from '../items/RunLimitField'
 import { confirmIn, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { BUILDERS, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
+import { buildersOf, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
 
 export interface BuildPlace {
   client: SpecsClient
@@ -89,12 +92,12 @@ export function TicketNotes({ stories, takeOver }: { stories: readonly WorkPlanS
   )
 }
 
-export function BuilderChoice({ value, onChange, disabled, labelledBy }: { value: Builder; onChange(next: Builder): void; disabled: boolean; labelledBy: string }) {
+export function BuilderChoice({ alone = false, value, onChange, disabled, labelledBy }: { alone?: boolean; value: Builder; onChange(next: Builder): void; disabled: boolean; labelledBy: string }) {
   const { t } = useTranslation()
   const name = useId()
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} className="build-who">
-      {BUILDERS.map((builder) => {
+      {buildersOf(alone).map((builder) => {
         const { icon: Icon, name: words, hint } = LOOKS[builder]
         return (
           <label key={builder}>
@@ -165,7 +168,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </div>
           )
         : <p className="build-code" data-build-repository=""><GitPullRequest aria-hidden="true" size={17} strokeWidth={1.7} /><span className="font-mono" {...nameProps(repository.fullName, 200)} /></p>}
-      <fieldset className="build-limit" disabled={busy}>
+      {isWithoutPrice(options, choice.model ?? null) ? <RunHasNoLimit /> : <fieldset className="build-limit" disabled={busy}>
         <legend>{t('specs.plan.build.limit')}</legend>
         <div>
           {limitChoices(options).map(usd => (
@@ -175,10 +178,8 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </label>
           ))}
         </div>
-        {isWithoutPrice(options, choice.model ?? null)
-          ? <p data-build-no-price="">{t('specs.cloudRun.simple.limitWithoutPrice')}</p>
-          : stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
-      </fieldset>
+        {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
+      </fieldset>}
       {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
       <NobodyBuilds place={place} tasks={alone} />
       {choice.workspaceId === '' && <p data-build-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}
@@ -298,6 +299,7 @@ export interface BuildCardProps {
 export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanChanged }: BuildCardProps) {
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectKey, project, me } = place
+  const alone = useOptionalCurrentOrg()?.personal === true
   const [builder, setBuilder] = useState<Builder>('cloud')
   const modelWords = useModelWords(client, orgId, project.id)
   const runModel = useRunModel(orgId, builder === 'cloud')
@@ -453,7 +455,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     }
     if (builder === 'agent') {
       try {
-        await navigator.clipboard.writeText(request.current?.value ?? '')
+        await copyText(request.current?.value ?? '')
         onDone(t('specs.plan.build.done.copied'), false)
       } catch {
         // the browser keeps the clipboard to itself: the words stand there, marked, to be copied by hand
@@ -477,7 +479,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   return (
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
-      <BuilderChoice value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
+      <BuilderChoice alone={alone} value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
       {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} modelWords={modelWords} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
       {builder === 'cloud' && load.status === 'ready' && load.value.repositories.length > 0 && choice && <RunNeedsModel model={runModel} workspaceId={choice.workspaceId} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}

@@ -23,7 +23,6 @@
  * A read goes through 1 to 6, and what it saw is kept. A person with the role of an operator can take an action back
  * (`undo`): that is an action of its own, and it goes through the same checks.
  */
-import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
@@ -36,7 +35,6 @@ import {
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { ANSWER } from '../connectors/a2a/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, SIGN_IN_NEEDED, VERSION_CHANGED } from '../connectors/failure.ts'
-import type { AskedOperation } from '../connectors/sql/operation.ts'
 import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
@@ -50,7 +48,7 @@ import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { askableFor, askedOperation, BAD_QUERY, recordedValues, type AskedQuery, type Asks } from './asked.ts'
+import { askableFor, askedOperation, BAD_QUERY, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
@@ -439,11 +437,11 @@ export class Gateway implements ActionGateway {
     if (id === null || !person?.isHere) return refused('no_person', 'Questions about tables are answered with the rows that a person may see, and nobody is named here for whom it is asked.')
     const query = { true: String(input.query), shown: String(shown.query) }
     const now = this.parts.clock.now()
-    const askable = askableFor(asks, await this.off(p, asks.entries), person.roles)
+    const askable = askableFor(asks, await this.off(p, asks.entries), person.roles, this.today(p))
     const made = askedOperation(asks, askable, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone))
     if (!made.ok) return refused(BAD_QUERY, made.message)
-    const { question, operation } = made
-    const note = (sent: AskedDatabase): Promise<void> => this.writeAsked(p, tool, operation, question, sent, query)
+    const { operation } = made
+    const note = (sent: AskedDatabase): Promise<void> => this.writeAsked(p, tool, made, sent, query)
     return this.systems.read({ ...asking, asked: note }, { ...tool, operation: operation as unknown as JsonObject }, input, forPerson)
   }
 
@@ -1528,7 +1526,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** The query that has gone to a database for a question. The same one twice, after a start of this program, stands there once. */
-  private async writeAsked(p: Passage, { connection }: PreparedRead, asked: AskedOperation, question: CheckedQuestion, { system, sql, values, mostBytes }: AskedDatabase, query: AskedQuery): Promise<void> {
+  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes }: AskedDatabase, query: AskedQuery): Promise<void> {
     const { scope, requestKey } = p.request
     const { areaId, caseId } = scope
     const recorded = recordedValues(values, asked, query)
@@ -1536,7 +1534,7 @@ export class Gateway implements ActionGateway {
     const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
       type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
-      person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes },
+      person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }),
     }
     const digest = inputDigest({ system, sql, values }).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/database/${digest}`, actor: { kind: 'system' }, event })

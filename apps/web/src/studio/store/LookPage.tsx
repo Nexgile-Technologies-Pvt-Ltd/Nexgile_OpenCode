@@ -117,7 +117,7 @@ function Flow({ opened: { files, read, findings }, query, onPlace }: { opened: O
   )
 }
 
-const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
+const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
 function Inside({ opened: { files, read }, wantedFile }: { opened: Opened; wantedFile: string | null }) {

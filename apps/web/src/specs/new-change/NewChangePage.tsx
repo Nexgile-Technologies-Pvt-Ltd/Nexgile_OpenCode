@@ -54,13 +54,14 @@ import type { AgreedChange, ChangeProposal } from './change-card'
 import { ChangeCard } from './ChangeCard'
 import { FromCode, REVERSE_ENGINEERING } from './FromCode'
 import { takeHandedOver } from './hand-over'
-import { asQuestion, changeViewOf, CHANGE_TEXT_MAX, keepWords, ownPage, pageThere, readKept, saidLast, stateKey } from './new-change'
+import { asQuestion, changeViewOf, CHANGE_TEXT_MAX, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from './new-change'
 import { useChangeFiles, type ChangeFile } from './use-change-files'
 
 const FILE_STATE = { reading: 'specs.newChange.files.reading', ready: 'specs.newChange.files.ready', unreadable: 'specs.newChange.files.unreadable', gone: 'specs.newChange.files.gone' } as const
 const STARTER_FLAG = { data_migration: 'specs.data_migration', ai_feature: AI_FEATURES_FLAG } as const
 const PAGE = { kind: 'page', page: 'specs' } as const
 const MANAGERS_NAMED = 3
+const CARD_ACTION = `${SPECS_LINK_ACTION} min-h-9 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`
 
 interface OfProject {
   org: CurrentOrg
@@ -117,11 +118,13 @@ function NewChange({ org, project, client }: OfProject) {
   const folderId = search.get('folder')
   const userId = useSession().session?.user.id ?? ''
   const [handed] = useState(() => takeHandedOver(project.id))
-  const [before] = useState(() => handed ?? readKept(userId, project.id))
+  const [before] = useState(() => (handed ? { ...handed, chatId: null } : readKept(userId, project.id)))
+  /** The chat of the last visit, whose proposal still waits (QAL-1); not where the address asks for something else. */
+  const [back, setBack] = useState(() => (search.has('chat') || folderId || search.has('from') ? null : before.chatId))
   /** null: not touched here, so what the chat of the address was asked counts. */
   const [typed, setTyped] = useState<string | null>(before.text || null)
   const [spoken, setSpoken] = useState('')
-  const { store, state } = useOwnChat({ org, project, client }, search.get('chat'), (chat) => navigateShell(startChangePath(org.slug, project.key, { folderId, chatId: chat }), { replace: true }))
+  const { store, state } = useOwnChat({ org, project, client }, search.get('chat') ?? back, (chat) => navigateShell(startChangePath(org.slug, project.key, { folderId, chatId: chat }), { replace: true }))
   const files = useChangeFiles({ client, orgId: org.orgId, projectId: project.id, before: before.files, locale: i18n.language || 'en', onSay: setSpoken })
   const specs = useProjectSpecs(org.orgId, project.id, client)
   const { state: contents } = useContents(client, org.orgId, project.id)
@@ -160,13 +163,43 @@ function NewChange({ org, project, client }: OfProject) {
   const templates = SPEC_STARTER_TEMPLATES.filter((one) => isOn(STARTER_FLAG[one]))
   const place = { orgSlug: org.slug, projectKey: project.key }
 
-  const kept = useRef({ text: words, files: files.files.map(({ id, name }) => ({ id, name })) })
-  kept.current = { text: words, files: files.files.map(({ id, name }) => ({ id, name })) }
+  const isDone = view.at === 'made'
+  const toKeep = isDone ? { text: '', files: [], chatId: null } : { text: words, files: files.files.map(({ id, name }) => ({ id, name })), chatId: state.chatId }
+  const kept = useRef(toKeep)
+  kept.current = toKeep
   const fileIds = files.files.map((file) => file.id).join()
   const isMade = useRef(false)
   useEffect(() => {
     if (!isMade.current && userId) keepWords(userId, project.id, kept.current)
-  }, [userId, project.id, words, fileIds])
+  }, [userId, project.id, words, fileIds, state.chatId, isDone])
+
+  // the chat of the last visit was deleted meanwhile, or cannot be read: the words are still here
+  const isBackGone = back !== null && state.chatId === back && !state.opening && state.messages.length === 0 && state.problem !== null
+  useEffect(() => {
+    if (isBackGone) anew({ replace: true })
+  }, [isBackGone])
+
+  /** The box is touched before the chat of the last visit is here: it would come in the middle of the words. */
+  function begin() {
+    if (back !== null && state.opening && state.messages.length === 0) anew({ replace: true })
+  }
+  function choose() {
+    begin()
+    files.choose()
+  }
+  /** Leaves the chat; what stands in the box stays. */
+  function anew(options?: { replace: boolean }) {
+    setBack(null)
+    navigateShell(startChangePath(org.slug, project.key, { folderId }), options)
+  }
+  /** Somebody has another change in mind than the one that is asked about, proposed or made. */
+  function sayAnother() {
+    setTyped('')
+    setIsEditing(false)
+    files.clear()
+    anew()
+    focusSoon(() => box.current)
+  }
 
   // what came is said and, when the button that was pressed is gone, gets the focus
   const cameAt = view.at === 'card' || view.at === 'made' ? view.at : null
@@ -176,10 +209,11 @@ function NewChange({ org, project, client }: OfProject) {
 
   function forget() {
     isMade.current = true
-    keepWords(userId, project.id, { text: '', files: [] })
+    keepWords(userId, project.id, { text: '', files: [], chatId: null })
   }
 
   function type(text: string) {
+    begin()
     setTyped(text)
     setIsMissing(false)
     setTwin(null)
@@ -292,7 +326,7 @@ function NewChange({ org, project, client }: OfProject) {
   const others = [
     ...(noAgent ? [] : [write]),
     ...(!mayReadCode ? [] : [{ label: t('specs.newChange.ways.code'), onPress: () => setWay('code') }]),
-    ...(noAgent || !hasFiles ? [] : [{ label: t('specs.newChange.ways.documents'), onPress: files.choose }]),
+    ...(noAgent || !hasFiles ? [] : [{ label: t('specs.newChange.ways.documents'), onPress: choose }]),
   ] as unknown as OtherWays
 
   return (
@@ -317,12 +351,16 @@ function NewChange({ org, project, client }: OfProject) {
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label">
                 <p role="status" className="flex min-w-0 items-center gap-2" data-change-reading=""><LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />{t('specs.newChange.reading')}</p>
                 <SecondaryButton className="min-h-9 max-sm:min-h-11 pointer-coarse:min-h-11" disabled={state.busy} onClick={() => void store.cancel()}>{t('specs.newChange.stop')}</SecondaryButton>
+                <button type="button" className={CARD_ACTION} onClick={sayAnother} data-change-another="">{t('specs.newChange.made.another')}</button>
               </div>
             )}
             {view.at === 'card' && (
               <>
                 <ChangeCard key={`${view.message.id}:${view.proposal.id}`} card={view.proposal} folders={folders} startsIn={startsIn} templates={templates} isLocked={isBusy} onAgree={(change) => agree(view.message.chatId, view.message.id, view.proposal, change)} />
-                <button type="button" disabled={isBusy} className={`${SPECS_LINK_ACTION} min-h-9 self-start text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`} onClick={() => { setIsEditing(true); focusSoon(() => box.current) }}>{t('specs.newChange.editWords')}</button>
+                <div className="flex min-w-0 flex-wrap gap-x-5">
+                  <button type="button" disabled={isBusy} className={CARD_ACTION} onClick={() => { setIsEditing(true); focusSoon(() => box.current) }}>{t('specs.newChange.editWords')}</button>
+                  <button type="button" disabled={isBusy} className={CARD_ACTION} onClick={sayAnother} data-change-another="">{t('specs.newChange.made.another')}</button>
+                </div>
               </>
             )}
             {view.at === 'made' && (
@@ -330,7 +368,7 @@ function NewChange({ org, project, client }: OfProject) {
                 <p className="font-semibold wrap-anywhere">{t(view.proposal.change.existing ? 'specs.newChange.made.there' : 'specs.newChange.made.new', { name: view.proposal.title })}</p>
                 <div className="flex flex-wrap gap-2">
                   <ShellLink href={createdHref(view.proposal, place) ?? specPath(org.slug, project.key, view.proposal.applied?.created?.specSlug ?? '')} className={PRIMARY_BUTTON_CLASS}>{t('specs.newChange.made.open')}</ShellLink>
-                  <SecondaryButton onClick={() => { setTyped(''); setIsEditing(false); navigateShell(startChangePath(org.slug, project.key, { folderId })); focusSoon(() => box.current) }}>{t('specs.newChange.made.another')}</SecondaryButton>
+                  <SecondaryButton onClick={sayAnother}>{t('specs.newChange.made.another')}</SecondaryButton>
                 </div>
               </div>
             )}
@@ -360,7 +398,7 @@ function NewChange({ org, project, client }: OfProject) {
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
         )}
-        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} onClose={() => setHasDialog(false)} />}
+        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} start={words.trim() ? startOfForm(words) : undefined} onClose={() => setHasDialog(false)} onCreated={forget} />}
       </div>
     </EmptyWays>
   )
@@ -381,6 +419,7 @@ function NewChange({ org, project, client }: OfProject) {
       if (!hasFiles || noAgent || !given || given.length === 0) return
       event.preventDefault()
       setWaits(false)
+      begin()
       files.pick([...given])
     }
     return (
@@ -391,7 +430,7 @@ function NewChange({ org, project, client }: OfProject) {
         onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, event.clipboardData.files)}
       >
         <textarea
-          data-keeps-itself=""
+          data-keeps-itself="page"
           ref={box} value={words} rows={3} maxLength={CHANGE_TEXT_MAX} dir="auto" autoFocus readOnly={isBusy}
           aria-label={t('specs.newChange.heading')} placeholder={t('specs.newChange.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? 'new-change-missing' : undefined}
           className="field-sizing-content max-h-96 min-h-20 w-full resize-none bg-transparent px-1 py-0.5 text-label text-foreground outline-none placeholder:text-muted-foreground"
@@ -413,7 +452,7 @@ function NewChange({ org, project, client }: OfProject) {
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (
-                <button type="button" disabled={isBusy} className="inline-flex min-h-9 min-w-0 items-center gap-2 rounded-md px-1.5 text-label-sm text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 max-sm:min-h-11 pointer-coarse:min-h-11" onClick={files.choose} data-change-attach="">
+                <button type="button" disabled={isBusy} className="inline-flex min-h-9 min-w-0 items-center gap-2 rounded-md px-1.5 text-label-sm text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 max-sm:min-h-11 pointer-coarse:min-h-11" onClick={choose} data-change-attach="">
                   <Paperclip aria-hidden="true" className="size-4 shrink-0" />
                   {files.percent === null ? t(files.takesRecordings ? 'specs.newChange.files.addRecording' : 'specs.newChange.files.add') : t('specs.newChange.files.sending', { percent: files.percent })}
                 </button>

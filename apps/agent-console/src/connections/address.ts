@@ -18,7 +18,9 @@ export interface Wanted {
   kind?: string
   /** Of the kind `app`: the system of the catalogue. */
   app?: string
+  /** Of the kind `document_system`: which one. */
+  system?: string
   /** `finance-tests/shop`: the connection whose settings are to be copied. */
   from?: string
 }
-export const addPath = (area: string, { kind, app, from }: Wanted = {}): string => withQuery(areaPath(area, 'connections', 'new-connection'), { kind, app, from })
+export const addPath = (area: string, { kind, app, system, from }: Wanted = {}): string => withQuery(areaPath(area, 'connections', 'new-connection'), { kind, app, system, from })

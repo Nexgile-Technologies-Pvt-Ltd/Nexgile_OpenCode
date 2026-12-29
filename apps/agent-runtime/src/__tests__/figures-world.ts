@@ -89,7 +89,7 @@ expect: { state: done }
 export async function figuresIn(program: Program, { areaId = 'finance', from = '2027-01-01', change = {} }: { areaId?: string; from?: string; change?: NonNullable<Parameters<typeof installedRelease>[1]> } = {}): Promise<string> {
   const { releases, identities, clock } = program.runtime
   const files = new Map([...exampleFiles('figures')].map(([path, bytes]) => [path, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('from: 2027-01-01', `from: ${from}`))] as const))
-  const releaseId = await installedRelease(program, { files, add: { 'tests/knows-the-turnover.yaml': TEST }, tested: { madeAt: new Date(clock.now().getTime() - 3_600_000) }, ...change }, areaId)
+  const releaseId = await installedRelease(program, { files, tested: { madeAt: new Date(clock.now().getTime() - 3_600_000) }, ...change, add: { 'tests/knows-the-turnover.yaml': TEST, ...change.add } }, areaId)
   const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   const now = clock.now().getTime()

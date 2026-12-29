@@ -268,10 +268,12 @@ export function ListView(props: ListViewProps) {
     take()
     control.click()
   }
-  /** In the control of a field: Escape lets go, Enter keeps what was typed. An open list has its keys for itself. */
+  /**
+   * In the control of a field: Escape lets go, Enter keeps what was typed. Enter in a list belongs to the list. Escape lets go of an open
+   * list too: Firefox would only close it, and an arrow key after that changes the field instead of leading on.
+   */
   const onFieldKey = (event: KeyboardEvent<HTMLDivElement>, control: HTMLElement) => {
     if (event.key !== 'Escape' && event.key !== 'Enter') return
-    if (control instanceof HTMLSelectElement && CSS.supports('selector(select:open)') && control.matches(':open')) return
     if (event.key === 'Enter' && control instanceof HTMLSelectElement) return
     // The control hears the key first: it stores, or forgets
     setTimeout(() => edit('', null), 0)

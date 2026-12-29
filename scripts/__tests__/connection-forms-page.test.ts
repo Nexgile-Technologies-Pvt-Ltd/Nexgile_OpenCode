@@ -106,7 +106,7 @@ function lacking(form: Form, words: FormWords, drafts: Draft[]): string[] {
 describe('each kind has its words and its form', () => {
   test('the forms are those of the kinds that this page knows, and each has a name and says for whom it is', () => {
     const kinds = [...new Set(known.forms.map(({ kind }) => kind))]
-    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
+    expect(kinds.toSorted()).toEqual(['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
     const t = ((key: string) => key) as unknown as Parameters<typeof kindName>[0]
     for (const kind of [...kinds, 'a2a']) for (const key of [kindName(t, kind), kindMore(kind)]) expect([kind, Object.values(LOCALES).every((texts) => Boolean((texts as Record<string, string>)[key!]))]).toEqual([kind, true])
     expect([kindName(t, 'later'), kindMore('later'), kindName(t, 'constructor'), kindMore('__proto__')]).toEqual(['later', null, 'constructor', null])

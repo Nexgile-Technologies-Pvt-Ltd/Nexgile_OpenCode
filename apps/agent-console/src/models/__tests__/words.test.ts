@@ -42,11 +42,17 @@ test('what somebody may use there', () => {
   expect(said(de, 'azure-openai', 'agents-finance', 1)).toBe('Die Identität „agents-finance“ darf 1 Bereitstellung nutzen.')
 })
 test('what a role is for', () => {
-  const use = (more: Partial<Role>, hasMainList = false) => roleUse(en, { role: 'main', agents: 0, writes: true, ...more } as Role, hasMainList)
+  const use = (more: Partial<Role>, hasMainList = false) => roleUse(en, { role: 'main', agents: 0, writes: true, pictures: null, ...more } as Role, hasMainList)
   expect([use({}), use({ agents: 1 }), use({ agents: 6 }), use({ role: 'judge' }), use({ role: 'judge', agents: 2 }), use({ role: 'reserve' }), use({ role: 'reserve' }, true), use({ role: 'embedding', writes: false }), use({ role: 'search-sorting', writes: false }), use({ role: 'search-draft' })]).toEqual([
     'no agent uses it yet', 'used by 1 agent', 'used by 6 agents', 'judges answers in tests, and looks for subjects in texts', 'used by 2 agents', 'steps in for “main” when it is away', 'is not asked any more, because “main” has a list of its own', 'makes the numbers with which the search finds texts by their meaning',
     'reads what a search has found once more, and puts the best first', 'writes a possible answer before a search, for knowledge bases that want one',
   ])
+  const pictures = { price: '0.04', quality: null, mostAtOnce: 4 }
+  expect([use({ role: 'picture', writes: false, pictures }), use({ role: 'picture', writes: false, pictures, agents: 1 }), use({ role: 'picture', writes: false, agents: 2 })]).toEqual([
+    'makes pictures for agents, and no agent asks for them yet', 'makes pictures for 1 agent', 'makes pictures for 2 agents',
+  ])
+  // a role with this name from before writes texts, as every other one
+  expect(use({ role: 'picture', agents: 1 })).toBe('used by 1 agent')
 })
 
 test('a price says where it comes from and of which day it is, and nothing of it is rounded', () => {

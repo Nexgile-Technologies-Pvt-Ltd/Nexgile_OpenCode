@@ -9,17 +9,21 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type InsideRules, wayTo } from '../http/index.ts'
 import { baseFor, BaseRefused, standsOutside } from '../knowledge-bases/allowed.ts'
 import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
-import type { Asker, BaseRights } from '../knowledge-bases/rights.ts'
+import { type Asker, type BaseRights, NOBODY, readerOf } from '../knowledge-bases/rights.ts'
+import { ONLY_HERE, readAsThere, type RightsThere } from '../knowledge-bases/there.ts'
 import { addAreaEvent } from '../record/index.ts'
+import type { OpensSystems } from './document-system.ts'
 import type { OutsideOfBases } from '../search/index.ts'
 import {
-  addChange, addSource, type AreaTx, basesOfConnection, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setSource,
+  addChange, addSource, type AreaTx, type BaseRow, basesOfConnection, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setReadersOfSource, setSource,
   type SourceNow, type SourceRow, sourcesNow, type Store, takePagesAgain, titlesOfSources,
 } from '../store/index.ts'
 import { isPattern, pageAddress } from './addresses.ts'
+import { Choosing, type GivenSystem, type PlacesThere, titleOfPlace, usualRepeat } from './choosing.ts'
 import { hostsToAsk, nextReading } from './keeper.ts'
 import { DEEPEST, MOST_PAGES, MOST_PATTERNS, MOST_STARTS, USUAL_WEBSITE, type WebsiteSettings, websiteOf } from './settings.ts'
 import type { SiteSignIn } from './site.ts'
+import { isSystem, systemOf, type SystemSource } from './there.ts'
 
 export const MOST_SOURCES = 20
 const LONGEST_TITLE = 200
@@ -34,8 +38,20 @@ export interface GivenWebsite extends Partial<WebsiteSettings> {
   repeats?: string | null
 }
 
-export interface SourceView extends Omit<SourceRow, 'settings' | 'fromNew' | 'messageId' | 'readings'>, Omit<SourceNow, 'source'> {
-  website: WebsiteSettings
+/** What is left out stays as it is. */
+export interface ChangedSource extends Partial<GivenWebsite> {
+  /** Of a source that reads a document system, in the place of the pages of a website. */
+  system?: Partial<Pick<GivenSystem, 'connection' | 'place' | 'rights'>>
+}
+
+/** Where a source of a document system reads, and whose rights hold there. */
+export type SystemView = Pick<SystemSource, 'connection' | 'place' | 'placeKind' | 'names' | 'url' | 'rights'>
+
+export interface SourceView extends Omit<SourceRow, 'settings' | 'fromNew' | 'messageId' | 'readings' | 'rightsFrom'>, Omit<SourceNow, 'source'> {
+  /** Null: it reads a document system. */
+  website: WebsiteSettings | null
+  /** Null: it reads a website. */
+  system: SystemView | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
   may: Pick<BaseRights, 'change' | 'set'>
@@ -60,6 +76,8 @@ export interface SourcesParts {
   outside?: Pick<OutsideOfBases, 'of'>
   insideOf(areaId: string): InsideRules
   signInOf(areaId: string, connection: string): Promise<SiteSignIn | null>
+  /** The document systems that sources can read, and who may read there. Null: there are none. */
+  documents?: { systems: OpensSystems; rights: RightsThere } | null
   /** There is a reading to begin, or one has ended. */
   ring(): void
   /** There is a change to be read. */
@@ -67,11 +85,24 @@ export interface SourcesParts {
 }
 
 export class KnowledgeSources {
-  constructor(private readonly parts: SourcesParts) {}
+  private readonly choosing: Choosing | null
+  private readonly there: RightsThere
 
-  /** The bases that read a website with this connection, for whoever wants to take it away. */
-  basesOf(areaId: string, connection: string): Promise<Array<{ id: string; title: string }>> {
-    return this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, connection), 'sources.of_connection')
+  constructor(private readonly parts: SourcesParts) {
+    this.there = parts.documents?.rights ?? ONLY_HERE
+    this.choosing = parts.documents ? new Choosing(parts.documents.systems) : null
+  }
+
+  /** The bases that read something with this connection, for whoever wants to take it away. */
+  async basesOf(areaId: string, connection: string): Promise<Array<{ id: string; title: string }>> {
+    const bases = await this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, connection), 'sources.of_connection')
+    return bases.map(({ id, title }) => ({ id, title }))
+  }
+
+  /** The titles of these bases, by the names of the connections. */
+  async basesByConnection(areaId: string): Promise<Map<string, string[]>> {
+    const bases = await this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, null), 'sources.of_connections')
+    return new Map(Map.groupBy(bases, ({ connection }) => connection).entries().map(([name, some]) => [name, some.map(({ title }) => title)]))
   }
 
   /** The oldest first. */
@@ -98,34 +129,64 @@ export class KnowledgeSources {
     return viewOf(source, (await sourcesNow(tx, row)).find((one) => one.source === id)!, may)
   }
 
-  /** It is read at once, and then as often as it says. */
+  /** What an administrator can choose from in a document system: with `within` what is in one place, and else what there is at the top. */
+  async places(areaId: string, asker: Asker, base: string, asked: { connection: string; within?: string | null; page?: string | null; words?: string | undefined; signal?: AbortSignal | undefined }): Promise<PlacesThere> {
+    await this.parts.store.inArea(areaId, (tx) => baseFor(tx, asker, base, 'set'), 'sources.may_choose')
+    return this.chooser(asker).places(areaId, asked)
+  }
+
+  /** The account of such a connection sees what nobody has shown to this one. */
+  private chooser(asker: Asker): Choosing {
+    if (!asker.roles.has('administrator')) throw new BaseRefused('not_allowed', 'Only an administrator chooses what a source reads in a document system: the account of the connection sees more there than each person may.')
+    if (!this.choosing) throw new BaseRefused('system_wrong', 'This Runtime reads no document systems.')
+    return this.choosing
+  }
+
+  /** A website. It is read at once, and then as often as it says. */
   async add(areaId: string, asker: Asker, base: string, given: GivenWebsite): Promise<SourceView> {
-    const { store, clock } = this.parts
-    await store.inArea(areaId, (tx) => baseFor(tx, asker, base, 'set'), 'sources.may_add')
+    await this.mayAdd(areaId, asker, base)
+    const website = await this.checked(areaId, asker, { ...USUAL_WEBSITE, ...given }, null)
+    const said = saidOf({ title: given.title ?? new URL(website.start[0]!).host, repeats: given.repeats === undefined ? USUAL_REPEAT : given.repeats })
+    const isTwin = ({ kind, settings }: SourceRow) => !isSystem(kind) && JSON.stringify(websiteOf(settings).start) === JSON.stringify(website.start)
+    return this.keep(areaId, asker, base, { kind: 'website', settings: website as unknown as JsonObject, ...said }, (others) => others.find(isTwin), 'has the same first pages')
+  }
+
+  /** A folder, a drive or a space of a document system, with the rights that its documents have there. */
+  async addSystem(areaId: string, asker: Asker, base: string, given: GivenSystem): Promise<SourceView> {
+    await this.mayAdd(areaId, asker, base)
+    const { kind, source } = await this.chooser(asker).choose(areaId, given)
+    const said = saidOf({ title: given.title ?? titleOfPlace(source, LONGEST_TITLE), repeats: given.repeats === undefined ? usualRepeat(kind) : given.repeats })
+    const isTwin = (other: SourceRow) => other.kind === kind && systemOf(other.settings).place === source.place
+    return this.keep(areaId, asker, base, { kind, settings: source as unknown as JsonObject, ...said }, (others) => others.find(isTwin), 'reads the same place')
+  }
+
+  private async mayAdd(areaId: string, asker: Asker, base: string): Promise<void> {
+    await this.parts.store.inArea(areaId, (tx) => baseFor(tx, asker, base, 'set'), 'sources.may_add')
     const index = this.parts.outside?.of(areaId, base)
     if (index) throw standsOutside(index, 'What a source reads would be found by nobody.')
-    const website = await this.checked(areaId, asker, { ...USUAL_WEBSITE, ...given }, null)
-    const { title, repeats } = saidOf({ title: given.title ?? new URL(website.start[0]!).host, repeats: given.repeats === undefined ? USUAL_REPEAT : given.repeats })
+  }
+
+  private async keep(areaId: string, asker: Asker, base: string, { kind, settings, title, repeats }: Pick<SourceRow, 'kind' | 'settings' | 'title' | 'repeats'>, twinOf: (others: readonly SourceRow[]) => SourceRow | undefined, isTwin: string): Promise<SourceView> {
+    const { store, clock } = this.parts
     const id = Bun.randomUUIDv7()
     await store.inArea(areaId, async (tx) => {
       await baseFor(tx, asker, base, 'set', { holds: true })
       const others = await listSources(tx, base)
       if (others.length >= MOST_SOURCES) throw new BaseRefused('too_many_sources', `This knowledge base has ${MOST_SOURCES} sources, and there can be no more.`)
-      const twin = others.find(({ settings }) => JSON.stringify(websiteOf(settings).start) === JSON.stringify(website.start))
-      if (twin) throw new BaseRefused('source_exists', `The source "${twin.title}" of this knowledge base has the same first pages. Change that one.`)
+      const twin = twinOf(others)
+      if (twin) throw new BaseRefused('source_exists', `The source "${twin.title}" of this knowledge base ${isTwin}. Change that one.`)
       const at = clock.now()
       const { timeZone } = (await getArea(tx))!
-      const settings = website as unknown as JsonObject
-      await addSource(tx, { id, base, kind: 'website', title, settings, repeats, timeZone, nextAt: nextReading({ repeats, pausedAt: null }, timeZone, at), madeBy: madeByOf(asker) }, at)
-      await openReading(tx, { id, fromNew: true }, { askedBy: madeByOf(asker), hosts: hostsToAsk({ settings }) }, at)
-      await addAreaEvent(tx, clock, { type: 'base.source_added', v: 1, actor: actorOf(madeByOf(asker)), details: { base, source: id, kind: 'website', ...recorded(website, repeats) } })
+      await addSource(tx, { id, base, kind, title, settings, repeats, timeZone, nextAt: nextReading({ repeats, pausedAt: null }, timeZone, at), madeBy: madeByOf(asker) }, at)
+      await openReading(tx, { id, kind, fromNew: true }, { askedBy: madeByOf(asker), hosts: hostsToAsk({ id, kind, settings }) }, at)
+      await addAreaEvent(tx, clock, { type: 'base.source_added', v: 1, actor: actorOf(madeByOf(asker)), details: { base, source: id, kind, ...recorded({ kind, settings, repeats }) } })
     }, 'sources.add')
     this.parts.ring()
     return this.get(areaId, asker, base, id)
   }
 
-  /** Changes what is named. With other pages to take, a reading that goes on is ended, and a new one begins at once. */
-  async set(areaId: string, asker: Asker, base: string, id: string, changed: Partial<GivenWebsite>, { seen }: { seen?: string } = {}): Promise<SourceView> {
+  /** Changes what is named. With other pages or another place, a reading that goes on is ended, and a new one begins at once. */
+  async set(areaId: string, asker: Asker, base: string, id: string, changed: ChangedSource, { seen }: { seen?: string } = {}): Promise<SourceView> {
     const { store, clock } = this.parts
     const before = await store.inArea(areaId, async (tx) => {
       await baseFor(tx, asker, base, 'set')
@@ -135,33 +196,54 @@ export class KnowledgeSources {
       if (seen !== undefined && seen !== tokenOf(source)) throw new BaseRefused('changed', 'Somebody else has changed this source since you have opened it. Look at it once more, and then change it.')
     }
     isSeen(before)
-    const { title: _title, repeats: _repeats, ...pages } = changed
-    const old = websiteOf(before.settings)
-    const website = await this.checked(areaId, asker, { ...old, ...pages }, old)
+    const { title: _title, repeats: _repeats, ...content } = changed
+    const { kind, settings } = isSystem(before.kind) ? await this.otherPlace(areaId, asker, before, content) : await this.otherPages(areaId, asker, before, content)
     const isOther = await store.inArea(areaId, async (tx) => {
-      await baseFor(tx, asker, base, 'set', { holds: true })
+      const { base: row } = await baseFor(tx, asker, base, 'set', { holds: true })
       const source = await sourceOf(tx, base, id, { holds: true })
       isSeen(source)
       if (tokenOf(source) !== tokenOf(before)) throw new BaseRefused('changed', 'Somebody else has changed this source at the same moment. Look at it once more, and then change it.')
       const { title, repeats } = saidOf({ title: changed.title ?? source.title, repeats: changed.repeats === undefined ? source.repeats : changed.repeats })
-      const isOtherContent = !Bun.deepEquals(website, old)
+      const isOtherContent = !Bun.deepEquals(settings, before.settings)
       if (!isOtherContent && title === source.title && repeats === source.repeats) return false
+      if (isOtherContent && isSystem(kind)) {
+        const twin = (await listSources(tx, base)).find((other) => other.id !== id && other.kind === kind && systemOf(other.settings).place === systemOf(settings).place)
+        if (twin) throw new BaseRefused('source_exists', `The source "${twin.title}" of this knowledge base reads the same place. Change that one.`)
+      }
       const at = clock.now()
       const { timeZone } = (await getArea(tx))!
-      const settings = website as unknown as JsonObject
       const nextAt = repeats === source.repeats ? source.nextAt : nextReading({ repeats, pausedAt: source.pausedAt }, timeZone, at)
       await setSource(tx, id, { title, settings, repeats, timeZone, nextAt }, { isOtherContent }, at)
       if (isOtherContent) {
         const open = await getOpenReading(tx, id)
         if (open) await endReading(tx, id, open.number, { state: 'stopped', why: 'changed' }, at)
+        // from this moment on the rights of the system hold, and nobody has asked for them yet
+        if (isSystem(kind) && systemOf(settings).rights === 'there' && systemOf(before.settings).rights === 'base') await setReadersOfSource(tx, row, id, [NOBODY])
         // whoever has paused it does not want that it goes on by itself
-        if (source.pausedAt === null) await openReading(tx, { id, fromNew: true }, { askedBy: madeByOf(asker), hosts: hostsToAsk({ settings }) }, at)
+        if (source.pausedAt === null) await openReading(tx, { id, kind, fromNew: true }, { askedBy: madeByOf(asker), hosts: hostsToAsk({ id, kind, settings }) }, at)
       }
-      if (isOtherContent || repeats !== source.repeats) await addAreaEvent(tx, clock, { type: 'base.source_changed', v: 1, actor: actorOf(madeByOf(asker)), details: { base, source: id, before: recorded(old, source.repeats), after: recorded(website, repeats) } })
+      if (isOtherContent || repeats !== source.repeats) await addAreaEvent(tx, clock, { type: 'base.source_changed', v: 1, actor: actorOf(madeByOf(asker)), details: { base, source: id, before: recorded(source), after: recorded({ kind, settings, repeats }) } })
       return isOtherContent
     }, 'sources.set')
     if (isOther) this.parts.ring()
     return this.get(areaId, asker, base, id)
+  }
+
+  private async otherPages(areaId: string, asker: Asker, { kind, settings }: SourceRow, { system, ...pages }: ChangedSource): Promise<Pick<SourceRow, 'kind' | 'settings'>> {
+    if (system !== undefined) throw new BaseRefused('bad_source', 'This source reads a website. It has no place in a document system.')
+    const old = websiteOf(settings)
+    return { kind, settings: (await this.checked(areaId, asker, { ...old, ...pages }, old)) as unknown as JsonObject }
+  }
+
+  /** The documents keep their names, so it stays with its system. */
+  private async otherPlace(areaId: string, asker: Asker, { kind, settings }: SourceRow, { system = {}, ...pages }: ChangedSource): Promise<Pick<SourceRow, 'kind' | 'settings'>> {
+    if (Object.values(pages).some((one) => one !== undefined)) throw new BaseRefused('bad_source', 'This source reads a place in a document system. It has no pages of a website.')
+    const old = systemOf(settings)
+    const wanted = { connection: system.connection ?? old.connection, place: system.place ?? old.place, rights: system.rights ?? old.rights }
+    if (wanted.connection === old.connection && wanted.place === old.place && wanted.rights === old.rights) return { kind, settings }
+    const chosen = await this.chooser(asker).choose(areaId, wanted)
+    if (chosen.kind !== kind) throw new BaseRefused('bad_source', `The connection "${wanted.connection}" is one to another system. Add another source for it.`)
+    return { kind, settings: chosen.source as unknown as JsonObject }
   }
 
   /** `documents` "go": everything that it has brought is taken out with one change, which can be undone like any other one. "stay": nobody keeps it up to date any more. */
@@ -169,7 +251,9 @@ export class KnowledgeSources {
     const { store, clock } = this.parts
     const change = await store.inArea(areaId, async (tx) => {
       const { base: row } = await baseFor(tx, asker, base, 'set', { holds: true })
-      await sourceOf(tx, base, id, { holds: true })
+      const { kind, settings } = await sourceOf(tx, base, id, { holds: true })
+      // nobody would ask any more who may read them, so nobody could
+      if (documents === 'stay' && isSystem(kind) && systemOf(settings).rights === 'there') throw new BaseRefused('rights_there', 'These documents have the rights of the system that they come from, and nobody would keep them up to date. Take the documents out with the source, or first let everybody read them who searches in this knowledge base.')
       const at = clock.now()
       const names = documents === 'go' ? await namesOfSource(tx, row, id) : []
       const number = names.length === 0 ? null : await addChange(tx, base, madeByOf(asker), names.map((name) => ({ what: 'remove' as const, name })), at)
@@ -212,18 +296,27 @@ export class KnowledgeSources {
     return this.get(areaId, asker, base, id)
   }
 
+  /** Whoever looks after a base sees how many documents there are, and the names of those that they may read there. Null: all of them. */
+  private async readerThere(tx: AreaTx, asker: Asker, base: BaseRow, { kind, settings }: SourceRow): Promise<readonly string[] | null> {
+    if (!isSystem(kind) || systemOf(settings).rights === 'base') return null
+    return this.there.namesOf(tx, base, readerOf(asker))
+  }
+
   /** What the last reading has found, page by page. */
-  report(areaId: string, asker: Asker, base: string, id: string, { after = null, limit = 50, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<Report> {
-    return this.parts.store.inArea(areaId, async (tx) => {
-      await baseFor(tx, asker, base, 'change')
-      await sourceOf(tx, base, id)
+  async report(areaId: string, asker: Asker, base: string, id: string, { after = null, limit = 50, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<Report> {
+    const read = () => this.parts.store.inArea(areaId, async (tx) => {
+      const { base: row } = await baseFor(tx, asker, base, 'change')
+      const reader = await this.readerThere(tx, asker, row, await sourceOf(tx, base, id))
       const { groups, marked } = await countPages(tx, id)
-      const found = await countPages(tx, id, filter)
+      const found = await countPages(tx, id, { ...filter, reader })
       // one more than wanted says whether there are others
-      const pages = await listPages(tx, id, { ...filter, after, limit: limit + 1 })
+      const pages = await listPages(tx, id, { ...filter, reader, after, limit: limit + 1 })
       const hasMore = pages.length > limit
       return { pages: hasMore ? pages.slice(0, limit) : pages, next: hasMore ? pages[limit - 1]!.address : null, groups, marked, count: Object.values(found.groups).reduce((sum, one) => sum + one, 0) }
     }, 'sources.report')
+    const { found, closed } = await readAsThere(this.there, areaId, base, read, ({ pages }) => pages.map(({ address }) => address))
+    const pages = found.pages.filter(({ address }) => !closed.has(address))
+    return { ...found, pages, count: found.count - (found.pages.length - pages.length) }
   }
 
   /** The newest first, below `after`. */
@@ -238,9 +331,10 @@ export class KnowledgeSources {
   /** A page whose document somebody has taken out comes with the next reading again. */
   async takeAgain(areaId: string, asker: Asker, base: string, id: string, address: string): Promise<void> {
     await this.parts.store.inArea(areaId, async (tx) => {
-      await baseFor(tx, asker, base, 'change')
+      const { base: row } = await baseFor(tx, asker, base, 'change')
       const source = await sourceOf(tx, base, id, { holds: true })
-      if ((await takePagesAgain(tx, id, [address])).length === 0) throw new BaseRefused('not_there', 'Nobody has taken out this page.')
+      const { groups } = await countPages(tx, id, { address, reader: await this.readerThere(tx, asker, row, source) })
+      if (Object.keys(groups).length === 0 || (await takePagesAgain(tx, id, [address])).length === 0) throw new BaseRefused('not_there', 'Nobody has taken out this page.')
       await openReading(tx, source, { askedBy: madeByOf(asker), hosts: hostsToAsk(source) }, this.parts.clock.now())
     }, 'sources.take_again')
     this.parts.ring()
@@ -289,7 +383,8 @@ export class KnowledgeSources {
 
 function saidOf({ title, repeats }: { title: string; repeats: string | null }): { title: string; repeats: string | null } {
   const name = title.trim()
-  if (name === '' || name.length > LONGEST_TITLE) throw new BaseRefused('bad_source', `Give the source a name with 1 to ${LONGEST_TITLE} characters.`)
+  // as `cleanName` counts what the systems call their places: a picture such as 🚀 is one
+  if (name === '' || [...name].length > LONGEST_TITLE) throw new BaseRefused('bad_source', `Give the source a name with 1 to ${LONGEST_TITLE} characters.`)
   if (repeats === null) return { title: name, repeats }
   const cron = repeats.trim().split(/\s+/).join(' ')
   const problem = cronProblem(cron)
@@ -304,9 +399,15 @@ async function sourceOf(tx: AreaTx, base: string, id: string, options: { holds?:
   return source
 }
 
-function viewOf({ settings, fromNew: _new, messageId: _message, readings: _readings, ...row }: SourceRow, { source: _source, ...now }: SourceNow, { change, set }: BaseRights): SourceView {
-  return { ...row, ...now, website: websiteOf(settings), seen: tokenOf({ ...row, settings }), may: { change, set } }
+function viewOf({ settings, fromNew: _new, messageId: _message, readings: _readings, rightsFrom: _from, ...row }: SourceRow, { source: _source, ...now }: SourceNow, { change, set }: BaseRights): SourceView {
+  const { connection, place, placeKind, names, url, rights } = systemOf(settings)
+  const system = isSystem(row.kind) ? { connection, place, placeKind, names, url, rights } : null
+  return { ...row, ...now, website: system ? null : websiteOf(settings), system, seen: tokenOf({ ...row, settings }), may: { change, set } }
 }
-const tokenOf = ({ title, settings, repeats }: Pick<SourceRow, 'title' | 'settings' | 'repeats'>): string => createHash('sha256').update(JSON.stringify([title, websiteOf(settings), repeats])).digest('hex').slice(0, 24)
-/** The record keeps the hosts, and not each address: one can have the name of a person in it. */
-const recorded = (website: WebsiteSettings, repeats: string | null) => ({ hosts: [...new Set(website.start.map((one) => new URL(one).host))], depth: website.depth, most: website.most, files: website.files, connection: website.connection, repeats })
+const tokenOf = ({ kind, title, settings, repeats }: Pick<SourceRow, 'kind' | 'title' | 'settings' | 'repeats'>): string => createHash('sha256').update(JSON.stringify([title, isSystem(kind) ? settings : websiteOf(settings), repeats])).digest('hex').slice(0, 24)
+/** The record keeps the hosts, and not each address: one can have the name of a person in it. For the same reason it has the id of a place, and not its name. */
+function recorded({ kind, settings, repeats }: Pick<SourceRow, 'kind' | 'settings' | 'repeats'>): JsonObject {
+  if (isSystem(kind)) return (({ connection, place, rights }) => ({ connection, place, rights, repeats }))(systemOf(settings))
+  const website = websiteOf(settings)
+  return { hosts: [...new Set(website.start.map((one) => new URL(one).host))], depth: website.depth, most: website.most, files: website.files, connection: website.connection, repeats }
+}

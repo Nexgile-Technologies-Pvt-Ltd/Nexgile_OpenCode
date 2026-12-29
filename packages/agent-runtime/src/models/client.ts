@@ -19,7 +19,7 @@ import { compare, highest, sum } from './decimal.ts'
 import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
 import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
-import { type AboutCall, aboutCall, askInTurn, type AwayOfList } from './in-turn.ts'
+import { type AboutCall, aboutCall, askInTurn, type AwayOfList, reasonOf, refusalOf, saysNothing } from './in-turn.ts'
 import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
@@ -100,6 +100,8 @@ const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
+/** A model that answers is said so once in this time, because another copy of the program can have found it away. */
+const SAID_WELL_MS = 60_000
 /** So long a model gets no pictures after its vendor has refused a request with some and taken it without them. */
 const BLIND_MS = 60 * 60_000
 /** So often a vendor may fall over the question how likely the words of its model were. Then the question is left out until the program begins again. */
@@ -159,6 +161,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const away = new Map<string, { since: Date; told: Map<string, number> }>()
   const lastAnswers = new Map<string, Date>()
   const states = parts.states ?? statesInMemory()
+  /** When a good answer of a model was last said to `states`, for each area. */
+  const saidWell = new Map<string, number>()
   /** The values that a vendor has said its model does not take, until the program begins again. */
   const refused = new Map<string, ReadonlySet<LeftOutValue>>()
   /** How often a vendor did not say how likely the words of its model were, and answered without that. */
@@ -304,6 +308,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         endedEarly,
         whyNot: (one, isTested) => whyNot(request, main, one, isTested),
         tellAway: (away, instead) => tellAwayOfList(areaId, away, instead),
+        note: (chosen, answer, begun, about) => note(request, chosen, answer, begun, about.forOperators),
         tellNotTested: one => {
           const about = placeOf(one)
           return tell({
@@ -332,6 +337,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const begun = parts.clock.now()
     const isAwayNow = async (answer: Failed, words: string) => {
       await noteAway(request, chosen, begun, words)
+      await note(request, chosen, answer, begun, words)
       return { answer, goesOn: true }
     }
     for (let count = 1; ; count++) {
@@ -348,6 +354,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
         away.delete(keyOf(chosen))
         lastAnswers.set(keyOf(chosen), parts.clock.now())
+        await note(request, chosen, answer, begun, about.forOperators)
         return { answer, goesOn: false }
       }
       // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
@@ -638,13 +645,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const { areas, connections } = await parts.settings(request)
     const choice = areas[request.areaId]?.[request.role]
     if (choice && !Object.hasOwn(connections, choice.connection)) return `The model of the role "${request.role}" has the connection "${choice.connection}", which somebody has taken away since this run began. A new run works with the model that the area has now.`
+    if (choice && choice.pictures !== undefined) return `The model of the role "${request.role}" makes pictures, and an agent or a step asks it for words. Give them another role.`
     return `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
   }
 
   async function whole(connections: ModelSettings['connections'], choice: ModelChoice, request: ModelRequest): Promise<Chosen | null> {
     const connection = Object.hasOwn(connections, choice.connection) ? connections[choice.connection]! : null
-    // it makes vectors and writes nothing; the settings refuse it for any other role
-    if (connection === null || connection.kind === 'on-this-machine') return null
+    // it makes vectors or pictures and writes nothing; the settings refuse it for any other role
+    if (connection === null || connection.kind === 'on-this-machine' || choice.pictures !== undefined) return null
     const { listed, prices } = await pricesFor(connection, choice)
     return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }
@@ -688,6 +696,28 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     await tell({ areaId, code: 'away', about: { connection, model }, message }, known.told)
   }
 
+  /**
+   * What a call says about its model, for whoever looks at the area later: an alert, a page, another copy of the program. The list of a role knows for
+   * itself what it needs of this (`in-turn.ts`), and a role with a single model asks it again whatever stands there.
+   */
+  async function note({ areaId }: ModelRequest, chosen: Chosen, answer: ModelAnswer, begun: Date, message: string): Promise<void> {
+    const place = placeOf(chosen)
+    const key = JSON.stringify([areaId, place])
+    const at = parts.clock.now()
+    const code = answer.kind === 'failed' ? answer.code : null
+    const [reason, refusal] = [code && reasonOf(code, { isSlow: false }), refusalOf(answer)]
+    if (reason !== null) {
+      saidWell.delete(key)
+      await states.failed(areaId, place, { reason, message, begun, at, retryAfterMs: answer.kind === 'failed' ? answer.retryAfterMs : null, isTry: true })
+    } else if (refusal !== null) {
+      saidWell.delete(key)
+      await states.refused(areaId, place, { reason: refusal, message, begun, at })
+    } else if ((code === null || SAYS_IT_WORKS.has(code)) && !saysNothing(answer) && at.getTime() - (saidWell.get(key) ?? -Infinity) >= SAID_WELL_MS) {
+      saidWell.set(key, at.getTime())
+      await states.answered(areaId, place, begun)
+    }
+  }
+
   /** `of`: what makes it another one, such as the hour in which it began. */
   async function tell(notice: ModelNotice, told: Map<string, number> = general, of = ''): Promise<void> {
     // Without the message, which holds words of the vendor that are never the same twice
@@ -704,6 +734,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 }
+
+/** The model or its vendor has read the request. */
+const SAYS_IT_WORKS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['bad_request', 'too_long', 'filtered'])
 
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 

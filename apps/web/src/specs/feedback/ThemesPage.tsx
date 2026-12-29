@@ -41,6 +41,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { compareCasesPath, themePath } from '../paths'
 import {
@@ -290,13 +291,9 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
   )
 }
 
-function readSearch(): string {
-  return typeof window === 'undefined' ? '' : window.location.search
-}
-
 function ThemesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [filters, setFilters] = useState<ThemeFilters>(() => themeFiltersOfSearch(readSearch()))
+  const [filters, setFilters] = useInAddress(themeFiltersOfSearch, searchOfThemeFilters)
   const { status, sort } = filters
   const [themes, setThemes] = useState<readonly Theme[] | null>(null)
   const [labels, setLabels] = useState<readonly WorkItemLabel[]>([])
@@ -323,12 +320,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
     }
   }, [client, org.orgId, project.id, filters])
 
-  // the address follows the filters and the sort (no history entry)
-  useEffect(() => {
-    const url = `${window.location.pathname}${searchOfThemeFilters(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-    void load()
-  }, [filters, load])
+  useEffect(() => void load(), [load])
   useAppliedFeedback(org.orgId, () => void load())
 
   async function create(values: { title: string; description: string | null }) {

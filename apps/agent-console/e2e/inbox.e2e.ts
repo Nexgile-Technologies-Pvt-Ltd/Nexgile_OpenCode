@@ -425,6 +425,29 @@ test('a run with rounds asked the same again and again: the newest answer stands
   await expect(behind.getByText('5 more answers are not shown here. The page of the run has all of them.')).toBeVisible()
 })
 
+test('a file that was made of what somebody else alone may read says whose it is, and has no link that leads nowhere', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('ask', { role })
+  await bench.signInAs(context, 'Mia', { finance: [role, 'approver'] })
+  const page = await context.newPage()
+  const file = { type: 'text/csv', size: 1200, givenBy: null, madeBy: { agent: 'analyst', step: 'reader', template: null, drawn: null }, version: null, newer: null, holds: null, lookedBy: null, read: null, recognised: null, hasPictures: false }
+  // that the Runtime says so: others-data.integration.ts
+  await page.route(`**/api/v1/areas/finance/approvals/${id}`, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), files: [{ ...file, id: 'file-1', name: 'mails.csv', values: 'other_person' }] } })
+  })
+  await page.goto(place(bench, id))
+  const files = main(page).getByRole('listitem').filter({ hasText: 'mails.csv' })
+  await expect(files).toContainText('made by a program of the agent “analyst”')
+  await expect(files).toContainText('It was made of what was read with the access of another person. Only this person and auditors can open it.')
+  await expect(files.getByRole('link')).toHaveCount(0)
+  await expect(files.getByRole('button')).toHaveCount(0)
+  await expect(yes(page)).toBeVisible()
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+})
+
 test('what is different now in the system is marked at its source, with what it was, and nobody is asked any more after the decision', async ({ context, bench }) => {
   const role = newRole()
   const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })

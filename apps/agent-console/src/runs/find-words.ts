@@ -4,7 +4,7 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import { linesFor } from '../agents/cost.ts'
 import { visible } from '../ui/outside.ts'
 import { dayIn } from '../ui/time.ts'
-import { type Field, FIELDS, type Filter, isSame } from './filter.ts'
+import { ANY_MODEL, type Field, FIELDS, type Filter, isSame, NO_CENTRE } from './filter.ts'
 import { amountIn, lengthIn, tagOf } from './lengths.ts'
 import { problemKey } from './words.ts'
 
@@ -59,14 +59,19 @@ export function fieldWords(texts: Texts, field: Exclude<Field, 'last' | 'from' |
     case 'state': return stateWords(texts, value)
     case 'who': return visible(choices?.who.find(({ id }) => id === value)?.name ?? t('runs.find.who.gone'))
     case 'startedBy': return t(`runs.find.by.${value}` as TextKey)
-    case 'model': return visible(value.slice(value.indexOf('/') + 1))
+    case 'model': return value === ANY_MODEL ? t('runs.find.model.any') : visible(value.slice(value.indexOf('/') + 1))
     case 'longerThanMs': return t('runs.find.longer', { time: lengthIn(language, Number(value)) })
     case 'dearerThanUsd': return t('runs.find.dearer', { amount: amountIn(language, value) })
     case 'error': return errorWords(texts, value)
+    case 'costCentre': return centreWords(texts, choices?.costCentres?.find(({ id }) => id === value) ?? { id: value, title: null })
     case 'endedWithinHours': return t(value === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week')
     case 'search': case 'tag': return visible(value)
   }
 }
+
+/** `Service (4711)`: finance knows the number, and others the name. */
+export const centreWords = ({ t }: Texts, { id, title }: Choices['costCentres'][number]): string =>
+  id === NO_CENTRE ? t('usage.noCentre') : title === null ? visible(id) : `${visible(title)} (${visible(id)})`
 
 /** What people look for: several states stand together. */
 export const STATE_CHOICES = [

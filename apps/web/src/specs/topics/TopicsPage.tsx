@@ -239,7 +239,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const reads = useRef(0)
   const running = useRef(false)
   const area = useRef<HTMLElement>(null)
-  const rights: TopicRights = { edit: project.allowed.includes('document.edit'), points: useFlag('specs.open_points', orgId), agent: useTopicsAgent(orgId), people: useFlag(QUESTION_SETS_FLAG, orgId) }
+  const rights: TopicRights = { edit: project.allowed.includes('document.edit'), points: useFlag('specs.open_points', orgId), agent: useTopicsAgent(orgId), people: useFlag(QUESTION_SETS_FLAG, orgId) && !org.personal }
 
   const load = useCallback(async () => {
     const mine = ++reads.current

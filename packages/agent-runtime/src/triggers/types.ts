@@ -3,7 +3,7 @@ import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
-import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
+import type { Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
@@ -126,8 +126,16 @@ export interface EventStart {
   /** The access key that the sender showed, or null when it signed. */
   accessKey: string | null
   input: unknown
+  /** In place of `input`: what the run gets, made of the message as the area says (`event-addresses`), once it is known what the workflow wants. */
+  makesInput?(shape: ObjectData): Json
   /** `StartRequest.headers`. Not there when the sender signed the event: the signature says nothing about them. */
   headers?: HeadersOfStart
+  /** Every event is a case of its own, with this name. */
+  ownCase?: string
+  /** `StartRequest.alsoWrite` */
+  alsoWrite?: StartRequest['alsoWrite']
+  /** The same event was here before: the answer is the run of then, or why it cannot be said. */
+  onSameEvent?(): void
 }
 
 /** Something that has happened in a ready connection. */

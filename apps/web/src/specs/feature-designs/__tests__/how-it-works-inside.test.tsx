@@ -28,6 +28,15 @@ describe('on the page of a feature', () => {
     expect(FEATURE_DESIGN_STATES.map((state) => words(state, { suggestions: 2 }))).toEqual(FEATURE_DESIGN_STATES.map((state) => SAID[state]))
     expect(words('suggested', { suggestions: 1 })).toBe('1 suggestion in its design')
   })
+  test('a design that still says a value that a rule has no more is not up to date, whatever its age', () => {
+    const old = designOf({ state: 'up_to_date', oldValue: { rule: 'REQ-BSK-002', was: '90 days', now: '60 days' } })
+    expect([insideWords(old, 'feature', en), insideWords(old, 'design', en)]).toEqual(['Its design still says “90 days”', 'How Saved basket works inside, out of date'])
+    expect(textOf(render(view(old)))).toContain('It still says “90 days”, and REQ-BSK-002 says “60 days” now.')
+    expect(textOf(render(view({ ...old, oldValue: { ...old.oldValue!, now: null } })))).toContain('It still says “90 days”, and REQ-BSK-002 does not say that any more.')
+    // something else is to be done first
+    expect(insideWords({ ...old, state: 'running' }, 'feature', en)).toBe('The agent works on its design')
+    expect(insideWords(designOf({ state: 'up_to_date', oldValue: null }), 'feature', en)).toBe('Its design is up to date')
+  })
   test('nothing is said until the list is read, nor of a design of something else', () => {
     const client = { call: () => new Promise(() => {}) } as unknown as WorksInsideProps['client']
     function Fact({ featureId }: { featureId?: string }) {

@@ -17,7 +17,7 @@ import { SpecsHomeView } from '../../pages/SpecsHomePage'
 import { matchSpecsRoute, sharedDocumentPath } from '../../paths'
 import { en, ready, render, textOf } from '../../__tests__/fixtures'
 import { shareActionShown } from '../index'
-import { sharedFileName } from '../model'
+import { sharedFileName, showsSharedFile } from '../model'
 
 const DOC = '0190a4f2-7c1e-7d55-a9a3-1f2e3d4c5b6a'
 
@@ -56,10 +56,11 @@ describe('what a shared document shows', () => {
     expect(isShown({ id: 'y', shared: true, visible: c => c.allowed.includes('document.edit') }, ctx({ shared: true }), report)).toBe(false)
   })
 
-  test('Share: for those who manage the project, never on a document shared with the person', () => {
+  test('Share: for those who manage the project, never on a document shared with the person, nor in a personal space', () => {
     expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'] }))).toBe(true)
     expect(shareActionShown(ctx({ allowed: ['document.read', 'document.edit'] }))).toBe(false)
     expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'], shared: true }))).toBe(false)
+    expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'], alone: true }))).toBe(false)
   })
 
   test('the sentences say what a share gives, not what the person cannot see: a project that the whole organisation reads stays open to them', () => {
@@ -73,6 +74,12 @@ describe('what a shared document shows', () => {
     expect(sharedFileName({ kind: 'tasks', name: null })).toBe('tasks.md')
     expect(sharedFileName({ kind: 'steering', name: 'tech' })).toBe('tech.md')
     expect(sharedFileName({ kind: 'system_design', name: null })).toBe('system_design.md')
+  })
+
+  test('QAL-1: on the new screens only the file of an API contract stands there: a title says the rest', () => {
+    const shown = (isNew: boolean) => (['requirements', 'tasks', 'steering', 'contract'] as const).filter((kind) => showsSharedFile({ kind }, isNew))
+    expect(shown(true)).toEqual(['contract'])
+    expect(shown(false)).toEqual(['requirements', 'tasks', 'steering', 'contract'])
   })
 })
 

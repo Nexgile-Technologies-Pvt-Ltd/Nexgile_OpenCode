@@ -168,9 +168,12 @@ function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDe
             <li key={index} className="flex flex-wrap items-start gap-x-2 gap-y-1">
               <Pill tone={mark.isRight ? 'good' : 'bad'}>{t(mark.isRight ? 'bases.test.right' : 'bases.test.wrong')}</Pill>
               <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
-                <Link to={documentPath(area, base.id, { name: mark.name })} className="font-medium underline-offset-2 hover:underline">
-                  <bdi>{visible(mark.title)}</bdi>
-                </Link>
+                {/* of a document of another system that this one may not open there, nobody says what it is called */}
+                {mark.name !== '' && (
+                  <Link to={documentPath(area, base.id, { name: mark.name })} className="font-medium underline-offset-2 hover:underline">
+                    <bdi>{visible(mark.title)}</bdi>
+                  </Link>
+                )}
                 {mark.place !== '' && mark.place !== mark.title && <span className="text-secondary"> {placeText(texts, mark.place)}</span>}
                 {mark.isHidden ? (
                   <p className="text-secondary">{t('bases.known.hidden')}</p>

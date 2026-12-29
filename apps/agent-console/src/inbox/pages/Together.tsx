@@ -14,7 +14,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf, problemText, titleOfFiles, type Approval } from '../words.ts'
-import { FilesBehind } from './GivenFiles.tsx'
+import { FilesBehind } from './FilesBehind.tsx'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
 import { One, Values } from './Values.tsx'
 

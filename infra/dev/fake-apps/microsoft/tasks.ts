@@ -27,7 +27,7 @@ interface Task {
   changes: Map<number, string[]>
   details: { version: number; description: string; checklist: Record<string, unknown>; references: Record<string, unknown>; changes: Map<number, string[]> }
 }
-interface TodoList { id: string; person: Person; name: string; known: 'none' | 'defaultList'; tasks: { id: string; fields: Record<string, unknown>; version: number }[] }
+interface TodoList { id: string; person: Person; name: string; known: 'none' | 'defaultList'; tasks: { id: string; fields: Record<string, unknown>; linked: Record<string, unknown>[]; version: number }[] }
 
 const planner = (status: number, code: string, message: string) => new GraphError(status, code, message)
 const missing = () => planner(404, '', 'The requested item is not found.')
@@ -175,7 +175,7 @@ export function createTasks(base: GraphBase): Area {
   const entryShown = (t: TodoList['tasks'][number]) => ({ '@odata.etag': `W/"${Buffer.from(`${t.id.slice(-12)}/${t.version}`).toString('base64')}"`, id: t.id, ...t.fields })
   function todoFields(input: Record<string, unknown>, before: Record<string, unknown> | null): Record<string, unknown> {
     const bad = (message: string) => todo(400, 'invalidRequest', message)
-    const KNOWN = ['title', 'body', 'categories', 'dueDateTime', 'importance', 'isReminderOn', 'recurrence', 'reminderDateTime', 'startDateTime', 'status', 'completedDateTime', 'linkedResources']
+    const KNOWN = ['title', 'body', 'categories', 'dueDateTime', 'importance', 'isReminderOn', 'recurrence', 'reminderDateTime', 'startDateTime', 'status', 'completedDateTime']
     const unknown = Object.keys(input).find(key => !key.startsWith('@') && !KNOWN.includes(key))
     if (unknown !== undefined) throw bad(`The property '${unknown.slice(0, 60)}' does not exist on type 'microsoft.graph.todoTask'.`)
     if (before === null ? typeof input.title !== 'string' || input.title === '' : input.title !== undefined && typeof input.title !== 'string') throw bad('title is a text.')
@@ -192,7 +192,10 @@ export function createTasks(base: GraphBase): Area {
     return Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== null && !key.startsWith('@')))
   }
   const makeTodo = (list: TodoList, input: Record<string, unknown>) => {
-    const entry = { id: `AAMk${randomBytes(48).toString('base64url')}=`, fields: todoFields(input, null), version: 1 }
+    // What it leads to stands beside the task, not in it: https://learn.microsoft.com/en-us/graph/api/todotask-list-linkedresources
+    const { linkedResources = [], ...rest } = input
+    if (!Array.isArray(linkedResources) || linkedResources.some(one => !isRecord(one) || Object.keys(one).some(key => !['webUrl', 'applicationName', 'displayName', 'externalId'].includes(key)))) throw todo(400, 'invalidRequest', 'linkedResources is a list of { webUrl, applicationName, displayName, externalId }.')
+    const entry = { id: `AAMk${randomBytes(48).toString('base64url')}=`, fields: todoFields(rest, null), linked: (linkedResources as Record<string, unknown>[]).map(one => ({ ...one, id: uuidOf(`linked/${randomBytes(8).toString('hex')}`) })), version: 1 }
     list.tasks.push(entry)
     return entry
   }
@@ -254,6 +257,13 @@ export function createTasks(base: GraphBase): Area {
           return Object.fromEntries(Object.entries({ ...before, ...Object.fromEntries(Object.entries(value).map(([key, one]) => [key, one === null ? null : { ...(isRecord(before[key]) ? before[key] : {}), ...(one as object) }])) }).filter(([, one]) => one !== null))
         }
         const checklist = merged(details.checklist, c.body.checklist, /microsoft\.graph\.plannerChecklistItem$/, 'checklist')
+        // "Once these changes to order hint values are sent, the service will calculate proper values that keep the order intended by the client"
+        for (const [key, one] of Object.entries(isRecord(c.body.checklist) ? c.body.checklist : {})) {
+          const hint = isRecord(one) ? one.orderHint : undefined
+          if (hint !== undefined && hint !== (details.checklist[key] as { orderHint?: string } | undefined)?.orderHint && !/^\S* .*!$/.test(String(hint))) throw wrong('The order hint value does not have the correct format.')
+        }
+        const hintOf = (one: unknown) => String((one as { orderHint?: string }).orderHint ?? '')
+        Object.values(checklist).toSorted((a, b) => hintOf(a) < hintOf(b) ? -1 : hintOf(a) > hintOf(b) ? 1 : 0).forEach((one, at) => Object.assign(one as object, { orderHint: `85847${String(at).padStart(3, '0')}` }))
         const references = merged(details.references, c.body.references, /microsoft\.graph\.plannerExternalReference$/, 'references')
         // "The maximum … checklist items in a task" is 20, references 10
         if (Object.keys(checklist).length > 20) throw planner(403, 'MaximumChecklistItemsOnTask', 'The checklist property on the plannerTaskDetails resource contains too many values.')
@@ -275,6 +285,7 @@ export function createTasks(base: GraphBase): Area {
       { on: 'GET ~/todo/lists/{list}/tasks', ...TODO, run: c => base.list(c, listOf(c).tasks.map(entryShown), { context: 'todo/tasks', usual: 100 }) },
       { on: 'POST ~/todo/lists/{list}/tasks', person: ['Tasks.ReadWrite'], app: null, run: c => ({ status: 201, body: entryShown(makeTodo(listOf(c), c.body)) }) },
       { on: 'GET ~/todo/lists/{list}/tasks/{task}', ...TODO, run: c => base.one(c, entryShown(entryOf(c).entry)) },
+      { on: 'GET ~/todo/lists/{list}/tasks/{task}/linkedResources', ...TODO, run: c => base.list(c, (entryOf(c).entry.linked), { context: 'linkedResources' }) },
       { on: 'PATCH ~/todo/lists/{list}/tasks/{task}', person: ['Tasks.ReadWrite'], app: null, run(c) {
         const { entry } = entryOf(c)
         entry.fields = todoFields(c.body, entry.fields)
@@ -316,11 +327,11 @@ export function createTasks(base: GraphBase): Area {
   }
 }
 
-export const TASKS_FOLLOWS: readonly string[] = ['resources/planner-overview', 'planner-post-tasks', 'plannertask-update', 'plannertaskdetails-update', 'resources/todo-overview', 'todotasklist-post-tasks', 'todotask-update'].map(page => `${DOCS}/api/${page}`)
+export const TASKS_FOLLOWS: readonly string[] = ['resources/planner-overview', 'planner-post-tasks', 'plannertask-update', 'plannertaskdetails-update', 'resources/todo-overview', 'todotasklist-post-tasks', 'todotask-update', 'todotask-list-linkedresources'].map(page => `${DOCS}/api/${page}`)
 export const TASKS_REFUSALS: readonly Refusal[] = [
   { what: 'Planner: a change or a deletion without `If-Match`, or with one that no version ever had', answer: '412', document: `${DOCS}/api/resources/planner-overview#412-precondition-failed` },
   { what: 'Planner: a change of a field that another person changed since. Other fields are no trouble', answer: '409', document: `${DOCS}/api/resources/planner-overview#planner-resource-versioning` },
-  { what: 'Planner: a task without a plan or a title, a bucket of another plan, an assignment without its type, a start after the end', answer: '400', document: `${DOCS}/api/resources/planner-overview#common-planner-error-conditions` },
+  { what: 'Planner: a task without a plan or a title, a bucket of another plan, an assignment without its type, a start after the end, the place of a point that is no order hint', answer: '400', document: `${DOCS}/api/resources/planner-overview#common-planner-error-conditions` },
   { what: 'Planner: a plan of a group in which the person is not; a full plan; more than 20 people, 20 points or 10 links on a task', answer: '403, for a limit with its name such as MaximumTasksInProject', document: `${DOCS}/api/resources/planner-overview#403-forbidden` },
   { what: 'To Do: a task written by the app in its own name, or the list of another person', answer: '403', document: `${DOCS}/api/todotasklist-post-tasks` },
 ]

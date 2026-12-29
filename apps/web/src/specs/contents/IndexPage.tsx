@@ -21,6 +21,7 @@ import { NewSpecDialog } from '../components/NewSpecDialog'
 import { NothingFound } from '../help/NothingFound'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useDocumentNames } from '../hooks/useDocumentNames'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -38,6 +39,7 @@ import '../components/print-sheet.css'
 /** How much of the index shows: the parts, the documents of each spec, the main headings, all of them. */
 export type IndexDepth = 'parts' | 'documents' | 'main' | 'all'
 const DEPTHS: readonly IndexDepth[] = ['parts', 'documents', 'main', 'all']
+const AS_IT_OPENS = { depth: '', text: '' } as const
 /** Above this many documents the page starts with the documents, and reads headings when somebody asks for them. */
 const HEADINGS_AT_START = 120
 
@@ -103,8 +105,8 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const documentName = useDocumentNames()
   const { state, reload } = useContents(client, org.orgId, project.id)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
-  const [chosenDepth, setDepth] = useState<IndexDepth | null>(null)
-  const [text, setText] = useState('')
+  const [{ depth: chosenDepth, text }, setShown] = useChoicesInAddress<{ depth: IndexDepth | ''; text: string }>(AS_IT_OPENS, { depth: DEPTHS })
+  const look = (words: string) => setShown((now) => ({ ...now, text: words }))
   const contents = state.status === 'ready' ? state.contents : null
   const items = state.status === 'ready' ? state.items : null
   const folders = contents?.tree.folders
@@ -113,7 +115,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const nameOf = useCallback((kind: SpecDocKind) => t(DOCUMENT_NAME_KEYS[kind]), [t])
   const documents = useMemo(() => new Map(rows.flatMap((r) => (r.item ? [[r.key, documentsOf(org.slug, project.key, r.item, nameOf)] as const] : []))), [rows, org.slug, project.key, nameOf])
   const wanted = useMemo(() => [...documents.values()].flat(), [documents])
-  const depth = chosenDepth ?? (wanted.length > HEADINGS_AT_START ? 'documents' : 'main')
+  const depth = chosenDepth || (wanted.length > HEADINGS_AT_START ? 'documents' : 'main')
   const words = plain(text).split(/\s+/).filter(Boolean)
   const withHeadings = depth === 'main' || depth === 'all' || words.length > 0
   const headings = useHeadings(client, org.orgId, project.id, wanted, withHeadings)
@@ -211,11 +213,11 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
               <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
-                <ListSearch aria-label={t('specs.contents.index.filter')} placeholder={t('specs.contents.index.filter')} value={text} maxLength={200} onChange={(event) => setText(event.target.value)} data-index-filter="" />
+                <ListSearch aria-label={t('specs.contents.index.filter')} placeholder={t('specs.contents.index.filter')} value={text} maxLength={200} onChange={(event) => look(event.target.value)} data-index-filter="" />
               </div>
               <label className="flex items-center gap-2 text-label-sm">
                 <span className="font-medium">{t('specs.contents.index.depth')}</span>
-                <select value={depth} onChange={(event) => setDepth(event.target.value as IndexDepth)} className={`${SPECS_SELECT} h-9`} data-index-depth="">
+                <select value={depth} onChange={(event) => setShown((now) => ({ ...now, depth: event.target.value as IndexDepth }))} className={`${SPECS_SELECT} h-9`} data-index-depth="">
                   {DEPTHS.map((d) => <option key={d} value={d}>{t(DEPTH_KEYS[d])}</option>)}
                 </select>
               </label>
@@ -228,7 +230,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}
             </ol>
-            {words.length > 0 && shown.length === 0 && headings.left === 0 && (newScreens ? <NothingFound words={text} onClear={() => setText('')} /> : <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>)}
+            {words.length > 0 && shown.length === 0 && headings.left === 0 && (newScreens ? <NothingFound words={text} onClear={() => look('')} /> : <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>)}
           </>
         )}
       </section>

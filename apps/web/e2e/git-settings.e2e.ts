@@ -160,14 +160,31 @@ test('editors and viewers read the installations and repositories with no change
   await expect(installation(page, installed.account).getByRole('button', { name: en('web.settings.git.syncOf', { account: installed.account }) })).toBeVisible()
 })
 
-test('no installation yet: the owner is offered the install, an editor is told to ask an owner or admin', async ({ page, org, addMember, signInAs }) => {
+test('no installation yet: the owner is offered the install, or to ask the colleague who looks after the code', async ({ page, org, fakeGithub }) => {
   await page.goto(gitPage(org))
   await expect(page.locator('[data-git-empty]')).toContainText(en('cloud.github.installations.none'))
   await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
   await expectNoSeriousViolations(page)
+
+  // QAL-1: somebody else looks after the code: the panel that hands this step over is open, at the address of the colleague
+  await page.locator('[data-git-ask-colleague]').getByRole('link').click()
+  await expect(page.locator('[data-setup-step="git"]')).toBeVisible()
+  await expect(page.getByRole('heading', { name: en('web.setup.panel.title', { step: en('web.home.setup.git.name') }) })).toBeVisible()
+  await expect(page.getByLabel(en('web.setup.panel.email'))).toBeFocused()
+
+  // the page that waits shows what the colleague connected, once the person comes back to it, without a reload
+  await page.goBack()
+  await expect(page.locator('[data-git-ask-colleague]')).toBeVisible()
+  await fakeGithub.installApp(org)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('[data-git-empty]')).toHaveCount(0, { timeout: 20_000 })
+})
+
+test('no installation yet: an editor is told to ask an owner or admin, and is offered nothing', async ({ page, org, addMember, signInAs }) => {
   await addMember(org, 'editor@acme.test', 'editor')
   await signInAs(page, 'editor@acme.test', gitPage(org))
   await expect(page.locator('[data-git-empty]')).toContainText(en('web.settings.git.askAdmin'))
+  await expect(page.locator('[data-git-ask-colleague]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toHaveCount(0)
 })
 

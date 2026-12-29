@@ -17,7 +17,7 @@ export interface Said {
 
 export const areOpen = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'waiting' || tests?.last?.state === 'running'
 /** They have run again since the release was made, and passed with the model that the role has now: the next release can come. */
-export const havePassed = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'passed' && tests.last.asNow === true
+export const havePassed = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'passed' && tests.last.asNow === true && !tests.last.older
 /** Somebody can start them: they have to run again, nobody runs them now, and none have passed with this model yet. */
 export const canStart = (used: Pick<Used, 'tests'>): boolean => used.tests !== null && used.tests.again !== null && !areOpen(used) && !havePassed(used)
 
@@ -36,12 +36,17 @@ export function reportText({ t, language }: Texts, { tests }: Pick<Used, 'tests'
   const waits = (words: string, more: string | null = null): Said => ({ tone: 'waiting', words, more })
   if (again.why === 'no_report') return waits(t('models.used.again.noReport'))
   if (again.why === 'other_values') return waits(t('models.used.again.values', { day }))
+  if (again.why === 'levels') return waits(t('models.used.again.levels'))
   if (again.why === 'other_model') return waits(again.was === null ? t('models.used.again.without', { day }) : t('models.used.again.model', { day, was: visible(again.was) }))
   return waits(t('models.used.again.other'), again.message)
 }
 
+/** Why Studio does not listen to this Runtime. */
+const NOT_HEARD = { studio_off: 'models.used.refused.off', runtime_unknown: 'models.used.refused.unpaired', signature_invalid: 'models.used.refused.unpaired' } as const
+
 /** Why they did not run. Another word stands there with its sentence, or with itself. */
 const NOT_RUN: Readonly<Record<string, TextKey>> = {
+  ...NOT_HEARD,
   not_taken: 'models.used.notRun.notTaken', lost: 'models.used.notRun.lost', stopped: 'models.used.notRun.stopped',
   studio_away: 'models.used.refused.away', studio_too_old: 'models.used.refused.tooOld', package_unknown: 'models.used.refused.unknown', not_connected: 'models.used.studio.notConnected', no_place: 'models.used.refused.noPlace', tests_running: 'models.used.refused.running',
 }
@@ -57,6 +62,7 @@ export function lastText({ t, language }: Texts, last: LastTests, place: string,
     return { tone: 'bad', words: `${t('models.used.notRun', { at })}${words === '' ? '' : ` ${words}`}`, more: last.message ?? (words === '' ? last.why : null) }
   }
   const count = { right: last.right ?? 0, count: last.tests ?? 0, at, version: visible(last.version ?? '') }
+  if (last.older) return { tone: 'waiting', words: t('models.used.older', count), more: null }
   if (last.asNow === false) return { tone: 'waiting', words: t('models.used.before', count), more: null }
   if (last.state === 'failed') return { tone: 'bad', words: t('models.used.failed', count), more: null }
   return { tone: 'good', words: `${t('models.used.passed', count)} ${t(last.sameFiles ? 'models.used.passed.same' : 'models.used.passed.next', count)}`, more: null }
@@ -72,6 +78,7 @@ export function noStart({ studio, places }: ModelsOfArea['tests']): TextKey | nu
 
 /** What the Runtime calls it when it does not start them. */
 export const REFUSED: Readonly<Record<string, TextKey>> = {
+  ...NOT_HEARD,
   tests_running: 'models.used.refused.running', package_unknown: 'models.used.refused.unknown', no_place: 'models.used.refused.noPlace', studio_away: 'models.used.refused.away', studio_too_old: 'models.used.refused.tooOld',
   not_connected: 'models.used.studio.notConnected', not_taken: 'models.used.studio.notTaken', none: 'models.used.studio.none', for_tests: 'models.used.forTests',
 }

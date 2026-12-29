@@ -76,6 +76,22 @@ TALK_AREAS.push(...COUNT_AREAS)
 export const LETTER_AREA = 'talk-letter'
 TALK_AREAS.push(LETTER_AREA)
 
+/** Where a model makes pictures for the agent (FIL-6). "Draw 2 pictures of the way of a parcel": the words after "of" go to the model that draws. */
+export const DRAW_AREA = 'talk-drawing'
+TALK_AREAS.push(DRAW_AREA)
+
+const withDrawing = (): Parameters<typeof installedRelease>[1] => {
+  const { files, change } = withDamage()
+  return { files: files!, change: { ...change, 'agents/refunds.yaml': ['knows: [object:invoice]', 'write_files: { kinds: [picture] }\nknows: [object:invoice]'] } }
+}
+
+function drawingSays(said: string, answers: readonly string[]): Says | null {
+  const [, number, words] = /Draw (\d) pictures? of (.+)/.exec(said) ?? []
+  if (!number) return null
+  if (answers.length === 0) return { tool: 'make-picture', input: { name: 'Way of a parcel', words: words!, size: 'wide', number: Number(number) } }
+  return answers[0]!.includes('file-') ? (number === '1' ? 'Here it is.' : `Here are ${number} proposals. Which one do you like?`) : `I have no picture for you. ${answers[0]!.slice(0, 400)}`
+}
+
 const withWriting = (): Parameters<typeof installedRelease>[1] => {
   const { files, change } = withDamage()
   return { files: files!, change: { ...change, 'agents/refunds.yaml': ['knows: [object:invoice]', 'write_files: { kinds: [docx, xlsx], language: en }\nknows: [object:invoice]'] } }
@@ -119,6 +135,8 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
   }
   const counts = countingSays(said, answers)
   if (counts !== null) return counts
+  const draws = drawingSays(said, answers)
+  if (draws !== null) return draws
   const writes = writingSays(said, answers)
   if (writes !== null) return writes
   const refunds = [...said.matchAll(/([\d.]+) back for (INV-[\w-]*\w)/g)].map(([, amount, invoiceId]) => ({ amount: amount!, invoiceId: invoiceId! }))
@@ -140,6 +158,9 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
   return 'We are open until six.'
 }
 
+/** The model that makes pictures, over a connection of the bench. */
+export const DRAWS = 'picture: { connection: drawing, model: made-up-image-1, pictures: { price: "0.05" } }'
+
 export class TalkDesk {
   readonly world = new HelpdeskWorld()
   private readonly areas = new Set<string>()
@@ -149,9 +170,9 @@ export class TalkDesk {
   }
 
   /** What stands in the settings about the models of such an area. */
-  models(): string {
+  models(area = ''): string {
     const model = (name: string): string => `{ connection: help-desk, model: ${name}, prices: { input: '3.00', output: '15.00' } }`
-    return `{ main: ${model('made-up')}, reserve: ${model('made-up-too')} }`
+    return `{ main: ${model('made-up')}, reserve: ${model('made-up-too')}${area === DRAW_AREA ? `, ${DRAWS}` : ''} }`
   }
 
   get connection(): string {
@@ -167,6 +188,7 @@ export class TalkDesk {
       return void (await helpdeskIn(program, withCalculating(), area))
     }
     if (area === LETTER_AREA) return void (await helpdeskIn(program, withWriting(), area))
+    if (area === DRAW_AREA) return void (await helpdeskIn(program, withDrawing(), area))
     const { files, change } = withDamage()
     await helpdeskIn(program, { files: new Map([...files!, ...(isTwo ? ([['agents/letters.yaml', new TextEncoder().encode(LETTERS)]] as const) : [])]), change: change! }, area)
     if (!withForms) return

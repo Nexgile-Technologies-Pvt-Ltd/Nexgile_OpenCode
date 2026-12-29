@@ -26,7 +26,7 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(6)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(7)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
@@ -51,11 +51,12 @@ describe('what an entry says', () => {
     expect(said('object', example('sales/order.yaml').content)).toMatchSnapshot()
     expect(said('number', example('sales/turnover.yaml').content)).toMatchSnapshot()
     expect(said('number', example('sales/orders-on-time.yaml').content)).toMatchSnapshot()
+    expect(said('example', example('sales/turnover-by-region.yaml').content)).toMatchSnapshot()
   })
 
   test('a draft can hold anything in any field, and the page still says it', () => {
     const odd: unknown[] = [null, '', 'text', 0, -5, true, [], {}, [null], [[]], { rows: null }, { rows: [null, 1, {}] }, { properties: null }, { properties: { a: null } }, { object: 5, fields: 'x' }, { from: {}, until: [] }, 'größe 退款 المبلغ 🙂', '\u202e', '${', '{{t}}', '$t(common.cancel)']
-    const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'questions', 'formula', 'where', 'unit', 'day', 'also', 'known', 'something_new']
+    const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'questions', 'formula', 'where', 'unit', 'day', 'also', 'known', 'question', 'query', 'something_new']
     for (const kind of STUDIO_MAP_KINDS) {
       for (const value of odd) {
         const rows = rowsOf(t, kind, { id: 'a', title: 'A', ...Object.fromEntries(fields.map((field) => [field, value])) })

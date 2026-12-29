@@ -6,7 +6,7 @@ import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import { BudgetDesk, type BudgetDeskOptions, type Budgets, OF_STUDIO } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { dearestOf, dollarsFor, everyModel, isRoleOfSearch, type ModelsOfArea, mostTokensOf, pricesFor } from '@nexgile/agent-runtime/models'
+import { dearestOf, dollarsFor, everyModel, type ModelsOfArea, mostTokensOf, pricesFor, writesTexts } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -50,7 +50,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     const found: ModelsOfArea = {}
     const connections = areaSettings.of(area, 'modelConnections')
     for (const [role, choice] of Object.entries(areaSettings.of(area, 'models'))) {
-      if (isRoleOfSearch(role)) continue
+      if (!writesTexts(role, choice)) continue
       found[role] = await Promise.all(everyModel(choice).map(async (one) => {
         const { listed, prices } = await pricesFor(connections[one.connection]!, one)
         return { prices, contextTokens: one.contextTokens ?? listed?.contextTokens ?? null, outputTokens: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null }

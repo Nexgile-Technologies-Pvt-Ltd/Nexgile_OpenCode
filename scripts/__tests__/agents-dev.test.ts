@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
+import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
 import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
@@ -32,6 +33,7 @@ import {
   PG_DIR_VARIABLE,
   portTaken,
   postgresProblem,
+  PROGRAMS_AUDIENCE,
   runAgentsDev,
   RELEASE_KEY_FILE,
   RELEASES_FOLDER,
@@ -181,7 +183,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4167, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4167, documents: 4172, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -226,11 +228,11 @@ describe('the ports', () => {
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, web: 4258, warehouses: 4260, website: 4266, indexes: 4267, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, web: 4258, warehouses: 4260, website: 4266, indexes: 4267, documents: 4272, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -380,9 +382,11 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/searches\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/searches\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
+    // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
+    expect(readFileSync(join(ROOT, 'infra/dev/fake-document-company/connections.ts'), 'utf8')).not.toMatch(/\bimport\b/)
     // The file with staging's settings is named in a comment only: nothing reads it
     const code = readFileSync(join(ROOT, 'scripts/agents-dev.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     expect(code).not.toContain('staging-db')
@@ -726,7 +730,7 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4167, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4167, documents: 4172, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
@@ -792,7 +796,7 @@ describe('the settings that the Runtime gets', () => {
     ])
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
-    const secretsWith = (features: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas[0]!.connections.flatMap(({ secret }) => (secret === null ? [] : [(secret as { env: string }).env])).sort()
+    const secretsWith = (features: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas[0]!.connections.flatMap(({ secret }) => (secret !== null && 'env' in secret ? [secret.env as string] : [])).sort()
     expect(secretsWith(['knowledge', 'web'])).toEqual(Object.keys(CONNECTION_SECRETS).sort())
     // the sign-in of the made-up website is there with the website only, and the key of the search with the made-up web
     expect(secretsWith([])).toEqual(Object.keys(CONNECTION_SECRETS).filter((name) => name !== 'AGENTS_HELP_PASSWORD' && name !== 'AGENTS_WEB_KEY').sort())
@@ -806,11 +810,29 @@ describe('the settings that the Runtime gets', () => {
     expect(read(runtimeSettings(ports, 'a-client')).network).toMatchObject({ otherProxies: [], certificates: [] })
   })
 
+  test('with --features=knowledge the document systems are the made-up ones, reached with their real names, and the area finance has an account in each', () => {
+    const settings = read(runtimeSettings({ ...ports, documents: 4272 }, 'a-client', null, ['knowledge']))
+    expect(settings.network).toMatchObject({ otherProxies: [{ hosts: [...COMPANY_HOSTS], proxy: 'http://127.0.0.1:4272' }], certificates: [expect.stringMatching(/agents-documents[/\\]authority\.pem$/)] })
+    const found = settings.areas[0]!.connections.filter(({ kind }) => kind === 'document_system')
+    expect(found.map(({ name, settings: of, secret }) => [name, of, secret])).toEqual(Object.entries(COMPANY_CONNECTIONS).map(([name, { settings: of, file }]) => [name, of, { file: expect.stringMatching(new RegExp(`agents-documents[/\\\\]${file.replace('.', '\\.')}$`)) }]))
+    // beside the made-up web, which has a way and an authority of its own
+    const both = read(runtimeSettings(ports, 'a-client', null, ['knowledge', 'web'])).network
+    expect([both.otherProxies.map(({ proxy }) => proxy), both.certificates.length]).toEqual([['http://127.0.0.1:4158', 'http://127.0.0.1:4172'], 2])
+  })
+
   test('with --features new parts are on in one area, and without it in none', () => {
     const featuresIn = (features?: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas.map((area) => area.features)
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
+  })
+
+  test('programs of others get a token of the development sign-in with --features=a2a only, and both areas are for tests', () => {
+    const { signIn, areas } = read(runtimeSettings(ports, 'a-client', null, ['a2a']))
+    expect(signIn.programs).toMatchObject({ audience: PROGRAMS_AUDIENCE, scopes: ['agents.ask'] })
+    expect(runtimeSettings(ports, 'a-client')).not.toContain(PROGRAMS_AUDIENCE)
+    // so that a package can be tried in both without a test report
+    expect(areas.map(({ id, forTests }) => [id, forTests])).toEqual([['finance', true], ['support', true]])
   })
 
   test('with the channels the area finance has a bot in each made-up chat program, and the area support has none', () => {

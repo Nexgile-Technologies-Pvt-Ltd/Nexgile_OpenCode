@@ -264,7 +264,7 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
         {t('problems.times', { count, at: times.moment(lastAt) })} {count > 1 && t('problems.first', { at: times.moment(firstAt) })} {notedAt !== null && t('problems.seenAt', { at: times.moment(notedAt) })}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
-        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts)}>{t(page.text)}</Go>}
+        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts) + (page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
         {notedAt === null && mayNote(area.roles) && (
           <Button disabled={state === 'sends'} onClick={() => void note()}>
             {t('problems.note')}

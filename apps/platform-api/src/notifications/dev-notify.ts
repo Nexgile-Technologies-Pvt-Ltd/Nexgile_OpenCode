@@ -91,6 +91,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
+    case 'ai.connection_failing':
+      return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
     case 'sso.domain_lapsed':
       return { domainId: crypto.randomUUID(), domain: 'acme.test', missingSince: at(-7 * day) }
     case 'sso.certificate_expiring':
@@ -260,6 +262,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.member.added':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', projectName: 'Nexgile', role: 'editor', actorName: 'A development member' }
+    case 'specs.document.shared':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), title: 'Demo: Requirements', role: 'viewer', actorName: 'A development member' }
     case 'specs.programme.joined':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', programmeId: crypto.randomUUID(), programme: 'Demo programme' }
     case 'specs.programme.week_sent':

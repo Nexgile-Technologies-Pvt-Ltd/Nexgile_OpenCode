@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DECISION_REFUSALS, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDifference, OldSpecFileDecision, OldSpecsOfRule, type OldSpecKindCounts } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { kinds } from '../../old-system/__tests__/fixtures'
-import { barsOf, bugNumber, countsOf, differencesProblem, mayChoose, nameOfDifference, placeOf, quoteWords, reasonFault } from '../differences-model'
+import { barsOf, bugNumber, countsOf, differencesProblem, mayChoose, nameOfDifference, placeOf, placesOfTwins, quoteWords, reasonFault } from '../differences-model'
 import { DifferenceRow, Said } from '../Differences'
+import { DifferencesFilter } from '../DifferencesFilter'
 import { FileDecisionList } from '../FileDecisions'
 import { KindBars } from '../KindBars'
 import { leftWords, oldSpecsSearch, readOldSpecsQuery } from '../model'
@@ -85,7 +86,7 @@ describe('both sides', () => {
   test('the code with its lines, the handbook with the kind, the chapter, the page, the year and what it says nothing about', () => {
     const html = sides(difference())
     const text = textOf(html)
-    for (const words of ['In the code', 'A policy that was unpaid for 60 days ends.', 'cobol/PCLM120.cbl, lines 482 to 486', 'In the handbook', 'Another number', 'After 90 days without payment the policy ends.', 'Handbook › Chapter 7, page 41, from 2009', 'handbook-1.pdf', 'Says nothing about the age of the customer']) expect(text).toContain(words)
+    for (const words of ['In the code', 'A policy that was unpaid for 60 days ends.', 'cobol/PCLM120.cbl, lines 482 to 486', 'In the handbook', 'Another number', 'After 90 days without payment the policy ends.', 'Handbook › Chapter 7, page 41, from 2009', 'handbook-1.pdf', 'As the agent read it, this says nothing about the age of the customer']) expect(text).toContain(words)
     expect(html).toContain('rel="noopener noreferrer nofollow"')
     expect(html).toContain('/o/acme/specs/NEX/features/lapse')
     expect(text).not.toMatch(RAW_KEY)
@@ -161,6 +162,25 @@ describe('a difference in the list', () => {
     expect(row(difference())).not.toContain('disabled=""')
     expect(mayChoose(difference({ handbook: null }))).toBe(true)
   })
+  test('a press on the question chooses it, for who may choose it', () => {
+    const html = row(difference())
+    expect(html).toContain(`<label for="${/<input id="([^"]+)"/.exec(html)![1]}"`)
+    expect(row(difference(), null)).not.toContain('<label')
+  })
+  test('two with one question are told apart by where they stand, in the box too; one alone has only its question', () => {
+    const [first, second, other] = [difference(), difference({ id: id(20), handbook: { ...difference().handbook!, files: [file(2, { headingPath: ['Rates'], page: 7 })] } }), difference({ id: id(21), title: 'Another question?' })]
+    const places = placesOfTwins([first, second, other], t)
+    expect([...places]).toEqual([
+      [first.id, 'handbook-1.pdf, Handbook › Chapter 7, page 41, from 2009 · Lapse, Lapse'],
+      [second.id, 'handbook-2.pdf, Rates, page 7, from 2009 · Lapse, Lapse'],
+    ])
+    expect(placesOfTwins([first, other], t).size).toBe(0)
+    // of a file that is not for the reader: the document of today alone
+    expect(placesOfTwins([first, difference({ id: id(22), handbook: { hidden: true, quote: null, silent: null, files: [] } })], t).get(id(22))).toBe('Lapse, Lapse')
+    const html = render(<ul><DifferenceRow difference={second} place={places.get(second.id)} at={at} chosen={false} busy={false} onChoose={() => {}} /></ul>)
+    expect(html).toContain('aria-label="Choose: After how many days without payment does a policy end? (handbook-2.pdf, Rates, page 7')
+    expect(textOf(html)).toContain('handbook-2.pdf, Rates, page 7, from 2009 · Lapse, Lapse')
+  })
   test('is called by its question, else by the words of a side, cut where they are long', () => {
     expect(nameOfDifference(difference(), t)).toBe('After how many days without payment does a policy end?')
     expect(nameOfDifference(difference({ title: null }), t)).toBe('After 90 days without payment the policy ends.')
@@ -172,6 +192,42 @@ describe('a difference in the list', () => {
   test('says its largest amount, and nothing where none is known', () => {
     expect(textOf(row(difference({ amount: 10_000 })))).toContain('Largest amount: 10,000')
     for (const amount of [null, 0]) expect(row(difference({ amount }))).not.toContain('data-old-difference-amount')
+  })
+})
+
+describe('to find some of many', () => {
+  const ofToday = (n: number, title: string, count: number, specTitle: string | null = null) => ({ document: { id: id(n), kind: 'feature' as const, name: `d-${n}`, title, specSlug: null, specTitle }, count })
+  const documents = [ofToday(2, 'Lapse', 1_204), ofToday(4, 'Requirements', 3, 'Rates'), { document: null, count: 7 }]
+  const filter = (over: object = {}, found: number | null = null, of: Parameters<typeof DifferencesFilter>[0]['documents'] = documents) =>
+    render(<DifferencesFilter filter={{ words: null, document: null, set: () => {}, hrefOf: () => '/p', ...over }} documents={of} found={found} />)
+  test('a box for words and the documents of today with their numbers, also what is about none', () => {
+    const html = filter()
+    expect([...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]])).toEqual([['', 'All documents'], [id(2), 'Lapse (1,204)'], [id(4), 'Rates, Requirements (3)'], ['none', 'About no document (7)']])
+    expect(html).toContain('Find a difference')
+    expect(html).not.toContain('data-old-differences-clear')
+    expect(textOf(html)).not.toMatch(RAW_KEY)
+  })
+  test('one document is no choice, but the one that was chosen stays in sight when nothing is left of it', () => {
+    expect(filter({}, null, documents.slice(0, 1))).not.toContain('<select')
+    const html = filter({ document: id(9) }, 0)
+    expect(html).toContain(`<option value="${id(9)}" selected="">The chosen document</option>`)
+    expect(textOf(html)).toContain('0 differences found')
+  })
+  test('how many were found, and a way back to all', () => {
+    const html = filter({ words: 'notice' }, 1)
+    expect(html).toContain('value="notice"')
+    expect(textOf(html)).toContain('1 difference found')
+    expect(textOf(html)).toContain('Show all')
+    // while it is read, no number of the list before
+    expect(textOf(filter({ words: 'notice' }))).not.toContain('found')
+  })
+  test('the words stand in the address, for these lists alone, and no longer than the server takes', () => {
+    expect(readOldSpecsQuery(`?show=differs&q=%20notice%20&document=${id(8).toUpperCase()}`)).toMatchObject({ words: 'notice', document: id(8) })
+    expect(readOldSpecsQuery('?show=differs&document=none')).toMatchObject({ words: null, document: 'none' })
+    expect(readOldSpecsQuery('?show=differs&q=%20&document=x')).toMatchObject({ words: null, document: null })
+    expect(readOldSpecsQuery('?show=files&q=notice&document=none')).toMatchObject({ words: null, document: null })
+    expect(readOldSpecsQuery(`?show=differs&q=${'x'.repeat(500)}`).words).toHaveLength(200)
+    expect(oldSpecsSearch({ show: 'differs', words: 'a & b' }, '?q=old&document=none')).toBe('?q=a+%26+b&show=differs')
   })
 })
 

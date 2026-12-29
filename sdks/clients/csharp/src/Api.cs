@@ -1,0 +1,1076 @@
+// Written by scripts/agent-clients.ts from docs/agents/runtime-openapi.json. Do not change it by hand: run `bun run agents:clients`.
+#nullable enable
+// a shape has the name that it has everywhere
+#pragma warning disable CA1716
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Nexgile.Runtime.Shapes;
+
+internal static class Api
+{
+    /// <summary>Each route that a program may call: its name, its method and its address.</summary>
+    internal const string Routes = """
+        me.get GET /api/v1/me
+        area.get GET /api/v1/areas/{area}
+        connections.list GET /api/v1/areas/{area}/connections
+        connections.forms GET /api/v1/areas/{area}/connection-forms
+        connections.get GET /api/v1/areas/{area}/connections/{connection}
+        connections.test POST /api/v1/areas/{area}/connections/{connection}/test
+        connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
+        connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
+        other_agents.list GET /api/v1/areas/{area}/other-agents
+        other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
+        asked.list GET /api/v1/areas/{area}/asked
+        asked.card GET /api/v1/areas/{area}/asked/card
+        channels.list GET /api/v1/areas/{area}/channels
+        channel_links.list GET /api/v1/areas/{area}/channel-links
+        channels.get GET /api/v1/areas/{area}/channels/{channel}
+        channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
+        people.list GET /api/v1/areas/{area}/people
+        people.roles GET /api/v1/areas/{area}/roles
+        people.role_times GET /api/v1/areas/{area}/role-times
+        access_keys.list GET /api/v1/areas/{area}/access-keys
+        identities.list GET /api/v1/areas/{area}/identities
+        agents.list GET /api/v1/areas/{area}/agents
+        agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
+        costs.list GET /api/v1/areas/{area}/costs
+        budgets.list GET /api/v1/areas/{area}/budgets
+        alerts.list GET /api/v1/areas/{area}/alerts
+        alerts.told GET /api/v1/areas/{area}/told-alerts
+        alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
+        usage.get GET /api/v1/areas/{area}/usage
+        quality.list GET /api/v1/areas/{area}/quality
+        quality.days GET /api/v1/areas/{area}/quality/days
+        quality.runs GET /api/v1/areas/{area}/quality/runs
+        quality.choices GET /api/v1/areas/{area}/quality/choices
+        quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+        case_tests.list GET /api/v1/areas/{area}/case-tests
+        case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        releases.list GET /api/v1/areas/{area}/releases
+        releases.install POST /api/v1/areas/{area}/releases
+        releases.get GET /api/v1/areas/{area}/releases/{release}
+        releases.report GET /api/v1/areas/{area}/releases/{release}/report
+        releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+        releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
+        releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
+        releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
+        runs.failed GET /api/v1/areas/{area}/runs/failed
+        troubles.list GET /api/v1/areas/{area}/troubles
+        stops.list GET /api/v1/areas/{area}/stops
+        stops.set POST /api/v1/areas/{area}/stops
+        stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+        recovery.get GET /api/v1/areas/{area}/recovery
+        organization_rules.get GET /api/v1/areas/{area}/organization-rules
+        studio.releases GET /api/v1/areas/{area}/studio/releases
+        studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
+        sources.list_changes GET /api/v1/areas/{area}/source-changes
+        sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+        knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
+        knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
+        knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}
+        knowledge_bases.set PATCH /api/v1/areas/{area}/knowledge-bases/{base}
+        knowledge_bases.delete DELETE /api/v1/areas/{area}/knowledge-bases/{base}
+        knowledge_bases.choices GET /api/v1/areas/{area}/knowledge-base-choices
+        knowledge_bases.documents GET /api/v1/areas/{area}/knowledge-bases/{base}/documents
+        knowledge_bases.put_document PUT /api/v1/areas/{area}/knowledge-bases/{base}/documents
+        knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
+        knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
+        knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+        knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
+        knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
+        knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+        knowledge_bases.drop_file DELETE /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+        knowledge_bases.change POST /api/v1/areas/{area}/knowledge-bases/{base}/changes
+        knowledge_bases.changes GET /api/v1/areas/{area}/knowledge-bases/{base}/changes
+        knowledge_bases.get_change GET /api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}
+        knowledge_bases.unreadable GET /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+        knowledge_bases.forget_unreadable DELETE /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+        knowledge_bases.versions GET /api/v1/areas/{area}/knowledge-bases/{base}/versions
+        knowledge_bases.compare GET /api/v1/areas/{area}/knowledge-bases/{base}/compare
+        knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdraw
+        knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
+        knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
+        knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
+        knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
+        knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
+        knowledge_bases.set_question PATCH /api/v1/areas/{area}/knowledge-bases/{base}/questions/{question}
+        knowledge_bases.remove_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/remove
+        knowledge_bases.bring_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+        knowledge_bases.questions_file GET /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+        knowledge_bases.draft_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+        knowledge_bases.stop_drafting DELETE /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+        knowledge_bases.measured GET /api/v1/areas/{area}/knowledge-bases/{base}/measured
+        knowledge_bases.compare_settings PUT /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared
+        knowledge_bases.compare_no_more DELETE /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared/{key}
+        knowledge_bases.measurements GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+        knowledge_bases.measure POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+        knowledge_bases.measurement GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}
+        knowledge_bases.stop_measuring POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/stop
+        knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
+        knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
+        knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+        knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
+        knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+        knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+        knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+        knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+        knowledge_bases.read_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/read
+        knowledge_bases.pause_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pause
+        knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/resume
+        knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
+        knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
+        knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+        memory.list GET /api/v1/areas/{area}/memory
+        memory.find GET /api/v1/areas/{area}/memory-found
+        memory.get GET /api/v1/areas/{area}/memory/{memory}
+        memory.growth GET /api/v1/areas/{area}/memory-growth
+        memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory.proposals GET /api/v1/areas/{area}/memory-proposals
+        memory.service GET /api/v1/areas/{area}/memory-service
+        memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
+        kept.list GET /api/v1/areas/{area}/kept
+        kept.get GET /api/v1/areas/{area}/kept/{kept}
+        kept.look POST /api/v1/areas/{area}/kept/{kept}/look
+        box.get GET /api/v1/areas/{area}/box
+        settings.list GET /api/v1/areas/{area}/settings
+        settings.changes GET /api/v1/areas/{area}/settings/changes
+        settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
+        settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        models.list GET /api/v1/areas/{area}/models
+        models.places_to_try GET /api/v1/areas/{area}/models/try
+        models.catalogue GET /api/v1/areas/{area}/models/catalogue
+        models.test POST /api/v1/areas/{area}/models/test
+        models.run_tests POST /api/v1/areas/{area}/models/release-tests
+        models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
+        models.connection GET /api/v1/areas/{area}/models/connections/{connection}
+        checks.test POST /api/v1/areas/{area}/checks/{check}/test
+        tools.list_changes GET /api/v1/areas/{area}/tool-changes
+        tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
+        starts.list GET /api/v1/areas/{area}/starts
+        starts.form GET /api/v1/areas/{area}/starts/{start}/form
+        runs.start POST /api/v1/areas/{area}/workflows/{workflow}/runs
+        runs.start_with_files POST /api/v1/areas/{area}/workflows/{workflow}/runs/with-files
+        events.tell POST /api/v1/areas/{area}/events
+        events.follow GET /api/v1/areas/{area}/events
+        schedules.list GET /api/v1/areas/{area}/schedules
+        schedules.choices GET /api/v1/areas/{area}/schedules/choices
+        schedules.look POST /api/v1/areas/{area}/schedules/look
+        schedules.get GET /api/v1/areas/{area}/schedules/{schedule}
+        schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
+        schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
+        schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
+        schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+        files.list GET /api/v1/areas/{area}/files
+        files.begin POST /api/v1/areas/{area}/files
+        files.space GET /api/v1/areas/{area}/files-space
+        holds.list GET /api/v1/areas/{area}/holds
+        event_addresses.list GET /api/v1/areas/{area}/event-addresses
+        event_addresses.choices GET /api/v1/areas/{area}/event-addresses/choices
+        event_addresses.look POST /api/v1/areas/{area}/event-addresses/look
+        event_addresses.get GET /api/v1/areas/{area}/event-addresses/{address}
+        event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}/example
+        event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
+        event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
+        event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+        files.go_on PATCH /api/v1/areas/{area}/files/{file}
+        files.drop DELETE /api/v1/areas/{area}/files/{file}
+        files.get GET /api/v1/areas/{area}/files/{file}
+        files.content GET /api/v1/areas/{area}/files/{file}/content
+        runs.files GET /api/v1/areas/{area}/runs/{run}/files
+        files.pages GET /api/v1/areas/{area}/files/{file}/pages
+        files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
+        files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
+        files.table GET /api/v1/areas/{area}/files/{file}/table
+        files.versions GET /api/v1/areas/{area}/files/{file}/versions
+        files.lines GET /api/v1/areas/{area}/files/{file}/lines
+        files.compare GET /api/v1/areas/{area}/files/{file}/compare
+        conversations.all GET /api/v1/areas/{area}/all-conversations
+        runs.list GET /api/v1/areas/{area}/runs
+        runs.get GET /api/v1/areas/{area}/runs/{run}
+        runs.events GET /api/v1/areas/{area}/runs/{run}/events
+        runs.agents GET /api/v1/areas/{area}/runs/{run}/agents
+        runs.check GET /api/v1/areas/{area}/runs/{run}/check
+        runs.export GET /api/v1/areas/{area}/runs/{run}/export
+        runs.numbers GET /api/v1/areas/{area}/runs/numbers
+        runs.uses GET /api/v1/areas/{area}/runs/uses
+        runs.choices GET /api/v1/areas/{area}/runs/choices
+        runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
+        runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
+        runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
+        outside_rules.get GET /api/v1/areas/{area}/outside
+        webhooks.list GET /api/v1/areas/{area}/webhooks
+        webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        telemetry.content GET /api/v1/areas/{area}/telemetry/content
+        worker.next POST /api/v1/worker/next
+        worker.alive POST /api/v1/worker/calls/{ticket}/alive
+        worker.result POST /api/v1/worker/calls/{ticket}/result
+        worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
+        worker.hand_over POST /api/v1/worker/calls/{ticket}/files
+        workers.list GET /api/v1/areas/{area}/workers
+        door.mcp POST /api/v1/door/mcp
+        """;
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
+public sealed record MeAreasSees
+{
+    [JsonPropertyName("starts")] public bool Starts { get; init; }
+    [JsonPropertyName("runs")] public bool Runs { get; init; }
+    [JsonPropertyName("bases")] public bool? Bases { get; init; }
+    [JsonPropertyName("alerts")] public bool? Alerts { get; init; }
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
+public sealed record MeAreas
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
+    [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
+    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web</summary>
+    [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
+public sealed record Me
+{
+    /// <summary>person, access_key</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("email")] public string? Email { get; init; }
+    [JsonPropertyName("areas")] public IReadOnlyList<MeAreas> Areas { get; init; } = null!;
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("development")] public bool Development { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoLimit
+{
+    [JsonPropertyName("atOnce")] public long? AtOnce { get; init; }
+    [JsonPropertyName("perHour")] public long? PerHour { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoLine
+{
+    [JsonPropertyName("waiting")] public long Waiting { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoEvent
+{
+    [JsonPropertyName("address")] public string Address { get; init; } = null!;
+    /// <summary>signature, access_key</summary>
+    [JsonPropertyName("proof")] public string Proof { get; init; } = null!;
+    [JsonPropertyName("hasSecret")] public bool HasSecret { get; init; }
+    /// <summary>standard, github, gitlab, stripe, shopify, slack, jira, salesforce, graph, hmac, header, basic, certificate</summary>
+    [JsonPropertyName("form")] public string? Form { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoSchedule
+{
+    [JsonPropertyName("cron")] public string Cron { get; init; } = null!;
+    [JsonPropertyName("timeZone")] public string TimeZone { get; init; } = null!;
+    [JsonPropertyName("isNeverLate")] public bool IsNeverLate { get; init; }
+    [JsonPropertyName("nextAt")] public DateTimeOffset? NextAt { get; init; }
+    [JsonPropertyName("lastAt")] public DateTimeOffset? LastAt { get; init; }
+    [JsonPropertyName("pausedAt")] public DateTimeOffset? PausedAt { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoAppWhat
+{
+    [JsonPropertyName("en")] public string En { get; init; } = null!;
+    [JsonPropertyName("de")] public string De { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoAppProblem
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoAppEvents
+{
+    [JsonPropertyName("address")] public string Address { get; init; } = null!;
+    [JsonPropertyName("page")] public string? Page { get; init; }
+    [JsonPropertyName("hasSecret")] public bool HasSecret { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoApp
+{
+    [JsonPropertyName("connection")] public string Connection { get; init; } = null!;
+    [JsonPropertyName("app")] public string App { get; init; } = null!;
+    [JsonPropertyName("system")] public string System { get; init; } = null!;
+    [JsonPropertyName("start")] public string Start { get; init; } = null!;
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("what")] public StartInfoAppWhat? What { get; init; }
+    [JsonPropertyName("everySeconds")] public long EverySeconds { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset? Since { get; init; }
+    [JsonPropertyName("askedAt")] public DateTimeOffset? AskedAt { get; init; }
+    [JsonPropertyName("eventAt")] public DateTimeOffset? EventAt { get; init; }
+    [JsonPropertyName("problem")] public StartInfoAppProblem? Problem { get; init; }
+    [JsonPropertyName("events")] public StartInfoAppEvents? Events { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfo
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    [JsonPropertyName("workflowTitle")] public string? WorkflowTitle { get; init; }
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    /// <summary>manual, api, event, app, schedule</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("openTo")] public IReadOnlyList<string> OpenTo { get; init; } = null!;
+    [JsonPropertyName("isForYou")] public bool IsForYou { get; init; }
+    [JsonPropertyName("limit")] public StartInfoLimit Limit { get; init; } = null!;
+    [JsonPropertyName("line")] public StartInfoLine? Line { get; init; }
+    [JsonPropertyName("event")] public StartInfoEvent? Event { get; init; }
+    [JsonPropertyName("schedule")] public StartInfoSchedule? Schedule { get; init; }
+    [JsonPropertyName("app")] public StartInfoApp? App { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
+public sealed record Starts
+{
+    [JsonPropertyName("starts")] public IReadOnlyList<StartInfo> StartsValue { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPersonConnections
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPersonLimits
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPersonQuestions
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPerson
+{
+    [JsonPropertyName("connections")] public IReadOnlyList<StartFormNeedsPersonConnections> Connections { get; init; } = null!;
+    [JsonPropertyName("limits")] public IReadOnlyList<StartFormNeedsPersonLimits> Limits { get; init; } = null!;
+    [JsonPropertyName("questions")] public IReadOnlyList<StartFormNeedsPersonQuestions>? Questions { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormFiles
+{
+    [JsonPropertyName("most")] public long Most { get; init; }
+    [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormExamples
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartForm
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    /// <summary>manual, api, event, app, schedule</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("packageTitle")] public string PackageTitle { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    [JsonPropertyName("workflowTitle")] public string WorkflowTitle { get; init; } = null!;
+    [JsonPropertyName("description")] public string? Description { get; init; }
+    [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("needsPerson")] public StartFormNeedsPerson? NeedsPerson { get; init; }
+    [JsonPropertyName("isInYourName")] public bool IsInYourName { get; init; }
+    [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }
+    [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartRequestWebhook
+{
+    [JsonPropertyName("address")] public string Address { get; init; } = null!;
+    /// <summary>run.done, run.failed, run.waits, approval.decided</summary>
+    [JsonPropertyName("events")] public IReadOnlyList<string>? Events { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartRequest
+{
+    [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("package")] public string? Package { get; init; }
+    [JsonPropertyName("trigger")] public string? Trigger { get; init; }
+    [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
+    [JsonPropertyName("trial")] public bool? Trial { get; init; }
+    [JsonPropertyName("webhook")] public StartRequestWebhook? Webhook { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartedWaitsFor
+{
+    /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
+    [JsonPropertyName("for")] public string For { get; init; } = null!;
+    [JsonPropertyName("package")] public string? Package { get; init; }
+    [JsonPropertyName("agent")] public string? Agent { get; init; }
+    [JsonPropertyName("unit")] public string? Unit { get; init; }
+    /// <summary>day, week, month</summary>
+    [JsonPropertyName("per")] public string Per { get; init; } = null!;
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
+public sealed record Started
+{
+    [JsonPropertyName("runId")] public string RunId { get; init; } = null!;
+    [JsonPropertyName("isNew")] public bool IsNew { get; init; }
+    [JsonPropertyName("waitsFor")] public StartedWaitsFor? WaitsFor { get; init; }
+    [JsonPropertyName("callsWebhook")] public bool? CallsWebhook { get; init; }
+}
+
+/// <summary>Of <c>events.tell</c>.</summary>
+public sealed record TellRequest
+{
+    [JsonPropertyName("event")] public string Event { get; init; } = null!;
+    [JsonPropertyName("key")] public string Key { get; init; } = null!;
+    [JsonPropertyName("value")] public IReadOnlyDictionary<string, JsonElement>? Value { get; init; }
+}
+
+/// <summary>Of <c>events.tell</c>.</summary>
+public sealed record Told
+{
+    [JsonPropertyName("heard")] public decimal Heard { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoMadeByDrawn
+{
+    [JsonPropertyName("model")] public string Model { get; init; } = null!;
+    [JsonPropertyName("width")] public long Width { get; init; }
+    [JsonPropertyName("height")] public long Height { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoMadeBy
+{
+    [JsonPropertyName("agent")] public string? Agent { get; init; }
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("template")] public string? Template { get; init; }
+    [JsonPropertyName("drawn")] public FileInfoMadeByDrawn? Drawn { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoProblem
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoWrittenHolds
+{
+    /// <summary>pages, sheets, rows, slides</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoWritten
+{
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("newer")] public string? Newer { get; init; }
+    [JsonPropertyName("madeFrom")] public string? MadeFrom { get; init; }
+    [JsonPropertyName("holds")] public IReadOnlyList<FileInfoWrittenHolds>? Holds { get; init; }
+    [JsonPropertyName("standsIn")] public bool StandsIn { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoReadHolds
+{
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoReadNoticed
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoRead
+{
+    [JsonPropertyName("why")] public string? Why { get; init; }
+    [JsonPropertyName("holds")] public IReadOnlyList<FileInfoReadHolds> Holds { get; init; } = null!;
+    [JsonPropertyName("noticed")] public IReadOnlyList<FileInfoReadNoticed> Noticed { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoRecognised
+{
+    [JsonPropertyName("pages")] public long Pages { get; init; }
+    [JsonPropertyName("words")] public long Words { get; init; }
+    [JsonPropertyName("unsure")] public long Unsure { get; init; }
+    [JsonPropertyName("unread")] public long Unread { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfo
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("type")] public string Type { get; init; } = null!;
+    [JsonPropertyName("size")] public long Size { get; init; }
+    [JsonPropertyName("givenBy")] public string? GivenBy { get; init; }
+    [JsonPropertyName("madeBy")] public FileInfoMadeBy? MadeBy { get; init; }
+    [JsonPropertyName("addedAt")] public DateTimeOffset AddedAt { get; init; }
+    [JsonPropertyName("question")] public string? Question { get; init; }
+    /// <summary>coming, waiting, ready, refused</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("received")] public long Received { get; init; }
+    [JsonPropertyName("digest")] public string? Digest { get; init; }
+    [JsonPropertyName("problem")] public FileInfoProblem? Problem { get; init; }
+    [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("run")] public string? Run { get; init; }
+    [JsonPropertyName("written")] public FileInfoWritten? Written { get; init; }
+    [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
+    [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
+    [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileMadeByDrawn
+{
+    [JsonPropertyName("model")] public string Model { get; init; } = null!;
+    [JsonPropertyName("width")] public long Width { get; init; }
+    [JsonPropertyName("height")] public long Height { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileMadeBy
+{
+    [JsonPropertyName("agent")] public string? Agent { get; init; }
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("template")] public string? Template { get; init; }
+    [JsonPropertyName("drawn")] public RunFileMadeByDrawn? Drawn { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileProblem
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileWrittenHolds
+{
+    /// <summary>pages, sheets, rows, slides</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileWritten
+{
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("newer")] public string? Newer { get; init; }
+    [JsonPropertyName("madeFrom")] public string? MadeFrom { get; init; }
+    [JsonPropertyName("holds")] public IReadOnlyList<RunFileWrittenHolds>? Holds { get; init; }
+    [JsonPropertyName("standsIn")] public bool StandsIn { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileReadHolds
+{
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileReadNoticed
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileRead
+{
+    [JsonPropertyName("why")] public string? Why { get; init; }
+    [JsonPropertyName("holds")] public IReadOnlyList<RunFileReadHolds> Holds { get; init; } = null!;
+    [JsonPropertyName("noticed")] public IReadOnlyList<RunFileReadNoticed> Noticed { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileRecognised
+{
+    [JsonPropertyName("pages")] public long Pages { get; init; }
+    [JsonPropertyName("words")] public long Words { get; init; }
+    [JsonPropertyName("unsure")] public long Unsure { get; init; }
+    [JsonPropertyName("unread")] public long Unread { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFile
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("type")] public string Type { get; init; } = null!;
+    [JsonPropertyName("size")] public long Size { get; init; }
+    [JsonPropertyName("givenBy")] public string? GivenBy { get; init; }
+    [JsonPropertyName("madeBy")] public RunFileMadeBy? MadeBy { get; init; }
+    [JsonPropertyName("addedAt")] public DateTimeOffset AddedAt { get; init; }
+    [JsonPropertyName("question")] public string? Question { get; init; }
+    /// <summary>coming, waiting, ready, refused</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("received")] public long Received { get; init; }
+    [JsonPropertyName("digest")] public string? Digest { get; init; }
+    [JsonPropertyName("problem")] public RunFileProblem? Problem { get; init; }
+    [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
+    [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("run")] public string? Run { get; init; }
+    [JsonPropertyName("written")] public RunFileWritten? Written { get; init; }
+    [JsonPropertyName("read")] public RunFileRead? Read { get; init; }
+    [JsonPropertyName("recognised")] public RunFileRecognised? Recognised { get; init; }
+    [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFiles
+{
+    [JsonPropertyName("files")] public IReadOnlyList<RunFile> Files { get; init; } = null!;
+    [JsonPropertyName("hidden")] public long Hidden { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowStartedBy
+{
+    /// <summary>person, api, schedule, event, workflow</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowWaitsFor
+{
+    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    [JsonPropertyName("about")] public string About { get; init; } = null!;
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("role")] public string? Role { get; init; }
+    [JsonPropertyName("people")] public IReadOnlyList<string> People { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowDoor
+{
+    [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
+    [JsonPropertyName("namedCase")] public bool NamedCase { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowFactsTools
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("times")] public long Times { get; init; }
+    [JsonPropertyName("errors")] public long Errors { get; init; }
+    [JsonPropertyName("tookMs")] public long TookMs { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowFacts
+{
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("tookMs")] public long? TookMs { get; init; }
+    [JsonPropertyName("isWorking")] public bool IsWorking { get; init; }
+    [JsonPropertyName("tools")] public IReadOnlyList<RunRowFactsTools> Tools { get; init; } = null!;
+    [JsonPropertyName("tags")] public IReadOnlyList<string> Tags { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRow
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("caseKey")] public string CaseKey { get; init; } = null!;
+    [JsonPropertyName("subject")] public string? Subject { get; init; }
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("startedBy")] public RunRowStartedBy StartedBy { get; init; } = null!;
+    [JsonPropertyName("isTest")] public bool IsTest { get; init; }
+    [JsonPropertyName("createdAt")] public DateTimeOffset CreatedAt { get; init; }
+    [JsonPropertyName("endedAt")] public DateTimeOffset? EndedAt { get; init; }
+    [JsonPropertyName("deadlineAt")] public DateTimeOffset? DeadlineAt { get; init; }
+    [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
+    [JsonPropertyName("waitsFor")] public IReadOnlyList<RunRowWaitsFor> WaitsFor { get; init; } = null!;
+    [JsonPropertyName("door")] public RunRowDoor? Door { get; init; }
+    [JsonPropertyName("workflowTitle")] public string? WorkflowTitle { get; init; }
+    [JsonPropertyName("facts")] public RunRowFacts? Facts { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunPage
+{
+    [JsonPropertyName("runs")] public IReadOnlyList<RunRow> Runs { get; init; } = null!;
+    [JsonPropertyName("next")] public string? Next { get; init; }
+    [JsonPropertyName("timeZone")] public string? TimeZone { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoStartedBy
+{
+    /// <summary>person, api, schedule, event, workflow</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoWaitsFor
+{
+    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    [JsonPropertyName("about")] public string About { get; init; } = null!;
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("role")] public string? Role { get; init; }
+    [JsonPropertyName("people")] public IReadOnlyList<string> People { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoDoor
+{
+    [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
+    [JsonPropertyName("namedCase")] public bool NamedCase { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoRelease
+{
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("digest")] public string Digest { get; init; } = null!;
+    /// <summary>installed, retired, revoked</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoChildren
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    [JsonPropertyName("subject")] public string? Subject { get; init; }
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("step")] public string? Step { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoOthersUses
+{
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("range")] public string Range { get; init; } = null!;
+    [JsonPropertyName("version")] public string? Version { get; init; }
+    [JsonPropertyName("problem")] public string? Problem { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoOthersCalledBy
+{
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("agent")] public string? Agent { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoOthers
+{
+    [JsonPropertyName("uses")] public IReadOnlyList<RunInfoOthersUses> Uses { get; init; } = null!;
+    [JsonPropertyName("calledBy")] public RunInfoOthersCalledBy? CalledBy { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoError
+{
+    [JsonPropertyName("code")] public string Code { get; init; } = null!;
+    [JsonPropertyName("step")] public string? Step { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoGoesOnFromAfter
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoGoesOnFrom
+{
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("after")] public RunInfoGoesOnFromAfter? After { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoRepeats
+{
+    [JsonPropertyName("run")] public string Run { get; init; } = null!;
+    [JsonPropertyName("from")] public IReadOnlyList<string>? From { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoRepeatedBy
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("createdAt")] public DateTimeOffset CreatedAt { get; init; }
+    [JsonPropertyName("by")] public string? By { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesSteps
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("parent")] public string? Parent { get; init; }
+    [JsonPropertyName("branch")] public string? Branch { get; init; }
+    [JsonPropertyName("classes")] public IReadOnlyDictionary<string, string>? Classes { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRules
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesOthers
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("workflows")] public IReadOnlyDictionary<string, string> Workflows { get; init; } = null!;
+    [JsonPropertyName("agents")] public IReadOnlyDictionary<string, string> Agents { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNames
+{
+    [JsonPropertyName("workflows")] public IReadOnlyDictionary<string, string> Workflows { get; init; } = null!;
+    [JsonPropertyName("steps")] public IReadOnlyDictionary<string, RunInfoNamesSteps> Steps { get; init; } = null!;
+    [JsonPropertyName("tools")] public IReadOnlyDictionary<string, string> Tools { get; init; } = null!;
+    [JsonPropertyName("undo")] public IReadOnlyList<string> Undo { get; init; } = null!;
+    [JsonPropertyName("rules")] public IReadOnlyDictionary<string, RunInfoNamesRules> Rules { get; init; } = null!;
+    [JsonPropertyName("agents")] public IReadOnlyDictionary<string, string> Agents { get; init; } = null!;
+    [JsonPropertyName("others")] public IReadOnlyDictionary<string, RunInfoNamesOthers>? Others { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoFactsTools
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("times")] public long Times { get; init; }
+    [JsonPropertyName("errors")] public long Errors { get; init; }
+    [JsonPropertyName("tookMs")] public long TookMs { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoFacts
+{
+    [JsonPropertyName("version")] public string Version { get; init; } = null!;
+    [JsonPropertyName("tookMs")] public long? TookMs { get; init; }
+    [JsonPropertyName("isWorking")] public bool IsWorking { get; init; }
+    [JsonPropertyName("tools")] public IReadOnlyList<RunInfoFactsTools> Tools { get; init; } = null!;
+    [JsonPropertyName("tags")] public IReadOnlyList<string> Tags { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoBudget
+{
+    /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
+    [JsonPropertyName("for")] public string For { get; init; } = null!;
+    [JsonPropertyName("package")] public string? Package { get; init; }
+    [JsonPropertyName("agent")] public string? Agent { get; init; }
+    [JsonPropertyName("unit")] public string? Unit { get; init; }
+    /// <summary>day, week, month</summary>
+    [JsonPropertyName("per")] public string Per { get; init; } = null!;
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfo
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("caseKey")] public string CaseKey { get; init; } = null!;
+    [JsonPropertyName("subject")] public string? Subject { get; init; }
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("workflow")] public string Workflow { get; init; } = null!;
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("startedBy")] public RunInfoStartedBy StartedBy { get; init; } = null!;
+    [JsonPropertyName("isTest")] public bool IsTest { get; init; }
+    [JsonPropertyName("createdAt")] public DateTimeOffset CreatedAt { get; init; }
+    [JsonPropertyName("endedAt")] public DateTimeOffset? EndedAt { get; init; }
+    [JsonPropertyName("deadlineAt")] public DateTimeOffset? DeadlineAt { get; init; }
+    [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
+    [JsonPropertyName("waitsFor")] public IReadOnlyList<RunInfoWaitsFor> WaitsFor { get; init; } = null!;
+    [JsonPropertyName("door")] public RunInfoDoor? Door { get; init; }
+    [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
+    [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }
+    [JsonPropertyName("children")] public IReadOnlyList<RunInfoChildren> Children { get; init; } = null!;
+    [JsonPropertyName("others")] public RunInfoOthers? Others { get; init; }
+    [JsonPropertyName("error")] public RunInfoError? Error { get; init; }
+    [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }
+    [JsonPropertyName("repeats")] public RunInfoRepeats? Repeats { get; init; }
+    [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
+    [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
+    [JsonPropertyName("events")] public long Events { get; init; }
+    [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }
+    /// <summary>shown, own, own_conversation, hidden, conversation, deleted</summary>
+    [JsonPropertyName("values")] public string Values { get; init; } = null!;
+    [JsonPropertyName("conversation")] public string? Conversation { get; init; }
+    [JsonPropertyName("recordDeleted")] public bool RecordDeleted { get; init; }
+    [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
+    [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
+    [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
+    [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record WebhookInfoSecret
+{
+    /// <summary>stored, vault, aws, azure</summary>
+    [JsonPropertyName("source")] public string Source { get; init; } = null!;
+    [JsonPropertyName("reference")] public string? Reference { get; init; }
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("oldUntil")] public DateTimeOffset? OldUntil { get; init; }
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record WebhookInfoOff
+{
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    /// <summary>person, gone, failed</summary>
+    [JsonPropertyName("why")] public string Why { get; init; } = null!;
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record WebhookInfoLast
+{
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("status")] public long? Status { get; init; }
+    [JsonPropertyName("code")] public string? Code { get; init; }
+    [JsonPropertyName("tookMs")] public long? TookMs { get; init; }
+    [JsonPropertyName("again")] public DateTimeOffset? Again { get; init; }
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record WebhookInfo
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    /// <summary>address, host</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("address")] public string Address { get; init; } = null!;
+    [JsonPropertyName("events")] public IReadOnlyList<string> Events { get; init; } = null!;
+    [JsonPropertyName("workflows")] public IReadOnlyList<string>? Workflows { get; init; }
+    [JsonPropertyName("withOutput")] public bool WithOutput { get; init; }
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("addedAt")] public DateTimeOffset AddedAt { get; init; }
+    [JsonPropertyName("addedBy")] public string AddedBy { get; init; } = null!;
+    [JsonPropertyName("secret")] public WebhookInfoSecret Secret { get; init; } = null!;
+    [JsonPropertyName("off")] public WebhookInfoOff? Off { get; init; }
+    [JsonPropertyName("waiting")] public long Waiting { get; init; }
+    [JsonPropertyName("last")] public WebhookInfoLast? Last { get; init; }
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record WebhooksWorkflows
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>webhooks.list</c>.</summary>
+public sealed record Webhooks
+{
+    [JsonPropertyName("webhooks")] public IReadOnlyList<WebhookInfo> WebhooksValue { get; init; } = null!;
+    [JsonPropertyName("workflows")] public IReadOnlyList<WebhooksWorkflows> Workflows { get; init; } = null!;
+    /// <summary>vault, aws, azure</summary>
+    [JsonPropertyName("services")] public IReadOnlyList<string> Services { get; init; } = null!;
+}
+
+/// <summary>Of <c>webhook_calls.list</c>.</summary>
+public sealed record WebhookCall
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("webhook")] public string Webhook { get; init; } = null!;
+    [JsonPropertyName("address")] public string Address { get; init; } = null!;
+    [JsonPropertyName("event")] public string Event { get; init; } = null!;
+    [JsonPropertyName("run")] public string? Run { get; init; }
+    [JsonPropertyName("number")] public long? Number { get; init; }
+    /// <summary>waits, sent, given_up, not_needed</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("tries")] public long Tries { get; init; }
+    [JsonPropertyName("triedAt")] public DateTimeOffset? TriedAt { get; init; }
+    [JsonPropertyName("again")] public DateTimeOffset? Again { get; init; }
+    [JsonPropertyName("status")] public long? Status { get; init; }
+    [JsonPropertyName("code")] public string? Code { get; init; }
+    [JsonPropertyName("tookMs")] public long? TookMs { get; init; }
+    [JsonPropertyName("canSendAgain")] public bool CanSendAgain { get; init; }
+}
+
+/// <summary>Of <c>webhook_calls.list</c>.</summary>
+public sealed record WebhookCalls
+{
+    [JsonPropertyName("calls")] public IReadOnlyList<WebhookCall> Calls { get; init; } = null!;
+    [JsonPropertyName("next")] public string? Next { get; init; }
+}

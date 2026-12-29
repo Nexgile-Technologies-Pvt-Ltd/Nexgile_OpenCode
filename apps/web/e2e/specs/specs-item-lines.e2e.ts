@@ -381,13 +381,14 @@ test.describe('each line of Done when shows its test', () => {
       await expect(tried(1)).toContainText('Held when Cowork tried it in the app, 2 hours ago')
       await expect(tried(2)).toContainText('Did not hold when Cowork tried it in the app, 2 hours ago')
       await expect(tried(3)).toHaveCount(0)
-      await expect(chips(page)).toHaveText(['No test', 'No test', 'No test'])
+      // what was tried is not "No test": the line below says what came of it
+      await expect(chips(page)).toHaveText(['Tried in the app', 'Tried in the app', 'No test'])
       expect(await chips(page).evaluateAll((all) => all.map((one) => one.getAttribute('data-tone')))).toEqual(['plain', 'missing', 'missing'])
       await expect(page.locator('[data-item-draft-tests]')).toHaveAttribute('data-item-draft-tests', '2')
       expect(await page.locator('[data-item-tick][aria-checked="true"]').count()).toBe(0)
       await chip(page, 1).click()
       await expect(openOf(page, 1).locator('[data-line-tried-seen]')).toHaveText('What Cowork saw in the app: Two devices were used for line 1.')
-      await expect(openOf(page, 1)).toContainText(en('specs.workItems.lines.noTest'))
+      await expect(openOf(page, 1)).toContainText(en('specs.workItems.lines.noTestTried'))
       await chip(page, 1).click()
     })
     await test.step('at every width, light and dark, and in the sheet', async () => {

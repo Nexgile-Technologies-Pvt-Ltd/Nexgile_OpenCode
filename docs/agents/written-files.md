@@ -78,7 +78,7 @@ So a yes to a file holds for exactly this file. The input of an action names it 
 
 ### Who can open it
 
-Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
+Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. One that was made of what was read with the [own access of a person](person-access.md) opens for this person and auditors, and for whoever decides only when the action gets it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
 
 A file is deleted with the case.
 
@@ -127,6 +127,7 @@ write_files:
 | Field | What the agent may do |
 | --- | --- |
 | `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
+| `kinds` with `picture` | The tool `make-picture`: another model draws a [picture](pictures.md) from the words of the agent, where the area has one for the role `picture` |
 | `templates` | A tool for each template, at most 20. A program fills the places from `with`, out of the input of the agent and the run. The agent writes only the places that begin with `free` and that `with` does not name |
 | `language` | Nothing. It says how numbers and days are written |
 

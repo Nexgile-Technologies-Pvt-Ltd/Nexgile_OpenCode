@@ -14,6 +14,8 @@ export interface Line {
   known: ModelOfRole | null
   test: Test | null
   isTesting: boolean
+  /** Nothing is known of it as it stands here, but the area has tested it before: in another role, with other values, or before another one took its place. */
+  wasTested: boolean
   /** Why it steps in for nobody. Of the first one, `not_tested` says only that nothing is known of it: it works all the same. */
   staysOut: StaysOut | null
   price: Price | null
@@ -24,7 +26,7 @@ export interface Line {
 }
 
 /** What the catalogue says of a model that the role itself says nothing about: its price with what the area has written down, and how much it reads. */
-export type Elsewhere = ReadonlyMap<string, Pick<ModelOfCatalogue, 'knownAs' | 'price' | 'reads' | 'usedIn' | 'facts'>>
+export type Elsewhere = ReadonlyMap<string, Pick<ModelOfCatalogue, 'knownAs' | 'price' | 'reads' | 'usedIn' | 'facts' | 'tools'>>
 const NOWHERE: Elsewhere = new Map()
 
 /** `tests`: those that this person has made on this page, by `testKey`. */
@@ -73,6 +75,7 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
       one, known: saved, test, price,
       reads: readsOf(one),
       isPriceOpen: role.writes && hasPrice(one) === null,
+      wasTested: test === null && elsewhereOf(one)?.tools?.from === 'test',
       isTesting: running.has(key) || (isAsSaved && saved.isTesting),
       staysOut: role.writes && hasPrice(one) === false && (index === 0 || isPriced) ? 'no_price' : test === null ? 'not_tested' : test.problem ? 'test_failed' : null,
     }

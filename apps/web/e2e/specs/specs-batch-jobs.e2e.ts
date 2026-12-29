@@ -164,6 +164,11 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     await page.locator('[data-config-search]').press('Enter')
     await expect(row(page, 'PAYTIM')).toBeVisible()
     await expect(row(page, 'PAYSLP')).toHaveCount(0)
+    // the chain and the words are in the address
+    await reloadShown(page, team, row(page, 'PAYTIM'))
+    await expect(page.locator('[data-config-chain]')).toHaveValue('3')
+    await expect(page.locator('[data-config-search]')).toHaveValue('payt')
+    await expect(row(page, 'PAYSLP')).toHaveCount(0)
     await page.locator('[data-config-chain]').selectOption('')
     await page.locator('[data-config-search]').fill('')
     await page.locator('[data-config-search]').press('Enter')

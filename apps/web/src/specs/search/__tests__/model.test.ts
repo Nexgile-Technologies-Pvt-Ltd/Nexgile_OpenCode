@@ -4,7 +4,8 @@
  * filters; the query is cut at the API's 200 characters; results group by kind in their ranked order.
  */
 import { describe, expect, test } from 'bun:test'
-import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, hasOnlyFilters, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
+import { i18n } from '../../__tests__/fixtures'
+import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, hasOnlyFilters, queryFilters, queryWords, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
 import { commentResult, documentResult, itemResult, testCaseResult } from './fixtures'
 
 describe('filter words', () => {
@@ -96,12 +97,17 @@ describe('results', () => {
     expect(resultPlace(testCaseResult({ anchor: {} }))).toBe('')
   })
 
-  test("where a result is: a document's spec and section, an item's key, the spec of a comment's document", () => {
-    expect(resultPlace(documentResult())).toBe('sign-in · Requirement 2 > Acceptance Criteria')
-    // The start of a document has no heading; a document of the project has no spec.
-    expect(resultPlace(documentResult({ headingPath: undefined }))).toBe('sign-in')
-    expect(resultPlace(documentResult({ documentKind: 'feature', specSlug: undefined }))).toBe('Requirement 2 > Acceptance Criteria')
+  test("where a result is: a document's section, an item's key; what it is called: a spec's document with the spec's name, never with its address", () => {
+    expect(resultPlace(documentResult())).toBe('Requirement 2 > Acceptance Criteria')
+    // the start of a document has no heading, and a comment is beside a place that its words name
+    expect(resultPlace(documentResult({ headingPath: undefined }))).toBe('')
     expect(resultPlace(itemResult())).toBe('NEX-12')
-    expect(resultPlace(commentResult())).toBe('sign-in')
+    expect(resultPlace(commentResult())).toBe('')
+    const t = i18n.getFixedT('en')
+    expect(resultTitle(t, documentResult())).toBe('Sign in: Requirements')
+    expect(resultTitle(t, commentResult())).toBe('Comment on Sign in: Requirements')
+    // a document of the project has no spec
+    expect(resultTitle(t, documentResult({ documentKind: 'feature', specSlug: undefined, specTitle: undefined, title: 'Sign-in' }))).toBe('Sign-in')
+    expect(resultTitle(t, itemResult())).toBe('Lock the account after five failures')
   })
 })

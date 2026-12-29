@@ -41,21 +41,21 @@ async function keep(page: Page, name: string, reason = 'We want to know'): Promi
   await dialog(page).getByRole('button', { name: 'Keep it now' }).click()
 }
 
-test('five alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
+test('six alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
   test.slow()
   const { page, api } = await open(bench, context, 'penny')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Alerts' })).toHaveAttribute('aria-current', 'page')
   await expect(main(page)).toContainText('Somebody is told when agents fail, cost too much or get worse.')
-  await expect(box(page, 'Nobody is told yet. Begin with these 5').getByRole('listitem')).toHaveCount(5)
+  await expect(box(page, 'Nobody is told yet. Begin with these 6').getByRole('listitem')).toHaveCount(6)
   await expect(told(page)).toContainText('Nobody was told of anything in this time.')
   await expectAccessible(page)
-  await main(page).getByRole('button', { name: 'Turn on all 5' }).click()
+  await main(page).getByRole('button', { name: 'Turn on all 6' }).click()
   await dialog(page).getByLabel(REASON).fill('We want to know')
   await expectAccessible(page)
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Turn on now' }).click()
-  await hears(page, '5 alerts are on.')
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(5)
+  await hears(page, '6 alerts are on.')
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(6)
 
   // one of them gets a chat and a signed webhook, and the email only if the webhook does not work
   await main(page).getByRole('link', { name: 'More than 5 % of runs fail' }).click()
@@ -368,7 +368,7 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
 test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
   const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
-  expect(kinds).toHaveLength(11)
+  expect(kinds).toHaveLength(12)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
   expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
   expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })

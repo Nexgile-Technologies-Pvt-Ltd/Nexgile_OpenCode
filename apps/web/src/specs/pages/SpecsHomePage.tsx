@@ -24,6 +24,7 @@ import { Archive, CalendarClock, ChartLine, ChevronRight, ClipboardCheck, Clock,
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatList } from '../../format'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { apart, nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -47,6 +48,14 @@ import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** SPJ-2's Archived section's state: the row being restored, and a refusal under one row. */
+/** "4 features and 3 specs": a project that was read from its code has features and no spec, and "0 specs" alone would say that it is empty. */
+export function contentWords({ specsCount, featuresCount }: Pick<SpecProjectListItem, 'specsCount' | 'featuresCount'>, t: (key: string, values?: Record<string, unknown>) => string, locale: string): string {
+  return formatList([
+    ...(featuresCount > 0 ? [t('specs.project.home.featuresCount', { count: featuresCount })] : []),
+    ...(specsCount > 0 || featuresCount === 0 ? [t('specs.project.home.specsCount', { count: specsCount })] : []),
+  ], { locale })
+}
+
 export interface ArchivedProps {
   snapshot: ListSnapshot<SpecArchivedProjectItem>
   restoringId: string | null
@@ -65,7 +74,7 @@ function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: Spec
             <span className="min-w-0 text-label font-semibold [overflow-wrap:anywhere]" {...nameProps(item.name, PROJECT_NAME_MAX)} />
             <KeyBadge projectKey={item.key} />
           </div>
-          <p className="text-label-sm text-muted-foreground">{t('specs.project.home.specsCount', { count: item.specsCount })}</p>
+          <p className="text-label-sm text-muted-foreground">{contentWords(item, t, i18n.language || 'en')}</p>
         </div>
         <time className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-info-tint px-2.5 py-1.5 text-label-sm font-medium text-info sm:self-center" dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>
           <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
@@ -175,7 +184,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
         <dt className="sr-only">{t('specs.project.home.columnSpecs')}</dt>
         <dd className="flex items-center gap-1.5" data-specs-count={project.specsCount}>
           <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {t('specs.project.home.specsCount', { count: project.specsCount })}
+          {contentWords(project, t, i18n.language || 'en')}
         </dd>
         <dt className="sr-only">{t('specs.project.home.columnRole')}</dt>
         <dd><RoleBadge role={project.myRole} /></dd>

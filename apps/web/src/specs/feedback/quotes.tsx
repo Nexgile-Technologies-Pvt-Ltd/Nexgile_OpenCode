@@ -69,9 +69,13 @@ export interface Picked {
  * The words selected inside `root` (the part of a selection that falls in it), trimmed of spaces, or null. Updated on
  * every selection change; a selection that leaves the text keeps the last words picked, so pressing the form's button
  * (which moves the focus) does not lose them. `clear` forgets them (after they were quoted).
+ *
+ * While the browser translates the page, other words stand there than the item has: a place in them is none in the text, and would
+ * quote words that nobody chose. `isTranslated` says so once somebody selects there.
  */
-export function useBodySelection(root: RefObject<HTMLElement>, body: string): { picked: Picked | null; clear(): void } {
+export function useBodySelection(root: RefObject<HTMLElement>, body: string): { picked: Picked | null; isTranslated: boolean; clear(): void } {
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [isTranslated, setTranslated] = useState(false)
   const clear = useCallback(() => setPicked(null), [])
   useEffect(() => {
     const read = () => {
@@ -80,6 +84,9 @@ export function useBodySelection(root: RefObject<HTMLElement>, body: string): { 
       if (!el || !selection || selection.rangeCount === 0 || selection.isCollapsed) return
       const range = selection.getRangeAt(0)
       if (!range.intersectsNode(el)) return
+      const isOther = el.textContent !== body
+      setTranslated(isOther)
+      if (isOther) return setPicked(null)
       const start = el.contains(range.startContainer) ? offsetIn(el, range.startContainer, range.startOffset) : 0
       const end = el.contains(range.endContainer) ? offsetIn(el, range.endContainer, range.endOffset) : (el.textContent ?? '').length
       const place = quotePlace(body, body.slice(start, end), { start, end })
@@ -88,20 +95,22 @@ export function useBodySelection(root: RefObject<HTMLElement>, body: string): { 
     document.addEventListener('selectionchange', read)
     return () => document.removeEventListener('selectionchange', read)
   }, [root, body])
-  return { picked, clear }
+  return { picked, isTranslated, clear }
 }
 
 export interface QuoteFormProps {
   body: string
   themes: readonly Theme[]
   picked: Picked | null
+  /** Somebody selected words of a translation of the text (`useBodySelection`). */
+  isTranslated?: boolean
   busy: boolean
   problem: FeedbackProblem | null
   onQuote(input: { themeId: string; text: string; start: number; end: number }): void
 }
 
 /** **Quote in theme**: the words (selected in the text above, or typed), the theme they back, and the button. */
-export function QuoteForm({ body, themes, picked, busy, problem, onQuote }: QuoteFormProps) {
+export function QuoteForm({ body, themes, picked, isTranslated = false, busy, problem, onQuote }: QuoteFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState(picked?.text ?? '')
@@ -137,6 +146,7 @@ export function QuoteForm({ body, themes, picked, busy, problem, onQuote }: Quot
       }}
     >
       <p className="text-label-sm text-foreground/70" id={`${id}-help`}>{t('specs.feedback.quotes.help')}</p>
+      <p role="status" className="text-label-sm empty:sr-only" data-quote-translated="">{isTranslated && t('specs.feedback.quotes.translated')}</p>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-words`} className="text-label-sm font-medium">{t('specs.feedback.quotes.words')}</label>
         <textarea

@@ -44,6 +44,8 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   file: ['file that began a run', 'files that began runs'],
   outside_link: ['link of somebody outside the company', 'links of people outside the company'],
   run_question: ['question about runs', 'questions about runs'],
+  event_message: ['message of an event', 'messages of events'],
+  source_marker: ['place in a document system where the next reading begins', 'places in document systems where the next readings begin'],
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
   setting: ['change of a setting', 'changes of settings'],

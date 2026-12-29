@@ -3,7 +3,7 @@
  * release, the real store and the real record.
  */
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { moveRun, startStep } from '@nexgile/agent-runtime/store'
+import { addMadeFile, moveRun, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -434,6 +434,44 @@ describe('an approval of such a run', () => {
       expect(await wholeOf([`/approvals/${id}`, `/approvals/${id}/steps`], caller)).not.toContain(MAIL)
     }
     for (const caller of [who.auditor, who.ivan]) expect(await seenBy(id, caller)).toEqual(['Ivan shown', 'null shown'])
+  })
+
+  /** A program of an agent has written both: one after it has read the mail, and one before anything was read. */
+  async function withFiles(run: string): Promise<{ secret: string; plain: string }> {
+    const scope = await scopeOf(program, run)
+    const [secret, plain] = ['mails', 'months'].map((name) => `file-${crypto.randomUUID()} ${name}.csv`) as [string, string]
+    const addFile = async (file: string, step: string): Promise<RunEvent> => {
+      const [id, name] = file.split(' ') as [string, string]
+      const digest = sha256(id)
+      await program.runtime.store.inArea('finance', (tx) => addMadeFile(tx, {
+        id, name, type: 'text/csv', size: 3, digest, hasPassword: false, lookedBy: null, givenBy: { kind: 'agent', id: 'analyst' }, addedAt: program.runtime.clock.now(), parts: [], dataKey: { ciphertext: Buffer.from('x'), keyId: 'key-1' }, runId: run, caseId: scope.caseId, step, requestKey: `${step}/tool-1`,
+      }))
+      return { type: 'file.made', v: 1, step, requestKey: `${step}/tool-1`, file: id, name, mediaType: 'text/csv', size: 3, digest, lookedBy: null, replaces: null }
+    }
+    await addEvents(program, scope, [await addFile(secret, 'reader'), step('reader', null, [`mail-${run}`]), await addFile(plain, 'other'), step('other', null, [])])
+    return { secret: secret.split(' ')[0]!, plain: plain.split(' ')[0]! }
+  }
+
+  test('opens no file that rests on such data, for an operator, for whoever decides and for the stand-in, unless the action gets this file (#2100)', async () => {
+    const run = await runForIvan()
+    const { secret, plain } = await withFiles(run)
+    const lea = await addPerson(program, 'Lea', { finance: ['operator', 'finance-lead'] })
+    const [asked, stranger] = [[who.operator, who['finance-lead'], who['finance-head'], lea], [who.auditor, who.ivan]]
+    const opened = async (id: string, callers: TestCaller[]) => Promise.all(callers.map(async (caller) => (await get(`/files/${id}`, caller)).status))
+    // nobody is asked: the operators see what is nobody's
+    expect([await opened(secret, asked), await opened(plain, asked), await opened(secret, stranger)]).toEqual([[404, 404, 404, 404], [200, 404, 404, 200], [200, 200]])
+    const ask = (requestKey: string, input: JsonObject = { invoice_id: 'INV-1' }) => askApproval(program, { run, role: 'finance-lead', standIn: 'finance-head', requestKey, input })
+    const id = await ask('first')
+    await t.owner`update approvals set stand_in_asked_at = created_at where id = ${id}`
+    expect([await opened(secret, asked), await opened(plain, asked), await opened(secret, stranger)]).toEqual([[404, 404, 404, 404], [200, 200, 200, 200], [200, 200]])
+    // the page says whose it is, as it does for the read
+    const filesOf = async (approval: string, caller: TestCaller) => Object.fromEntries((await get(`/approvals/${approval}`, caller)).body.files.map((file: { id: string; values: string }) => [file.id === secret ? 'secret' : 'plain', file.values]))
+    for (const caller of asked) expect(await filesOf(id, caller)).toEqual({ secret: 'other_person', plain: 'shown' })
+    for (const caller of stranger) expect(await filesOf(id, caller)).toEqual({ secret: 'shown', plain: 'shown' })
+    // the action gets it: without it nobody could say yes
+    const withIt = await ask('second', { invoice_id: 'INV-1', letter: secret })
+    expect(await opened(secret, asked)).toEqual([200, 200, 404, 200])
+    for (const caller of [who.operator, who['finance-lead'], lea]) expect(await filesOf(withIt, caller)).toEqual({ secret: 'shown', plain: 'shown' })
   })
 
   test('shows what the application has read, and not what it was asked with when this can come from such data', async () => {

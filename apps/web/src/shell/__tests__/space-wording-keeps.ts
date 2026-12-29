@@ -2,8 +2,8 @@
  * The sentences of en.json that read wrong in a personal space (ADR 0014) and have no wording for one, each with the
  * reason it needs none. A sentence reads wrong there when it says "organisation", when it is given the open space's
  * name (`{{org}}`, `{{orgName}}`, `{{organisation}}`: a personal space shows the word "Personal" for it, so the
- * sentence would say "Workspaces of Personal"), or when it speaks of teammates, other members or admins, which a
- * personal space does not have. `space-wording.test.tsx` fails for such a sentence that is neither here nor has a
+ * sentence would say "Workspaces of Personal"), or when it speaks of colleagues, the team, other members or admins,
+ * which a personal space does not have. `space-wording.test.tsx` fails for such a sentence that is neither here nor has a
  * `_personalSpace` variant in en.json, and for an entry here that no longer applies. That holds for every sentence:
  * the web app's own, and the shared app's (packages/app-ui), which a workspace page shows in the browser.
  *
@@ -21,6 +21,8 @@ export const KEEP_REASONS = {
    * restoring it by itself. The page or control that shows it is not in a personal space.
    */
   team: 'It needs other members, roles, seats, single sign-on or an action a personal space does not have.',
+  /** Another team than the people of the space: agents that work together, a team of Microsoft Teams, those who read a form. */
+  otherTeam: 'It speaks of another team than the people of the space that is open.',
   /** It names some other organisation, not the open space. */
   otherSpace: 'It names another organisation, not the space that is open.',
   /** A term of another product. */
@@ -251,13 +253,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.addTitle': 'team',
   'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',
-  'specs.members.noMatch': 'team',
   'specs.members.onlyViews': 'team',
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
   'specs.members.peopleLoading': 'team',
-  'specs.members.personHint': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
   'specs.project.errors.notOrgMember': 'team',
@@ -639,4 +639,42 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.person.leaves.members': 'team',
   'studio.person.why.everyone': 'team',
   'studio.person.why.role': 'team',
+
+  // A colleague, or the team: whom a personal space can hand nothing to, invite or ask, and teams that are none of its people
+  'specs.plan.build.colleague': 'team',
+  'web.firstRun.create.handOver': 'team',
+  'web.firstRun.create.line': 'team',
+  'web.firstRun.join.colleagues_one': 'team',
+  'web.firstRun.join.colleagues_other': 'team',
+  'web.home.setup.signIn.off': 'team',
+  'web.home.setup.signIn.on': 'team',
+  'web.notifications.email.feedback.live.from': 'team',
+  'web.notifications.email.setup.handover_ending.body_unopened': 'team',
+  'web.notifications.email.specs.rule_samples.asked.body_one': 'team',
+  'web.notifications.email.specs.rule_samples.asked.body_other': 'team',
+  'web.notifications.types.setup.handover_ending.description': 'team',
+  'web.notifications.types.setup.handover_finished.title': 'team',
+  'web.notifications.types.specs.rule_samples.asked.description': 'team',
+  'web.setup.addColleague': 'team',
+  'web.setup.full': 'team',
+  'web.setup.handed.list': 'team',
+  'web.setup.handed.several_one': 'team',
+  'web.setup.handed.several_other': 'team',
+  'web.setup.panel.email': 'team',
+  'web.setup.panel.title': 'team',
+  'web.setupStep.git.done': 'team',
+  'web.setupStep.signIn.description': 'team',
+  'web.setupStep.signInHint': 'team',
+  'artifacts.makeNew.example.slides.2': 'otherTeam',
+  'studio.assistant.examples.mail': 'otherTeam',
+  'studio.releases.report.rule.betterThanOneAgent': 'otherTeam',
+  'studio.releases.report.team.about': 'otherTeam',
+  'studio.releases.report.team.caption_one': 'otherTeam',
+  'studio.releases.report.team.caption_other': 'otherTeam',
+  'studio.releases.report.team.team': 'otherTeam',
+  'web.notifications.email.specs.feedback.live.body': 'otherTeam',
+  'web.notifications.types.feedback.live.description': 'otherTeam',
+  'web.notifications.types.specs.feedback.live.description': 'otherTeam',
+  'web.settings.connections.owner.hint': 'otherTeam',
+  'web.settings.connections.right.teamsApps': 'otherTeam',
 }

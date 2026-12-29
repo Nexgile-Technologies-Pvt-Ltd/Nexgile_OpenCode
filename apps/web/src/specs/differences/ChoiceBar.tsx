@@ -45,6 +45,12 @@ export function chosenWords({ designs, requirements }: Pick<Choice, 'designs' | 
   return t('specs.differences.list.chosen.both', { designs: ofDesigns, requirements: ofRequirements })
 }
 
+/** What "Make items" does. The items are for the code: where a second document says something else, the agent suggests its change. */
+export function itemsWords(all: Choice['all'], t: T): string {
+  const says = t('specs.differences.list.items.says', { count: all.length, n: formatNumber(all.length) })
+  return all.some((d) => d.sides.filter((s) => s.kind !== 'code').length > 1) ? `${says} ${t('specs.differences.list.items.others')}` : says
+}
+
 export function ChoiceBar({ choice, may, most, costPerDesign, doing, problem, onDecide, onOneByOne, onNone, onCloseProblem }: ChoiceBarProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -112,7 +118,7 @@ export function ChoiceBar({ choice, may, most, costPerDesign, doing, problem, on
         <ConfirmDialog
           name="difference-items"
           title={t('specs.differences.list.items.title', n(all.length))}
-          description={t('specs.differences.list.items.says', n(all.length))}
+          description={itemsWords(all, t)}
           confirmLabel={t('specs.differences.list.items.yes', n(all.length))}
           busyLabel={t('specs.differences.list.items.busy')}
           onClose={() => setAsking(false)}

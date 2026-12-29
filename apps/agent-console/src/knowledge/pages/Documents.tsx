@@ -19,9 +19,11 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { basePath, documentPath } from '../address.ts'
+import { systemCalled, systemOfDocument } from '../systems.ts'
 import { listOf, readerName, whyUnreadable } from '../words.ts'
 import { AddingCard, ArrivedCard, DropPlace, useBaseDesk } from './AddFiles.tsx'
 import type { OfBase } from './BasePage.tsx'
+import { NotAsked } from './NotAsked.tsx'
 import { Refused } from './Refused.tsx'
 
 const KINDS = { pdf: 'files.kind.pdf', word: 'files.kind.word', excel: 'files.kind.excel', powerpoint: 'files.kind.powerpoint', text: 'files.kind.text', csv: 'files.kind.csv', web: 'files.kind.web', email: 'files.kind.email', zip: 'files.kind.zip' } as const satisfies Record<string, TextKey>
@@ -134,6 +136,7 @@ function DocumentList(of: OfBase) {
         </ListForm>
       )}
       <KnownPart known={shown} isSecond>
+        <NotAsked sources={data?.notAsked ?? []} />
         {data && data.documents.length === 0 && (
           <p className="text-label">
             {after !== '' ? t('bases.documents.noMore') : nothing}{' '}
@@ -246,7 +249,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
               {kindName(t, document.type)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
             <Cell of="since" className="sm:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
-            {may.change && <Cell of="readers" className="sm:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : t('bases.readers.all')}</Cell>}
+            {may.change && <Cell of="readers" className="sm:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
           </Row>
         ))}
       </Table>

@@ -191,7 +191,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     const day = await dayHasRoom(env, tx, run, at)
     // what works now holds money of the day that it may not need: it is looked at again when that ended
     if (!day.room) return day.later ? plan : pause('daily_limit')
-    const limit = Math.min(env.config.areaMaxCostUsd, day.limitUsd)
+    const limit = day.limitUsd
     const cap = usd(Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0)))
     if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
     const turn = await storeRecoveryTurn(env.chat, tx, {
@@ -330,12 +330,12 @@ async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date
 /** What the organisation's long runs may cost in a day, what of it is left today (what works now still counts there), and what one area may. */
 export async function dayLimitOf(env: Pick<RecoveryWorkEnv, 'config' | 'chat' | 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<DayLimit & { reservedUsd: number }> {
   const { spentUsd, reservedUsd } = await recoverySpendToday(tx, at.getTime())
-  const { areaMaxCostUsd } = env.config
+  const areaMaxUsd = Math.min(env.config.areaMaxCostUsd, run.areaMaxUsd ?? Infinity)
   const orgDailyCostUsd = await agentLimit(tx, 'recoveryDayUsd', env.config.orgDailyCostUsd)
   const hosted = env.chat.hostedModel?.config && (await agentOf(env, tx, run))?.hostedModel ? env.chat.hostedModel.config.dailyCostUsd : null
   const others = hosted === null ? 0 : await agentSpendToday(tx, tx.orgId, at.getTime())
   const limitUsd = Math.min(orgDailyCostUsd, hosted ?? Infinity)
-  return { limitUsd, areaUsd: Math.min(areaMaxCostUsd, limitUsd), leftUsd: usd(Math.min(orgDailyCostUsd, hosted === null ? Infinity : hosted - others) - spentUsd), reservedUsd }
+  return { limitUsd, areaUsd: Math.min(areaMaxUsd, limitUsd), leftUsd: usd(Math.min(orgDailyCostUsd, hosted === null ? Infinity : hosted - others) - spentUsd), reservedUsd }
 }
 
 /** ACC-5: the monthly cap of the plan on Nexgile's own model. */

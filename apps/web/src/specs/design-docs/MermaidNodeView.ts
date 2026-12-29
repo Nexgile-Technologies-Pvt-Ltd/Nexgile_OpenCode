@@ -6,6 +6,9 @@
  * a drawing that `beautiful-mermaid` does not make, that is over 50 KB, or that takes too long.
  * When the code that draws does not arrive, the block says that it could not be drawn, and asks again at the next change.
  * **Show large** opens the drawing in its own size (`mermaid-large.ts`): beside the source a big one cannot be read.
+ * Who does not write the document (`data-editor-reads` on the editor) sees the drawing alone, as wide as the text, and **Show code** brings
+ * the source (editor.css). It comes by itself with the caret, with a comment on it, and where nothing could be drawn. A screen reader
+ * reads it in any case: it says what the drawing says.
  *
  * The source stays the node's own text (the editor's `contentDOM`): the preview only reads it, so the stored fence is
  * what was typed, byte for byte (SPC-15). Other fences keep the schema's own `pre`.
@@ -29,6 +32,7 @@ export class MermaidBlockView implements NodeView {
   private readonly drawing: HTMLElement
   private readonly message: HTMLElement
   private readonly large: HTMLButtonElement
+  private readonly code: HTMLButtonElement
   private timer: ReturnType<typeof setTimeout> | null = null
   /** What **Show large** opens: the drawing that stands there, and the text it was made of. */
   private shown: { svg: string; source: string } | null = null
@@ -64,9 +68,33 @@ export class MermaidBlockView implements NodeView {
     this.large.addEventListener('click', () => {
       if (this.shown) openLargeDiagram(this.shown, t)
     })
-    this.preview.append(this.drawing, this.large, this.message)
+    this.code = document.createElement('button')
+    this.code.type = 'button'
+    this.code.className = 'spec-diagram-button spec-mermaid-code'
+    this.code.setAttribute('data-mermaid-code-toggle', '')
+    this.code.addEventListener('click', () => this.showCode(!this.isCodeShown))
+    this.showCode(false)
+    this.preview.append(this.drawing, this.large, this.code, this.message)
     this.dom.append(pre, this.preview)
+    document.addEventListener('selectionchange', this.onSelection)
     this.schedule(0)
+  }
+
+  private get isCodeShown(): boolean {
+    return this.dom.hasAttribute('data-mermaid-code')
+  }
+
+  private showCode(isShown: boolean): void {
+    this.dom.toggleAttribute('data-mermaid-code', isShown)
+    this.code.setAttribute('aria-expanded', String(isShown))
+    this.code.textContent = this.t(isShown ? 'specs.designDocs.mermaid.hideCode' : 'specs.designDocs.mermaid.showCode')
+  }
+
+  /** Somebody who suggests a change moves the caret into the source: they see where they write. */
+  private readonly onSelection = (): void => {
+    if (this.isCodeShown) return
+    const at = document.getSelection()?.focusNode
+    if (at && this.contentDOM.contains(at)) this.showCode(true)
   }
 
   update(node: ProseMirrorNode): boolean {
@@ -127,6 +155,7 @@ export class MermaidBlockView implements NodeView {
   }
 
   destroy(): void {
+    document.removeEventListener('selectionchange', this.onSelection)
     this.asked.abort()
     if (this.timer) clearTimeout(this.timer)
   }

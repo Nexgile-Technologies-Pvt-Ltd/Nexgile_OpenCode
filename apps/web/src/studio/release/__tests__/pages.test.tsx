@@ -11,6 +11,7 @@ import { REFUND_MODEL } from '../../tests/__tests__/made-up'
 import { whoMayApprove } from '../AskCard'
 import { casesOf } from '../Cases'
 import { isPrivateKey, Keys } from '../KeyPage'
+import { Needs } from '../Needs'
 import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
@@ -97,6 +98,12 @@ describe('the next release', () => {
     expect(shown).toContain('data-ask-form="real"')
     // alone in a personal space nothing is released for the real work
     expect(show({ places: [] }, { isPersonal: true })).not.toContain('data-release-places')
+  })
+  test('where Nexgile runs a Runtime for a first try, a release without a place of its own reads that too', () => {
+    const places = (props: Partial<ComponentProps<typeof Needs>>) => whole(html(<Needs needs={needs()} named={null} orgSlug="acme" projectId={IDS.created} isPersonal={false} keyHref="/key" {...props} />))
+    contains(places({ places: [], offersTrial: true }), ['so a release would wait. An Owner or Admin can connect one. You can also try a signed release without one, hosted by Nexgile. Go to the Runtimes'])
+    // not without the switch, and not where there is a place already or it is no question
+    for (const props of [{ places: [] }, { places: page().places, offersTrial: true }, { offersTrial: true }]) expect(places(props)).not.toContain('data-place-trial')
   })
   test('each missing condition has a sentence what to do, and then nobody can ask', () => {
     const finding = { code: 'refs.tool', severity: 'error' as const, file: 'agents/a.yaml', path: ['tools', 0], line: 3, message: 'There is no tool "x".', fix: 'Write its name.' }

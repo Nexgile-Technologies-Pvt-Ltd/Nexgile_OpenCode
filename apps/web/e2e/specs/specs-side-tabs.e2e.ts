@@ -257,6 +257,30 @@ test.describe('the four tabs beside a document', () => {
     await page.locator('[data-agent-job-close]').press('Enter')
     await expect(section(page, 'agent')).toHaveCount(0)
     await expect(last).toBeFocused()
+
+    // QAL-1: it left nothing on the page, so it does not stand there while the page goes on without it…
+    const ownerApi = clientOf(team)
+    const says = async (from: string, to: string) => {
+      const { id } = await suggest(one, EDDIE, from, to)
+      await ownerApi.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: id } })
+      await expect(page.locator('.spec-editor')).toContainText(to)
+    }
+    await last.press('Enter')
+    await expect(section(page, 'agent')).toBeVisible()
+    // (whoever is at it now keeps it)
+    await says(QUICKLY, 'empty it in one night')
+    await expect(section(page, 'agent')).toBeVisible()
+    await page.mouse.move(400, 500)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await says('empty it in one night', 'empty it at midnight')
+    await expect(section(page, 'agent')).toHaveCount(0)
+    await expect(last).toBeVisible()
+    // …and is gone once everybody agreed to the page
+    const { revision } = (await ownerApi.call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })).phases.find((p) => p.phase === 'requirements')!
+    await ownerApi.call('specs.phases.approve', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { revision: revision ?? 1 } })
+    await expect(last).toHaveCount(0, { timeout: 20_000 })
+    await reloadShown(page, team, ready(page))
+    await expect(section(page, 'agent').or(last)).toHaveCount(0)
   })
 
   test('the box to ask in stands at the foot of the tab, whatever the chat holds, on every size of window', async ({ page, browser, specsTeam, scriptedModel }) => {

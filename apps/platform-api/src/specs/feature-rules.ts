@@ -43,12 +43,13 @@ import { allowedTestsActions } from '../testing/authz.ts'
 import { RULE_TESTS_FLAG, TEST_CASE_RULES_FLAG, testsOfRules } from '../testing/rule-tests.ts'
 import { criteriaTextOf } from '../testing/store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { effectiveRole, findLiveProject } from './authz.ts'
+import { priceOfQuestion } from './agent-jobs/token-price.ts'
+import { documentActionsOf, effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
-import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
+import { certaintyOf, countsOf, keepReadWords, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
 import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { handbookOfRules } from './old-specs/of-rules.ts'
@@ -261,6 +262,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const landed = new Set<string>()
   const added: Array<{ id: string; text: string }> = []
   const rekeyed: RekeyedRule[] = []
+  /** Rules that say something else now, with what they said. */
+  const reworded: Array<{ id: string; text: string; key: string }> = []
   // a spec's criterion names a value, and says it on a line of its own
   const says = (text: string, wording: string | null) => saysWording(text, wording) || saysWording(ruleWords(text), wording)
   const liveOf = (link: RuleLink) => ({ live_since: (link.finishedAt ?? at).toISOString(), live_spec_id: link.specId })
@@ -286,6 +289,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
     const hasMoved = moved.get(row.id)?.to === place.text_key
     if (hasMoved) rekeyed.push({ id: row.id, old: row.textKey!, key: place.text_key, text: line.text, ref: line.ref })
     const before = isRekeyed || hasMoved ? line.text : row.text
+    if (row.textKey !== null && !isRekeyed && !hasMoved && row.textKey !== place.text_key) reworded.push({ id: row.id, text: row.text, key: row.textKey })
     const candidates = waitingOf(row.id).filter((l) => l.action !== 'remove')
     const lands = candidates.filter((l) => says(line.text, wording(l)) || wordingLanded({ before, after: line.text, wording: wording(l) }))
     if (lands.length > 0) {
@@ -340,6 +344,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
         live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
         retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, updated_at = excluded.updated_at`
   }
+  if (reworded.length > 0) await keepReadWords(tx, doc.id, reworded)
   if (rekeyed.length > 0) await rekeyRules(tx, doc.id, rekeyed)
   if (rows.length === 0 || rows.some((r) => r.goneAt === null && r.textKey === null)) await keyOldEvidence(tx, doc.id)
   if (landed.size > 0) {
@@ -786,6 +791,9 @@ export function startFeatureRules(env: FeatureRulesEnv): () => void {
 
 type R = Omit<typeof SPECS_FEATURE_RULE_ROUTES, 'specs.featureRules.confirm' | 'specs.featureRules.unconfirm'>
 
+/** DBR-3.2: what the agent reads for one **Why?** (up to three places of code, each with the words of its commits, pull requests and tickets), and writes. */
+const WHY_TOKENS = { read: 8_000, write: 400 } as const
+
 export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
   const at = () => new Date(deps.now())
   return {
@@ -798,7 +806,9 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
         const on = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId })
         const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: on(RULE_CERTAINTY_FLAG), decisionsFor: on('specs.open_points') && on('specs.rule_decisions') ? userId : null, testsFor: on('specs.tests') && on(RULE_TESTS_FLAG) && on(TEST_CASE_RULES_FLAG) ? ctx.principal : null, codeChecksFor: on('specs.rule_verdicts') ? userId : null, handbookFor: userId })
         traceProject(ctx, projectId)
-        return list
+        const { tx } = orgScope(ctx)
+        const mayAsk = on('specs.rule_why') && on('specs.rule_evidence') && (await documentActionsOf(tx, ctx.principal!, params.documentId))?.actions.has('specs.document.suggest')
+        return mayAsk ? { ...list, whyPrice: await priceOfQuestion(tx, WHY_TOKENS) } : list
       },
     },
 

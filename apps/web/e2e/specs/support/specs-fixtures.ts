@@ -164,6 +164,18 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
   },
 })
 
+/** The personal space of a new person as a team of one (ADR 0014): nobody else is in it, and nobody can be added. */
+export async function personalTeam(page: Page, consoleGuard: ConsoleGuard, signInNew: (page: Page, email: string, returnTo?: string) => Promise<unknown>, email: string): Promise<SpecsTeam> {
+  await signInNew(page, email, '/welcome')
+  const me = platformClient(page.request)
+  const { org } = await me.call('me.personalSpace.create', {})
+  const { user } = await me.call('me.get', {})
+  const owner = { email, userId: user.id }
+  const team: SpecsTeam = { org: { ...org, owner }, orgId: org.id, orgSlug: org.slug, owner: { ...owner, page, request: page.request, consoleGuard }, people: {} }
+  await setNewScreens(team, true)
+  return team
+}
+
 /** The platform client as the team's owner, or as the person on `as`. */
 export function clientOf(team: SpecsTeam, as?: Page | SpecsPerson): PlatformClient {
   const page = as === undefined ? team.owner.page : 'page' in as ? as.page : as

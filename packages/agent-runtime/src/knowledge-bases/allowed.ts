@@ -32,9 +32,12 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `from_source`: a source brings the text of this document, and would write over another one
  * - `nothing_to_measure`: no version answers yet, or no question has a right part
  * - `stands_outside`: the documents of this base stand in an index of the company, and nobody changes them here
+ * - `system_away`: a document system does not answer now. `system_wrong`: somebody has to put something right at its connection before it does
+ * - `place_gone`: what somebody has chosen there is not there, or the account may not read it
+ * - `rights_there`: another system says who may read this document, and nobody changes that here
  * - `index_away`: that index does not answer now. `index_wrong`: somebody has to put something right before it does
  */
-export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'area_full' | 'in_use' | 'has_index' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure' | 'stands_outside' | 'index_away' | 'index_wrong'
+export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'system_away' | 'system_wrong' | 'place_gone' | 'rights_there' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'area_full' | 'in_use' | 'has_index' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure' | 'stands_outside' | 'index_away' | 'index_wrong'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'

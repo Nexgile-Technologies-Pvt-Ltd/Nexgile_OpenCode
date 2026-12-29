@@ -5,15 +5,19 @@ import { createIdempotencyKey, type PlatformClient, type SpecQualityEntry } from
 import { SPEC_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualityBlank, type QualityEntry, type QualityTopic } from '@nexgile/spec-model/quality-catalogue'
 import { exampleSentence, QUALITY_ENTRY_LIMITS as LIMITS, type OrgQualityEntry } from '@nexgile/spec-model/quality-entries'
+import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLiveForm } from '../edit-version'
 import { blankNames, blankOf, entryOf, formOf, LANGUAGE_KEYS, problemText, type BlankForm, type EntryForm, type UsualForm } from './entry-form'
 import { SYSTEM_KEYS, TOPIC_KEYS } from './labels'
 import { entriesProblem, type EntriesProblem } from './entries-problem'
 
 type Client = Pick<PlatformClient, 'call'>
+const linesOf = (words: EntryForm['name']): string => SPEC_LANGUAGES.map((language) => words[language]).filter(Boolean).join('\n')
 const today = () => new Date().toISOString().slice(0, 10)
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
@@ -90,20 +94,22 @@ function UsualFields({ id, n, usual, onChange, onRemove }: { id: string; n: numb
 export interface EntryDialogProps {
   client: Client
   orgId: string
-  /** Null: a new entry of the organisation's own. */
+  /** The entry as it is now, also after somebody else changed it. Null: a new entry of the organisation's own. */
   entry: OrgQualityEntry | null
-  /** The revision the form is made from; 0 for a product entry nobody changed. */
+  /** Its revision; 0 for a product entry nobody changed. */
   revision: number
+  /** Somebody deleted it while the form was open. */
+  isGone?: boolean
   onSaved(saved: SpecQualityEntry): void
   /** Somebody changed it meanwhile: the page reads the list again. */
   onStale(): void
   onClose(): void
 }
 
-export function EntryDialog({ client, orgId, entry, revision, onSaved, onStale, onClose }: EntryDialogProps) {
+export function EntryDialog({ client, orgId, entry, revision, isGone = false, onSaved, onStale, onClose }: EntryDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [form, setForm] = useState<EntryForm>(() => formOf(entry))
+  const { values: form, setValues: setForm, set: patch, theirs } = useLiveForm<OrgQualityEntry | null, EntryForm>(entry, formOf)
   // (as it was when the dialog opened: a sentence that is emptied to be written anew must not fold away)
   const [unfolded] = useState<ReadonlySet<SpecLanguage>>(() => new Set(['en', ...SPEC_LANGUAGES.filter((language) => entry?.sentence[language])] as SpecLanguage[]))
   const [checked, setChecked] = useState(0)
@@ -113,7 +119,6 @@ export function EntryDialog({ client, orgId, entry, revision, onSaved, onStale, 
   const added = useRef(0)
   const request = useRef(createIdempotencyKey())
   const wrong = useRef<HTMLDivElement>(null)
-  const patch = (next: Partial<EntryForm>) => setForm((now) => ({ ...now, ...next }))
   const made = useMemo(() => entryOf(form), [form])
   const names = blankNames(form.sentence)
   const languages = SPEC_LANGUAGES.filter((language) => form.sentence[language].trim())
@@ -140,7 +145,7 @@ export function EntryDialog({ client, orgId, entry, revision, onSaved, onStale, 
       // a request that was refused is over: the next press is a new one
       if (!what.retryable) request.current = createIdempotencyKey()
       // (the form keeps its words: the person may want them for the question as it is now)
-      setProblem(what.stale ? { ...what, key: 'specs.quality.entry.stale' } : what)
+      setProblem(what.stale ? CHANGED_MEANWHILE : what)
       setBusy(false)
       if (what.stale) onStale()
     } finally {
@@ -175,7 +180,21 @@ export function EntryDialog({ client, orgId, entry, revision, onSaved, onStale, 
           </ul>
         </div>
       )}
-      <SpecsProblemNotice problem={problem} />
+      <SpecsProblemNotice problem={isGone ? { key: 'specs.quality.entry.gone' } : problem} />
+      {!isGone && (
+        <BothChanged
+          fields={[
+            theirs.question !== undefined && [t('specs.quality.entry.question'), theirs.question],
+            theirs.topic !== undefined && [t('specs.quality.entry.topic'), t(TOPIC_KEYS[theirs.topic])],
+            theirs.systems !== undefined && [t('specs.quality.entry.systems'), formatList(theirs.systems.map((s) => t(SYSTEM_KEYS[s])))],
+            theirs.name !== undefined && [t('specs.quality.entry.name'), linesOf(theirs.name)],
+            theirs.sentence !== undefined && [t('specs.quality.entry.sentence'), linesOf(theirs.sentence)],
+            theirs.blanks !== undefined && [t('specs.quality.entry.blanks'), Object.entries(theirs.blanks).map(([name, blank]) => `{${name}}: ${blank.label}`).join('\n')],
+            theirs.usual !== undefined && [t('specs.quality.entry.usual'), theirs.usual.map((u) => u.text).join('\n')],
+            theirs.proof !== undefined && [t('specs.quality.entry.proof'), theirs.proof],
+          ]}
+        />
+      )}
       <Field id={`${id}-question`} label={t('specs.quality.entry.question')} hint={t('specs.quality.entry.questionHint')}>
         <textarea id={`${id}-question`} rows={2} value={form.question} maxLength={LIMITS.question} disabled={busy} onChange={(event) => patch({ question: event.target.value })} aria-describedby={`${id}-question-hint`} className={`${SPECS_FIELD} py-2`} data-entry-question="" />
       </Field>

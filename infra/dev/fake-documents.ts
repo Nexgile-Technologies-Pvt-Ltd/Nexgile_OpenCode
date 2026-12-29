@@ -1102,15 +1102,17 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
   }
 }
 
-export async function startFakeDocuments(options: { port?: number; hostname?: string } = {}): Promise<FakeDocuments> {
-  const graph = createFakeGraph()
-  const cloud = createFakeConfluence()
-  const dataCenter = createFakeConfluence({ product: 'datacenter' })
+/** `now`: the time at Microsoft, Atlassian, Google and Notion, for a test that lets an hour pass. */
+export async function startFakeDocuments(options: { port?: number; hostname?: string; now?: () => number } = {}): Promise<FakeDocuments> {
+  const time = options.now && { now: options.now }
+  const graph = createFakeGraph({ ...time })
+  const cloud = createFakeConfluence({ ...time })
+  const dataCenter = createFakeConfluence({ product: 'datacenter', ...time })
   const jira = createFakeJira()
   const jiraDataCenter = createFakeJira({ product: 'datacenter' })
   const figma = createFakeFigma()
-  const google = createFakeGoogle()
-  const notion = createFakeNotion()
+  const google = createFakeGoogle({ ...time })
+  const notion = createFakeNotion({ ...time })
   const library = createFakeMcp({ host: DEV_LIBRARY.host, path: DEV_LIBRARY.path, tokens: [DEV_LIBRARY.token] })
   const signIn = createFakeSignIn({ host: DEV_PEOPLES_LIBRARY.signInHost })
   const peoplesLibrary = Object.assign(createFakeMcp({ host: DEV_PEOPLES_LIBRARY.host, path: DEV_PEOPLES_LIBRARY.path, signIn }), { signIn })

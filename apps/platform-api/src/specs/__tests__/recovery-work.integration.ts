@@ -533,6 +533,15 @@ describe('a system of twelve repositories (epic RPO, #857)', () => {
 })
 
 describe('what a run may cost (RPO-7.2)', () => {
+  test('where somebody said what all steps may cost together, an area has the limit that is kept for it, and none starts with more', async () => {
+    script = (t) => ({ ...(usual(t) as Act), costUsd: 0.4 })
+    const ids = await started(areasOf(4, 'alpha'), { budgetUsd: 2 })
+    await w.t.admin`update recovery_runs set area_max_usd = 0.75 where id = ${ids.runId}`
+    await work(ids)
+    expect(turns.length).toBeGreaterThan(3)
+    expect(new Set(turns.map((t) => t.req.maxCostUsd))).toEqual(new Set([0.75]))
+  })
+
   test('it never spends more than its budget and one area\'s limit, pauses, and goes on with a larger one', async () => {
     script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), costUsd: 3 })
     const ids = await started(areasOf(8).map((a, i) => ({ ...a, repo: i % 2 ? 'beta' : 'alpha' })), { budgetUsd: 10 })

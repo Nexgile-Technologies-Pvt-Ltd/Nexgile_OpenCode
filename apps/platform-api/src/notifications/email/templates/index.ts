@@ -6,6 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -467,6 +468,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // QAL: what the provider said, and what stands still until somebody repairs it
+  'ai.connection_failing': (data, ctx) => {
+    const base = `${P}.ai.connection_failing`
+    const params = { orgName: ctx.orgName, name: data.name }
+    const subject: Msg = { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.stop}`, params }, { key: `${base}.until`, params }],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/ai` },
+      reason: reason(ctx),
+    }
+  },
   // SRC-9: which connection, since or until when, and what becomes of its files
   'knowledge.connection_ending': (data, ctx) => {
     const base = `${P}.knowledge.connection_ending`
@@ -724,6 +738,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
   'specs.member.added': memberAddedEmail,
+  'specs.document.shared': documentSharedEmail,
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
@@ -1139,7 +1154,10 @@ function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx
 /** FDB-3: to somebody outside who wrote and agreed that the team may write back: the words of the person who sent it, and one way to be forgotten. */
 function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
   const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
+  // somebody who wrote to a shop knows the shop, and nobody of the name of this product
+  const orgName = ctx.personal ? null : sayableName(ctx.orgName)
   return {
+    ...(orgName ? { from: { key: `${P}.feedback.live.from`, params: { orgName, product: ctx.product || 'Nexgile' } } } : {}),
     subject,
     heading: subject,
     paragraphs: data.words
@@ -1191,7 +1209,7 @@ function knowledgeSourceAskedEmail(data: NotificationPayload<'specs.knowledge_so
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.knowledge_source.asked.body`, params }],
-    action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: knowledgeSourcesPath(ctx, { projectKey: null }) },
+    action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: `${orgPath(ctx)}/settings/knowledge#asked` },
     reason: reason(ctx),
   }
 }
@@ -1277,7 +1295,7 @@ function oldSystemFilesEmail(kind: 'ready' | 'failed', data: NotificationPayload
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.old_system_files.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system/publish?system=${enc(data.systemId)}` },
+    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system?system=${enc(data.systemId)}&step=publish` },
     reason: reason(ctx),
   }
 }
@@ -1449,6 +1467,20 @@ function memberAddedEmail(data: NotificationPayload<'specs.member.added'>, ctx: 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.member.added.body_${data.role}`, params }],
     action: { label: { key: `${P}.specs.member.added.action`, params }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** QAL-1: the title of the page in full emails only. `role` null: the reader has a role on the project, and opens the page itself. */
+function documentSharedEmail(data: NotificationPayload<'specs.document.shared'>, ctx: RenderContext): EmailBody {
+  const actorName = data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`))
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.specs.document.shared.subject`, params: { actorName, title: data.title } } : { key: `${P}.specs.document.shared.subject_untitled`, params: { actorName } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...whichDocument(data, ctx), { key: data.role ? `${P}.specs.document.shared.body_${data.role}` : `${P}.specs.document.shared.body` }],
+    about: documentPlace(data, ctx),
+    action: { label: { key: `${P}.specs.document.shared.action` }, href: data.role ? `${orgPath(ctx)}/specs/shared/${enc(data.documentId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
 }
@@ -1677,28 +1709,33 @@ function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPay
 const whyDeputy = (data: { standsInFor?: string | null }, ctx: RenderContext): Msg[] =>
   data.standsInFor === undefined ? [] : [{ key: `${P}.specs.deputy.why`, params: { name: data.standsInFor ?? String(ctx.t(`${P}.specs.deputy.somebody`)) } }]
 
-/** What a document's email names it by: its file, its spec and its project. Null for one without a spec, and for a guest (SGN-2). */
+/** The documents that every spec has: an email calls them what their page does, "Requirements", not `requirements.md` (QAL-1). */
+const SPEC_PAGES: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
+const documentName = (data: { documentKind: string; fileName?: string | undefined }, ctx: RenderContext): string =>
+  data.fileName ?? (SPEC_PAGES.has(data.documentKind) ? String(ctx.t(`specs.approvals.document.${data.documentKind}`)) : `${data.documentKind}.md`)
+
+/** What a document's email names it by: its name, its spec and its project. Null for one without a spec, and for a guest (SGN-2). */
 function documentPlace(data: { projectKey: string; specSlug: string | null; documentKind: string; fileName?: string | undefined }, ctx: RenderContext): Msg | null {
   if (data.specSlug === null || ctx.guest) return null
-  return { key: `${P}.specs.document.place`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+  return { key: `${P}.specs.document.place`, params: { file: documentName(data, ctx), spec: data.specSlug, projectKey: data.projectKey } }
 }
 
-/** A line that says which document it is: many specs have a requirements.md. */
+/** A line that says which document it is: every spec has requirements. */
 function whichDocument(data: Parameters<typeof documentPlace>[0], ctx: RenderContext): Msg[] {
   const place = documentPlace(data, ctx)
   return place ? [{ key: `${P}.specs.document.which`, params: place.params ?? {} }] : []
 }
 
 /**
- * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
- * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
+ * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (by its
+ * name), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
 function phaseEmail(
   kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
   data: NotificationPayload<'specs.phase.approved'> & { stepName?: string; standsInFor?: string | null },
   ctx: RenderContext,
 ): EmailBody {
-  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: documentName(data, ctx), ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
   const subject: Msg = { key: `${P}.specs.${kind}.subject`, params }
   // a signed approval of a phase without steps
   const body: Msg = kind === 'phase.approval_outdated' && !data.stepName ? { key: `${P}.specs.phase.approval_outdated.body_noStep`, params } : { key: `${P}.specs.${kind}.body`, params }
@@ -1714,8 +1751,8 @@ function phaseEmail(
 
 /**
  * SPC-05's comment emails: who did it and which document, never the comment's text; the link opens the document with
- * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its file, its spec and its project, as the
- * phase emails name it (`requirements.md of checkout in NC`: the link holds the same); a project's own document (no
+ * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its name, its spec and its project, as the
+ * phase emails name it (`Requirements of checkout in NC`: the link holds the same); a project's own document (no
  * spec), and every document for a guest (SGN-2), by the link only.
  */
 function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
@@ -1724,7 +1761,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
   const body: Msg =
     data.specSlug === null || ctx.guest
       ? { key: `${P}.specs.comment.${kind}.body` }
-      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: documentName(data, ctx), spec: data.specSlug, projectKey: data.projectKey } }
   return {
     subject,
     heading: subject,

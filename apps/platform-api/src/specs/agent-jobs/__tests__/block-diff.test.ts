@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, yjsAdapter as A, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { lintEarsRequirements, parseRequirementsMd, parseSpecAgentDocumentReply } from '@nexgile/spec-model'
 import { parseTasks } from '@nexgile/spec-model/grammar/spec/tasks'
-import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, selectedBlocks, splitInsertion, splitReplacement, type PlannedSuggestion } from '../block-diff.ts'
+import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, requirementsApart, sectionApart, selectedBlocks, splitInsertion, splitReplacement, type PlannedSuggestion } from '../block-diff.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
 const DRAFT = readFileSync(join(FIXTURES, 'requirements-draft.md'), 'utf8')
@@ -142,6 +142,43 @@ describe('the plan of a draft', () => {
     expect(plan.suggestions.map((s) => s.markdown.split('\n')[0])).toEqual(['# Requirements Document', '## Introduction', '## Requirements'])
     const r = apply('', 'requirements', plan, 'accept')
     expect(r.out).toBe(reply)
+  })
+
+  describe('the first draft of a requirements document, with all of its requirements below one heading (QAL-1)', () => {
+    const requirement = (n: number, word = 'Requirement') => `### ${word} ${n}: Title ${n}\n\n**User Story:** As a user ${n}\n\n#### Acceptance Criteria\n\n1. WHEN ${n} THEN THE platform SHALL answer ${n}.\n`
+    const draft = (word?: string) => `# Requirements Document\n\n## Introduction\n\nWhy.\n\n## Requirements\n\nWhat it does.\n\n${[1, 2, 3, 4].map((n) => requirement(n, word)).join('\n')}\n## Open questions\n\nNone.\n`
+    const firstLines = (reply: string, base = '# Requirements Document\n') => planSuggestions({ base, reply, kind: 'requirements' }).suggestions.map((s) => s.markdown.split('\n')[0]!)
+
+    it('each requirement is a suggestion of its own, and so is their heading', () => {
+      expect(firstLines(draft())).toEqual(['## Introduction', '## Requirements', '### Requirement 1: Title 1', '### Requirement 2: Title 2', '### Requirement 3: Title 3', '### Requirement 4: Title 4', '## Open questions'])
+      const plan = planSuggestions({ base: '# Requirements Document\n', reply: draft(), kind: 'requirements' })
+      expect(apply('# Requirements Document\n', 'requirements', plan, 'accept').out).toBe(draft())
+      expect(apply('# Requirements Document\n', 'requirements', plan, 'reject').out).toBe('# Requirements Document\n')
+    })
+
+    it('in German and with ids that never change too; one requirement stays with its heading', () => {
+      expect(firstLines(draft('Anforderung')).filter((line) => line.startsWith('### '))).toHaveLength(4)
+      const stable = `# Requirements Document\n\n## Requirements\n\n### REQ-CHK-001: One\n\nText.\n\n### REQ-CHK-002: Two\n\nText.\n`
+      expect(firstLines(stable)).toEqual(['## Requirements', '### REQ-CHK-001: One', '### REQ-CHK-002: Two'])
+      expect(firstLines('# Requirements Document\n\n## Introduction\n\nWhy.\n\n## Requirements\n\n### Requirement 1\n\nText.\n')).toEqual(['## Introduction', '## Requirements'])
+    })
+
+    it('a numbered heading inside a requirement, and one in a code block, are parts of it', () => {
+      const section = '## Requirements\n\n### Requirement 1: One\n\n#### 1.1 How it starts\n\nText.\n\n```md\n### Requirement 9: Not one\n```\n\n### Requirement 2: Two\n\n#### 2.1 How it ends\n\nText.'
+      const parts = sectionApart(section)
+      expect(parts.map((part) => part.split('\n')[0])).toEqual(['## Requirements', '### Requirement 1: One', '### Requirement 2: Two'])
+      expect(parts.join('\n\n')).toBe(section)
+    })
+
+    it('a section with one requirement or none, and an empty one, stay as they are', () => {
+      for (const section of ['## Requirements\n\n### Requirement 1\n\nText.', '## Introduction\n\nWhy.', '### Requirement 3: Alone', '']) expect(sectionApart(section)).toEqual([section])
+      expect(requirementsApart({ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 2 }, ['### Requirement 1', '### Requirement 2'])).toHaveLength(1)
+    })
+
+    it('a design that lists requirements is cut at its own sections only', () => {
+      const design = '# Design Document\n\n## Covers\n\n### Requirement 1\n\na\n\n### Requirement 2\n\nb\n'
+      expect(planSuggestions({ base: '# Design Document\n', reply: design, kind: 'design' }).suggestions).toHaveLength(1)
+    })
   })
 
   it('a tasks document with nested lines and requirement references, and a design with a diagram and a table', () => {

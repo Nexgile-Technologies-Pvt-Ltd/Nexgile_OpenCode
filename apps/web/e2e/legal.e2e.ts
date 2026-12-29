@@ -62,6 +62,20 @@ const acceptScreen = (page: Page) => ({
   documents: page.locator('form ul a'),
 })
 
+/** The bar at the top is one row: the name of the product at its start, Help at its end, and nothing of them cut off. */
+async function expectWholeHeader(page: Page): Promise<void> {
+  const before = page.viewportSize()!
+  for (const width of [320, 390, 640, before.width]) {
+    await page.setViewportSize({ width, height: width < 700 ? 844 : before.height })
+    const [bar, name, help] = await Promise.all(['.shell-header', '.shell-brand', '[data-help-menu]'].map(async part => (await page.locator(part).boundingBox())!))
+    for (const part of [name!, help!]) {
+      expect(part.y, `at ${width}`).toBeGreaterThanOrEqual(0)
+      expect(part.y + part.height, `at ${width}`).toBeLessThanOrEqual(bar!.height)
+    }
+    expect(help!.x + help!.width, `Help at the end at ${width}`).toBeGreaterThan(width - 40)
+  }
+}
+
 test.describe('the legal pages, signed out @smoke', () => {
   for (const item of PAGES) {
     test(`/legal/${item.document} loads without signing in, says its version, that it is in English only${item.draft ? ' and that it is a draft' : ''}; axe passes`, async ({ page }) => {
@@ -86,6 +100,7 @@ test.describe('the legal pages, signed out @smoke', () => {
     await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
     await page.goto('/legal/terms#liability')
     await expect(page.getByRole('heading', { level: 2, name: 'Liability' })).toBeInViewport()
+    await expectWholeHeader(page)
   })
 
   test('the notices page shows LICENSE, NOTICE with the Craft Agents attribution and TRADEMARK, and the third-party list answers', async ({ page }) => {
@@ -158,6 +173,7 @@ test.describe('the acceptance screen', () => {
     await expect(screen.submit).toBeDisabled()
     expect((await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })).status()).toBe(403)
     await expectNoSeriousViolations(page)
+    await expectWholeHeader(page)
 
     await tabTo(page, screen.checkbox)
     await page.keyboard.press('Space')
@@ -178,14 +194,27 @@ test.describe('the acceptance screen', () => {
     await expect(screen.heading).toHaveCount(0)
   })
 
-  test('signing out from the screen works without accepting', async ({ page, consoleGuard }) => {
-    consoleGuard.allow(/status of 40[13]/)
-    await signInFirstTime(page, newEmail(), '/account')
-    await expect(acceptScreen(page).heading).toBeVisible()
-    await page.getByRole('button', { name: en('web.legal.accept.signOut') }).click()
-    await expect(page).toHaveURL(url => url.pathname === '/sign-in', { timeout: 15_000 })
-    expect((await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })).status()).toBe(401)
-  })
+  // its documents bring what the server wants to see before it ends a session: they may be on their way, or not have come at all
+  for (const documents of ['there', 'late', 'missing'] as const) {
+    test(`signing out from the screen works without accepting (the documents are ${documents})`, async ({ page, consoleGuard }) => {
+      consoleGuard.allow(/status of (40[13]|500)/)
+      let isPressed = false
+      await page.route('**/api/v1/legal/required', async (route) => {
+        if (documents === 'there' || isPressed) return route.continue()
+        if (documents === 'missing') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'made by the test' } } })
+      })
+      await signInFirstTime(page, newEmail(), '/account')
+      const screen = acceptScreen(page)
+      await expect(screen.heading).toBeVisible()
+      if (documents === 'there') await expect(screen.documents.first()).toBeVisible()
+      if (documents === 'missing') await expect(page.getByText(en('web.legal.accept.loadFailed'))).toBeVisible()
+      isPressed = true
+      await page.getByRole('button', { name: en('web.legal.accept.signOut') }).click()
+      await expect(page).toHaveURL(url => url.pathname === '/sign-in', { timeout: 15_000 })
+      expect((await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })).status()).toBe(401)
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    })
+  }
 
   test('a new terms version that asks for a new acceptance shows the screen again with that document; one published meanwhile asks again', async ({ page, signInNew, consoleGuard }) => {
     consoleGuard.allow(/status of 40[39]/)

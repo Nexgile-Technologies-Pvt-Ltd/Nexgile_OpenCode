@@ -2,7 +2,7 @@
  * What all copies of the program know together of the models of an area (MDL-2): which ones do not answer now, when somebody may ask them again,
  * and how the last test of each one ended. A model that is away gets one call after each pause, and the pauses grow.
  */
-import { answeredAgain, claimModelTry, failedAgain, modelFacts, type ModelStateRow, type Store } from '../store/index.ts'
+import { answeredAgain, claimModelTry, failedAgain, type KnownModelRow, modelFacts, type ModelRefusal, type ModelStateRow, refusedNow, type Store } from '../store/index.ts'
 import type { StepInReason } from './settings.ts'
 
 export interface ModelPlace {
@@ -25,6 +25,9 @@ export interface NoAnswer {
   isTry: boolean
 }
 
+/** An administrator has to repair something. Nobody steps in for that, and nobody waits with the next call. */
+export type Refusal = Pick<NoAnswer, 'message' | 'begun' | 'at'> & { reason: ModelRefusal }
+
 export interface ModelStates {
   /** `tested`: the last test of a model was good, by the digest of `digestOfTest`. */
   of(areaId: string): Promise<{ away: ReadonlyMap<string, ModelState>; tested(digest: string): boolean }>
@@ -32,7 +35,9 @@ export interface ModelStates {
   claim(areaId: string, place: ModelPlace, at: Date, until: Date): Promise<boolean>
   /** `isNew`: it was not away before. */
   failed(areaId: string, place: ModelPlace, what: NoAnswer): Promise<{ state: ModelState; isNew: boolean }>
-  answered(areaId: string, place: ModelPlace): Promise<void>
+  refused(areaId: string, place: ModelPlace, what: Refusal): Promise<void>
+  /** `begun`: when the call began, if nobody made it to try the model again. What was found out after that stays. */
+  answered(areaId: string, place: ModelPlace, begun?: Date): Promise<void>
 }
 
 const SECOND = 1000
@@ -47,13 +52,17 @@ const PAUSES_MS: Record<StepInReason, readonly number[]> = {
 const LONGEST_PAUSE_MS = 60 * 60 * SECOND
 /** Nobody has asked for so long: whether it was away all the time, nobody knows. */
 const FORGOTTEN_MS = 60 * 60 * SECOND
+/** A step that waits for a model asks it again at the latest after an hour (docs/agents/agent-step.md). Of one that nobody has asked for longer, nothing waits. */
+export const ASKED_WITHIN_MS = 2 * 60 * 60 * SECOND
 
 export const pauseMs = (reason: StepInReason, failures: number, retryAfterMs: number | null): number =>
   Math.min(Math.max(PAUSES_MS[reason][Math.min(failures, PAUSES_MS[reason].length) - 1]!, retryAfterMs ?? 0), LONGEST_PAUSE_MS)
 
+const isAway = (row: KnownModelRow): row is ModelState => row.reason !== 'refused' && row.reason !== 'gone'
+
 /** What is known of a model after it has given no answer once more. `before`: what was known until then. */
-export function afterFailure(place: ModelPlace, before: ModelState | null, { reason, message, begun, at, retryAfterMs, isTry }: NoAnswer): ModelState {
-  if (before && !isTry) {
+export function afterFailure(place: ModelPlace, before: KnownModelRow | null, { reason, message, begun, at, retryAfterMs, isTry }: NoAnswer): ModelState {
+  if (before && !isTry && isAway(before)) {
     // it was asked before anybody knew that it is away. It says nothing new, but the vendor can want a longer pause
     const asked = at.getTime() + pauseMs(reason, 1, retryAfterMs)
     return retryAfterMs !== null && asked > before.nextTryAt.getTime() ? { ...before, nextTryAt: new Date(asked) } : before
@@ -67,14 +76,14 @@ export const nameOfPlace = ({ connection, model }: ModelPlace): string => JSON.s
 
 /** For one program alone: for tests, for a program without a database, and while the database is away. */
 export function statesInMemory(tested: (areaId: string, digest: string) => boolean = () => false): ModelStates {
-  const areas = new Map<string, Map<string, ModelState>>()
-  const ofArea = (areaId: string): Map<string, ModelState> => {
-    const known = areas.get(areaId) ?? new Map<string, ModelState>()
+  const areas = new Map<string, Map<string, KnownModelRow>>()
+  const ofArea = (areaId: string): Map<string, KnownModelRow> => {
+    const known = areas.get(areaId) ?? new Map<string, KnownModelRow>()
     areas.set(areaId, known)
     return known
   }
   return {
-    of: async (areaId) => ({ away: new Map(ofArea(areaId)), tested: (digest) => tested(areaId, digest) }),
+    of: async (areaId) => ({ away: new Map([...ofArea(areaId)].filter((one): one is [string, ModelState] => isAway(one[1]))), tested: (digest) => tested(areaId, digest) }),
     async claim(areaId, place, at, until) {
       const state = ofArea(areaId).get(nameOfPlace(place))
       if (!state || state.nextTryAt > at) return false
@@ -87,7 +96,15 @@ export function statesInMemory(tested: (areaId: string, digest: string) => boole
       ofArea(areaId).set(nameOfPlace(place), state)
       return { state, isNew: before === null }
     },
-    answered: async (areaId, place) => void ofArea(areaId).delete(nameOfPlace(place)),
+    async refused(areaId, place, { begun, at, ...what }) {
+      const before = ofArea(areaId).get(nameOfPlace(place))
+      const isKnown = before !== undefined && begun.getTime() - before.triedAt.getTime() < FORGOTTEN_MS
+      ofArea(areaId).set(nameOfPlace(place), { ...place, ...what, since: isKnown ? before.since : begun, failures: isKnown ? before.failures + 1 : 1, triedAt: at, nextTryAt: at })
+    },
+    async answered(areaId, place, begun) {
+      const before = ofArea(areaId).get(nameOfPlace(place))
+      if (begun === undefined || (before && before.triedAt <= begun && before.reason !== 'slow')) ofArea(areaId).delete(nameOfPlace(place))
+    },
   }
 }
 
@@ -115,6 +132,7 @@ export function statesInStore({ store, say }: { store: Pick<Store, 'inArea'>; sa
       ),
     claim: (areaId, place, at, until) => orOwn(() => store.inArea(areaId, (tx) => claimModelTry(tx, place, at, until), 'models.claim'), () => own.claim(areaId, place, at, until)),
     failed: (areaId, place, what) => orOwn(() => store.inArea(areaId, (tx) => failedAgain(tx, place, (before) => afterFailure(place, before, what)), 'models.failed'), () => own.failed(areaId, place, what)),
-    answered: (areaId, place) => orOwn(() => store.inArea(areaId, (tx) => answeredAgain(tx, place), 'models.answered'), () => own.answered(areaId, place)),
+    refused: (areaId, place, what) => orOwn(() => store.inArea(areaId, (tx) => refusedNow(tx, place, what, FORGOTTEN_MS), 'models.refused'), () => own.refused(areaId, place, what)),
+    answered: (areaId, place, begun) => orOwn(() => store.inArea(areaId, (tx) => answeredAgain(tx, place, begun), 'models.answered'), () => own.answered(areaId, place, begun)),
   }
 }

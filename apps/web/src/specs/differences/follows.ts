@@ -22,8 +22,6 @@ export function followsOf(d: Pick<Difference, 'places' | 'plan' | 'beforeMerge'>
   const { plan } = d
   const texts = answer.wrong.filter((p) => p.kind !== 'code')
   if (answer.answer === 'code_wrong') {
-    // the bug is for the code: the texts that say something else too are named, so that nobody forgets them
-    if (texts.length > 0) out.push({ key: 'specs.differences.answers.hasToChange', values: { count: namesOf(d, answer.wrong).length }, sides: namesOf(d, answer.wrong) })
     const to = plan?.assignee
     if (plan?.item) out.push({ key: 'specs.differences.follows.bugAgain', values: { key: plan.item.key } })
     else if (to?.userId && to.userId === me) out.push({ key: 'specs.differences.follows.bugYours' })
@@ -33,7 +31,9 @@ export function followsOf(d: Pick<Difference, 'places' | 'plan' | 'beforeMerge'>
     const test = answer.lead.kind === 'requirement' ? plan?.test : null
     if (test === 'draft') out.push(answer.lead.value ? { key: 'specs.differences.follows.testFor', values: { value: answer.lead.value } } : { key: 'specs.differences.follows.test' })
     else if (test === 'exists') out.push({ key: 'specs.differences.follows.testThere' })
-  } else {
+  }
+  // the bug is for the code alone: the documents that say the old thing too get their suggestions beside it
+  if (texts.length > 0) {
     out.push({ key: plan?.suggests === false ? 'specs.differences.follows.suggestsLater' : 'specs.differences.follows.suggests', sides: namesOf(d, texts) })
     const agreed = texts.flatMap((p) => p.agreed?.by.name ?? [])
     const names = [...new Set(agreed)]

@@ -15,13 +15,16 @@ import { useSendOf } from '../hooks/use-send'
 import { POINT_STATE_KEYS } from '../open-points/model'
 import { openPointPath, testBugPath } from '../paths'
 import { DecideDialog } from './DecideDialog'
-import { ANSWER_KEYS, bugNumber, countsOf, DIFFERENCE_STATE_KEYS, differencesProblem, KIND_KEYS, mayChoose, nameOfDifference } from './differences-model'
+import { ANSWER_KEYS, bugNumber, countsOf, DIFFERENCE_STATE_KEYS, differencesProblem, KIND_KEYS, mayChoose, nameOfDifference, placesOfTwins } from './differences-model'
+import { DifferencesFilter, type DifferencesFilterState } from './DifferencesFilter'
 import type { DifferencesHref } from './KindBars'
 import { TwoSides } from './TwoSides'
 import type { Place } from './parts'
 import type { DifferenceNumbers, PlanParams, useDifferences } from './useDifferences'
 
 const LIMIT = OLD_SPEC_DIFFERENCE_LIMITS.atOnce
+/** From so many on, a list has something to find one with. */
+const FILTER_FROM = 6
 export const differenceRowId = (id: string) => `old-difference-${id}`
 
 /** What was said of a difference, by whom and when, and what came of it. */
@@ -54,6 +57,8 @@ export function Said({ difference: d, at }: { difference: Pick<OldSpecDifference
 
 export interface DifferenceRowProps {
   difference: OldSpecDifference
+  /** Where it stands, when another one of the list has the same name. */
+  place?: string | null
   at: Place
   /** Null: the reader decides nothing. */
   chosen: boolean | null
@@ -61,10 +66,11 @@ export interface DifferenceRowProps {
   onChoose(chosen: boolean): void
 }
 
-export function DifferenceRow({ difference: d, at, chosen, busy, onChoose }: DifferenceRowProps) {
+export function DifferenceRow({ difference: d, place = null, at, chosen, busy, onChoose }: DifferenceRowProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const name = nameOfDifference(d, t)
+  const title = nameOfDifference(d, t)
+  const name = place === null ? title : t('specs.oldSpecs.difference.named', { name: title, place })
   // what was decided can be taken back, also where one side is another one by now
   const isFree = d.state !== 'open' || mayChoose(d)
   return (
@@ -72,10 +78,14 @@ export function DifferenceRow({ difference: d, at, chosen, busy, onChoose }: Dif
       <div className="flex min-w-0 items-start gap-3">
         {chosen !== null && (
           <label className="-m-2.5 inline-flex shrink-0 p-2.5">
-            <input type="checkbox" className="size-5" checked={chosen} disabled={busy || !isFree} onChange={(event) => onChoose(event.target.checked)} aria-label={t('specs.oldSpecs.difference.choose', { name })} data-old-difference-choose="" />
+            <input id={`${id}-box`} type="checkbox" className="size-5" checked={chosen} disabled={busy || !isFree} onChange={(event) => onChoose(event.target.checked)} aria-label={t('specs.oldSpecs.difference.choose', { name })} data-old-difference-choose="" />
           </label>
         )}
-        <h4 id={`${id}-name`} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere" dir="auto">{name}</h4>
+        <h4 id={`${id}-name`} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere" dir="auto">
+          {/* a press on the question chooses it too: the box alone is small */}
+          {chosen === null ? title : <label htmlFor={`${id}-box`} className={busy || !isFree ? undefined : 'cursor-pointer'}>{title}</label>}
+          {place !== null && <span className="block text-label-sm font-normal text-foreground/70" data-old-difference-twin="">{place}</span>}
+        </h4>
         {d.amount !== null && d.amount > 0 && <span className="shrink-0 text-label-sm text-foreground/70" data-old-difference-amount={d.amount}>{t('specs.oldSpecs.difference.amount', { amount: formatNumber(d.amount, { locale: i18n.language || 'en' }) })}</span>}
       </div>
       <TwoSides difference={d} at={at} />
@@ -93,18 +103,20 @@ interface DifferencesProps {
   numbers: DifferenceNumbers
   read: Pick<ReturnType<typeof useDifferences>, 'list' | 'problem' | 'isReading' | 'load'>
   hrefOf: DifferencesHref
+  filter: DifferencesFilterState
   /** The switch of the comparisons is on, and the person may decide. */
   mayDecide: boolean
   onChanged(): void
 }
 
-export function Differences({ client, params, at, kind, state, numbers, read, hrefOf, mayDecide, onChanged }: DifferencesProps) {
+export function Differences({ client, params, at, kind, state, numbers, read, hrefOf, filter, mayDecide, onChanged }: DifferencesProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { list, problem, isReading, load } = read
   const counts = countsOf(numbers.kinds, kind)
+  const isFiltered = filter.words !== null || filter.document !== null
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   // with what was chosen when it opened: the list goes on without a difference that somebody else decides, and the answer names it
   const [dialog, setDialog] = useState<{ outcome: OldSpecOutcome; chosen: readonly string[] } | null>(null)
@@ -120,6 +132,7 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
   const heading = useRef<HTMLHeadingElement>(null)
   const { busy, problem: refused, send } = useSendOf(differencesProblem, () => void load(null))
   const items = list?.items ?? []
+  const places = placesOfTwins(items, t)
   const free = items.filter((d) => state !== 'open' || mayChoose(d))
   // what the list does not have any more is not chosen
   const marked = free.filter((d) => chosen.has(d.id)).map((d) => d.id)
@@ -167,17 +180,18 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
         <ul role="list" className="flex min-w-0 flex-wrap gap-2" aria-label={t('specs.oldSpecs.difference.state.label')}>
           {OLD_SPEC_DIFFERENCE_STATES.map((s) => (
             <li key={s} className="max-w-full">
-              <ShellLink href={hrefOf(kind, s)} aria-current={s === state ? 'true' : undefined} className={`inline-flex min-h-11 max-w-full items-center rounded-full border px-3 py-1 text-label-sm no-underline wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${s === state ? 'border-accent bg-accent-tint font-medium' : 'border-border hover:bg-foreground/5'}`} data-old-differences-state={`${s} ${counts[s]}`}>
+              <ShellLink href={filter.hrefOf(s)} aria-current={s === state ? 'true' : undefined} className={`inline-flex min-h-11 max-w-full items-center rounded-full border px-3 py-1 text-label-sm no-underline wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${s === state ? 'border-accent bg-accent-tint font-medium' : 'border-border hover:bg-foreground/5'}`} data-old-differences-state={`${s} ${counts[s]}`}>
                 {t('specs.oldSpecs.verdict.count', { verdict: t(DIFFERENCE_STATE_KEYS[s]), number: formatNumber(counts[s], { locale }) })}
               </ShellLink>
             </li>
           ))}
         </ul>
+        {(counts[state] >= FILTER_FROM || isFiltered) && <DifferencesFilter filter={filter} documents={numbers.documents} found={isFiltered ? (list?.found ?? null) : null} />}
         <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-differences-said="">{said ?? ''}</p>
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : () => void load(null)} />
       </div>
       {!list && !problem && <div className="border-t border-border p-4"><SkeletonRows rows={4} label={t('specs.oldSpecs.loading')} /></div>}
-      {list && items.length === 0 && <p className="border-t border-border px-4 py-3 text-label-sm text-foreground/70" data-old-differences-none="">{t(state === 'open' ? 'specs.oldSpecs.difference.none.open' : state === 'asked' ? 'specs.oldSpecs.difference.none.asked' : 'specs.oldSpecs.difference.none.decided')}</p>}
+      {list && items.length === 0 && <p className="border-t border-border px-4 py-3 text-label-sm text-foreground/70" data-old-differences-none="">{t(isFiltered ? 'specs.oldSpecs.difference.none.found' : state === 'open' ? 'specs.oldSpecs.difference.none.open' : state === 'asked' ? 'specs.oldSpecs.difference.none.asked' : 'specs.oldSpecs.difference.none.decided')}</p>}
       {list && items.length > 0 && mayDecide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-raised px-4 py-2 md:sticky md:top-0 md:z-10" data-old-differences-bar={marked.length}>
           <label className="flex min-h-11 min-w-0 items-center gap-3 text-label-sm">
@@ -196,6 +210,7 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
             <DifferenceRow
               key={d.id}
               difference={d}
+              place={places.get(d.id) ?? null}
               at={at}
               chosen={mayDecide ? marked.includes(d.id) : null}
               busy={busy || (marked.length >= LIMIT && !chosen.has(d.id))}

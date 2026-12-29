@@ -1,6 +1,7 @@
 /**
- * One request to a model of a vendor over the network of the Runtime, for those that write no text: they make vectors (`vendor-models.ts`) or
- * say how well texts answer a question (`vendor-sorting.ts`). Whatever goes wrong is a `VectorProblem`, whose words never hold a text or a key.
+ * One request to a model of a vendor over the network of the Runtime, for those that write no text: they make vectors (`vendor-models.ts`), say how
+ * well texts answer a question (`vendor-sorting.ts`) or make pictures (`../pictures/vendors.ts`). Whatever goes wrong is a `VectorProblem`, whose
+ * words never hold a text or a key.
  */
 import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
@@ -33,6 +34,8 @@ export interface VendorRequest {
   /** In place of the usual way, for one that signs in by itself. */
   send?: Fetch
   repair?: RepairOf
+  /** Whether the vendor says no to what was asked for, by its own rules. Then `refused` is the problem. */
+  isRefusal?(status: number, text: string): boolean
 }
 interface Answered {
   status: number
@@ -77,6 +80,7 @@ export async function askVendor({ place, tools, outer, withinMs, request }: Aski
     throw new VectorProblem('away', `There is no connection to ${place}.`)
   }
   if (answered.status < 200 || answered.status > 299) {
+    if (asked.isRefusal?.(answered.status, answered.text)) throw new VectorProblem('refused', `${place[0]!.toUpperCase()}${place.slice(1)} refused the request by its own rules.`)
     const repair = asked.repair?.(answered.status, answered.text) ?? null
     if (repair?.code === 'not_allowed' || repair?.code === 'model_gone' || repair?.code === 'bad_request') throw new VectorProblem(repair.code, repair.message)
     throw refusal(answered, place, tools.now())

@@ -3,7 +3,7 @@
  * (old-system). A check is of the words and of the lines that a rule had then: with others it says so, or counts for nothing.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RuleCodeCheck } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type RuleCodeCheck } from '@nexgile/platform-client'
 import { wordingKey } from '../rule-certainty.ts'
 import { codeKey, decidingLines, lastVerdict, rulesWithCode, type RuleWithCode } from './evidence.ts'
 import type { StoredVersion, VerdictState } from './store.ts'
@@ -92,7 +92,11 @@ export interface CodeCheckCounts {
   left: number
   /** Those without lines of code, which are in no other number here. */
   noCode: number
+  /** Those whose lines of code are named for words they have no longer, in no other number either; and the first of them. */
+  reworded: number
+  rewordedFirst: Array<{ documentId: string; anchor: string }>
 }
+
 
 /** `agrees`: the code bears the rule out. `decided`: a person said something. `waits`: for a person. `hidden`: agents may not read its code. */
 export type CodeCheckStand = 'agrees' | 'decided' | 'waits' | 'hidden' | 'not_checked'
@@ -117,12 +121,13 @@ const COUNTED = { decided: 'decided', hidden: 'hidden', not_checked: 'left' } as
 
 /** `read`: the rules of these features and maybe of others, for a caller that has them already. */
 export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[], read?: readonly RuleWithCode[]): Promise<CodeCheckCounts> {
-  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0 }
+  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [] }
   const waiting: Outcome[] = []
   for (const m of await marked(tx, projectId, documentIds, false, read)) {
     const stand = standOf(m)
     if (stand === null) {
-      n.noCode++
+      if (m.rule.earlier === null) n.noCode++
+      else if (++n.reworded <= OLD_SYSTEM_LIMITS.rulesNamed) n.rewordedFirst.push({ documentId: m.rule.documentId, anchor: m.rule.anchor! })
       continue
     }
     n.withCode++

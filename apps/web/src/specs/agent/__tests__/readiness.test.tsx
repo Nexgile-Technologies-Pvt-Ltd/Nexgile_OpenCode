@@ -217,6 +217,20 @@ describe('the readiness store', () => {
     expect(calls).toHaveLength(3)
   })
 
+  test('after a read that failed the next press reads again: it says what is missing, or goes on while nobody can say', async () => {
+    let answer: AgentReadiness | null = null
+    const { client, calls } = fakeClient(() => {
+      if (!answer) throw Object.assign(new Error('down'), { code: 'unavailable', status: 503 })
+      return answer
+    })
+    await readinessStoreFor(client, 'o4', 'p4').load()
+    expect(await agentMayStart(client, 'o4', 'p4')).toBe(true)
+    expect(calls).toHaveLength(2)
+    answer = readiness()
+    expect(await agentMayStart(client, 'o4', 'p4')).toBe(false)
+    expect(calls).toHaveLength(3)
+  })
+
   test("the drafting kill switch off blocks the agent's jobs, not Ask the agent (it has its own); a connection problem blocks both", () => {
     const off = { status: 'loaded' as const, readiness: readiness({ reason: 'feature_disabled', connection: { name: 'Team model', lastError: null } }) }
     expect(needsSetup(off)).toBe(true)

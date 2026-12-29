@@ -44,11 +44,10 @@ interface FrameBarProps {
   newChange: boolean
   /** What the page is, for **Connections** (`document:<id>`); null where it has none. */
   connections: string | null
-  state: PageBarState | null
   own: OwnInBar | null
 }
 
-export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, state, own }: FrameBarProps) {
+export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, own }: FrameBarProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -62,7 +61,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
     <PageBar
       title={title}
       headingRef={headingRef}
-      state={own?.state ?? state}
+      state={own?.state ?? null}
       fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : (own?.fact ?? null)}
       actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
       menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, isSearchInMenu && search] }]}

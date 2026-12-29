@@ -30,14 +30,14 @@ import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
-import { NewSpecDialog } from '../components/NewSpecDialog'
+import { NewSpecDialog, type NewSpecDialogProps } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_CONTROL } from '../components/SpecsScreen'
 import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
 import { ContentsView } from '../contents/ContentsView'
 import { FolderDialog } from '../contents/FolderDialogs'
-import { folderChoices } from '../contents/model'
+import { folderChoices, NO_FILTER, type PartFilter } from '../contents/model'
 import { usePartDownloads } from '../contents/PartDownloads'
 import { SetUpFolders } from '../contents/SetUpFolders'
 import { useContents } from '../contents/useContents'
@@ -49,10 +49,11 @@ import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
-import { flowWords, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
+import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions, useRepoEntries } from '../repo/ProjectRepoActions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -60,6 +61,12 @@ import { useMakeSummary } from '../summaries/ask-agent'
 import { UrgentFixButton, useUrgentFix } from '../urgent/RecordUrgentFix'
 
 type TypeFilter = 'all' | Spec['type']
+
+/** What of a filter the list can do: it has no search, and neither the project's own documents nor **Finished**. */
+const inList = ({ type, phase }: PartFilter): { type: TypeFilter; phase: PhaseFilter | 'all' } => ({ type: type === 'document' ? 'all' : type, phase: phase === 'finished' ? 'all' : phase })
+/** Only the contents can show it. */
+const needsContents = ({ text, type, phase }: PartFilter): boolean => text.trim() !== '' || type === 'document' || phase === 'finished'
+const FILTER_VALUES = { type: ['feature', 'bugfix', 'document'], phase: [...PHASE_FILTERS, 'finished'] } as const
 
 /** The specs the filters keep, in the list's order (most recently changed first). */
 export function filterSpecs(specs: readonly Spec[], type: TypeFilter, phase: PhaseFilter | 'all'): Spec[] {
@@ -100,18 +107,20 @@ export interface SpecListProps {
   contents?: ReactNode
   /** HLP-3: what the new screens show in the place of the list while the project has no spec. */
   whenEmpty?: ReactNode
+  /** Which specs show; the contents have the same filter, and more in it. */
+  filter?: PartFilter
+  onFilter?(next: PartFilter): void
   /** Where the filters stand on the new screens: in the line of the project's lists. Null while that line is not there yet. */
   lineIn?: HTMLElement | null
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents, whenEmpty, lineIn = null }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents, whenEmpty, filter = NO_FILTER, onFilter = () => {}, lineIn = null }: SpecListProps) {
   const { t, i18n } = useTranslation()
   const documentName = useDocumentNames()
   const newScreens = useNewScreens()
-  const [type, setType] = useState<TypeFilter>('all')
-  const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
-  const choices = useMemo(() => phaseChoices(snapshot.items), [snapshot.items])
+  const { type, phase } = inList(filter)
+  const choices = useMemo(() => phaseChoices(snapshot.items, phase), [snapshot.items, phase])
   const shown = useMemo(() => filterSpecs(snapshot.items, type, phase), [snapshot.items, type, phase])
   const filtered = type !== 'all' || phase !== 'all'
   const shownIds = useMemo(() => (filtered ? shown.map(spec => spec.id) : undefined), [filtered, shown])
@@ -120,10 +129,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
   const locale = i18n.language || 'en'
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
-  const clear = () => {
-    setType('all')
-    setPhase('all')
-  }
+  const clear = () => onFilter(NO_FILTER)
   const table = (
     <>
       {/* With very large letters the columns are wider than the window: they scroll, and the page does not */}
@@ -176,14 +182,14 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
     </>
   )
   const typeField = (
-    <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
+    <select value={type} onChange={event => onFilter({ ...filter, type: event.target.value as TypeFilter })} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
       <option value="all">{t('specs.project.filter.all')}</option>
       <option value="feature">{t(TYPE_KEYS.feature)}</option>
       <option value="bugfix">{t(TYPE_KEYS.bugfix)}</option>
     </select>
   )
   const phaseField = (
-    <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
+    <select value={phase} onChange={event => onFilter({ ...filter, phase: event.target.value as PhaseFilter | 'all' })} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
       <option value="all">{t('specs.project.filter.all')}</option>
       {choices.map(choice => {
         const words = phaseFilterWords(choice, documentName)
@@ -299,11 +305,12 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   // DOC-7: the specification in folders; without any the list of the latest changes shows first
   const { state: contents, reload: reloadContents, actions: contentsActions } = useContents(client, org.orgId, project.id)
   const [view, setView] = useViewState(project.id)
+  const [filter, setFilter] = useChoicesInAddress<PartFilter>(NO_FILTER, FILTER_VALUES)
   const inFolders = contents.status === 'ready' && contents.contents.tree.folders.length > 0
   const newScreens = useNewScreens()
   // HLP-3: without a spec and without a folder there is nothing to choose between
   const isBare = newScreens && snapshot.status === 'ready' && snapshot.items.length === 0 && contents.status !== 'loading' && !inFolders
-  const shownView: SpecsView = isBare ? 'changes' : view.view ?? (inFolders ? 'contents' : 'changes')
+  const shownView: SpecsView = isBare ? 'changes' : needsContents(filter) ? 'contents' : view.view ?? (inFolders ? 'contents' : 'changes')
   const folders = useMemo(() => foldersToChoose(contents), [contents])
   const [copying, setCopying] = useState(false)
   const [settingUp, setSettingUp] = useState(false)
@@ -344,7 +351,10 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
     ],
   }
   const hasSwitcher = !(snapshot.status === 'ready' && snapshot.items.length === 0 && !inFolders && shownView === 'changes')
-  const switcher = hasSwitcher && <ViewSwitcher view={shownView} onView={next => setView({ view: next })} />
+  const switcher = hasSwitcher && <ViewSwitcher view={shownView} onView={(next) => {
+    setView({ view: next })
+    if (next === 'changes') setFilter((now) => ({ text: '', ...inList(now) }))
+  }} />
   const beside = (
     <>
       {switcher}
@@ -388,6 +398,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             )}
           </div>
         )}
+        filter={filter}
+        onFilter={setFilter}
         lineIn={line}
         whenEmpty={newScreens ? <NoRequirements org={org} project={project} client={client} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} /> : undefined}
         contents={shownView === 'contents' && (
@@ -398,6 +410,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             projectKey={project.key}
             mayCreate={mayCreate}
             now={serverNow()}
+            filter={filter}
+            onFilter={setFilter}
             view={view}
             onView={setView}
             onRetry={() => void reloadContents()}
@@ -507,8 +521,10 @@ function foldersToChoose(contents: Contents) {
   return contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []
 }
 
+type NewSpecStart = Pick<NewSpecDialogProps, 'folderId' | 'start' | 'onClose'>
+
 /** **New spec**, which opens the spec once it is made. */
-function NewSpec({ org, project, client, folders, folderId = null, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; folderId?: string | null; onClose(): void; onCreated?(spec: Spec): void }) {
+function NewSpec({ org, project, client, folders, folderId = null, start, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; onCreated?(spec: Spec): void } & NewSpecStart) {
   return (
     <NewSpecDialog
       orgId={org.orgId}
@@ -516,6 +532,7 @@ function NewSpec({ org, project, client, folders, folderId = null, onClose, onCr
       client={client}
       folders={folders}
       folderId={folderId}
+      start={start}
       onClose={onClose}
       onCreated={(spec) => {
         onCreated?.(spec)
@@ -527,7 +544,7 @@ function NewSpec({ org, project, client, folders, folderId = null, onClose, onCr
 }
 
 /** The same on a page that does not show the specs: it reads their folders itself. */
-export function NewSpecInFolders({ org, project, client, folderId = null, onClose }: OfProject & { folderId?: string | null; onClose(): void }) {
+export function NewSpecInFolders({ org, project, client, onCreated, ...rest }: OfProject & { onCreated?(): void } & NewSpecStart) {
   const { state } = useContents(client, org.orgId, project.id)
-  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} folderId={folderId} onClose={onClose} />
+  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} onCreated={onCreated} {...rest} />
 }

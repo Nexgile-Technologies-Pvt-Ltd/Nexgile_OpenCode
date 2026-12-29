@@ -65,6 +65,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.(scope\.set|goals\.decide) /, 'the title of a requirement that is there already, to find it again'],
       [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
       [/ expected\./, 'the settings as the person had them: compared with the stored ones, never stored (specs/__tests__/settings-together.integration.ts)'],
+      [/^specs\.phases\.update was\./, 'the phase as the person had it: compared with the stored one, never stored (work-items/__tests__/views.integration.ts)'],
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
       [/^studio\.tables\.ask /, 'a table of a database, as the database writes its name, to find it there'],
       [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],

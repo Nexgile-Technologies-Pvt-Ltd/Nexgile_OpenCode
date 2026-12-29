@@ -34,7 +34,7 @@ describe('tables and numbers in the map', () => {
     const id = await m.project(SALES)
     const map = await m.map(id)
     expect(map.entries.map((entry) => `${entry.kind}/${entry.id} ${entry.risk} ${entry.alone}`)).toEqual([
-      'number/turnover high money', 'number/new-customers middle null', 'number/orders-on-time middle null', 'object/customer middle access', 'object/order middle access', 'object/product middle access',
+      'number/turnover high money', 'number/new-customers middle null', 'number/orders-on-time middle null', 'example/turnover-by-region middle null', 'object/customer middle access', 'object/order middle access', 'object/product middle access',
       'link/order-product low null', 'link/order-customer low null',
     ])
     expect(map.facets.kinds).toContainEqual({ value: 'number', count: 3 })
@@ -91,5 +91,51 @@ describe('nobody approves what a database would refuse', () => {
     const order = await m.entry(id, ORDER)
     await m.decide(id, ORDER, { decision: 'reject', means: order.rejectMeans, note: 'Not yet.', revision: order.revision })
     expect(await problemsOf(id, TURNOVER)).toEqual(['object: The map has no business object "order".'])
+  })
+})
+
+describe('an example of a right answer', () => {
+  const EXAMPLE = 'example/turnover-by-region'
+  const EXAMPLE_FILE = 'ontology/examples/turnover-by-region.yaml'
+
+  test('waits like every other entry, and counts after its approval', async () => {
+    const id = await m.project(SALES)
+    expect((await m.map(id, '?kind=example')).entries.map((entry) => [entry.id, entry.state])).toEqual([['turnover-by-region', 'draft']])
+    expect(await m.entry(id, EXAMPLE)).toMatchObject({ title: 'Turnover by region', file: EXAMPLE_FILE, risk: 'middle', alone: null, blocks: [], problems: [] })
+    await m.approve(id, EXAMPLE)
+    expect(await m.file(id, EXAMPLE_FILE)).toContain('state: approved')
+    // another query is another decision
+    await m.save(id, [{ path: EXAMPLE_FILE, content: (await m.file(id, EXAMPLE_FILE))!.replace("during('last quarter')", "during('last month')") }])
+    expect(await m.entry(id, EXAMPLE)).toMatchObject({ state: 'draft', approved: { changes: [{ path: ['query'] }] } })
+  })
+
+  test('is approved by nobody when its query cannot be asked over the map as it stands', async () => {
+    const id = await m.project([...SALES.filter(({ path }) => path !== EXAMPLE_FILE), edited(EXAMPLE_FILE, 'SELECT region, turnover', 'SELECT regoin, turnover')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual([expect.stringMatching(/^query: There is no column "regoin" in order\. Did you mean region\?/)])
+    const wrong = await m.entry(id, EXAMPLE)
+    expect(wrong.blocks).toEqual(['not_complete'])
+    expect(await m.refused(id, EXAMPLE, { decision: 'approve', seen: wrong.digest!, revision: wrong.revision })).toMatchObject({ reason: 'not_complete', problems: wrong.problems })
+
+    await m.save(id, [edited(EXAMPLE_FILE, 'SELECT', 'SELECT')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual([])
+    // somebody closes the column by which it groups, and later the number is gone
+    await m.save(id, [edited(ORDER_FILE, 'agents_may: [show, group]\n    examples: [DE', 'agents_may: [show]\n    examples: [DE')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual(['query: Nothing may be grouped by "region". It may only be shown.'])
+    await m.save(id, [edited(ORDER_FILE, 'region', 'region')])
+    const turnover = await m.entry(id, TURNOVER)
+    await m.decide(id, TURNOVER, { decision: 'reject', means: turnover.rejectMeans, note: 'Not yet.', revision: turnover.revision })
+    expect((await problemsOf(id, EXAMPLE))[0]).toStartWith('query: ')
+  })
+
+  test('finds the links between its tables, and the table of a number that it does not name', async () => {
+    const query = (text: string) => edited(EXAMPLE_FILE, "SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC", text)
+    const id = await m.project([...SALES.filter(({ path }) => path !== EXAMPLE_FILE), query('SELECT o.order_no, c.name FROM order o JOIN customer c ON o.customer = c.customer_no')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual([])
+    await m.save(id, [query('SELECT o.order_no, c.name FROM order o JOIN customer c ON o.product = c.customer_no')])
+    expect(await problemsOf(id, EXAMPLE)).toHaveLength(1)
+    await m.save(id, [query('SELECT turnover FROM customer')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual(['query: "turnover" is worked out from order, which is not in this query. Take it into FROM or JOIN.'])
+    await m.save(id, [query('DROP TABLE order')])
+    expect(await problemsOf(id, EXAMPLE)).toHaveLength(1)
   })
 })

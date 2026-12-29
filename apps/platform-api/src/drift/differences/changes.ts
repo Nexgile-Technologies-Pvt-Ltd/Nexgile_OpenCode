@@ -52,6 +52,8 @@ interface Followed {
   right: string | null
   /** Why the person decided so: a difference that is open again does not have it any more. */
   reason?: string
+  /** The answer was that a document is right and the code is wrong; without it, that a text is wrong. */
+  answer?: 'code_wrong'
 }
 /** What a place says, as short as it can be told. */
 export const sayingOf = (p: Pick<PlaceRow, 'says' | 'value'>): string | null => p.value ?? p.says
@@ -146,7 +148,7 @@ async function testsWith(tx: OrgTx, projectId: string, criteria: ReadonlyArray<{
 
 /** Everything that says the old thing of these differences. `only`: the documents that the person who asked saw when they answered. */
 export async function whatToChange(tx: OrgTx, projectId: string, ids: readonly string[], opts: { tests: boolean; only: readonly string[] | null; together: boolean }): Promise<ToChange> {
-  const rows = [...(await readRows(tx, ids)).values()].filter((r) => r.projectId === projectId && r.state === 'text_wrong' && !r.beforeMerge)
+  const rows = [...(await readRows(tx, ids)).values()].filter((r) => r.projectId === projectId && (r.state === 'text_wrong' || r.state === 'code_wrong') && !r.beforeMerge)
   const decided: Array<{ row: DifferenceRow; known: Awaited<ReturnType<typeof knownOf>>; old: ReturnType<typeof otherPlacesOf<Awaited<ReturnType<typeof knownOf>>['places'][number]>> }> = []
   for (const row of rows) {
     const known = await knownOf(tx, row)
@@ -179,7 +181,7 @@ export async function whatToChange(tx: OrgTx, projectId: string, ids: readonly s
   const isDoneTask = (p: OldPlace) => p.document !== null && documents[p.document]!.kind === 'tasks' && !p.isNamed && /^\s*[-*+]\s+\[[xX]\]/.test(p.text)
   const isRequirement = (p: OldPlace) => p.document !== null && REQUIREMENT_KINDS.has(documents[p.document]!.kind)
   const own = places.filter((p) => !isDoneTask(p))
-  return { rows: withOld.map((d) => d.row), values: withOld.map((d) => ({ id: d.row.id, right: sayingOf(d.known.right!), ...(d.row.decideReason ? { reason: d.row.decideReason } : {}) })), differences, documents, tests, places: opts.together ? own.filter((p) => !isRequirement(p)) : own, notTogether: opts.together ? own.filter(isRequirement) : [] }
+  return { rows: withOld.map((d) => d.row), values: withOld.map((d) => ({ id: d.row.id, right: sayingOf(d.known.right!), ...(d.row.decideReason ? { reason: d.row.decideReason } : {}), ...(d.row.state === 'code_wrong' ? { answer: d.row.state } : {}) })), differences, documents, tests, places: opts.together ? own.filter((p) => !isRequirement(p)) : own, notTogether: opts.together ? own.filter(isRequirement) : [] }
 }
 
 // ---- the job ----
@@ -282,17 +284,19 @@ export function differenceChangesKind(envOf: () => DifferenceWorkEnv): AgentJobK
     },
 
     async onEndedWithout(tx, job) {
-      if (!reportOf(job.result).together) return
       const env = envOf()
+      const isTogether = reportOf(job.result).together === true
       for (const row of await lockFollowing(tx, job.id)) {
-        if (row.state === 'text_wrong') await openAgain(tx, env.events, SYSTEM, row, 'suggestions', new Date(env.now()), { problem: job.errorCode ?? 'failed' })
+        if (row.state === 'text_wrong' && isTogether) await openAgain(tx, env.events, SYSTEM, row, 'suggestions', new Date(env.now()), { problem: job.errorCode ?? 'failed' })
+        // its bug may be done already, and waited for the documents
+        if (row.state === 'code_wrong') await askToSettle(tx, row.id, `ended:${job.id}`, env.now())
       }
     },
   }
 }
 
 /** Whether this job is what follows from its answer: one that ended meanwhile, with the first suggestion that somebody accepted, has the others still. */
-const followsFrom = (r: Pick<DifferenceRow, 'state' | 'changesJobId'>, jobId: string): boolean => (r.state === 'text_wrong' || r.state === 'gone') && r.changesJobId === jobId
+const followsFrom = (r: Pick<DifferenceRow, 'state' | 'changesJobId'>, jobId: string): boolean => (r.state === 'text_wrong' || r.state === 'code_wrong' || r.state === 'gone') && r.changesJobId === jobId
 
 /** The differences whose answer a job follows from, locked. */
 async function lockFollowing(tx: OrgTx, jobId: string): Promise<DifferenceRow[]> {
@@ -366,15 +370,18 @@ async function keepSuggestions(env: AgentJobsEnv, job: AgentJobRow, made: readon
       for (const row of await lockFollowing(tx, job.id)) {
         const problem = whyNot(row.id)
         if (problem !== null) {
-          if (row.state === 'text_wrong') await openAgain(tx, env.events, SYSTEM, row, 'suggestions', at, { problem })
-          continue
+          if (row.state === 'text_wrong') {
+            await openAgain(tx, env.events, SYSTEM, row, 'suggestions', at, { problem })
+            continue
+          }
+          // the answer that the code is wrong has its bug: its page says that nothing was suggested for the documents
         }
         for (const m of made) if (m.differences.includes(row.id)) kept.add(m.id)
         const own = made.filter((m) => m.differences.includes(row.id)).map((m) => m.id).slice(0, SUGGESTIONS_EACH)
         await tx.named('drift.differences.suggested')`
           update drift_differences set suggestion_ids = ${uuidArray(own)}::uuid[], ${changed(tx, at)} where org_id = ${tx.orgId} and id = ${row.id}`
-        // somebody may have decided the first ones before they were known here
-        if (own.length > 0) await askToSettle(tx, row.id, `made:${job.id}`, at.getTime())
+        // somebody may have decided the first ones before they were known here, or finished the bug
+        if (own.length > 0 || row.state === 'code_wrong') await askToSettle(tx, row.id, `made:${job.id}`, at.getTime())
       }
       return kept
     },

@@ -14,9 +14,9 @@ const noop = () => undefined
 const W = 'specs.knowledge.meeting.'
 const PHASE = { id: '01a2bd0f-0000-7000-8000-000000000009', name: 'Payments' }
 const opened = (state: Partial<MeetingState>, isAsked = false): OpenMeeting => ({ store: { load: noop } as never, state: { status: 'ready', meeting: null, busy: null, problem: null, taken: [], ...state }, isAsked, ask: noop, player: createRef() as never, shown: null, show: noop, card: null, showCard: noop })
-interface Shown { isTranscript?: boolean; isAsked?: boolean; hasRecording?: boolean; onDescribe?: (() => void) | null }
-const panelOf = (state: Partial<MeetingState>, { isTranscript = true, isAsked = false, hasRecording = true, onDescribe = null }: Shown = {}) =>
-  render(createElement(MeetingPanel, { open: opened(state, isAsked), at: { orgId: ORG, projectId: PROJECT, fileId: FILE }, address: ADDRESS, client: { call: noop } as never, fileName: 'weekly.vtt', isTranscript, hasRecording, onDescribe }))
+interface Shown { isMeeting?: boolean; isAsked?: boolean; hasRecording?: boolean; onDescribe?: (() => void) | null }
+const panelOf = (state: Partial<MeetingState>, { isMeeting = true, isAsked = false, hasRecording = true, onDescribe = null }: Shown = {}) =>
+  render(createElement(MeetingPanel, { open: opened(state, isAsked), at: { orgId: ORG, projectId: PROJECT, fileId: FILE }, address: ADDRESS, client: { call: noop } as never, fileName: 'weekly.vtt', isMeeting, hasRecording, onDescribe }))
 const panel = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}, state: Partial<MeetingState> = {}, shown: Shown = {}) => panelOf({ meeting: meeting(points, over), ...state }, shown)
 const attributes = (markup: string, name: string) => [...markup.matchAll(new RegExp(`${name}="([^"]*)"`, 'g'))].map((m) => m[1])
 const has = (markup: string, name: string) => markup.includes(name)
@@ -27,9 +27,16 @@ describe('before anybody had it read', () => {
     const markup = panel([], none)
     expect(textOf(markup)).toContain(en(`${W}find`))
     expect(attributes(markup, 'data-meeting-none')).toEqual(['ready'])
-    expect(attributes(panel([], none, {}, { isTranscript: false }), 'data-meeting')).toEqual(['quiet'])
-    expect(attributes(panel([], none, {}, { isTranscript: false, isAsked: true }), 'data-meeting-none')).toEqual(['ready'])
-    expect(panel([], { reading: null, notReadable: 'no_text' }, {}, { isTranscript: false })).toBe('')
+    expect(attributes(panel([], none, {}, { isMeeting: false }), 'data-meeting')).toEqual(['quiet'])
+    expect(attributes(panel([], none, {}, { isMeeting: false, isAsked: true }), 'data-meeting-none')).toEqual(['ready'])
+    expect(panel([], { reading: null, notReadable: 'no_text' }, {}, { isMeeting: false })).toBe('')
+  })
+  test('what it costs stands beside the button, before it is pressed; less than a cent is said as that', () => {
+    const says = (price: { lowUsd: number; highUsd: number } | null) => /data-meeting-price="">([^<]*)</.exec(panel([], { reading: null, price }))?.[1]
+    expect(says({ lowUsd: 0.0012, highUsd: 0.0061 })).toBe('This costs less than $0.01.')
+    expect(says({ lowUsd: 0.0012, highUsd: 0.01 })).toBe('This costs about $0.01.')
+    expect(says({ lowUsd: 0.0012, highUsd: 0.0341 })).toBe('This costs about $0.01 to $0.04.')
+    expect(says(null)).toBeUndefined()
   })
   test('why it cannot be read, without a button that would be refused', () => {
     for (const notReadable of ['role', 'private', 'no_text'] as const) {
@@ -37,7 +44,7 @@ describe('before anybody had it read', () => {
       expect(textOf(markup)).toContain(en(`${W}not.${notReadable}`))
       expect(has(markup, 'data-meeting-find-decisions')).toBe(false)
     }
-    const describeIt = panel([], { reading: null, notReadable: 'no_text' }, {}, { isAsked: true, isTranscript: false, onDescribe: noop })
+    const describeIt = panel([], { reading: null, notReadable: 'no_text' }, {}, { isAsked: true, isMeeting: false, onDescribe: noop })
     expect(textOf(describeIt)).toContain(en('specs.knowledge.page.describe'))
   })
   test('while it loads and when that fails', () => {
@@ -154,7 +161,7 @@ describe('how far it is', () => {
       const client = { call: async () => answer() } as never
       await readinessStoreFor(client, ORG, PROJECT).load()
       const at = { orgId: ORG, projectId: PROJECT, fileId: FILE }
-      const show = (state: Partial<MeetingState>) => render(createElement(MeetingPanel, { open: opened(state), at, address: ADDRESS, client, fileName: 'weekly.vtt', isTranscript: true, hasRecording: true, onDescribe: null }))
+      const show = (state: Partial<MeetingState>) => render(createElement(MeetingPanel, { open: opened(state), at, address: ADDRESS, client, fileName: 'weekly.vtt', isMeeting: true, hasRecording: true, onDescribe: null }))
       return [show({ meeting: meeting([], { reading: null }), problem }), show({ meeting: meeting([], stopped) })]
     }
     const missing = { ready: false, reason: 'no_default_connection', connection: null }
@@ -189,7 +196,7 @@ describe('how far it is', () => {
 })
 
 describe('the line in the middle while the tab is closed', () => {
-  const hint = (over: Partial<MeetingPoints>, points: MeetingPoint[] = [], isTranscript = true) => render(createElement(MeetingHint, { open: opened({ meeting: meeting(points, over) }), isTranscript, onShow: noop }))
+  const hint = (over: Partial<MeetingPoints>, points: MeetingPoint[] = [], isMeeting = true) => render(createElement(MeetingHint, { open: opened({ meeting: meeting(points, over) }), isMeeting, onShow: noop }))
   test('says what there is, or offers to look; nothing where it could not be read', () => {
     expect(textOf(hint({ reading: null }))).toContain(en(`${W}find`))
     expect(textOf(hint({}, [point()]))).toContain('1 decision.')

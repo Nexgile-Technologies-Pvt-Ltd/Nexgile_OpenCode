@@ -29,7 +29,8 @@ import { sentencesTouched } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { peopleOf } from '../parity/reads.ts'
-import { wordingKey } from '../rule-certainty.ts'
+import { textArray } from '../requirement-sources.ts'
+import { CODE_OF_RULES, RULES, wordingKey } from '../rule-certainty.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { decidingLines, rulesWithCode } from '../rule-verdicts/evidence.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -120,9 +121,9 @@ async function pointsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, 
   return new Map(rows.map((r) => [r.id, { ...r, keys: new Set((keys.get(r.id) ?? []).flatMap((s) => s.keys)) }]))
 }
 
-/** Every difference between the code and the old files of a plan, whoever may read the files, those with the largest amounts of money first; and how many rules the files have too. */
-export async function differencesOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId'>, at: Date): Promise<{ all: Difference[]; same: number }> {
-  await syncProjectRules(tx, plan.projectId, at)
+/** Every difference between the code and the old files of a plan, whoever may read the files, those with the largest amounts of money first; and how many rules the files have too. `at` null: the rules as they were read last. */
+export async function differencesOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId'>, at: Date | null): Promise<{ all: Difference[]; same: number }> {
+  if (at) await syncProjectRules(tx, plan.projectId, at)
   // the words of old rows are read for their keys and go nowhere
   const findings = await tx.readFilesAs('platform', () => tx.named('specs.old_specs.differences')<FindingLight>`
     select x.same_id as "sameId", x.kind, x.code_state as "codeState", x.difference, x.amount::float8 as amount, x.old_keys as "oldKeys", x.now_keys as "nowKeys",
@@ -193,14 +194,76 @@ function afterCursor(cursor: string | undefined): Pick<Difference, 'id' | 'amoun
   return { id, amount: amount === '-1' ? null : Number(amount) }
 }
 
+type Titles = ReadonlyMap<string, Pick<DocumentRef, 'title' | 'specTitle'>>
+
+/** The documents of today that these differences are about, those with the most first; one that is gone counts as none. */
+async function aboutWhich(tx: OrgTx, listed: readonly Difference[]): Promise<{ documents: OldSpecDifferences['documents']; titles: Titles }> {
+  const titles = await documentsOf(tx, listed.map((d) => d.documentId))
+  const counts = Map.groupBy(listed, (d) => (d.documentId && titles.has(d.documentId) ? d.documentId : null))
+  const named = [...titles.values()]
+    .map((d) => ({ document: { id: d.id, title: d.title, specTitle: d.specTitle }, count: counts.get(d.id)!.length }))
+    .toSorted((a, b) => b.count - a.count || (a.document.title < b.document.title ? -1 : a.document.title > b.document.title ? 1 : a.document.id < b.document.id ? -1 : 1))
+  const none = counts.get(null)?.length ?? 0
+  return { documents: [...named.slice(0, L.documents), ...(none > 0 ? [{ document: null, count: none }] : [])], titles }
+}
+
+/**
+ * Those of the differences that have each of the words (in small letters): in the question, on one of the sides, or in the name of the
+ * file, its chapter, the document or the lines of code; one word may stand on one side and the next on the other. The words of an old
+ * file are looked for as the reader, so that a search never says something of a file that they may not open; what holds today is shown
+ * to every reader.
+ */
+async function withWords(tx: OrgTx, differences: readonly Difference[], words: readonly string[], titles: Titles): Promise<Set<string>> {
+  const has = new Map(differences.map((d) => [d.id, new Set<string>()]))
+  const ids = uuidArray(differences.filter((d) => d.fileIds.length > 0).map((d) => d.id))
+  const theirWords = (from: ReturnType<typeof tx.fragment>, text: ReturnType<typeof tx.fragment>) => tx.fragment`
+    select distinct t.id, w.word from (select x.same_id as id, lower(${text}) as text from ${from} where x.org_id = ${tx.orgId} and x.same_id = any(${ids}::uuid[])) t
+      join unnest(${textArray(words)}::text[]) w(word) on strpos(t.text, w.word) > 0`
+  const add = (rows: ReadonlyArray<{ id: string; word: string }>) => rows.forEach((r) => has.get(r.id)?.add(r.word))
+  if (ids !== '{}') {
+    add(await tx.named('specs.old_specs.search')<{ id: string; word: string }>`${theirWords(
+      tx.fragment`old_spec_findings x join old_spec_files o on o.org_id = x.org_id and o.id = x.plan_file_id join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'`,
+      tx.fragment`concat_ws(' ', x.title, x.quote, x.silent, array_to_string(x.heading_path, ' '), f.name)`,
+    )}`)
+    add(await tx.readFilesAs('platform', () => tx.named('specs.old_specs.search_today')<{ id: string; word: string }>`${theirWords(
+      tx.fragment`old_spec_findings x`,
+      tx.fragment`concat_ws(' ', x.document_quote, x.document_heading, (select d.title from spec_documents d where d.org_id = x.org_id and d.id = x.document_id and d.deleted_at is null), (select string_agg(c->>'path', ' ') from jsonb_array_elements(x.code) c))`,
+    )}`))
+  }
+  const isFound = (d: Difference) => has.get(d.id)!.size === words.length
+  // the rules as they are now, put together here: see `rulesWithCode`
+  const ofRules = Map.groupBy(differences.filter((d) => d.ruleId !== null && !isFound(d)), (d) => d.ruleId!)
+  if (ofRules.size > 0) {
+    const documentIds = [...new Set(differences.flatMap((d) => (d.ruleId && d.documentId ? [d.documentId] : [])))]
+    const rules = await tx.named('specs.old_specs.search_rules')<{ id: string; at: string; documentId: string; text: string }>`
+      select r.id, concat_ws(' ', r.document_id, r.anchor) as at, r.document_id as "documentId", concat_ws(' ', r.anchor, r.heading, r.text) as text from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray(documentIds)}::uuid[])`)}) r`
+    const code = await tx.named('specs.old_specs.search_code')<{ at: string; path: string }>`
+      with ${CODE_OF_RULES(tx, documentIds)} select distinct concat_ws(' ', s.document_id, s.anchor) as at, c.path from sources s join code c on c.source_id = s.id`
+    const codeOf = Map.groupBy(code, (c) => c.at)
+    for (const r of rules) {
+      const of = ofRules.get(r.id)
+      if (!of) continue
+      const text = [r.text, titles.get(r.documentId)?.title, ...(codeOf.get(r.at) ?? []).map((c) => c.path)].join(' ').toLowerCase()
+      for (const word of words) if (text.includes(word)) for (const d of of) has.get(d.id)!.add(word)
+    }
+  }
+  return new Set(differences.filter(isFound).map((d) => d.id))
+}
+
 export async function differencesJson(tx: OrgTx, plan: PlanRow, query: ListOldSpecDifferencesQuery, mayDecide: boolean, at: Date): Promise<OldSpecDifferences> {
   const after = afterCursor(query.cursor)
   const { all, same } = await differencesOf(tx, plan, at)
   const mine = await withoutHiddenAmounts(tx, all)
-  const wanted = mine.filter((d) => d.state === (query.state ?? 'open') && (query.kind === undefined || d.kind === query.kind) && (after === null || byAmount(after, d) < 0))
+  const listed = mine.filter((d) => d.state === (query.state ?? 'open') && (query.kind === undefined || d.kind === query.kind))
+  const { documents, titles } = await aboutWhich(tx, listed)
+  const ofDocument = query.document === undefined ? listed : listed.filter((d) => (d.documentId && titles.has(d.documentId) ? d.documentId : 'none') === query.document)
+  const words = [...new Set((query.q ?? '').toLowerCase().split(/[\s\u0000]+/).filter(Boolean))].slice(0, L.words)
+  const having = words.length === 0 ? null : await withWords(tx, ofDocument, words, titles)
+  const found = having ? ofDocument.filter((d) => having.has(d.id)) : ofDocument
+  const wanted = after === null ? found : found.filter((d) => byAmount(after, d) < 0)
   const page = wanted.slice(0, L.page)
   const last = page.at(-1)
-  return { kinds: countKinds(all), same, mayDecide, differences: await shown(tx, plan.projectId, page), nextCursor: last && wanted.length > page.length ? `${last.amount ?? -1}_${last.id}` : null }
+  return { kinds: countKinds(all), same, mayDecide, documents, found: found.length, differences: await shown(tx, plan.projectId, page), nextCursor: last && wanted.length > page.length ? `${last.amount ?? -1}_${last.id}` : null }
 }
 
 // ---- what is shown of them ----

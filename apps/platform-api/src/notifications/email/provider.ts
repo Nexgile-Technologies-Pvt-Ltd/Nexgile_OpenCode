@@ -30,6 +30,18 @@ export interface EmailMessage {
   idempotencyKey: string
 }
 
+const SENDER = /^(?:"?([^"<]*?)"?\s*<)?([^\s<>]+)>?$/
+
+/** `Nexgile` of `Nexgile <no-reply@…>`; undefined for an address alone. */
+export const nameOf = (from: string): string | undefined => SENDER.exec(from.trim())?.[1] || undefined
+
+/** `"Rain & Lamps via Nexgile" <no-reply@…>`: the same address with another name before it. */
+export function fromNamed(from: string, wanted: string): string {
+  const address = SENDER.exec(from.trim())?.[2]
+  const name = wanted.replace(/[\p{Cc}\p{Cf}"\\<>]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  return address && name ? `"${name}" <${address}>` : from
+}
+
 export type EmailPermanentKind = 'invalid_address' | 'rejected' | 'bounced'
 
 /** The provider refused the message for good: the row ends `failed`; `bounced` also suppresses the address. */

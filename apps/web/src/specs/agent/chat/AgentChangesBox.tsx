@@ -7,7 +7,7 @@
  * - **Accept all** and **Reject all** decide the chat's pending suggestions in every listed document, and **Accept** and
  *   **Reject** on a document in that one, each after a confirmation naming the documents and the suggestions. Each
  *   document is decided on its own, all or nothing there (SPC-04's bulk decision); a suggestion someone typed in after
- *   the agent proposed it stays pending. The outcome below the list says what was decided and, per document, what was
+ *   the agent proposed it stays pending when the others are accepted, and is rejected with them. The outcome below the list says what was decided and, per document, what was
  *   not and why; it is read out (`aria-live`), and the focus goes to it when the buttons it came from are gone.
  * - Only a role that may decide (`canDecide`, Editors and above) gets the buttons; an approved document has none.
  * - It follows the documents without a reload: a decision in a document's own panel, a new suggestion of the agent, an

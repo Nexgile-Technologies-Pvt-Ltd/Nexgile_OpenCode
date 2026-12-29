@@ -20,6 +20,7 @@ import { revealRange } from '../editor/reveal'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { analyzeActionShown, analyzeSummary, findingGroups, findingLine, GROUP_KEYS, hasPlace, isAnalyzeReport, SEVERITY_KEYS, type ShownFinding } from './checks-model'
+import { JobTrouble } from './JobTrouble'
 import { isActive, jobErrorKey, STATUS_KEYS, type AgentProblem } from './model'
 import { agentJobStoreFor, type AgentJobStore } from './store'
 import { useJobEvents } from './useJobEvents'
@@ -75,6 +76,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
       <p role="status" aria-live="polite" className="text-label-sm" data-analyze-status={job === undefined ? 'loading' : (job?.status ?? 'none')}>
         {analyzeStatusLine(job, t)}
       </p>
+      {job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
       {p.problem && (
         <div data-analyze-problem={p.problem.key}>
           <Notice>{t(p.problem.key, p.problem.values)}</Notice>

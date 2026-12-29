@@ -14,7 +14,7 @@ run is on the page of [the recovery runs](recovery-runs.md).
 | **Read** | The code is read and cut into pieces | Programs and jobs | [Business or technical](business-or-technical.md#the-pieces) |
 | **Sort** | Agents say which code is about the business, and which only serves the machine | The part that is about the business, in percent of the lines | [Business or technical](business-or-technical.md) |
 | **Write** | An agent writes the rules down, area by area | Rules in plain words | [Long recovery runs](recovery-runs.md) |
-| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again, wait for a person or name no lines of code | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
+| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again, wait for a person, name no lines of code or have new words | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules, and the rules are looked for in it | The differences that wait for a decision | [Where code and handbook differ](old-specs.md#where-code-and-handbook-differ) |
 | **Experts** | People who know the business grade rules that chance picked | How much of the sample is graded, then the share of right rules with its range. Without a sample: rules that they confirmed | [How sure can we be](rule-checks.md#how-sure-can-we-be) |
 | **Publish** | The rules leave as pages, Excel, PDF and data, each with its proof | The rules of the last publishing, and its day | [Publish what an old system does](publish-old-system.md) |
@@ -47,11 +47,18 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   rule as it was. Rules that wait in an earlier run have a link to it. Rules that were checked while they were
   written stand in "Write": **Read the rules beside their code** leads there. Below stands the [second look](second-look.md), which finds what nobody
   wrote down; it is no part of the number on the card once rules were checked.
+- **The rules in new words**, in "Check". When somebody changes the words of a rule, its lines of code are named for the words before, and nobody compares
+  the two. The step says how many rules that are and leads to the first five. Press **Still right** at the lines when they do what the rule says now: then it is
+  checked, by itself where the steps [go on by themselves](#starting-the-steps).
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
 - **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that,
   and "0 of 121 rules accepted" where the agents that [read the rules beside their code](recovery-runs.md) counted those that wait.
-  **Read and accept** opens the first one; the bar above its text leads on to the next.
+  **Read and accept** opens the first one; the bar above its text leads on to the next, through the documents of this run and no
+  others, and "Document 3 of 28" stays the third while you go on. **Accept all** takes the text of all of them at once, after one
+  question with the numbers. It goes document by document, says how far it is and can be stopped. What somebody changed in a suggestion waits for a
+  person all the same, and so does what other answers of the agent suggest there. **Undo** takes it back for a day. That a rule is accepted does not say
+  that it is right: "Check" holds the rules against the code.
 - **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
 
 A second tab, a reload and a link show the same step: it stands in the address. The page follows the work by itself while agents are at it.
@@ -80,13 +87,18 @@ such as Java there are no programs in that sense, only files and lines.
 
 ## Starting the steps
 
-When one step ends, the page offers the next one, with what it will cost. **No step that costs money starts by itself**, unless somebody
+When one step ends, the page offers the next one, with what it will cost. Under it stands what **all steps that are left** cost together, from
+the sorting to the comparison, so that the whole has a price before the first step starts. Reading the rules beside their code is reckoned as
+a part of the writing until there are rules. A comparison counts once its handbook is chosen; until then the line says that it is not in it. The dialog
+of **Go on by itself…** shows the same. **No step that costs money starts by itself**, unless somebody
 who manages the project presses **Go on by itself…** and says what all steps together may cost. Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
-  their text, the check of the rules that no run checked yet, and the comparison with the handbook.
+  their text, the check of the rules that no run checked yet, and the comparison with the handbook. A comparison that is done goes on when there are rules
+  that nobody looked for in the handbook yet: those that were written, or got new words, after it.
 - Together they never cost more than that amount, counted from that moment. Each gets what is left. A recovery run gets less by what one
-  more area may cost, because it may finish the area it is at when its budget is spent.
+  more area may cost, because it may finish the area it is at when its budget is spent. Of a small amount it gets half, and one area may cost no
+  more than the other half. With less than $0.50 left nothing starts.
 - They work as the person who allowed it, and only while that person still manages the project.
 - What a person stopped or paused stays so, and what failed waits for somebody to look at it.
 - A push brings new code: it is sorted as long as something is left.

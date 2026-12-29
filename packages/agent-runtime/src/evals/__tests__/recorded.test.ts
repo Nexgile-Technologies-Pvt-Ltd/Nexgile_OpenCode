@@ -150,13 +150,13 @@ describe('the package that such a test runs', () => {
     expect([RecordedSystems.isOne(inTest.reads.invoice!.call as never), RecordedSystems.isOne(inTest.reads.find!.call as never)]).toEqual([true, false])
   })
   test('a question in plain language still says its tables, and the call of it says whose answer is wanted', () => {
-    const { reads: { 'ask-figures': ask }, objects, links, numbers } = withRecordedSystems(figureMap())
-    const asks = asksOf(ask!, { objects, links, numbers }, (kind, id) => ({ entry: `${kind}/${id}` }) as never)!
+    const { reads: { 'ask-figures': ask }, objects, links, numbers, examples } = withRecordedSystems(figureMap())
+    const asks = asksOf(ask!, { objects, links, numbers, examples }, (kind, id) => ({ entry: `${kind}/${id}` }) as never)!
     expect(asks.ids).toContain('order')
-    const made = askedOperation(asks, askableFor(asks, new Set(), ['finance-lead']), { true: 'select count(*) from order', shown: 'select count(*) from order' }, { id: 'mia', email: null, roles: ['finance-lead'] }, () => '2027-06-01')
+    const made = askedOperation(asks, askableFor(asks, new Set(), ['finance-lead'], '2027-06-01'), { true: 'select count(*) from order', shown: 'select count(*) from order' }, { id: 'mia', email: null, roles: ['finance-lead'] }, () => '2027-06-01')
     expect(made.ok && RecordedSystems.isOne(made.operation as never)).toBe(true)
     // and outside of a test nothing stands there
-    expect(asksOf(figureMap().reads['ask-figures']!, { objects, links, numbers }, () => ({}) as never)!.others).toEqual({})
+    expect(asksOf(figureMap().reads['ask-figures']!, { objects, links, numbers, examples }, () => ({}) as never)!.others).toEqual({})
   })
   test('has a proof for each action, also when a read has the same name already', () => {
     expect(inTest.actions.book!.check).toEqual({ read: 'book-is-recorded', expect: '${output.is_done}' })

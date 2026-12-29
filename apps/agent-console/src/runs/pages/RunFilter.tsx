@@ -9,14 +9,14 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { dayIn } from '../../ui/time.ts'
-import { ENDED, type Field, type Filter, isMore, LAST, withFields, withPart, withTime } from '../filter.ts'
-import { type Choices, errorWords, fieldWords, STATE_CHOICES, timeWords } from '../find-words.ts'
+import { ANY_MODEL, ENDED, type Field, type Filter, isMore, LAST, withFields, withPart, withTime } from '../filter.ts'
+import { centreWords, type Choices, errorWords, fieldWords, STATE_CHOICES, timeWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 type Part = Exclude<Field, 'last' | 'from' | 'to' | 'search'>
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
-const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
+const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'costCentre', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
 const LENGTHS = [1_000, 5_000, 10_000, 30_000, 60_000, 300_000, 3_600_000]
 const AMOUNTS = ['0.01', '0.05', '0.1', '0.5', '1', '10']
 /** In a list of choices: the person writes it. */
@@ -44,7 +44,10 @@ export function RunFilter({ filter, choices, timeZone, onFilter }: RunFilterProp
   useEffect(() => {
     if (last !== undefined) chip(last)?.focus()
   }, [added])
-  const others = MORE.filter((field) => field !== 'package' || filter.workflow === undefined && filter.agent === undefined && filter.tool === undefined)
+  const others = MORE.filter((field) =>
+    field === 'package' ? filter.workflow === undefined && filter.agent === undefined && filter.tool === undefined
+    // most areas have none
+    : field !== 'costCentre' || filter.costCentre !== undefined || (choices?.costCentres?.length ?? 0) > 0)
   const shown: readonly Part[] = [...ALWAYS, ...others.filter((field) => filter[field] !== undefined || added.includes(field))]
   const missing = others.filter((field) => !shown.includes(field))
   const written = (next: Filter): void => {
@@ -180,10 +183,11 @@ function optionsOf(texts: ReturnType<typeof useTexts>, field: Part, choices: Cho
     case 'state': return flat(STATE_CHOICES.map(([value, name]) => ({ value, words: t(name) })))
     case 'who': return flat((choices?.who ?? []).map(({ id, kind, name }) => ({ value: id, words: `${visible(name ?? t('runs.find.who.gone'))}${kind === 'api' ? ` (${t('runs.find.who.key')})` : ''}` })))
     case 'startedBy': return flat((choices?.startedBy ?? []).map((one) => ({ value: one, words: t(`runs.find.by.${one}` as TextKey) })))
-    case 'model': return flat((choices?.models ?? []).map((one) => ({ value: one, words: visible(one) })))
+    case 'model': return flat([{ value: ANY_MODEL, words: t('runs.find.model.any') }, ...(choices?.models ?? []).map((one) => ({ value: one, words: visible(one) }))])
     case 'longerThanMs': return flat(LENGTHS.map((ms) => ({ value: String(ms), words: lengthIn(language, ms) })))
     case 'dearerThanUsd': return flat(AMOUNTS.map((usd) => ({ value: usd, words: amountIn(language, usd) })))
     case 'error': return flat((choices?.errors ?? []).map((code) => ({ value: code, words: errorWords(texts, code) })))
+    case 'costCentre': return flat((choices?.costCentres ?? []).map((one) => ({ value: one.id, words: centreWords(texts, one) })))
     case 'tag': return flat((choices?.tags ?? []).map((tag) => ({ value: tag, words: visible(tag) })))
     case 'endedWithinHours': return flat(ENDED.map((hours) => ({ value: hours, words: t(hours === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week') })))
   }

@@ -22,6 +22,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellPath } from '../../shell/router'
+import { copyText } from '../components/copy-text'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { makeNow } from '../doc-files/make-now'
@@ -33,6 +34,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useLastRead } from '../hooks/useLastRead'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { docChangesHref, projectDocPath, projectOfPath } from '../paths'
+import { SHARE_ACTION_ID } from '../shares'
 import { askForUpdate, openOrMakeSummary, useSummaryAgent, type SummaryPlace } from './ask-agent'
 import { areSourcesAsShown, changedSources, CHANGED_MEANWHILE, dayWords, summaryProblem, UPDATE_ENTRY, type SummaryOf } from './model'
 import { openOnePage } from './open-page'
@@ -47,7 +49,7 @@ export function OnePageOfDocument({ ctx }: { ctx: SpecDocumentContext }) {
   const project = projectOfPath(useShellPath())
   const newScreens = useNewScreens()
   if (!newScreens || !org || !project) return null
-  const place: SummaryPlace = { client: platform, orgId: ctx.orgId, orgSlug: org.slug, projectId: ctx.projectId, projectKey: project.key }
+  const place: SummaryPlace = { client: platform, orgId: ctx.orgId, orgSlug: org.slug, projectId: ctx.projectId, projectKey: project.key, documentId: ctx.documentId }
   return ctx.specId === null ? <OfProjectDocument ctx={ctx} place={place} /> : <OfSpec ctx={ctx} place={place} specId={ctx.specId} />
 }
 
@@ -159,7 +161,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
   }
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(textOfPage(ctx.editor))
+      await copyText(textOfPage(ctx.editor))
     } catch {
       throw new SaidProblem({ key: 'specs.summary.errors.copy' })
     }
@@ -181,6 +183,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
         : []),
       ...(mayConfirm && !right ? [{ id: 'one-page-right', label: t('specs.summary.right'), primary: true, data: { 'data-one-page-right': '' } as const, onSelect: confirm }] : []),
     ],
+    ahead: SHARE_ACTION_ID,
   })
   return (
     <>

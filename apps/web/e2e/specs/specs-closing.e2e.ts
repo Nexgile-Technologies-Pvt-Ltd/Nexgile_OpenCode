@@ -8,15 +8,19 @@
  *   pages and in the list, and has nothing to write with; the later dates, and one that is due is ticked off; opened again;
  *   an Editor cannot close, a Viewer has no button; the kill switch; axe on the page and its dialogs; 320 px.
  *
+ * - **The new screens** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
+ *   anybody, and nothing is offered that is refused.
+ *
  * The rights, the limits, the search and the export of a closed project, the reminders and what the agent proposes are
  * tested in platform-api (`parity-closing.integration.ts`, `api.integration.ts`).
  */
 import type { Page } from '@playwright/test'
+import { commentMention } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { BEGIN_NEW } from './support/new-spec.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const CAL = 'admin@acme.test'
@@ -247,4 +251,68 @@ test('RPL-9: an old shop is closed with its proofs, its project is only read fro
   await expect(ana.locator('[data-closing-date]')).toHaveCount(2)
   await openShown(ana, team, specsPaths.project(team.orgSlug, OLD), ana.locator(BEGIN_NEW).first())
   await expect(ana.locator('[data-switched-off]')).toHaveCount(0)
+})
+
+test('on the new screens an open document says at once that its project can only be read; the map and Knowledge say it too, and nothing waits there or is offered that is refused', async ({ browser, specsTeam }) => {
+  test.skip(!HAS_NEW_SCREENS, 'the screens of before have the note of the project above every page')
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params } = await aPlan(team)
+  const orgId = team.orgId
+  const old = (await client.call('specs.projects.list', { params: { orgId } })).items.find(({ key }) => key === OLD)!
+  const at = { orgId, projectId: old.id }
+  const base = specsPaths.project(team.orgSlug, OLD)
+  const { page } = team.people[ANA]!
+  const doc = await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', title: 'Kassa', name: 'kassa' } })
+  await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', title: 'Buchhaltung', name: 'buchhaltung', scope: 'service' } })
+  await client.call('specs.comments.createThread', { params: { orgId, documentId: doc.id }, body: { anchor: { type: 'document' }, body: `Stimmt das, ${commentMention(userIdOf(team, ANA), 'Ana')}?` } })
+  const { file } = await clientOf(team, team.people[ANA]!).call('specs.knowledge.project.createNote', { params: at, body: { name: 'Lager', markdown: '# Lager\n\nEine Kiste je Auftrag.' } })
+  const line = page.locator('.project-page-whole > [data-switched-off]')
+  const waits = page.getByRole('region', { name: en('specs.project.waits.heading') })
+
+  await openShown(page, team, base, waits.locator('[data-wait]').first())
+  await openShown(page, team, `${base}/knowledge/${file.id}`, page.locator('[data-page-bar-menu]'))
+  await expect(line).toHaveCount(0)
+  await page.locator('[data-page-bar-menu]').click()
+  await expect(page.locator('[data-knowledge-keep-private]')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // it is switched off while the page of a feature is open
+  await openShown(page, team, `${base}/features/kassa`, page.locator('[data-spec-editor] [contenteditable="true"]'))
+  await client.call('specs.closing.start', { params })
+  const close = async () => client.call('specs.closing.close', { params, body: { version: (await client.call('specs.closing.get', { params })).list!.version, on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+  await close()
+  await expect(line).toContainText('replaced by Neuer Laden')
+  await expect(line).toContainText(en('specs.closing.note.readOnly'))
+  await expect(page.locator('[data-spec-editor] [contenteditable="true"]')).toHaveCount(0)
+  await expect(page.locator('[data-page-alert]')).toHaveCount(0)
+  await expectNoSeriousViolations(page, { include: 'main' })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(line.getByRole('link', { name: en('specs.closing.note.open', { name: 'Neuer Laden' }) })).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  expect((await line.boundingBox())!.height, 'the line leaves a phone its text').toBeLessThan(120)
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  // the map, and a file that the reader alone has opened: they may keep nothing in this project
+  await openShown(page, team, `${base}/design`, line)
+  await openShown(page, team, `${base}/knowledge/${file.id}`, line)
+  await page.locator('[data-page-bar-menu]').click()
+  await expect(page.locator('[data-page-bar-entries]')).toBeVisible()
+  await expect(page.locator('[data-knowledge-keep-private]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await openShown(page, team, base, waits.locator('[data-waits-none]'))
+  await expect(waits).toContainText(en('specs.closing.note.onlyRead'))
+  await openShown(page, team, `${base}/waits`, page.locator('[data-waits-none]'))
+  await openShown(page, team, `${base}/automations`, page.locator('[data-lines-ask]'))
+  await expect(page.locator('[data-lines-ask]')).toHaveText(en('specs.closing.note.onlyRead'))
+  // asks for no address that a project which takes no feedback does not have: a refused answer fails the test
+  await openShown(page, team, `${base}/feedback/connect`, page.locator('[data-connect-card="ways"]'))
+
+  // opened again it is as before, also on a page that is open
+  await openShown(page, team, `${base}/items`, page.locator('[data-switched-off]'))
+  await client.call('specs.closing.reopen', { params, body: { version: (await client.call('specs.closing.get', { params })).list!.version } })
+  await expect(page.locator('[data-switched-off]')).toHaveCount(0)
+  await expect(page.locator('[data-rights-note="more"]')).toContainText(en('specs.project.rights.canChange'))
+  await openShown(page, team, `${base}/features/kassa`, page.locator('[data-spec-editor] [contenteditable="true"]'))
+  await openShown(page, team, base, waits.locator('[data-wait]').first())
 })

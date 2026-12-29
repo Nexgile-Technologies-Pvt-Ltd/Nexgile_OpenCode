@@ -196,8 +196,10 @@
     padding: .625rem;
   }
 
+  /* it grows with what is written, and in a low window leaves some of the chat over it */
   & [data-chat-question] {
     min-height: 3.5rem;
+    max-height: min(40dvh, max(5.5rem, 100cqh - 24rem));
     padding: .5rem .625rem;
   }
 

@@ -4,7 +4,7 @@
  * own, change the product's words, hide a question and take a change back.
  */
 import { SPECS_LINK } from '../components/specs-styles'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type PlatformClient, type SpecQualityEntry, type SpecQualityEntryList } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
@@ -186,6 +186,14 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
     }
   }
 
+  // the entry of an open form, as it is now: somebody else may have changed or deleted it meanwhile
+  const items = state.status === 'ready' ? state.value.items : null
+  const opened = dialog?.kind === 'change' ? dialog : null
+  const live = useMemo(() => {
+    const entry = opened && items ? organisationCatalogue(items).find((one) => one.id === opened.entry.id) : undefined
+    return entry && items ? { entry, revision: items.find((one) => one.entryId === entry.id)?.revision ?? 0 } : null
+  }, [items, opened])
+
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.quality.entries.title')} description={t('specs.quality.entries.intro')} data-quality-entries="">
       <p className="sr-only" role="status" data-entries-said="">{said}</p>
@@ -209,8 +217,9 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
         <EntryDialog
           client={client}
           orgId={orgId}
-          entry={dialog.kind === 'change' ? dialog.entry : null}
-          revision={dialog.kind === 'change' ? dialog.revision : 0}
+          entry={(live ?? opened)?.entry ?? null}
+          revision={(live ?? opened)?.revision ?? 0}
+          isGone={opened !== null && live === null}
           onSaved={(item) => saved(item, t('specs.quality.entries.saved'))}
           onStale={() => void load()}
           onClose={() => setDialog(null)}

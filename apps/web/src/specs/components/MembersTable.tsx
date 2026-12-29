@@ -34,8 +34,10 @@ import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
+import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
+import { changedAccess } from './SavedMeanwhile'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 import { RoleHelp, RoleSelect } from './RoleSelect'
 
@@ -53,6 +55,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const { session } = useSession()
   const userId = session?.user.id ?? ''
   const manage = projectAllows(project, 'members.manage')
+  /** The one person of a personal space is its Owner: no other role helps them, and nobody else would be left. */
+  const isFixed = (member: SpecProjectMember) => org.personal && member.role === 'owner'
   const [members, memberList] = usePagedList<SpecProjectMember>(`members:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
@@ -91,12 +95,13 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   }
   const locale = i18n.language || 'en'
 
-  function refused(error: unknown) {
-    const found = specsProblem(error)
+  function refused(error: unknown, name: string) {
+    const isChanged = codeOf(error) === 'version_conflict'
+    const found = isChanged ? changedAccess(name) : specsProblem(error)
     setProblem(found)
     setNotice(null)
     if (found.notAllowed) onProjectChanged()
-    if (found.gone) void memberList.refresh()
+    if (found.gone || isChanged) void memberList.refresh()
   }
 
   /** What happened, and that somebody with the organisation's view-only role still only looks at the project. */
@@ -111,14 +116,14 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     setProblem(null)
     setNotice(null)
     try {
-      const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role } })
+      const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role, was: member.role } })
       memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
       setRoleChanges(count => count + 1)
       setNotice(roleNotice('specs.members.roleChanged', nameOf(member), updated))
       // The person's own role: the project's `allowed` changes with it
       if (member.userId === userId) onProjectChanged()
     } catch (error) {
-      refused(error)
+      refused(error, nameOf(member))
     } finally {
       setChanging(null)
     }
@@ -148,7 +153,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       header: t('specs.members.columnRole'),
       cell: (m) => {
         const controls = memberControls(project, m)
-        if (controls.roleOptions.length === 0) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
+        if (controls.roleOptions.length === 0 || isFixed(m)) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
         return (
           <div className="flex min-w-0 flex-col gap-1">
             <span aria-hidden="true" className="hidden text-muted-foreground @max-[34rem]:block">{t('specs.members.columnRole')}</span>
@@ -169,7 +174,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       header: <span className="sr-only">{t('specs.members.columnActions')}</span>,
       className: 'text-right',
       cell: (m) => {
-        const canRemove = memberControls(project, m).canRemove
+        const canRemove = memberControls(project, m).canRemove && !isFixed(m)
         if (!canRemove && !mayPassOn) return null
         return (
           <span className="inline-flex flex-wrap justify-end gap-2">
@@ -194,7 +199,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   return (
     <div className="flex min-w-0 flex-col gap-5" data-members-settings="">
       <ProjectSettingsHeading title={t('specs.members.title')} description={t(membersDescription(project.kind, manage))} />
-      <RoleHelp />
+      {!org.personal && <RoleHelp />}
       {notice && <Notice tone="info">{notice}</Notice>}
       <SpecsProblemNotice problem={problem} />
       {manage && !org.personal && (
@@ -206,13 +211,13 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
             setProblem(null)
             setNotice(null)
             try {
-              const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role } })
+              const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role, was: null } })
               memberList.update(items => [...items.filter(m => m.userId !== added.userId), added])
               setRoleChanges(count => count + 1)
               setNotice(roleNotice('specs.members.added', personLabel(person, unnamed), added))
               return true
             } catch (error) {
-              refused(error)
+              refused(error, personLabel(person, unnamed))
               return false
             }
           }}

@@ -125,3 +125,33 @@ describe('the web', () => {
     expect(placesOf(allowsMore(web({}), web({ hide: [] })))).toEqual(['settings.hide'])
   })
 })
+
+describe('a document system from which sources of knowledge bases read', () => {
+  const SITE = 'https://fabrikam.sharepoint.com/sites/it'
+  const documents = (settings: JsonObject): ConnectionSettings => ({ ...agent({}, 'document_system'), settings })
+  const sharepoint = (more: JsonObject = {}) => documents({ system: 'sharepoint', tenant: 'fabrikam.test', client_id: 'reader', sites: [SITE], sign_in: 'certificate', ...more })
+  const wiki = (more: JsonObject = {}) => documents({ system: 'confluence_data_center', url: 'https://confluence.acme.test/wiki', sign_in: 'token', ...more })
+
+  test('only an address that somebody has written is looked at, because the clouds have addresses that the Runtime knows', () => {
+    const { addresses, switch: part, machineAt } = kindOfPages('document_system')
+    expect([sharepoint(), documents({ system: 'google_drive', sign_in: 'key' }), wiki()].map(({ settings }) => addresses(settings))).toEqual([[], [], [{ path: ['settings', 'url'], address: 'https://confluence.acme.test/wiki' }]])
+    expect(part).toBe('knowledge')
+    // the machine signs in with an identity of its own, which nobody has given for this connection
+    expect([sharepoint(), sharepoint({ sign_in: { machine: { identity: 'reader' } } })].map(({ settings }) => machineAt!(settings))).toEqual([null, 'graph.microsoft.com'])
+  })
+
+  test('another system, tenant, account or address leads elsewhere, and a site more needs a second administrator', () => {
+    expect(placesOf(otherWay(sharepoint(), sharepoint({ tenant: 'other.test', client_id: 'other' })))).toEqual(['settings.tenant', 'settings.client_id'])
+    expect(placesOf(otherWay(sharepoint(), sharepoint({ sign_in: 'secret' })))).toEqual(['settings.sign_in'])
+    expect(placesOf(otherWay(wiki(), wiki({ url: 'https://wiki.acme.test' })))).toEqual(['settings.url'])
+    expect(placesOf(otherWay(wiki(), wiki({ tls: 'off' })))).toEqual(['settings.tls'])
+    expect(otherWay(wiki(), wiki({ tls: 'verify' }))).toEqual([])
+    expect(otherWay(sharepoint(), sharepoint({ sites: ['https://fabrikam.sharepoint.com/sites/board'] }))).toEqual([])
+
+    const more = allowsMore(sharepoint(), sharepoint({ sites: [SITE, 'https://fabrikam.sharepoint.com/sites/board'] }))
+    expect(more.map(({ path, message }) => `${path.join('.')} ${message}`)).toEqual(['settings.sites has more in it: https://fabrikam.sharepoint.com/sites/board'])
+    // the same site in other words, and one less
+    expect(allowsMore(sharepoint({ sites: [SITE, 'https://fabrikam.sharepoint.com'] }), sharepoint({ sites: [`${SITE}/Documents/`] }))).toEqual([])
+    expect(allowsMore(wiki(), wiki())).toEqual([])
+  })
+})

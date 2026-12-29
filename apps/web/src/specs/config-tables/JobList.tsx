@@ -3,13 +3,14 @@
  * how long it usually takes and until when it must have ended. **To look at** holds the jobs that wait for themselves, for a
  * job that the plan does not have, or that end too late by the usual durations.
  */
-import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BATCH_JOB_VIEWS, CONFIG_TABLE_LIMITS, type BatchJobChain, type BatchJobs, type PlannedBatchJob } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { useChoicesInAddress, useTyped } from '../hooks/useInAddress'
 import { Circles } from './JobFacts'
 import { byChain, chainWords, JOB_VIEW_KEYS, minutesWords, type JobsView } from './jobs-model'
 import { tablesProblem } from './model'
@@ -24,6 +25,7 @@ interface JobsQuery {
   chain: number | null
   search: string
 }
+const ALL_JOBS = { view: 'all', chain: '', search: '' } as const
 export type ReadJobs = (query: { view: JobsView; chain?: number; search?: string; offset?: number }) => Promise<BatchJobs>
 
 interface JobListProps {
@@ -45,7 +47,10 @@ const problemOf = (error: unknown) => tablesProblem(error, 'jobs')
 export function JobList({ orgId, projectId, version, readPage, onRead, onAskAgent, onNewer }: JobListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState('')
+  const [asked, setAsked] = useChoicesInAddress<{ view: JobsView; chain: string; search: string }>(ALL_JOBS, { view: BATCH_JOB_VIEWS })
+  const [typed, setTyped] = useTyped(asked.search)
+  const query = useMemo<JobsQuery>(() => ({ ...asked, chain: /^\d{1,6}$/.test(asked.chain) ? Number(asked.chain) : null }), [asked])
+  const onQuery = ({ chain, ...next }: JobsQuery) => setAsked({ ...next, chain: chain === null ? '' : String(chain) })
   /** The plan as it was read last: its numbers and chains stay while another view loads. */
   const [plan, setPlan] = useState<BatchJobs | null>(null)
   const read = useCallback(
@@ -57,8 +62,7 @@ export function JobList({ orgId, projectId, version, readPage, onRead, onAskAgen
     },
     [readPage, onRead],
   )
-  const first: JobsQuery = { view: 'all', chain: null, search: '' }
-  const { query, state, found, items, busy, problem, count, show, loadMore, reload } = usePages({ orgId, projectId, version, first, readPage: read, keyOf: nameOf, problemOf, onNewer })
+  const { state, found, items, busy, problem, count, show, loadMore, reload } = usePages({ orgId, projectId, version, query, onQuery, readPage: read, keyOf: nameOf, problemOf, onNewer })
   const look = (event: FormEvent) => {
     event.preventDefault()
     show({ search: typed.trim() })

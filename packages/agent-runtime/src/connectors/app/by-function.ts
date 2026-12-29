@@ -6,7 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, NotAllowed, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
 import { CallFailure, VERSION_CHANGED } from '../failure.ts'
@@ -29,6 +29,8 @@ export const answerFor = ({ status, value, headers, file }: Answered): AskedAnsw
 /** `note` and the rest as for a function that prepares a request. */
 export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   kind: 'read' | 'write'
+  /** Where the system has to send its events, for the function that tells it. */
+  told?: FunctionParts['told']
   /** `make-file of Todoist` */
   what: string
   named: AppFunction
@@ -48,6 +50,8 @@ export class WrongFunction extends Error {}
 export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
   let last: Answered | null = null
   let isChanged = false
+  /** Whether something was changed before the last request. */
+  let wasChanged = false
   const came: CameAlong[] = []
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
   try {
@@ -59,6 +63,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         const isRead = request.method === 'GET' || request.method === 'HEAD'
         if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
         const changes = kind === 'write' && !isRead && how.prepares !== true
+        wasChanged = isChanged
         try {
           last = await ask(request, values, how, isRead || kind === 'read')
         } catch (error) {
@@ -87,6 +92,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     return { value, at, headers, notes, files: came }
   } catch (error) {
     if (error instanceof WrongFunction) throw error
+    if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
       // it did not find in an answer what has to be there

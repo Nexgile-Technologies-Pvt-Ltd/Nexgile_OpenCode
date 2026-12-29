@@ -10,7 +10,7 @@ const plain = (text: string): string => text.replace(/[\u00A0\u2009\u202F]/g, ' 
 
 const CHOICES: Choices = {
   packages: [{ id: 'bookings', title: 'Bookings', workflows: [{ id: 'pay', title: 'Pay once' }], agents: [], tools: [{ id: 'get-invoice', title: 'Read an invoice' }], releases: [{ id: 'r1', version: '1.2.0' }] }],
-  who: [{ id: 'p1', kind: 'person', name: 'Ada Example' }], startedBy: ['person'], models: ['own/made-up'], errors: ['unavailable'], tags: ['x'],
+  who: [{ id: 'p1', kind: 'person', name: 'Ada Example' }], startedBy: ['person'], models: ['own/made-up'], errors: ['unavailable'], costCentres: [{ id: '4711', title: 'Service' }, { id: '99', title: null }, { id: '-', title: null }], tags: ['x'],
 }
 
 test('a length has the two largest parts, and no more than a person reads', () => {
@@ -55,6 +55,8 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   expect(said(filter, de)).toContain('Letzte 7 Tage · Read an invoice')
   expect(said({ package: 'gone', tool: 'old-tool', who: 'p9', release: 'r9', startedBy: 'schedule' }, en, undefined)).toBe('At any time · old-tool · r9 · Somebody who is not known any more · A schedule')
   expect(said({ package: 'bookings' })).toBe('At any time · Bookings')
+  // finance knows the number of a cost centre, and others its name
+  expect(['4711', '99', '7', '-'].map((costCentre) => said({ costCentre, model: '*' }))).toEqual(['Service (4711)', '99', '7', 'No cost centre'].map((name) => `At any time · At least one model · ${name}`))
   // a field that was taken away
   expect(said({ last: '7d', search: undefined } as Filter)).toBe('Last 7 days')
   expect(said({ state: 'done,canceled', tag: 'a\u202Eb' })).toBe('At any time · Done, Broken off · a[U+202E]b')

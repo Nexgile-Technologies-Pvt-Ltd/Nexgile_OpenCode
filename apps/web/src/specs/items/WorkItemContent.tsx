@@ -31,6 +31,7 @@ import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { ButtonCannotSend } from '../feedback/connect/CannotSend'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
 import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
@@ -452,6 +453,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       ) : newest && (
         <CloudRunPanelView
           ref={runPanel}
+          client={client}
+          orgId={org.orgId}
           orgSlug={org.slug}
           projectKey={project.key}
           runs={cloudRuns.runs}
@@ -525,6 +528,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           onClose={() => setDeleting(false)}
         />
       )}
+      {item && !part && <ButtonCannotSend item={item} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
       {item && view && (
         heading ? (
           <ItemOnScreen

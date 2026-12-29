@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ApiError, Unreachable, type Answer } from '../../api/client.ts'
 import { type Followed, RunFollower, type RunStateName } from '../follow.ts'
-import { lasted } from '../pages/StepsView.tsx'
+import { lasted } from '../step-words.ts'
 
 type Page = Answer<'runs.events'>
 const FAST = { everyMs: 2, restMs: 10_000 }

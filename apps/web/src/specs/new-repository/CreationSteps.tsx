@@ -11,7 +11,9 @@ import { Check, Copy, ExternalLink } from 'lucide-react'
 import { formatRelative } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { copyText } from '../components/copy-text'
 import { SpecsProblemNotice } from '../components/parts'
+import { selectAll } from '../feedback/connect/copy'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { hostName, newRepositoryProblem, type NewRepositoryProblem } from './model'
 
@@ -157,20 +159,31 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 function CopyValue({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'yes' | 'byHand' | null>(null)
+  const code = useRef<HTMLElement>(null)
+  const copy = () =>
+    Promise.resolve()
+      .then(() => copyText(value))
+      .then(() => setCopied('yes'), () => {
+        selectAll(code.current)
+        setCopied('byHand')
+      })
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <dt className="text-foreground/70">{label}</dt>
-      <dd className="flex min-w-0 items-center gap-1">
-        <code className="rounded bg-sunken px-1.5 py-0.5 wrap-anywhere">{value}</code>
+      <dd className="flex min-w-0 flex-wrap items-center gap-1">
+        <code ref={code} className="rounded bg-sunken px-1.5 py-0.5 wrap-anywhere" data-copy-value="">{value}</code>
         <button
           type="button"
-          aria-label={copied ? t('specs.newRepository.steps.copied', { what: label }) : t('specs.newRepository.steps.copy', { what: label })}
-          onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => {})}
+          aria-label={copied === 'yes' ? t('specs.newRepository.steps.copied', { what: label }) : t('specs.newRepository.steps.copy', { what: label })}
+          onClick={() => void copy()}
           className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          {copied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+          {copied === 'yes' ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
         </button>
+        <span role="status" className={copied === 'byHand' ? 'basis-full text-foreground/70' : 'sr-only'}>
+          {copied === 'byHand' ? t('specs.feedback.connect.copy.byHand') : copied ? t('specs.newRepository.steps.copied', { what: label }) : ''}
+        </span>
       </dd>
     </div>
   )

@@ -54,8 +54,8 @@ export function nameOf({ files, folder }: MapFolder): string {
   return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
 }
 
-const ENTRY = /^(object|link|number|read|rule|action)\/([a-z0-9-]+)$/
-const FILE = /(?:^|\/)ontology\/(object|link|number|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
+const ENTRY = /^(object|link|number|example|read|rule|action)\/([a-z0-9-]+)$/
+const FILE = /(?:^|\/)ontology\/(object|link|number|example|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
 
 /** `object/invoice`, or the path of its file, as the shell completes it. */
 export function entryIn(word: string): string {

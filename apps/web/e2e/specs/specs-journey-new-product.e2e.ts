@@ -20,7 +20,7 @@ import { deleteWorkspaces } from '../support/workspace.ts'
 import { vttOf } from '../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 import { agentAtWork } from './support/changed-documents.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { inDocumentMenu, pressStep, runDocumentAction, runSelectionAction } from './support/document-actions.ts'
+import { pressStep, runDocumentAction, runSelectionAction } from './support/document-actions.ts'
 import { DESIGN, freeAddress, newShop, NOT_PAID, OPEN_QUESTION, openTheShop, RIGHT, TALK, TITLE, WRONG } from './support/new-shop.ts'
 import { onePage } from './support/one-page-summary.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -299,9 +299,10 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     })
 
     await test.step('10. one page for Mara, who reads it on her phone', async () => {
-      await (await inDocumentMenu(rosa, '[data-one-page-make]')).click()
-      await expect(question(rosa)).toHaveValue(/one-page summary/, { timeout: 20_000 })
-      await ask(rosa)
+      // whoever has to show it to somebody looks at Share first: the press there is the question
+      await rosa.locator('[data-document-action="shares.share"]').filter({ visible: true }).click()
+      await rosa.locator('[data-share-one-page]').getByRole('button').click()
+      await expect(rosa.locator('[data-chat-message="person"]').filter({ visible: true }).last()).toContainText('one-page summary', { timeout: 20_000 })
       const card = rosa.locator('[data-chat-proposal]').filter({ visible: true }).last()
       await card.locator('[data-proposal-apply]').click({ timeout: 90_000 })
       await expect(card.locator('[data-proposal-created]')).toBeVisible({ timeout: 30_000 })
@@ -368,12 +369,11 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await expect(waits).toContainText(NOT_PAID, { timeout: 120_000 })
       await expect(waits.locator('[data-run-ai-settings]')).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
       await expect(rosa.locator('[data-run-now]')).toHaveCount(0)
-      // her friend pays; she does not wait for the next try
+      // her friend pays; she does not wait for the next try, and the same run goes on
       shop.refuse(false)
-      await rosa.locator('[data-run-stop]').click()
-      await rosa.locator('[data-run-try-again]').click({ timeout: 60_000 })
-      await runDialog(rosa).locator('[data-run-start]').click({ timeout: 30_000 })
-      await rosa.locator('[data-cloud-run]:not([data-run-status="stopped"]) [data-run-watch]').click({ timeout: 60_000 })
+      await waits.locator('[data-run-try-now]').click()
+      await expect(waits).toHaveCount(0, { timeout: 30_000 })
+      await expect(rosa.locator('[data-run-now]')).toBeVisible()
     })
 
     await test.step('16. she sees it work, without reading code', async () => {

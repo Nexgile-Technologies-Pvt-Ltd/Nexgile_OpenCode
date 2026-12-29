@@ -18,11 +18,12 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, platformUpgradePath } from '../paths'
-import { Components, NO_FILTERS, type Filters, type Place } from './Components'
+import { Components, FILTER_VALUES, NO_FILTERS, type Filters, type Place } from './Components'
 import { RiskDialog, UpgradeDialog } from './dialogs'
 import { AT_WORK_MS, CLASS_KEYS, isAtWork, PLATFORM_KEYS, roundOf, upgradesProblem, wayWords } from './model'
 import { AtWork, LINK, Panel, RepositoryLine, RiskBadge, UnreadRepositories } from './parts'
@@ -136,7 +137,7 @@ function UpgradesOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const at = { orgSlug: org.slug, projectKey: project.key }
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; value: PlatformOverview } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [filters, setFilters] = useChoicesInAddress<Filters>(NO_FILTERS, FILTER_VALUES)
   const reads = useRef(0)
   const list = useRef<HTMLDivElement>(null)
 

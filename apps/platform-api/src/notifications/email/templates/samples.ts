@@ -76,6 +76,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'knowledge.connection_ending': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: '2027-01-14T10:00:00.000Z', closesOn: '2027-01-21T10:00:00.000Z' },
   'knowledge.relay_away': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c3', name: 'Company network', since: '2026-12-23T14:05:00.000Z' },
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
+  'ai.connection_failing': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Acme Anthropic', stop: 'key' },
   'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
   'sso.certificate_expiring': {
     providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',
@@ -202,6 +203,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     reason: 'new_person',
   },
   'specs.member.added': { projectId: TEST_CASE.projectId, projectKey: 'NEX', projectName: 'Northwind checkout', role: 'editor', actorName: 'Sam Rivera' },
+  'specs.document.shared': { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000f9', title: 'Sign-in links: Requirements', role: 'viewer', actorName: 'Sam Rivera' },
   'specs.programme.joined': { projectId: TEST_CASE.projectId, projectKey: 'NEX', programmeId: '0195d8a4-6c1e-7a00-8000-0000000000f6', programme: 'New bank platform' },
   'specs.programme.week_sent': { projectId: TEST_CASE.projectId, projectKey: 'ONE', programme: 'New bank platform', weekId: '0195d8a4-6c1e-7a00-8000-0000000000f7', day: '2027-01-11' },
   'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },

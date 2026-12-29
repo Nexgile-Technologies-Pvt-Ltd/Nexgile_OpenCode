@@ -4,7 +4,7 @@
  * for the others. The list and the filter live in the address (`?side=received&show=refused`), where the notices lead.
  * The pages are under the Work items tab, whose items they are.
  */
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Forward } from 'lucide-react'
 import { PROJECT_REQUEST_SIDES, type ProjectRequestList, type ProjectRequestSide, type ProjectRequestSummary, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -18,6 +18,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectRequestPath, projectSettingsPath, specPath, workItemPath, workItemsPath } from '../paths'
 import { dayWords } from '../urgent/model'
@@ -122,7 +123,7 @@ export function RequestsView({ orgSlug, projectKey, view, list, head, onView, on
 
 function Requests({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [view, setView] = useState<ListView>(() => viewOf(typeof window === 'undefined' ? '' : window.location.search))
+  const [view, setView] = useInAddress<ListView>(viewOf, viewSearch)
   const [head, setHead] = useState<ListHead | null>(null)
   const [list, pages] = usePagedList<ProjectRequestSummary>(`project-requests:${org.orgId}:${project.id}:${view.side}:${view.show}`, async cursor => {
     const page = await client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: view.side, limit: 50, ...(view.show !== 'all' ? { show: view.show } : {}), ...(cursor ? { cursor } : {}) } })
@@ -130,11 +131,6 @@ function Requests({ org, project, client }: { org: CurrentOrg; project: SpecProj
     return page
   })
   useProjectEvents(org.orgId, project.id, () => void pages.refresh())
-
-  useEffect(() => {
-    const url = `${window.location.pathname}${viewSearch(view)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [view])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={t('specs.projectRequests.title')}>

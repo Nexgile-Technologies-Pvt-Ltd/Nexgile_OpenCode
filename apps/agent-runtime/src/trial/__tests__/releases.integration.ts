@@ -5,13 +5,14 @@
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { filesOfReady, READY_IDS } from '@nexgile/agent-spec/app-store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { verifyRelease } from '@nexgile/agent-spec/release'
-import { examplesOf } from '@nexgile/agent-spec/trial'
+import { examplesOf, trialOf } from '@nexgile/agent-spec/trial'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { testKey, type TestKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
@@ -229,3 +230,31 @@ test('the next machine of the trial has everything again, and what a failed chan
   fails = false
   expect(await send(digest)).toMatchObject({ ok: true, systems: [{ name: 'crm', ok: true }] })
 }, 60_000)
+
+describe('every example of the format', () => {
+  // people write such projects themselves: none of them was made for a trial
+  const at = (...parts: string[]) => join(import.meta.dir, '../../../../../packages', ...parts)
+  const folders = [at('agent-spec/fixtures/v1'), at('agent-runtime/examples')].flatMap((root) => readdirSync(root).map((folder) => join(root, folder))).filter((folder) => existsSync(join(folder, 'agent-package.yaml')))
+  const filesIn = (folder: string) =>
+    new Map(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map(({ parentPath, name: file }) => [relative(folder, join(parentPath, file)), new Uint8Array(readFileSync(join(parentPath, file)))]))
+
+  test.each(folders.map((folder, i): [string, string, string] => [relative(at(), folder), folder, `9.0.${i}`]))('%s is active, or it says before anything changes why it cannot be', async (_, folder, version) => {
+    const files = filesIn(folder)
+    const opened = readPackage(files)
+    if (!opened.ok) throw new Error(JSON.stringify(opened.problems))
+    const answer = await send(await publish({ files, version }))
+    const { obstacles } = trialOf(opened.package.model)
+    if (obstacles.length > 0) expect(answer).toMatchObject({ ok: false, why: 'cannot', obstacles })
+    else expect(answer).toMatchObject({ ok: true })
+    if (answer.ok) expect(answer.systems.filter(({ ok }) => !ok)).toEqual([])
+  }, 30_000)
+
+  test('data that a made-up system cannot hold: it begins with its own, and the answer says so', async () => {
+    const files = filesIn(at('agent-spec/fixtures/v1/refund'))
+    expect(new TextDecoder().decode(files.get('tests/small-refund.yaml'))).toContain('invoiceId')
+    expect(await send(await publish({ files, version: '9.1.0' }))).toMatchObject({ ok: true, systems: [{ name: 'ledgerly', ok: true, ownData: true }] })
+    expect(lines).toContainEqual({ level: 'info', event: 'trial_own_data', connections: 'ledgerly' })
+    // the systems of a ready project take what its examples bring
+    expect(await send(await publish({ files: await filesOfReady('maker-reviewer'), version: '9.1.0' }))).toMatchObject({ ok: true, systems: [{ ownData: false }] })
+  }, 30_000)
+})

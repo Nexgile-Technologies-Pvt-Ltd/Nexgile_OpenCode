@@ -7,10 +7,12 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Files } from '../files/index.ts'
 import type { InsideRules } from '../http/index.ts'
 import {
-  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, restReading, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
+  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
 } from '../store/index.ts'
 import { isTaken } from './addresses.ts'
+import { eachAtOnce, type Ended, endingOf, GivenUp, LONGEST_READING_MS, LONGEST_REST_MS, Rest, Taken, type Work } from './ending.ts'
 import { AT_ONCE } from './gates.ts'
+import { keepFile } from './keep-file.ts'
 import type { PageReader } from './page-reader.ts'
 import type { Got, SiteParts, SiteSignIn } from './site.ts'
 import { canBeRead, Site } from './site.ts'
@@ -23,10 +25,7 @@ const PAGES_AT_ONCE = 50
 const MOST_ERRORS = 10
 /** A site that asks for a short pause gets it in the middle of the reading. */
 const SHORT_REST_MS = 60_000
-const LONGEST_REST_MS = 3_600_000
 const MOST_BUSY = 3
-export const RESTS_MS = [60_000, 300_000, 900_000] as const
-const LONGEST_READING_MS = 86_400_000
 const KEEP_FILES_EVERY_MS = 600_000
 const KEEP_FILES_MS = 86_400_000
 /** What stands beside the fields of a sign-in is the page. Fewer words are only the sign-in. */
@@ -43,51 +42,7 @@ export interface WebsiteParts extends SiteParts {
   signInOf(areaId: string, connection: string): Promise<SiteSignIn | null>
 }
 
-/** How the reading has ended. `rest`: later there is more of it. */
-export type Ended =
-  | { kind: 'read' }
-  /** `isPart`: something of it was read. */
-  | { kind: 'given_up'; why: 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room'; aboutWhy: string | null }
-  | { kind: 'rest'; until: Date }
-  | { kind: 'taken' }
-
-class Rest extends Error {
-  constructor(readonly why: 'busy' | 'no_answer', readonly aboutWhy: string | null, readonly ms: number | null, readonly again: readonly string[]) {
-    super('The site is left alone for a while.')
-  }
-}
-class GivenUp extends Error {
-  constructor(readonly why: 'no_answer' | 'too_long' | 'connection' | 'no_room', readonly aboutWhy: string | null) {
-    super('This reading cannot go on.')
-  }
-}
-class Taken extends Error {}
-
-export interface Work {
-  areaId: string
-  reading: ReadingRow
-  held: HeldReading
-  signal: AbortSignal
-  until(): Date
-  /** Somebody has stopped the area. */
-  isStopped(): Promise<boolean>
-}
-
-export async function readWebsite(parts: WebsiteParts, work: Work): Promise<Ended> {
-  try {
-    await new WebsiteReading(parts, work).run()
-    return { kind: 'read' }
-  } catch (err) {
-    work.signal.throwIfAborted()
-    if (err instanceof Taken) return { kind: 'taken' }
-    if (err instanceof GivenUp) return { kind: 'given_up', why: err.why, aboutWhy: err.aboutWhy }
-    if (!(err instanceof Rest)) throw err
-    if (work.reading.rests >= RESTS_MS.length) return { kind: 'given_up', why: err.why, aboutWhy: err.aboutWhy }
-    const until = new Date(parts.clock.now().getTime() + Math.min(Math.max(err.ms ?? 0, RESTS_MS[work.reading.rests]!), LONGEST_REST_MS))
-    await parts.store.inArea(work.areaId, (tx) => restReading(tx, work.held, until, err.again), 'sources.rest')
-    return { kind: 'rest', until }
-  }
-}
+export const readWebsite = (parts: WebsiteParts, work: Work): Promise<Ended> => endingOf(parts, work, () => new WebsiteReading(parts, work).run())
 
 const sha256 = (...texts: Array<string | Uint8Array>): string => {
   const hash = createHash('sha256')
@@ -184,26 +139,11 @@ class WebsiteReading {
     if (why !== null) throw new GivenUp('no_answer', why)
   }
 
-  private async readAll(pages: NextPage[], ways: number): Promise<void> {
-    const over = new AbortController()
-    const signal = AbortSignal.any([this.work.signal, over.signal])
-    const waiting = [...pages]
-    const ends = await Promise.allSettled(Array.from({ length: Math.min(ways, pages.length) }, async () => {
-      try {
-        for (let page = waiting.shift(); page && !signal.aborted; page = waiting.shift()) {
-          if (await this.work.isStopped()) throw new Taken()
-          await this.read(page, signal)
-        }
-      } catch (err) {
-        over.abort()
-        throw err
-      }
-    }))
-    this.work.signal.throwIfAborted()
-    // the first one that has said why, and not those that were ended by it
-    const problem = ends.find((end) => end.status === 'rejected' && (end.reason instanceof Rest || end.reason instanceof GivenUp || end.reason instanceof Taken))
-      ?? ends.find((end) => end.status === 'rejected' && (end.reason as Error | null)?.name !== 'AbortError')
-    if (problem) throw (problem as PromiseRejectedResult).reason
+  private readAll(pages: NextPage[], ways: number): Promise<void> {
+    return eachAtOnce(pages, ways, this.work.signal, async (page, signal) => {
+      if (await this.work.isStopped()) throw new Taken()
+      await this.read(page, signal)
+    })
   }
 
   // --- One page -----------------------------------------------------------------------------------------------------------------------------
@@ -307,22 +247,8 @@ class WebsiteReading {
   }
 
   /** Its number, or why the area does not take such a file. */
-  private async keep(name: string, type: string, bytes: Uint8Array): Promise<string | { why: string }> {
-    const { files } = this.parts
-    const { areaId } = this.work
-    const begun = await files.begin({ areaId, by: this.giver, name, type, size: bytes.length, forBase: 'source' })
-    if (begun.kind === 'refused') {
-      if (begun.reason === 'too_many_files' || begun.reason === 'area_full') throw new GivenUp('no_room', null)
-      return { why: begun.reason === 'file_empty' ? 'empty' : begun.reason === 'file_too_large' ? 'too_large' : 'unreadable' }
-    }
-    try {
-      const received = await files.receive({ areaId, id: begun.file.id, by: this.giver, from: 0, bytes: once(bytes) })
-      if (received.kind === 'refused') throw new Error(`The file of a page was not taken: ${received.reason}`)
-      return begun.file.id
-    } catch (err) {
-      await files.drop(areaId, begun.file.id, this.giver).catch(() => {})
-      throw err
-    }
+  private keep(name: string, type: string, bytes: Uint8Array): Promise<string | { why: string }> {
+    return keepFile(this.parts.files, this.work.areaId, this.giver, { name, type, bytes })
   }
 }
 
@@ -334,10 +260,6 @@ export function noStartOf(starts: ReadonlyArray<{ said: string | null; why: stri
 
 /** What PostgreSQL says about a value: a character that no text can have, or a number that is too large. */
 const isOfTheValues = (err: unknown): boolean => err instanceof StoreError && String((err.cause as { errno?: unknown } | null)?.errno ?? '').startsWith('22')
-
-async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
-  yield bytes
-}
 
 /** `https://help.example.com/guides/late-orders.html`: "late orders" */
 function titleOf(url: URL): string {

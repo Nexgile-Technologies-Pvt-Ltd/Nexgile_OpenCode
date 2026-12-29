@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -397,6 +398,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
 function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient }) {
   const { t } = useTranslation()
   const { load, read, view } = useThemeWork({ org, project, themeKey, client })
+  useShownAs(view?.theme.title)
   if (load.status === 'notFound') return <NotFoundPage />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={view?.theme.title ?? themeKey} connections={view ? `theme:${themeKey}` : null}>

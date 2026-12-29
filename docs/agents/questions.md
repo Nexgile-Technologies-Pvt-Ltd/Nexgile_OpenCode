@@ -263,6 +263,37 @@ conversation is taken along as a file, the sentences are in it, and the lines ar
 **Follow up** as with a colleague. "And without Austria?" asks the same tables anew, with the rows that the person may see at that moment. **Stop** ends the query in the
 database too.
 
+### Examples of right answers
+
+Somebody asked for the best customers, the answer was wrong, and a person put it right. The next one who asks something like it should get the right answer at once. So a
+question whose answer was right can be kept with its query, as [an entry of the business map](package-format.md#examples):
+
+```yaml
+id: turnover-by-region
+title: Turnover by region
+question: Which countries brought us the most turnover last quarter?
+also: [Where did we sell the most in the last three months?]
+query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+state: approved
+source: { kind: person, ref: Olivia Owner, quote: This answer was right. }
+owner: role:finance-head
+```
+
+- **Nothing is learned by itself.** Like each entry, an example has an owner and a source, and it does nothing until somebody [approves](map-review.md) it.
+- **It is a pattern, no stored answer.** Before the model writes, it is told up to four examples that are most like the question, with their queries. It keeps the form of the
+  query and changes the values, the days and the limit. What it writes is held against the map like every other query, with the roles of the person who asks.
+- **It is found by its words**: those of its question, of `also`, of its title, and what the map calls the numbers and columns of its query. So a question in German finds an example in English, when
+  the map has the German words.
+- **It falls silent when it no longer fits.** An example whose query cannot be asked any more, because a column was closed or a number is outdated, is told to nobody. The check of
+  the package says so (`EXAMPLE_NOT_USED`), and so do its entry in Studio and the check of the map. The same holds for one table: an agent that may not ask it never hears of the example.
+- **The record says which example was followed.** A query follows an example when it asks the same tables in the same form, with other values. It stands in the event
+  `database.asked` as `example`, and below the answer under **How this was asked**.
+
+Write no name and nothing else about a person into an example: its question and its query go to the model of everybody who may ask these tables, and into the package.
+
+In a [try in Studio](try-a-draft.md) and in a test, entries that nobody has approved yet can be used, so that a person sees what a draft does. An example is the one exception: it counts
+only after its approval, because nobody would see that an answer followed something that no one has said yes to.
+
 ### How well it answers
 
 `apps/agent-runtime/src/__tests__/sixty` has a made-up company with 1,200 orders, 60 questions of its people in five roles, in English and German, with the answer that is right, and ten
@@ -273,7 +304,8 @@ a row of another role. How well a real model does is measured with one command, 
 TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real-models.ts models.yaml
 ```
 
-It prints for each model how many are right, how many queries were put right, the time, the tokens and the price, and ends with an error below 54 of 60, or when one of the ten gets a number.
+It prints for each model how many are right, how many queries were put right, the time, the tokens and the price, and ends with an error below 54 of 60, or when one of the ten gets a number. With `--with-examples` behind it, ten [examples of right answers](#examples-of-right-answers) are
+approved before, and the end is an error below 57.
 
 In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
@@ -333,7 +365,7 @@ The format is in `packages/agent-spec/src/schema/questions.ts`, `numbers.ts` and
 and gives their trees to whoever writes a query. No text of a package ever becomes a part of a query as it is written: a column stands there by the
 name that the object gives for it, and a value is handed over beside the query.
 
-`packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `checkQuestion` holds a query against it and gives a tree
+`packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
 nine databases from this tree. `packages/agent-runtime/src/testing/answers.ts` works the same tree out row by row without SQL, and
 `packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database.

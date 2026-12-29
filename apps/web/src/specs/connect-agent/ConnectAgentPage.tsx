@@ -28,6 +28,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
+import { copyText } from '../components/copy-text'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DEFAULT_CLIENT, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, skillReferenceCount, skillStepValues, snippetsFor, stepValues, verifiedLine, workItemSkillZip } from './connect-agent-model'
@@ -301,7 +302,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
 
   async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       setCopied('yes')
     } catch {
       setCopied('no')

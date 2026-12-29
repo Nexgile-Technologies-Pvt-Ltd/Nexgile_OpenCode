@@ -2,10 +2,10 @@
 id: microsoft-365
 name: Microsoft 365
 group: office
-short: { en: "Outlook, OneDrive, SharePoint and Excel", de: "Outlook, OneDrive, SharePoint und Excel" }
+short: { en: "Outlook, OneDrive, SharePoint, Excel, Planner, To Do and Teams", de: "Outlook, OneDrive, SharePoint, Excel, Planner, To Do und Teams" }
 words:
-  en: [microsoft, office 365, outlook, exchange online, microsoft graph, mail, shared mailbox, calendar, meeting, room, teams meeting, onedrive, sharepoint, document library, files, excel, workbook]
-  de: [Microsoft, Office 365, Outlook, Exchange Online, Microsoft Graph, E-Mail, freigegebenes Postfach, Kalender, Besprechung, Raum, Teams-Besprechung, OneDrive, SharePoint, Dokumentbibliothek, Dateien, Excel, Arbeitsmappe]
+  en: [microsoft, office 365, outlook, exchange online, microsoft graph, mail, shared mailbox, calendar, meeting, room, teams meeting, onedrive, sharepoint, document library, files, excel, workbook, sharepoint list, planner, tasks, to do, microsoft teams, chat, channel]
+  de: [Microsoft, Office 365, Outlook, Exchange Online, Microsoft Graph, E-Mail, freigegebenes Postfach, Kalender, Besprechung, Raum, Teams-Besprechung, OneDrive, SharePoint, Dokumentbibliothek, Dateien, Excel, Arbeitsmappe, SharePoint-Liste, Planner, Aufgaben, To Do, Microsoft Teams, Chat, Kanal]
 docs: { url: "https://learn.microsoft.com/en-us/graph/overview", read: 2026-12-29 }
 tried_with: made_up_service
 addresses:
@@ -75,11 +75,29 @@ rights:
   Files.ReadWrite: { title: { en: "Read, make, change, share and delete the own files in OneDrive", de: "Die eigenen Dateien in OneDrive lesen, anlegen, ändern, freigeben und löschen" }, includes: [Files.Read], of_program: null }
   # it opens no site by itself: https://learn.microsoft.com/en-us/graph/permissions-selected-overview
   Sites.Selected: { title: { en: Work in the sites of SharePoint that have said yes to it, de: "In den SharePoint-Websites arbeiten, die dem zugestimmt haben" } }
+  # Planner and To Do have the same ones: https://learn.microsoft.com/en-us/graph/permissions-reference#tasksread
+  Tasks.Read: { title: { en: "Read plans in Planner, and the own to-dos", de: "Pläne in Planner und die eigenen Aufgaben in To Do lesen" }, of_program: Tasks.Read.All }
+  Tasks.ReadWrite:
+    title: { en: "Read, make, change and delete tasks in Planner, and the own to-dos", de: "Aufgaben in Planner und die eigenen in To Do lesen, anlegen, ändern und löschen" }
+    includes: [Tasks.Read]
+    of_program: Tasks.ReadWrite.All
+  # Teams. A program may write no messages: https://learn.microsoft.com/en-us/graph/api/chatmessage-post
+  Team.ReadBasic.All: { title: { en: See the names of the own teams, de: Die Namen der eigenen Teams sehen }, of_program: null }
+  Channel.ReadBasic.All: { title: { en: See the names of the channels, de: Die Namen der Kanäle sehen }, of_program: null }
+  ChannelMessage.Send: { title: { en: Write messages into channels, de: Nachrichten in Kanäle schreiben }, of_program: null }
+  Chat.ReadBasic: { title: { en: "See the own chats and who is in them, without what is written", de: "Die eigenen Chats sehen und wer darin ist, ohne das Geschriebene" }, of_program: null }
+  Chat.Create: { title: { en: Begin a chat with somebody, de: Einen Chat mit jemandem beginnen }, of_program: null }
+  ChatMessage.Send: { title: { en: Write messages into chats, de: Nachrichten in Chats schreiben }, of_program: null }
 account:
   request: { method: GET, path: /me, query: { $select: "id,userPrincipalName" } }
   name: userPrincipalName
   id: id
   of_program: itself
+# every list of SharePoint has columns of its own
+fields_of:
+  docs: https://learn.microsoft.com/en-us/graph/api/list-list-columns
+  right: Sites.Selected
+  by_name: true
 acts_for:
   field: mailbox
   title: { en: Mailboxes, de: Postfächer }
@@ -117,6 +135,12 @@ refusals:
     malwareDetected: not_possible
     # Excel
     unsupportedWorkbook: not_possible
+    # Planner: https://learn.microsoft.com/en-us/graph/api/resources/planner-overview#common-planner-error-conditions
+    MaximumTasksInProject: not_possible
+    MaximumActiveTasksInProject: not_possible
+    MaximumTasksCreatedByUser: not_possible
+    MaximumTasksAssignedToUser: not_possible
+    MaximumAssigneesInTasks: not_possible
 
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────
@@ -1046,3 +1070,592 @@ actions:
     output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
     bounds: *bound_library
     code: add-rows
+
+  # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
+  find-lists:
+    version: "1"
+    title: { en: List the lists of a site, de: Die Listen einer Website auflisten }
+    about:
+      en: "Lists such as open approvals or suppliers, without the libraries with files. Whoever looks after the site has to say yes to this connection first."
+      de: "Listen wie offene Freigaben oder Lieferanten, ohne die Bibliotheken mit Dateien. Wer die Website betreut, muss dieser Verbindung vorher zustimmen."
+    words:
+      en: [sharepoint list, microsoft lists, lists of a team, which lists are there]
+      de: [SharePoint-Liste, Microsoft Lists, Listen eines Teams, welche Listen gibt es]
+    docs: https://learn.microsoft.com/en-us/graph/api/list-list
+    changes: false
+    right: Sites.Selected
+    input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          list: { type: string, title: Number of the list }
+          name: { type: string, title: Name }
+          about: { type: string, title: What it is for, nullable: true }
+          site: { type: string, title: Name of the site }
+          link: { type: string, format: uri, title: Link to the list, nullable: true }
+        required: [list, name, site]
+    code: find-lists
+    answer: { list: lists }
+
+  find-list-items:
+    version: "1"
+    title: { en: Find entries of a list, de: Einträge einer Liste finden }
+    about:
+      en: "All conditions have to hold. In a list with more than 5,000 entries, SharePoint may want an index for the column that is asked for."
+      de: "Alle Bedingungen müssen gelten. In einer Liste mit mehr als 5.000 Einträgen kann SharePoint für die gefragte Spalte einen Index verlangen."
+    words:
+      en: [search a sharepoint list, rows of a list, look something up in a list, open entries]
+      de: [SharePoint-Liste durchsuchen, Zeilen einer Liste, in einer Liste nachsehen, offene Einträge]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-list
+    changes: false
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        list: &list { type: string, title: 'Address of the list, such as https://acme.sharepoint.com/sites/finance/Lists/Approvals, or its number from "find-lists"', maxLength: 400 }
+        conditions:
+          type: array
+          title: Conditions
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              field: { type: string, title: "Name of the field in SharePoint, such as Status", maxLength: 64 }
+              is: { type: string, title: How, enum: [same, other, begins_with, more, less, at_least, at_most] }
+              value: { type: string, title: "Value: a text, a choice, a number such as 12.50, a day, a time with its zone, true or false", minLength: 1, maxLength: 1000 }
+            required: [field, is, value]
+        changedSince: { type: string, title: Changed since, format: date-time }
+      required: [list]
+    output:
+      type: array
+      items: &list_item
+        type: object
+        properties:
+          item: { type: string, title: Number of the entry }
+          title: { type: string, title: Title, nullable: true }
+          link: { type: string, format: uri, title: Link to the entry, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at }
+          madeBy: { type: string, title: Made by, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at }
+          changedBy: { type: string, title: Changed by, nullable: true }
+          more: { type: object, title: Its fields, properties: {} }
+        required: [item, madeAt, changedAt]
+    own_fields: &list_own { of: { field: list }, output: more, at: own }
+    code: find-list-items
+    answer: { list: items }
+
+  read-list-item:
+    version: "1"
+    title: { en: Read an entry of a list, de: Einen Eintrag einer Liste lesen }
+    words:
+      en: [look up an entry in a sharepoint list, details of an entry, one row of a list]
+      de: [Eintrag einer SharePoint-Liste nachsehen, Einzelheiten eines Eintrags, eine Zeile einer Liste]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-get
+    changes: false
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    input: { type: object, properties: { list: *list, item: &list_entry { type: string, title: Number of the entry, maxLength: 12 } }, required: [list, item] }
+    output: *list_item
+    own_fields: *list_own
+    code: read-list-item
+    answer: { version: version }
+
+  make-list-item:
+    version: "1"
+    title: { en: Add an entry to a list, de: Einen Eintrag zu einer Liste hinzufügen }
+    words:
+      en: [new entry in a sharepoint list, add a row to a list, record in a list]
+      de: [neuer Eintrag in einer SharePoint-Liste, Zeile zu einer Liste hinzufügen, in eine Liste eintragen]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-create
+    changes: true
+    undo: delete-list-item
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, more: { type: object, title: Fields, properties: {} } }, required: [list, more] }
+    output: *list_item
+    bounds: &bound_list { list: { of: values } }
+    own_fields: { of: { field: list }, input: more, output: more, at: own, is_new: true }
+    code: make-list-item
+
+  change-list-item:
+    version: "1"
+    title: { en: Change an entry of a list, de: Einen Eintrag einer Liste ändern }
+    about: { en: "Fields that are left out stay as they are.", de: "Felder, die fehlen, bleiben, wie sie sind." }
+    words:
+      en: [update a sharepoint list, set the status in a list, tick off an entry]
+      de: [SharePoint-Liste ändern, Status in einer Liste setzen, Eintrag bearbeiten]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    holds_version: true
+    input: { type: object, properties: { list: *list, item: *list_entry, more: { type: object, title: Fields, properties: {} } }, required: [list, item, more] }
+    output:
+      type: object
+      properties:
+        item: { type: string, title: Number of the entry }
+        title: { type: string, title: Title, nullable: true }
+        link: { type: string, format: uri, title: Link to the entry, nullable: true }
+      required: [item]
+    bounds: *bound_list
+    own_fields: { of: { field: list }, input: more }
+    code: change-list-item
+
+  delete-list-item:
+    version: "1"
+    title: { en: Delete an entry of a list, de: Einen Eintrag einer Liste löschen }
+    words:
+      en: [remove a row from a sharepoint list, take an entry out of a list]
+      de: [Zeile aus einer SharePoint-Liste entfernen, Eintrag aus einer Liste nehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-delete
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    holds_version: true
+    input: { type: object, properties: { list: *list, item: *list_entry }, required: [list, item] }
+    output: *nothing
+    bounds: *bound_list
+    code: delete-list-item
+
+  # ── Planner ───────────────────────────────────────────────────────────────────────────
+  find-plans:
+    version: "1"
+    title: { en: List plans in Planner, de: Pläne in Planner auflisten }
+    about: { en: "Those of the account, or those of one team.", de: "Die des Kontos oder die eines Teams." }
+    words:
+      en: [which plans are there, plans of a team, boards, microsoft planner]
+      de: [welche Pläne gibt es, Pläne eines Teams, Boards, Microsoft Planner]
+    docs: https://learn.microsoft.com/en-us/graph/api/planneruser-list-plans
+    changes: false
+    right: Tasks.Read
+    input: { type: object, properties: { team: { type: string, title: 'Number of a team, from "find-channels". Without it, the plans of the account', maxLength: 100 } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          plan: { type: string, title: Number of the plan }
+          title: { type: string, title: Title }
+          team: { type: string, title: Number of the team, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at, nullable: true }
+        required: [plan, title]
+    code: find-plans
+    answer: { list: plans }
+
+  find-plan-tasks:
+    version: "1"
+    title: { en: Find tasks in Planner, de: Aufgaben in Planner finden }
+    about:
+      en: "Without a plan, those that are assigned to the account, from all of its plans."
+      de: "Ohne Plan die Aufgaben, die dem Konto zugewiesen sind, aus allen seinen Plänen."
+    words:
+      en: [tasks of a plan, who has to do what, open tasks, tasks of a team, what is due, assigned to me]
+      de: [Aufgaben eines Plans, wer muss was tun, offene Aufgaben, Aufgaben eines Teams, was ist fällig, mir zugewiesen]
+    docs: https://learn.microsoft.com/en-us/graph/api/plannerplan-list-tasks
+    changes: false
+    right: &tasks_read [Tasks.Read, User.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        plan: &plan { type: string, title: "Address of the plan in the browser, or its number", maxLength: 1000 }
+        words: { type: string, title: Words in the title, maxLength: 200 }
+        state: &task_state { type: string, title: State, enum: [not_started, in_progress, done] }
+        person: { type: string, format: email, title: Assigned to }
+        dueUntil: { type: string, format: date, title: Due on this day or before }
+    output:
+      type: array
+      items: &plan_task
+        type: object
+        properties: &plan_task_fields
+          task: { type: string, title: Number of the task }
+          title: { type: string, title: Title }
+          plan: { type: string, title: Number of the plan }
+          bucket: { type: string, title: Bucket, nullable: true }
+          state: *task_state
+          priority: &task_priority { type: string, title: Priority, enum: [urgent, important, medium, low] }
+          startOn: { type: string, format: date, title: Begins on, nullable: true }
+          dueOn: { type: string, format: date, title: Due on, nullable: true }
+          people: { type: array, title: Assigned to, items: { type: string } }
+          madeAt: { type: string, format: date-time, title: Made at }
+          doneAt: { type: string, format: date-time, title: Done at, nullable: true }
+        required: [task, title, plan, state, priority, people, madeAt]
+    code: find-plan-tasks
+    answer: { list: tasks }
+
+  read-plan-task:
+    version: "1"
+    title: { en: Read a task in Planner, de: Eine Aufgabe in Planner lesen }
+    words:
+      en: [details of a task, checklist of a task, notes of a task]
+      de: [Einzelheiten einer Aufgabe, Prüfliste einer Aufgabe, Notizen einer Aufgabe]
+    docs: https://learn.microsoft.com/en-us/graph/api/plannertaskdetails-get
+    changes: false
+    right: *tasks_read
+    record: "plan-task/{task}"
+    input: { type: object, properties: { task: &task_number { type: string, title: Number of the task, maxLength: 100 } }, required: [task] }
+    output:
+      type: object
+      properties:
+        <<: *plan_task_fields
+        text: { type: string, title: Notes }
+        points:
+          type: array
+          title: Points
+          items: { type: object, properties: { point: { type: string, title: Number of the point }, title: { type: string, title: Title }, isDone: { type: boolean, title: Is done } }, required: [point, title, isDone] }
+      required: [task, title, plan, state, priority, people, madeAt, text, points]
+    code: read-plan-task
+    answer: { version: version }
+
+  make-plan-task:
+    version: "1"
+    title: { en: Make a task in Planner, de: Eine Aufgabe in Planner anlegen }
+    about: { en: "Whoever it is assigned to is told by Planner.", de: "Wem sie zugewiesen ist, sagt Planner Bescheid." }
+    words:
+      en: [new task in a plan, assign a task, add to the plan of a team, give somebody work]
+      de: [neue Aufgabe in einem Plan, Aufgabe zuweisen, zum Plan eines Teams hinzufügen, jemandem Arbeit geben]
+    docs: https://learn.microsoft.com/en-us/graph/api/planner-post-tasks
+    changes: true
+    undo: delete-plan-task
+    repeat: key
+    right: &tasks_write [Tasks.ReadWrite, User.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        plan: *plan
+        title: &task_title { type: string, title: Title, minLength: 1, maxLength: 255 }
+        bucket: &task_bucket { type: string, title: "Bucket, by its name or its number", maxLength: 255 }
+        text: &task_text { type: string, title: Notes, maxLength: 20000 }
+        startOn: { type: string, format: date, title: Begins on }
+        dueOn: { type: string, format: date, title: Due on }
+        priority: *task_priority
+        people: { type: array, title: Assigned to, items: { type: string, format: email }, maxItems: 20 }
+        points: &task_points { type: array, title: Points to tick off, items: { type: string, minLength: 1, maxLength: 255 }, maxItems: 20 }
+      required: [plan, title]
+    output: *plan_task
+    bounds: { plan: { of: values } }
+    code: make-plan-task
+
+  change-plan-task:
+    version: "1"
+    title: { en: Change a task in Planner, de: Eine Aufgabe in Planner ändern }
+    about: { en: "What you leave out stays.", de: "Was du weglässt, bleibt." }
+    words:
+      en: [mark a task as done, move a task to another bucket, assign somebody, postpone a task, tick off a point]
+      de: [Aufgabe als erledigt markieren, Aufgabe in einen anderen Bucket verschieben, jemanden zuweisen, Aufgabe verschieben, Punkt abhaken]
+    docs: https://learn.microsoft.com/en-us/graph/api/plannertask-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *tasks_write
+    record: "plan-task/{task}"
+    holds_version: true
+    input:
+      type: object
+      properties:
+        task: *task_number
+        title: *task_title
+        bucket: *task_bucket
+        state: *task_state
+        text: *task_text
+        startOn: { type: string, format: date, title: "Begins on. Empty takes the day away", nullable: true }
+        dueOn: { type: string, format: date, title: "Due on. Empty takes the day away", nullable: true }
+        priority: *task_priority
+        addPeople: { type: array, title: People who are assigned to it, items: { type: string, format: email }, maxItems: 20 }
+        removePeople: { type: array, title: People who are taken from it, items: { type: string, format: email }, maxItems: 20 }
+        addPoints: *task_points
+        tickPoints: { type: array, title: "Numbers of points that are done", items: { type: string, maxLength: 100 }, maxItems: 20 }
+      required: [task]
+    output: *plan_task
+    code: change-plan-task
+
+  delete-plan-task:
+    version: "1"
+    title: { en: Delete a task in Planner, de: Eine Aufgabe in Planner löschen }
+    about: { en: "It is gone for good.", de: "Sie ist endgültig weg." }
+    words:
+      en: [remove a task from a plan, take a task back]
+      de: [Aufgabe aus einem Plan entfernen, Aufgabe zurücknehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/plannertask-delete
+    changes: true
+    undo: null
+    repeat: key
+    right: Tasks.ReadWrite
+    record: "plan-task/{task}"
+    holds_version: true
+    input: { type: object, properties: { task: *task_number }, required: [task] }
+    output: *nothing
+    code: delete-plan-task
+
+  # ── To Do ─────────────────────────────────────────────────────────────────────────────
+  find-to-dos:
+    version: "1"
+    title: { en: Find to-dos, de: Aufgaben in To Do finden }
+    about:
+      en: "The own ones in Microsoft To Do, from all lists or from one. Tasks that a team has assigned are in Planner."
+      de: "Die eigenen in Microsoft To Do, aus allen Listen oder aus einer. Aufgaben, die ein Team zugewiesen hat, stehen in Planner."
+    words:
+      en: [my to-do list, what do I have to do, reminders, microsoft to do, own tasks]
+      de: [meine To-do-Liste, was habe ich zu tun, Erinnerungen, Microsoft To Do, eigene Aufgaben]
+    docs: https://learn.microsoft.com/en-us/graph/api/todotasklist-list-tasks
+    changes: false
+    right: Tasks.Read
+    person_only: true
+    input:
+      type: object
+      properties:
+        list: { type: string, title: "List, by its name. Without it, all lists", maxLength: 500 }
+        words: { type: string, title: Words in the title or the text, maxLength: 200 }
+        isDone: { type: boolean, title: "Only those that are done, or with no only the others. Without it, all" }
+        isImportant: { type: boolean, title: "Only those that are important, or with no only the others" }
+        dueUntil: { type: string, format: date, title: Due on this day or before }
+    output:
+      type: array
+      items: &todo
+        type: object
+        properties:
+          todo: { type: string, title: Number of the to-do }
+          title: { type: string, title: Title }
+          list: { type: string, title: List }
+          text: { type: string, title: Text }
+          isDone: { type: boolean, title: Is done }
+          isImportant: { type: boolean, title: Is important }
+          dueOn: { type: string, format: date, title: Due on, nullable: true }
+          remindAt: { type: string, format: date-time, title: Reminds at, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at }
+          changedAt: { type: string, format: date-time, title: Changed at }
+        required: [todo, title, list, text, isDone, isImportant, madeAt, changedAt]
+    code: find-to-dos
+    answer: { list: todos }
+
+  make-to-do:
+    version: "1"
+    title: { en: Make a to-do, de: Eine Aufgabe in To Do anlegen }
+    about: { en: "In the own list of the person.", de: "In der eigenen Liste der Person." }
+    words:
+      en: [remind me, put on my to-do list, note a task for me]
+      de: [erinnere mich, auf meine To-do-Liste setzen, Aufgabe für mich notieren]
+    docs: https://learn.microsoft.com/en-us/graph/api/todotasklist-post-tasks
+    changes: true
+    undo: delete-to-do
+    repeat: key
+    right: Tasks.ReadWrite
+    person_only: true
+    input:
+      type: object
+      properties:
+        title: *task_title
+        list: { type: string, title: "List, by its name. Without it, the usual one", maxLength: 500 }
+        text: *task_text
+        dueOn: { type: string, format: date, title: Due on }
+        remindAt: { type: string, format: date-time, title: Remind at }
+        isImportant: { type: boolean, title: Is important }
+      required: [title]
+    output: *todo
+    code: make-to-do
+
+  change-to-do:
+    version: "1"
+    title: { en: Change a to-do, de: Eine Aufgabe in To Do ändern }
+    about: { en: "What you leave out stays.", de: "Was du weglässt, bleibt." }
+    words:
+      en: [tick off a to-do, mark my to-do as done, change a reminder]
+      de: [To-do abhaken, meine Aufgabe als erledigt markieren, Erinnerung ändern]
+    docs: https://learn.microsoft.com/en-us/graph/api/todotask-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Tasks.ReadWrite
+    person_only: true
+    record: "to-do/{todo}"
+    input:
+      type: object
+      properties:
+        todo: &todo_number { type: string, title: Number of the to-do, maxLength: 1000 }
+        title: *task_title
+        text: *task_text
+        isDone: { type: boolean, title: Is done }
+        isImportant: { type: boolean, title: Is important }
+        dueOn: { type: string, format: date, title: "Due on. Empty takes the day away", nullable: true }
+        remindAt: { type: string, format: date-time, title: "Remind at. Empty takes the reminder away", nullable: true }
+      required: [todo]
+    output: *todo
+    code: change-to-do
+
+  delete-to-do:
+    version: "1"
+    title: { en: Delete a to-do, de: Eine Aufgabe in To Do löschen }
+    words:
+      en: [remove from my to-do list, take a to-do back]
+      de: [von meiner To-do-Liste nehmen, eigene Aufgabe zurücknehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/todotask-delete
+    changes: true
+    undo: null
+    repeat: key
+    right: Tasks.ReadWrite
+    person_only: true
+    record: "to-do/{todo}"
+    input: { type: object, properties: { todo: *todo_number }, required: [todo] }
+    output: *nothing
+    code: delete-to-do
+
+  # ── Teams ─────────────────────────────────────────────────────────────────────────────
+  find-channels:
+    version: "1"
+    title: { en: Find channels of Teams, de: Kanäle von Teams finden }
+    about: { en: "Those of all teams in which the account is.", de: "Die aller Teams, in denen das Konto ist." }
+    words:
+      en: [which channels are there, which teams am I in, microsoft teams, number of a team]
+      de: [welche Kanäle gibt es, in welchen Teams bin ich, Microsoft Teams, Nummer eines Teams]
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-list
+    changes: false
+    right: [Team.ReadBasic.All, Channel.ReadBasic.All]
+    input: { type: object, properties: { words: { type: string, title: Words in the name of the team or the channel, maxLength: 200 } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          channel: { type: string, title: Number of the channel }
+          name: { type: string, title: Name }
+          team: { type: string, title: Number of the team }
+          teamName: { type: string, title: Team }
+          about: { type: string, title: About, nullable: true }
+          isForAll: { type: boolean, title: Is open to the whole team }
+          link: { type: string, title: Link, nullable: true }
+        required: [channel, name, team, teamName, isForAll]
+    code: find-channels
+    answer: { list: channels }
+
+  find-chats:
+    version: "1"
+    title: { en: Find chats of Teams, de: Chats von Teams finden }
+    about: { en: "Who is in them, and not what is written.", de: "Wer darin ist, und nicht, was geschrieben steht." }
+    words:
+      en: [chat with somebody, group chat, which chats are there, microsoft teams]
+      de: [Chat mit jemandem, Gruppenchat, welche Chats gibt es, Microsoft Teams]
+    docs: https://learn.microsoft.com/en-us/graph/api/chat-list
+    changes: false
+    right: Chat.ReadBasic
+    input: { type: object, properties: { words: { type: string, title: "Words in the name of the chat, or of somebody in it", maxLength: 200 } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          chat: { type: string, title: Number of the chat }
+          name: { type: string, title: Name, nullable: true }
+          kind: { type: string, title: Kind, enum: [two, group, meeting] }
+          people: { type: array, title: "People, at most 25", items: { type: string } }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          link: { type: string, title: Link, nullable: true }
+        required: [chat, kind, people]
+    code: find-chats
+    answer: { list: chats }
+
+  post-in-channel:
+    version: "1"
+    title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
+    about: { en: "In the name of the account. It goes once.", de: "Im Namen des Kontos. Es geht einmal hinaus." }
+    words:
+      en: [post a message in teams, tell the team, answer in a channel, announce]
+      de: [Nachricht in Teams veröffentlichen, dem Team sagen, in einem Kanal antworten, ankündigen]
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-post-messages
+    changes: true
+    undo: null
+    repeat: never
+    right: [ChannelMessage.Send, User.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        channel: { type: string, title: 'Number of the channel, or its address from "Copy link"', maxLength: 1000 }
+        subject: { type: string, title: Subject, maxLength: 255 }
+        text: &talk_text { type: string, title: "Text, in Markdown. [@Name](mention:name@example.com) names somebody", minLength: 1, maxLength: 20000 }
+        answerTo: { type: string, title: 'Number of the message that this answers, or its address from "Copy link"', maxLength: 1000 }
+      required: [channel, text]
+    output:
+      type: object
+      properties:
+        message: &talk_message { type: string, title: Number of the message }
+        channel: { type: string, title: Number of the channel }
+        answerTo: { type: string, title: Number of the message that it answers, nullable: true }
+        writtenAt: &talk_at { type: string, format: date-time, title: Written at }
+        link: { type: string, title: Link, nullable: true }
+      required: [message, channel, writtenAt]
+    bounds: { channel: { of: values } }
+    code: post-in-channel
+
+  write-in-chat:
+    version: "1"
+    title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
+    about: { en: "Into a chat that is there, or to one person of the company. In the name of the account. It goes once.", de: "In einen Chat, den es gibt, oder an eine Person der Firma. Im Namen des Kontos. Es geht einmal hinaus." }
+    words:
+      en: [send a teams message to somebody, chat message, ping somebody, tell a colleague]
+      de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben]
+    docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
+    changes: true
+    undo: null
+    repeat: never
+    right: [ChatMessage.Send, User.ReadBasic.All]
+    right_with: { person: [Chat.Create, ChatMessage.Send, User.ReadBasic.All] }
+    input:
+      type: object
+      properties:
+        chat: { type: string, title: "Number of the chat, or its address", maxLength: 1000 }
+        person: { type: string, format: email, title: To this person }
+        text: *talk_text
+      required: [text]
+    output:
+      type: object
+      properties: { message: *talk_message, chat: { type: string, title: Number of the chat }, writtenAt: *talk_at, link: { type: string, title: Link, nullable: true } }
+      required: [message, chat, writtenAt]
+    bounds: { chat: { of: values }, person: { of: mail_domains } }
+    code: write-in-chat
+
+starts:
+  mail-came:
+    version: "1"
+    title: { en: A mail came, de: Eine E-Mail ist gekommen }
+    about:
+      en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
+      de: "Es zählt, wann die E-Mail im Postfach angekommen ist. Eine, die jemand später in den Ordner verschiebt, startet nichts."
+    words:
+      en: [new email, on a new mail, when somebody writes, mail from this sender, mail with a file, new mail in a shared mailbox]
+      de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail von diesem Absender, E-Mail mit einer Datei, neue E-Mail in einem freigegebenen Postfach]
+    docs: https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        folder: { type: string, title: 'Only in this folder, such as "Invoices/2026". Without it, the inbox', maxLength: 500 }
+        from: { type: string, title: "Only from this address, or from everybody of a domain such as acme.test", maxLength: 320 }
+        subject: { type: string, title: Only with these words in the subject, maxLength: 255 }
+        hasFile: { type: boolean, title: With files only }
+        mailbox: *mailbox
+    output:
+      type: object
+      properties:
+        <<: *mail_fields
+        text: *mail_text
+        files: { type: array, title: Names of its files, items: { type: string } }
+      required: [mail, conversation, from, subject, at, text]
+    event:
+      # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
+      secret_in: clientState
+      question: validationToken
+      list: value
+      tells_only: true
+      # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
+      renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+    ask:
+      every: 1m
+      code: mail-came
+      answer: { list: mails }
+      id: "{mail}"
+      time: at

@@ -9,11 +9,12 @@ import { GitBranch } from 'lucide-react'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { TextField } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
+import { mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { projectSettingsPath } from '../paths'
 import { createWorkspaceHref, workspaceAfterRepository, workspacesFor } from './cloud-run-model'
 import type { RunInCloudFormProps } from './RunInCloudDialog'
+import { RunLimitField } from './RunLimitField'
 import { RunWarnings } from './RunWarnings'
 
 const field = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
@@ -67,16 +68,15 @@ export function RunInCloudFields({ orgSlug, projectKey, itemKey, options, values
       )}
       {values.workspaceId === '' && <p className="text-label-sm" data-run-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}
 
-      <TextField
+      <RunLimitField
         id={`${id}-budget`}
+        options={options}
+        model={values.model ?? itemModel}
         label={t('specs.cloudRun.simple.limit')}
-        hint={isWithoutPrice(options, values.model ?? itemModel) ? t('specs.cloudRun.simple.limitWithoutPrice') : t('specs.cloudRun.simple.limitHint', { max: options.maxBudgetUsd })}
-        error={budgetProblem ? t(budgetProblem.key, budgetProblem.values) : null}
+        hint={t('specs.cloudRun.simple.limitHint', { max: options.maxBudgetUsd })}
         value={values.budget}
-        inputMode="decimal"
-        autoComplete="off"
-        onChange={event => onChange({ budget: event.target.value })}
-        data-run-field="budget"
+        problem={budgetProblem}
+        onChange={budget => onChange({ budget })}
       />
       {mayChooseModel(modelWords) && (
         <div className="flex flex-col gap-1.5" data-run-field="model">

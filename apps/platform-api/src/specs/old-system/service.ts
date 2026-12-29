@@ -23,18 +23,21 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { createSort, sortJson } from '../code-sorts/service.ts'
-import { repositoriesOf as sortedRepositories } from '../code-sorts/store.ts'
+import { repositoriesOf as sortedRepositories, type SortRow } from '../code-sorts/store.ts'
 import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
 import { planJson } from '../old-specs/service.ts'
 import { listPlans, readPlan } from '../old-specs/store.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { createRun, RECOVERY_FLAG, runJson, type DayLimit } from '../recovery/service.ts'
 import { readActiveRun, type RunRow } from '../recovery/store.ts'
+import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { said } from './events.ts'
 import { factsOf, personOf, stepsOf, type FactsEnv, type SystemFacts } from './facts.ts'
 import { queueGoOn } from './queue.ts'
+import type { Next } from './steps.ts'
 import { connectedAmong, deleteSystemRow, freeRepositories, insertSystem, listSystems, lockSystems, newestRunId, readSystem, setRepositories, sortsWith, spentOn, spentSince, systemWithRepository, writeSystem, repositoriesOf, type SystemRow } from './store.ts'
+import { wholeOf, type Price } from './whole.ts'
 
 const L = OLD_SYSTEM_LIMITS
 const refused = (reason: OldSystemRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
@@ -144,23 +147,50 @@ export async function deleteSystem(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
 
 // ---- the page ----
 
-/** What the next step may cost, what it cost, and what is left of it will cost: as its own page says it. */
-async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer: OldSystemViewer): Promise<OldSystemNext['money']> {
-  const { next, sorts, plan } = facts
-  if (!next || next.action === 'plan') return null
-  const userId = viewer.userId
-  if (next.step === 'sort') {
-    const { budgetUsd, spentUsd, estimate } = await sortJson(tx, sorts.find((s) => s.id === next.id)!, { userId, enabled: true, mayRun: true })
+type Money = NonNullable<OldSystemNext['money']>
+
+/** What a step may cost, what it cost, and what is left of it will cost: as its own page says it. `sort`: which of the sortings. */
+async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer: OldSystemViewer, step: OldSystemNext['step'], sort: SortRow | null): Promise<Money | null> {
+  const { plan } = facts
+  const { userId } = viewer
+  if (step === 'sort') {
+    if (!sort) return null
+    const { budgetUsd, spentUsd, estimate } = await sortJson(tx, sort, { userId, enabled: true, mayRun: true })
     return { budgetUsd, spentUsd, estimate }
   }
-  if (next.step === 'write' || next.step === 'check') {
+  if (step === 'write' || step === 'check') {
     const at = new Date(env.now())
-    const run = next.step === 'write' ? facts.run : facts.checkRun
-    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run!, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run!, at))
+    const run = step === 'write' ? facts.run : facts.checkRun
+    if (!run) return null
+    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run, at))
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
-  const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true, rulesOn: env.flagEnabled(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))
+  if (!plan) return null
+  const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan, { userId, enabled: true, mayRun: true, rulesOn: env.flagEnabled(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))
   return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: estimate.measured } }
+}
+
+/** The price of the next step, and that of all steps that are left with it. */
+async function moneyAhead(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer: OldSystemViewer, next: Next): Promise<Pick<OldSystemNext, 'money' | 'whole'>> {
+  const { sorts } = facts
+  const own = next.action === 'plan' ? null : await moneyOf(env, tx, facts, viewer, next.step, sorts.find((s) => s.id === next.id) ?? null)
+  const left = async (step: OldSystemNext['step']) => (step === next.step && step !== 'sort' ? own : await moneyOf(env, tx, facts, viewer, step, null))?.estimate ?? null
+  const ofSorts: Price[] = []
+  for (const sort of sorts) {
+    const estimate = (sort.id === next.id ? own : await moneyOf(env, tx, facts, viewer, 'sort', sort))?.estimate
+    if (estimate) ofSorts.push(estimate)
+  }
+  const sum = (of: (p: Price) => number) => ofSorts.reduce((n, p) => n + of(p), 0)
+  const whole = wholeOf(
+    {
+      sort: ofSorts.length === 0 ? null : { lowUsd: sum((p) => p.lowUsd), highUsd: sum((p) => p.highUsd), measured: ofSorts.every((p) => p.measured) },
+      write: await left('write'),
+      check: await left('check'),
+      compare: await left('compare'),
+    },
+    { checksWritten: env.flagEnabled(RULE_VERDICTS_FLAG) },
+  )
+  return { money: own, whole }
 }
 
 async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewer: OldSystemViewer): Promise<OldSystem> {
@@ -184,7 +214,7 @@ async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewe
       // a check reads the rules of the project, whatever repositories they are from
       repositoryIds: next.action !== 'plan' || next.step === 'check' ? [] : next.step === 'sort' ? await withoutSort(tx, ids) : ids,
       startsItself: next.mayStartItself && system.autoBudgetUsd !== null && system.autoError === null,
-      money: viewer.mayEdit ? await moneyOf(env, tx, facts, viewer) : null,
+      ...(viewer.mayEdit ? await moneyAhead(env, tx, facts, viewer, next) : { money: null, whole: null }),
     },
     spentUsd: viewer.mayEdit ? usd(facts.paidUsd + facts.looksUsd) : null,
     auto:

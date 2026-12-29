@@ -20,6 +20,7 @@
  * animates — the layout change is the whole transition.
  */
 import { EASE, DURATION, SPRING, springToCss, type SpringPreset } from './presets'
+import { prefersReducedMotion } from './reduced'
 
 export type FlipMode = 'translate' | 'scale' | 'rect'
 export type FlipAxis = 'x' | 'y' | 'both'
@@ -79,15 +80,6 @@ export function flipTransform(before: RectLike, after: RectLike, mode: FlipMode 
 function round(n: number, digits = 2): number {
   const f = 10 ** digits
   return Math.round(n * f) / f
-}
-
-/** The user's Motion setting, as the CSS tokens see it (tokens.css reduced-motion block). */
-export function prefersReducedMotion(): boolean {
-  if (typeof document === 'undefined') return true
-  const pref = document.documentElement.dataset.motion
-  if (pref === 'reduced') return true
-  if (pref === 'full') return false
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
 const curveCache = new Map<SpringPreset, { easing: string; duration: number }>()

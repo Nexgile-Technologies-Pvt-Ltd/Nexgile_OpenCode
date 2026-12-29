@@ -21,6 +21,7 @@ export interface PairActions {
 
 export interface LookPlace {
   orgSlug: string
+  projectId: string
   projectKey: string
   /** The feature's page. */
   href: string

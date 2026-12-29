@@ -13,7 +13,7 @@ import { inMakerFolder, runMaker } from '../../../doc-files/run-maker.ts'
 import { translator } from '../../doc-files/words.ts'
 import { changesSince, checkOf, countChanges, ordered, snapshotOf } from '../compare.ts'
 import { columnName, writeExcel } from '../excel.ts'
-import { dataSchema, OldSystemData } from '../form.ts'
+import { dataSchema, OldSystemData, type DataRule } from '../form.ts'
 import { html, pagesOf } from '../pages.ts'
 import { RULES, volumesOf } from '../pdf.ts'
 import { workbookOf } from '../sheets.ts'
@@ -117,9 +117,9 @@ describe('Excel', () => {
   test('a table can be filtered, and its head stays while somebody scrolls; the overview has no head', () => {
     const files = unzipSync(excel(data(12)))
     const [overview, rules] = [1, 2].map((i) => strFromU8(files[`xl/worksheets/sheet${i}.xml`]!)) as [string, string]
-    expect(rules).toContain('<autoFilter ref="A1:S13"/>')
+    expect(rules).toContain('<autoFilter ref="A1:U13"/>')
     expect(rules).toContain('state="frozen"')
-    expect(rules).toContain('<dimension ref="A1:S13"/>')
+    expect(rules).toContain('<dimension ref="A1:U13"/>')
     expect(overview).not.toMatch(/autoFilter|frozen/)
     expect(overview).toContain('<sheetData><row r="1"><c r="A1" s="4"')
   })
@@ -288,7 +288,8 @@ describe('what each file says first', () => {
 test('a difference of a rule that was reworded after the comparison says so in each file, and no other does', () => {
   const base = data(40)
   const d = { ...base, differences: base.differences.map((x) => (x.number === 2 ? { ...x, today: { ...x.today, text: 'The words that were compared.', changed: true } } : x)) }
-  const SAID = 'The rule has other words by now, and nobody compared these.'
+  const now = d.rules.find((r) => r.id === d.differences[1]!.rule)!.text
+  const SAID = `The rule says now: “${now}” Nobody compared these words.`
   const times = (text: string) => text.split(SAID).length - 1
   expect(times(shown(pages(d).get('differences.html')!))).toBe(1)
   expect(shown(pages(d).get('differences.html')!).replace(/\s+/g, ' ')).toContain(`The words that were compared. Since the comparison ${SAID}`)
@@ -297,6 +298,39 @@ test('a difference of a rule that was reworded after the comparison says so in e
   expect(rows.map((r) => (since in r ? r[since] : null))).toEqual(d.differences.map((x) => (x.number === 2 ? SAID : null)))
   expect(times(JSON.stringify(volumesOf(d, t).map((v) => v.documents)))).toBe(1)
   expect([times(shown(pages(base).get('differences.html')!)), times(JSON.stringify(volumesOf(base, t)))]).toEqual([0, 0])
+  // of a rule that is not in the file nobody can read what it says
+  const apart = { ...d, differences: d.differences.map((x) => (x.number === 2 ? { ...x, rule: null } : x)) }
+  expect(shown(pages(apart).get('differences.html')!)).toContain('The rule has other words by now, and nobody compared these.')
+})
+
+test('a rule that was reworded since its code was read has what it said then and that code in each file, and is not without evidence', () => {
+  const base = data(40)
+  const of = base.rules.find((r) => r.state === 'without_evidence' && r.ref !== null)!
+  const place = { repository: 'acme/policies', path: 'cobol/YEAREND.cbl', from: 40, to: 44, commit: 'c'.repeat(40), url: 'https://github.com/acme/policies/blob/c/cobol/YEAREND.cbl#L40-L44', test: false }
+  const reworded: DataRule = { ...of, codeRead: { text: 'The reminder goes out after 14 days.', code: [place] }, sources: [{ kind: 'knowledge', count: 1 }] }
+  const d = { ...base, rules: base.rules.map((r) => (r.id === of.id ? reworded : r)) }
+  const flat = (text: string) => shown(text).replace(/\s+/g, ' ')
+  const page = [...pages(d)].map(([, body]) => flat(body)).find((body) => body.includes('YEAREND.cbl'))!
+  expect(page).toContain('State Reworded since its code was read')
+  expect(page).toContain('When its code was read, it said The reminder goes out after 14 days. Lines of code read then cobol/YEAREND.cbl:40-44 cccccccccccc')
+  expect(page).toContain('Also rests on Knowledge: 1')
+  const inPdf = JSON.stringify(volumesOf(d, t).map((v) => v.documents))
+  for (const said of ['Reworded since its code was read', 'The reminder goes out after 14 days.', 'cobol/YEAREND.cbl:40-44 (cccccccccccc)']) expect(inPdf).toContain(said)
+  const book = readExcel(excel(d))
+  const column = (sheet: string, title: string) => Object.entries(book.get(sheet)![0]!).find(([, name]) => name === title)![0]
+  const row = book.get('Rules')!.find((r) => r[column('Rules', 'ID')] === of.ref)!
+  expect(['State', 'Lines of code', 'When its code was read, it said', 'Lines of code read then'].map((c) => row[column('Rules', c)] ?? '')).toEqual(['Reworded since its code was read', '', 'The reminder goes out after 14 days.', 'cobol/YEAREND.cbl:40-44'])
+  // every place stands in the list of evidence, with the words it was read for where they are not those of now
+  expect(book.get('Evidence')!.slice(1).filter((r) => column('Evidence', 'When its code was read, it said') in r).map((r) => [r[column('Evidence', 'File')], r[column('Evidence', 'When its code was read, it said')]])).toEqual([['cobol/YEAREND.cbl', 'The reminder goes out after 14 days.']])
+  // what the others rest on is counted as each rule says it
+  const lines = (of: OldSystemData) => Object.fromEntries(headLines(of, t).map((l) => [l.label, l.text]))
+  expect(lines(d)['What the others rest on']).toBe('Read in the code: 8, Concluded by the agent: 8, Seen on a screen: 8, Reworded since its code was read: 1, Without evidence: 7')
+  expect(lines(base)['What the others rest on']).toBe('Read in the code: 8, Concluded by the agent: 8, Seen on a screen: 8, Without evidence: 8')
+  // a rule whose code nobody kept the words for says at least that
+  const unknown = { ...d, rules: d.rules.map((r) => (r.id === of.id ? { ...reworded, codeRead: { text: null, code: [place] } } : r)) }
+  const only = [...pages(unknown)].map(([, body]) => flat(body)).find((body) => body.includes('YEAREND.cbl'))!
+  expect(only).toContain('Lines of code read then cobol/YEAREND.cbl:40-44')
+  expect(only).not.toContain('it said')
 })
 
 describe('PDF', () => {

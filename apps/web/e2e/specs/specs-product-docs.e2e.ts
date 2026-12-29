@@ -438,9 +438,14 @@ test('a checks worker that throws: "Checks unavailable" with Retry, no stale und
   await expect(finding(page, 'EARS005', 25)).toBeVisible({ timeout: 15_000 })
   await expect(underline(page, 'EARS005')).toHaveCount(1)
 
-  // the hook: every run throws in the worker
+  // every run throws in the worker: it is asked about no files at all. The same in the built app, which has no hook for it
   await page.evaluate(() => {
-    ;(window as unknown as Record<string, unknown>).__specChecksFault = 'throw'
+    const send = Worker.prototype.postMessage
+    Object.assign(window, { sendAsBefore: () => (Worker.prototype.postMessage = send) })
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+      const asked = message !== null && typeof message === 'object' && 'files' in message ? { ...message, files: null } : message
+      return Reflect.apply(send, this, [asked, ...rest]) as void
+    }
   })
   await caretAtEndOf(page, 'show their name')
   await page.keyboard.type(' and photo')
@@ -453,10 +458,8 @@ test('a checks worker that throws: "Checks unavailable" with Retry, no stale und
   await page.keyboard.type(' today')
   await expect(editorContent(other)).toContainText('show their name and photo today')
 
-  // the hook removed, Retry: the findings again
-  await page.evaluate(() => {
-    delete (window as unknown as Record<string, unknown>).__specChecksFault
-  })
+  // the worker is asked as before, Retry: the findings again
+  await page.evaluate(() => (window as unknown as { sendAsBefore(): void }).sendAsBefore())
   await page.locator('[data-checks-retry]').click()
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 10_000 })
   await expect(finding(page, 'EARS005', 25)).toBeVisible()

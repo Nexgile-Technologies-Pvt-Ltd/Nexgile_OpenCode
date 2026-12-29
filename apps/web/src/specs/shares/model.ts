@@ -16,6 +16,9 @@ export function sharedFileName(doc: Pick<SharedDocument, 'kind' | 'name'>): stri
   return Object.hasOwn(SPEC_DOC_FILE_NAMES, doc.kind) ? SPEC_DOC_FILE_NAMES[doc.kind as SpecDocKind] : `${doc.kind}.md`
 }
 
+/** Whether that file says something that the title does not: on the new screens only an API contract's does, as for a guest (QAL-1). */
+export const showsSharedFile = (doc: Pick<SharedDocument, 'kind'>, isNewScreens: boolean): boolean => !isNewScreens || doc.kind === 'contract'
+
 export interface ShareDialogRequest {
   documentId: string
   seq: number

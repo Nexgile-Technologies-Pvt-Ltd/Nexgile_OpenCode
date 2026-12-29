@@ -85,7 +85,7 @@ describe('a file in its own words', () => {
     for (const one of ['Result', 'The {{supplier}} owes <w:p>12.50</w:p> & more.', '=HYPERLINK("https://evil.test")', 'Bolt', '2.10']) expect(said).toContain(one)
     expect(new TextDecoder('latin1').decode(bytes)).not.toContain('Target="https://evil.test/a.png"')
     expect(file).toMatchObject({ step: 'check', requestKey: 'check/tool-1', givenBy: { kind: 'agent', id: 'refund-agent' }, template: null })
-    expect(written).toEqual([{ type: 'file.written', v: 1, step: 'check', file: file.id, name: 'Note.docx', mediaType: file.type, size: bytes.length, digest: file.digest!, lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null }])
+    expect(written).toEqual([{ type: 'file.written', v: 2, step: 'check', file: file.id, name: 'Note.docx', mediaType: file.type, size: bytes.length, digest: file.digest!, lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null, drawn: null }])
   })
 
   test('with the same name is its next version, also in one answer, and the same words make no new one', async () => {
@@ -256,7 +256,7 @@ describe('when something is away or fails', () => {
   function away(times: number, what: 'write' | 'print' = 'write'): WrittenFiles & { asked: number; all: MemoryWrittenFiles['all'] } {
     const files = new MemoryWrittenFiles()
     const parts = {
-      asked: 0, all: files.all,
+      asked: 0, all: files.all, keepPictures: files.keepPictures.bind(files), picturesOf: files.picturesOf.bind(files),
       write: async (by: WrittenBy, file: FileToWrite) => (what === 'write' ? late(() => files.write(by, file)) : files.write(by, file)),
       print: async (...args: Parameters<WrittenFiles['print']>) => (what === 'print' ? late(() => files.print(...args)) : files.print(...args)),
     }
@@ -291,7 +291,7 @@ describe('when something is away or fails', () => {
 
   test('a PDF that cannot be made leaves the file of Word, and the model hears both', async () => {
     const files = new MemoryWrittenFiles()
-    const broken: WrittenFiles = { write: (...args) => files.write(...args), print: async () => ({ kind: 'refused', code: 'pdf_not_made', message: 'Making the PDF took more time or memory than one file may. “Note.docx” is there, in the same case.', again: true }) }
+    const broken: WrittenFiles = { keepPictures: files.keepPictures.bind(files), picturesOf: files.picturesOf.bind(files), write: (...args) => files.write(...args), print: async () => ({ kind: 'refused', code: 'pdf_not_made', message: 'Making the PDF took more time or memory than one file may. “Note.docx” is there, in the same case.', again: true }) }
     const { told, written } = await run([[write({ kind: 'pdf', text: 'a' })]], { writtenFiles: broken })
     expect(told[0]).toMatchObject({ isError: true, text: expect.stringMatching(/^Not all of it was written\. Making the PDF took[^]*This is there:\n[^]*Note\.docx/) })
     expect(written.map(({ name }) => name)).toEqual(['Note.docx'])

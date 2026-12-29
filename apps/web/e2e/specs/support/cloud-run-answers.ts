@@ -107,20 +107,20 @@ export interface RunAnswers {
   runs: CloudRun[]
   /** What came of the last label that asked for the agent (CWK-6). */
   labelStart: LabelStart | null
-  /** Each request that changed something: `stop`, or the words of a change with its key. */
-  asked: Array<{ what: 'stop' } | { what: 'change'; text: string; key: string | null }>
+  /** Each request that changed something: `stop`, `try` (Try now), or the words of a change with its key. */
+  asked: Array<{ what: 'stop' | 'try' } | { what: 'change'; text: string; key: string | null }>
   /** Answers a request itself when it returns true. */
-  instead?: (route: Route, what: 'read' | 'stop' | 'change') => Promise<boolean>
+  instead?: (route: Route, what: 'read' | 'stop' | 'try' | 'change') => Promise<boolean>
 }
 
 /** Answers the page's questions about cloud runs from `runs`, which a test changes as it likes. */
 export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<RunAnswers> {
   const state: RunAnswers = { runs, labelStart: null, asked: [] }
-  await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes))?)(\?|$)/, async (route) => {
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes|try-now))?)(\?|$)/, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
-    const what = pathname.endsWith('/stop') ? 'stop' : pathname.endsWith('/changes') ? 'change' : 'read'
-    if (what === 'stop') state.asked.push({ what })
+    const what = pathname.endsWith('/stop') ? 'stop' : pathname.endsWith('/try-now') ? 'try' : pathname.endsWith('/changes') ? 'change' : 'read'
+    if (what === 'stop' || what === 'try') state.asked.push({ what })
     if (what === 'change') state.asked.push({ what, text: (request.postDataJSON() as { text: string }).text, key: request.headers()['idempotency-key'] ?? null })
     if (await state.instead?.(route, what)) return
     if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs, labelStart: state.labelStart } })
@@ -175,7 +175,8 @@ export async function answerFilms(page: Page, answers: RunAnswers): Promise<Film
     if (what === 'picture') return route.fulfill({ contentType: 'image/jpeg', body: PICTURES[Number(rest.split('/')[1]) % PICTURES.length]! })
     const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
     const [start, end] = [Number(from), to ? Math.min(Number(to), VIDEO.length - 1) : VIDEO.length - 1]
-    await route.fulfill({ status: 206, headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${VIDEO.length}` }, body: VIDEO.subarray(start, end + 1) })
+    // As the server sends it: without it Firefox plays what it kept, and asks for no other link
+    await route.fulfill({ status: 206, headers: { 'cache-control': 'private, no-store', 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${VIDEO.length}` }, body: VIDEO.subarray(start, end + 1) })
   })
   return state
 }

@@ -296,6 +296,72 @@ describe('the in-app routes', () => {
     expect((await w.call(who, 'POST', `/api/v1/me/notifications/${ids[0]}/archive`)).status).toBe(404)
   })
 
+  test('QAL-2: who has no role on a private project any more has no notices of it, only those that are for people without one; with a role they are back', async () => {
+    const at = `/api/v1/orgs/${A()}/spec-projects`
+    const owner = ctx.members.A.owner
+    const project = async (name: string, key: string) => (await w.call(owner, 'POST', at, { name, key, visibility: 'private' })).body as { id: string; key: string }
+    const [shop, other] = [await project('Left shop', 'LEFT'), await project('Other shop', 'OTHR')]
+    const { who } = await person(0, 'editor')
+    // a private project of the same key in another organisation of theirs, on which they have a role
+    await addMember(w, ctx.orgB.id, who, 'editor')
+    const twin = (await w.call(ctx.members.B.owner, 'POST', `/api/v1/orgs/${ctx.orgB.id}/spec-projects`, { name: 'Twin', key: shop.key, visibility: 'private' })).body as { id: string; key: string }
+    expect(twin.key).toBe(shop.key)
+    await w.call(ctx.members.B.owner, 'PUT', `/api/v1/orgs/${ctx.orgB.id}/spec-projects/${twin.id}/members/${who.userId}`, { role: 'editor' })
+    await w.t.admin`delete from notifications where user_id = ${who.userId}`
+    const told = async (type: string, payload: Record<string, unknown>, orgId = A()) => {
+      w.clock.now += 1000
+      await w.t.admin`insert into notifications (id, org_id, user_id, type, payload, created_at) values (${Bun.randomUUIDv7()}, ${orgId}, ${who.userId}, ${type}, ${payload}::jsonb, ${new Date(w.clock.now)})`
+    }
+    // by its id, by its key alone, and one that a guest's work makes
+    await told('specs.work_item.assigned', { projectId: shop.id, projectKey: shop.key, itemKey: `${shop.key}-1` })
+    await told('specs.comment.mentioned', { projectKey: shop.key, documentKind: 'product', docName: 'product' })
+    await told('guest.project_added', { projectId: shop.id, projectKey: shop.key })
+    // for people without a role too, of no project, of another one of theirs, and of the twin
+    await told('specs.question_set.sent', { setId: Bun.randomUUIDv7(), count: 1 })
+    await told('specs.deputy.changed', { projectKey: shop.key, kind: 'named' })
+    await told('member.joined', {})
+    await told('specs.knowledge_source.failing', { sourceName: 'Handbook' })
+    await told('specs.work_item.assigned', { projectId: other.id, projectKey: other.key, itemKey: `${other.key}-1` })
+    await told('specs.comment.mentioned', { projectKey: twin.key, documentKind: 'product', docName: 'product' }, ctx.orgB.id)
+    const ALWAYS = ['specs.comment.mentioned', 'specs.work_item.assigned', 'specs.knowledge_source.failing', 'member.joined', 'specs.deputy.changed', 'specs.question_set.sent']
+    const OF_THE_SHOP = ['guest.project_added', 'specs.comment.mentioned', 'specs.work_item.assigned']
+    const listed = async () => {
+      const { items } = (await w.call(who, 'GET', '/api/v1/me/notifications?limit=50')).body as { items: Array<{ id: string; type: string }> }
+      const unread = (await w.call(who, 'GET', '/api/v1/me/notifications?limit=50&unreadOnly=true')).body.items as unknown[]
+      expect([unread.length, (await w.call(who, 'GET', '/api/v1/me/notifications/unread-count')).body]).toEqual([items.length, { count: items.length }])
+      return items
+    }
+    const types = async () => (await listed()).map((i) => i.type)
+    const role = (id: string, method: 'PUT' | 'DELETE') => w.call(owner, method, `${at}/${id}/members/${who.userId}`, method === 'PUT' ? { role: 'viewer' } : undefined)
+    expect((await role(other.id, 'PUT')).status).toBeLessThan(300)
+    expect((await role(shop.id, 'PUT')).status).toBeLessThan(300)
+    await w.t.admin`delete from notifications where user_id = ${who.userId} and type = 'specs.member.added'`
+    expect(await types()).toEqual([...ALWAYS, ...OF_THE_SHOP])
+    const assigned = (await listed()).at(-1)!
+
+    // out of the team
+    expect((await role(shop.id, 'DELETE')).status).toBe(204)
+    expect(await types()).toEqual(ALWAYS)
+    expect((await w.call(who, 'POST', `/api/v1/me/notifications/${assigned.id}/archive`)).status).toBe(404)
+    // with a part of it, as an Admin of the organisation, once everybody reads the project, and with the role again: as before
+    const feature = (await w.call(owner, 'POST', `${at}/${shop.id}/documents`, { kind: 'feature', name: 'parcels', title: 'Parcels' })).body as { id: string }
+    expect((await w.call(owner, 'PUT', `${at}/${shop.id}/area-members/${who.userId}`, { role: 'viewer', documentIds: [feature.id] })).status).toBeLessThan(300)
+    const again = async () => expect((await types()).filter((type) => type !== 'specs.member.added')).toEqual([...ALWAYS, ...OF_THE_SHOP])
+    await again()
+    await w.call(owner, 'DELETE', `${at}/${shop.id}/area-members/${who.userId}`)
+    expect((await types()).slice(-ALWAYS.length)).toEqual(ALWAYS)
+    await w.t.admin`update memberships set role = 'admin' where org_id = ${A()} and user_id = ${who.userId}`
+    await again()
+    await w.t.admin`update memberships set role = 'editor' where org_id = ${A()} and user_id = ${who.userId}`
+    expect((await types()).slice(-ALWAYS.length)).toEqual(ALWAYS)
+    expect((await w.call(owner, 'PATCH', `${at}/${shop.id}`, { visibility: 'organisation' })).status).toBe(200)
+    await again()
+    expect((await w.call(owner, 'PATCH', `${at}/${shop.id}`, { visibility: 'private' })).status).toBe(200)
+    expect((await types()).slice(-ALWAYS.length)).toEqual(ALWAYS)
+    await role(shop.id, 'PUT')
+    await again()
+  })
+
   test('archive: the person’s own only (another person’s id is 404); an archived one leaves the list', async () => {
     const { who, ids } = await person(2)
     const { ids: theirs } = await person(1)

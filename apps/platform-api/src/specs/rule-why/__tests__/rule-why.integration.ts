@@ -383,6 +383,17 @@ describe('a reason', () => {
     expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/agent-jobs`)).text).not.toContain('auditors')
   })
 
+  test('what an answer costs stands in the list of the rules, for who may ask', async () => {
+    const r = await aRule()
+    const list = async (who: Person) => (await w.call(who, 'GET', `${org()}/documents/${r.documentId}/rules`)).body as { whyPrice?: { lowUsd: number; highUsd: number } }
+    for (const who of [P.editor, P.commenter]) {
+      const { whyPrice } = await list(who)
+      expect(whyPrice!.lowUsd).toBeGreaterThan(0)
+      expect(whyPrice!.highUsd).toBeGreaterThan(whyPrice!.lowUsd)
+    }
+    expect((await list(P.viewer)).whyPrice).toBeUndefined()
+  })
+
   test('two presses at once are one job; the answer is given again for a day, and asked for again after it', async () => {
     const r = await aRule()
     const pr = await pull('Raise the refund limit', WHY)
@@ -438,6 +449,32 @@ describe('a reason', () => {
 })
 
 // ── none ────────────────────────────────────────────────────────────────────
+
+describe('what the document names for the rule', () => {
+  test('is there before anybody asks, the newest first, without the code, what is removed and what the reader may not open; asking the code is still possible', async () => {
+    const r = await aRule()
+    expect((await read(r)).named).toBeUndefined()
+    const add = async (statement: string, anchor = 'REQ-BIL-001') => {
+      const res = await w.call(P.editor, 'POST', `${org()}/documents/${r.documentId}/sources`, { anchor, target: { kind: 'statement', statement } })
+      expect([res.status, res.body?.error ?? null]).toEqual([201, null])
+      return res.body.id as string
+    }
+    const ids: string[] = []
+    for (const said of ['The first reason.', 'The second reason.', 'The third reason.', 'The fourth reason.']) ids.push(await add(said))
+    await add('A reason of another rule.', 'REQ-BIL-002')
+    const quotes = async (who = P.editor) => (await read(r, who)).named?.map((s) => [s.kind, s.quote]) ?? []
+    expect(await quotes()).toEqual([['statement', 'The fourth reason.'], ['statement', 'The third reason.'], ['statement', 'The second reason.']])
+    expect((await w.call(P.editor, 'DELETE', `${org()}/documents/${r.documentId}/sources/${ids[3]}`)).status).toBeLessThan(300)
+    expect((await quotes()).map(([, said]) => said)).toEqual(['The third reason.', 'The second reason.', 'The first reason.'])
+    // a source that is only proposed says nothing yet
+    await w.t.admin`update requirement_sources set activated_at = null where id = ${ids[2]!}`
+    expect((await quotes()).map(([, said]) => said)).toEqual(['The second reason.', 'The first reason.'])
+    // nobody was asked for them, and the question to the code is another thing
+    expect(await jobsOf(r)).toEqual([])
+    expect(await read(r)).toMatchObject({ state: 'none' })
+    expect((await quotes(P.viewer)).length).toBe(2)
+  })
+})
 
 describe('no reason', () => {
   test('lines that a push changed: read as they were for the words they gave the rule, and as they are now once the rule has other words', async () => {

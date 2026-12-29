@@ -39,7 +39,7 @@ export async function askMachine(calls: Calls, url: string, doorKey: string): Pr
 const Why = z.enum(['not_there', 'taken_back', 'away', 'cannot', 'refused', 'failed'])
 /** What the machine says about a release that it was sent (`SendAnswer` of apps/agent-runtime/src/trial/releases.ts). */
 export const SendAnswer = z.union([
-  z.object({ ok: z.literal(true), systems: z.array(z.object({ name: z.string().max(200), ok: z.boolean() })).max(1_000) }),
+  z.object({ ok: z.literal(true), systems: z.array(z.object({ name: z.string().max(200), ok: z.boolean(), ownData: z.boolean().default(false) })).max(1_000) }),
   z.object({ ok: z.literal(false), why: Why, message: z.string() }),
 ])
 export type SendAnswer = z.infer<typeof SendAnswer>

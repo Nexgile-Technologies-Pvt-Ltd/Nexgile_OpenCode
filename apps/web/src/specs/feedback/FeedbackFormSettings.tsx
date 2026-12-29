@@ -7,12 +7,13 @@
  *
  * On the new screens it is a part of the page Connect (`connect/OtherWays.tsx`, `isPart`), and the tab leads there.
  */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSettings, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -30,7 +31,8 @@ export interface FormSettingsViewProps {
   busy?: string | null
   problem?: FeedbackProblem | null
   saved?: boolean
-  copied?: boolean
+  /** What came of the button that copies the link; `byHand`: the browser keeps the clipboard to itself, and the link is marked. */
+  copied?: 'yes' | 'byHand' | null
   confirmRotate?: boolean
   /** BTN-3: it stands under a heading of its own already. */
   isPart?: boolean
@@ -39,7 +41,8 @@ export interface FormSettingsViewProps {
   onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean; tellByItself?: boolean }): void
   onIntro(intro: string): void
   onSaveIntro(): void
-  onCopy(): void
+  /** With the field that shows the link: it is marked where the browser does not copy. */
+  onCopy(field: HTMLInputElement | null): void
   onRotate(): void
   onConfirmRotate(on: boolean): void
 }
@@ -76,6 +79,7 @@ function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string;
 export function FormSettingsView(props: FormSettingsViewProps) {
   const { t } = useTranslation()
   const id = useId()
+  const field = useRef<HTMLInputElement>(null)
   const { settings } = props
   const link = `${props.origin}${publicFormPath(props.orgId, settings.token)}`
   const introError = props.problem?.field === 'intro' ? t(props.problem.key, props.problem.values) : null
@@ -86,7 +90,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
         {props.isPart ? <p className="text-label-sm">{t('specs.feedback.formSettings.description')}</p> : <ProjectSettingsHeading title={t('specs.feedback.formSettings.title')} description={t('specs.feedback.formSettings.description')} />}
       </div>
       <div className="col-span-full grid gap-3 @xl:grid-cols-2">
-        <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
+        <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t(settings.enabled ? 'specs.feedback.formSettings.enabledOn' : 'specs.feedback.formSettings.enabledOff')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
         <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
         {props.showsTelling && <Switch id={`${id}-tell`} name="tellByItself" on={settings.tellByItself} label={t('specs.feedback.formSettings.tellByItself')} hint={`${t('specs.feedback.formSettings.tellByItselfHint')}${settings.toldBefore || settings.tellByItself ? '' : ` ${t('specs.feedback.formSettings.tellByItselfNotYet')}`}`} disabled={busy || (!settings.toldBefore && !settings.tellByItself)} onChange={(on) => props.onSwitch({ tellByItself: on })} />}
       </div>
@@ -112,9 +116,12 @@ export function FormSettingsView(props: FormSettingsViewProps) {
       <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-2`}>
         <label htmlFor={`${id}-link`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.link')}</label>
         <div className="flex flex-wrap gap-2">
-          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 pointer-coarse:h-11 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
-          <SecondaryButton onClick={props.onCopy} className={FINGER} data-form-copy="">{props.copied ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
+          <input ref={field} id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 pointer-coarse:h-11 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
+          <SecondaryButton onClick={() => props.onCopy(field.current)} className={FINGER} data-form-copy="">{props.copied === 'yes' ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
         </div>
+        <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-form-copied={props.copied ?? undefined}>
+          {props.copied === 'byHand' ? t('specs.feedback.connect.copy.byHand') : props.copied ? t('specs.feedback.formSettings.copied') : ''}
+        </p>
         {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}
       </div>
       <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-2`} data-form-rotate="">
@@ -145,7 +152,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [saved, setSaved] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'yes' | 'byHand' | null>(null)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const params = { orgId: org.orgId, projectId: project.id }
 
@@ -216,13 +223,19 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
         if (found) return setProblem({ ...fieldProblem(found), field: 'intro' })
         void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null } }))
       }}
-      onCopy={() => {
+      onCopy={(field) => {
         const link = `${window.location.origin}${publicFormPath(org.orgId, current.token)}`
-        void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {})
+        Promise.resolve()
+          .then(() => copyText(link))
+          .then(() => setCopied('yes'), () => {
+            field?.focus()
+            field?.select()
+            setCopied('byHand')
+          })
       }}
       onRotate={() => {
         setConfirmRotate(false)
-        setCopied(false)
+        setCopied(null)
         void save('rotate', () => client.call('specs.feedback.rotateForm', { params }))
       }}
       onConfirmRotate={setConfirmRotate}

@@ -29,6 +29,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
   connections: { name: 'part.connections', does: 'part.connections.does' },
+  event_addresses: { name: 'part.eventAddresses', does: 'part.eventAddresses.does' },
   files: { name: 'part.files', does: 'part.files.does' },
   flows: { name: 'part.flows', does: 'part.flows.does' },
   hosted: { name: 'part.hosted', does: 'part.hosted.does' },

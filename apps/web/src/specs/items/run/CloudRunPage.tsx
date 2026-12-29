@@ -38,6 +38,7 @@ import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
 import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestHost, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf, withoutPrice } from './run-model'
+import { RunAiTrouble } from './RunAiTrouble'
 import { hasLeft, RunLeftCard } from './RunLeft'
 import { shownTry } from './try-model'
 import { RunNotes, RunWays } from './RunNotes'
@@ -104,7 +105,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
                 <RunHeading org={org} project={project} itemKey={itemKey} item={item} run={run} now={now} />
                 <ReadPullRequest run={run} />
               </div>
-              <CloudRunPanelView orgSlug={org.slug} projectKey={project.key} runs={[run]} me={me} allowed={allowed} now={now} stopping={state.isStopping} onStop={() => void state.stop()} />
+              <CloudRunPanelView client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} runs={[run]} me={me} allowed={allowed} now={now} stopping={state.isStopping} onStop={() => void state.stop()} />
               {next}
             </>
           ))}
@@ -212,7 +213,8 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
-          <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
+          <RunNotes client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
+          <RunAiTrouble client={client} orgId={org.orgId} orgSlug={org.slug} run={run} />
           {replaced.length > 0 && <p className="text-label-sm" title={replaced.join('\n')} data-run-replaced="">{t('specs.cloudRun.models.notOffered')}</p>}
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
           {stage === 'ready' && (
@@ -221,6 +223,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
               <WhereToMerge orgSlug={org.slug} run={run} />
             </div>
           )}
+          {stage === 'merged' && <p className="text-label-sm font-medium" data-run-in-code="">{t('specs.cloudRun.page.mergedNow')}</p>}
           {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>

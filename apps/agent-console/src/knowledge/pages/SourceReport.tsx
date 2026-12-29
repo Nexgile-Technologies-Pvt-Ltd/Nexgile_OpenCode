@@ -1,4 +1,4 @@
-/** What became of each page of a website with the last reading, the last readings, and the way back for a page that somebody has taken out. */
+/** What became of each page of a website, or of each file of a document system, with the last reading, the last readings, and the way back for a page that somebody has taken out. */
 import { useId, useRef } from 'react'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -12,15 +12,19 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, sourcePath } from '../address.ts'
-import { CHANGED, GROUP_TONES, GROUPS, type PageGroup, type Reading, type Report, type ReportedPage, type Source, whyOfPage, whyOfReading } from '../sources.ts'
+import type { SystemConnection } from '../document-systems.ts'
+import { CHANGED, GROUP_TONES, groupName, GROUPS, isOfSystem, type PageGroup, type Reading, type Report, type ReportedPage, type Source, whyOfPage, whyOfReading } from '../sources.ts'
+import { systemCalled } from '../systems.ts'
 import { makerName } from '../words.ts'
 import { useAct } from './act.tsx'
 import { Counts, type OfSource, SourceHead } from './SourceCard.tsx'
+import { SystemForm } from './SystemForm.tsx'
 
 const [ON_A_PAGE, READINGS] = [50, 10]
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
 
-export function SourceReport(of: OfSource) {
+/** `connections`: to document systems, for whoever may choose a place in them. */
+export function SourceReport({ connections, ...of }: OfSource & { connections: readonly SystemConnection[] | null }) {
   const { area, base, source } = of
   const { t } = useTexts()
   return (
@@ -32,6 +36,7 @@ export function SourceReport(of: OfSource) {
         <section aria-labelledby={`source-${source.id}`} data-source={source.id} className="space-y-3 rounded-lg border bg-paper px-4 py-4">
           <SourceHead {...of} level="h2" isOpen />
           <Counts {...of} isReport />
+          {isOfSystem(source) && source.may.set && <SystemForm {...of} source={source} connections={connections} />}
         </section>
       </div>
       {source.last ? <Pages {...of} /> : <p className="text-label">{t('bases.sources.report.notYet')}</p>}
@@ -44,6 +49,8 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
+  const isThere = isOfSystem(source)
+  const isOfFiles = isThere && !systemCalled(source.kind).isOfPages
   const id = useId()
   const asked = address.query()
   const [search, after] = [asked.get('search') ?? '', asked.get('after') ?? '']
@@ -65,14 +72,14 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
     ? [
         { show: 'all', name: t('bases.sources.report.all'), count: all },
         { show: CHANGED.join(','), name: t('bases.sources.report.changed'), count: CHANGED.reduce((sum, group) => sum + (data.groups[group] ?? 0), 0) },
-        ...GROUPS.map((group) => ({ show: group, name: t(`bases.sources.group.${group}`), count: data.groups[group] ?? 0 })).filter(({ show: one, count }) => count > 0 || one === show),
+        ...GROUPS.map((group) => ({ show: group, name: groupName({ t }, group, isThere), count: data.groups[group] ?? 0 })).filter(({ show: one, count }) => count > 0 || one === show),
         ...(data.marked > 0 || show === 'marked' ? [{ show: 'marked', name: t('bases.sources.report.marked'), count: data.marked }] : []),
       ]
     : []
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
-        {t('bases.sources.report')}
+        {t(isOfFiles ? 'bases.sources.report.files' : 'bases.sources.report')}
       </h2>
       {ways.length > 0 && (
         <nav aria-label={t('bases.sources.report.ways')} className="mb-3 flex flex-wrap gap-1.5 text-label">
@@ -85,7 +92,7 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
       )}
       {isLong && (
         <ListForm values={{ search }} from={after} found={data ? { count: data.pages.length, hasMore: data.next !== null, nothing } : null} send={t('bases.documents.go')} onSend={(values) => go({ search: values.search ?? '' })}>
-          <ListField label={t('bases.sources.report.search')} className="min-w-0 flex-1 basis-56 sm:max-w-90">
+          <ListField label={t(isThere ? 'bases.sources.report.search.there' : 'bases.sources.report.search')} className="min-w-0 flex-1 basis-56 sm:max-w-90">
             <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
           </ListField>
         </ListForm>
@@ -94,8 +101,8 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
         {data && data.pages.length === 0 && <p className="text-label">{show === CHANGED.join(',') && search === '' ? t('bases.sources.report.same') : nothing}</p>}
         {data && data.pages.length > 0 && (
           <Table
-            label={t('bases.sources.report')}
-            columns={[{ id: 'page', name: t('bases.sources.column.page') }, { id: 'what', name: t('bases.sources.column.what'), className: 'sm:w-2/5' }, { id: 'version', name: t('bases.version.column'), className: 'sm:w-32' }]}
+            label={t(isOfFiles ? 'bases.sources.report.files' : 'bases.sources.report')}
+            columns={[{ id: 'page', name: t(isOfFiles ? 'bases.sources.column.file' : 'bases.sources.column.page') }, { id: 'what', name: t('bases.sources.column.what'), className: 'sm:w-2/5' }, { id: 'version', name: t('bases.version.column'), className: 'sm:w-32' }]}
           >
             {data.pages.map((page) => (
               <PageRow key={page.address} area={area} base={base} source={source} page={page} known={known} refresh={ofSources.refresh} />
@@ -127,7 +134,8 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
   const { client } = useConsole()
   const act = useAct(known)
   const { address, title, group, sameAs, leadsTo, foundOn, status, missed, marks, change, leftOutBy } = page
-  const why = whyOfPage(texts, page.why)
+  const isThere = isOfSystem(source)
+  const why = whyOfPage(texts, page.why, isThere)
   const isTakenOut = page.why === 'person'
   // a version that waits for its owner is not the one that answers, and whoever looks at the report brings documents
   const to = documentPath(area.id, base.id, { name: address, version: base.latest === base.inUse ? null : base.latest })
@@ -145,9 +153,25 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
             </span>
           )
         )}
-        <span className="block text-secondary">
-          <Outside to={address} />
-        </span>
+        {isThere ? (
+          <span className="block text-secondary">
+            {page.folder !== null && (
+              <>
+                <bdi>{visible(page.folder)}</bdi>
+                {page.url !== null && ' · '}
+              </>
+            )}
+            {page.url !== null && (
+              <a href={page.url} target="_blank" rel="noreferrer" aria-label={t('bases.sources.report.original.of', { title: visible(title ?? '') })} className={outside}>
+                {t('bases.document.original')}
+              </a>
+            )}
+          </span>
+        ) : (
+          <span className="block text-secondary">
+            <Outside to={address} />
+          </span>
+        )}
         {foundOn !== null && group !== 'same' && (
           <span className="block text-secondary">
             {t('bases.sources.report.foundOn')} <Outside to={foundOn} />
@@ -155,7 +179,7 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
         )}
       </RowName>
       <Cell className="leading-6 max-sm:pt-2">
-        <Pill tone={GROUP_TONES[group]}>{t(`bases.sources.group.${group}`)}</Pill>
+        <Pill tone={GROUP_TONES[group]}>{groupName({ t }, group, isThere)}</Pill>
         {why !== null && (
           <p className="mt-1">
             {why}
@@ -240,7 +264,7 @@ function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { so
                   <span className="block text-secondary">{reading.by === null || reading.by.kind === 'system' ? t('bases.sources.reading.itself') : t('bases.sources.reading.by', { who: makerName(texts, reading.by) })}</span>
                 </RowName>
                 <Cell className="max-sm:pt-1.5">
-                  {reading.state !== 'open' && reading.state !== 'done' && <p className={reading.state === 'failed' ? 'font-medium text-destructive' : ''}>{whyOfReading(texts, reading)}</p>}
+                  {reading.state !== 'open' && reading.state !== 'done' && <p className={reading.state === 'failed' ? 'font-medium text-destructive' : ''}>{whyOfReading(texts, reading, isOfSystem(source))}</p>}
                   {what(reading) !== '' && <p>{what(reading)}</p>}
                 </Cell>
                 <Cell of="version" className={reading.change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>

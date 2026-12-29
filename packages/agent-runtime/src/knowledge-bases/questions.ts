@@ -10,14 +10,15 @@ import { searchWords } from '@nexgile/agent-spec/documents'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addKnownQuestion, type AreaTx, type BaseDocumentRow, type BaseRow, beginDrafting, countKnownQuestions, documentCalled, type DraftingRow, endDrafting, findKnownQuestion, getBaseDocument, getDrafting, getKnownQuestion, type KnownQuestionRow, listKnownQuestions, type Mark, questionCounts, type QuestionCounts, type QuestionFilter, type QuestionFrom,
+  addKnownQuestion, type AreaTx, type BaseDocumentRow, type BaseRow, beginDrafting, countKnownQuestions, documentCalled, documentsMarked, type DraftingRow, endDrafting, findKnownQuestion, getBaseDocument, getDrafting, getKnownQuestion, hiddenThere, type KnownQuestionRow, listKnownQuestions, type Mark, questionCounts, type QuestionCounts, type QuestionFilter, type QuestionFrom,
   readDocumentParts, readersOf, removeKnownQuestions, setKnownQuestion, setMarks, type Store,
 } from '../store/index.ts'
 import type { OutsideOfBases } from '../search/index.ts'
 import { baseFor, type BaseRefusal, BaseRefused, editionFor, standsOutside } from './allowed.ts'
 import { isSameText } from './known.ts'
 import { actorOf, madeByOf } from './of-version.ts'
-import { type Asker, mayRead, readerOf } from './rights.ts'
+import { type Asker, isFromThere, mayRead, readerOf } from './rights.ts'
+import { A_LIST, ONLY_HERE, readAsThere, type RightsThere } from './there.ts'
 
 /** Known ones and drafts together. */
 export const MOST_QUESTIONS = 1_000
@@ -73,12 +74,18 @@ export interface QuestionsParts {
   clock: Pick<Clock, 'now'>
   /** Which bases are searched in an index of the company. */
   outside?: Pick<OutsideOfBases, 'of'>
+  /** Who may read the documents that come from another system with their rights. Left out: there are none. */
+  there?: RightsThere
   /** There is something to write or to measure. */
   ring(): void
 }
 
 export class KnownQuestions {
-  constructor(private readonly parts: QuestionsParts) {}
+  private readonly there: RightsThere
+
+  constructor(private readonly parts: QuestionsParts) {
+    this.there = parts.there ?? ONLY_HERE
+  }
 
   /** The places of an answer are kept by the documents and versions of the base, and an index of the company has neither. */
   private staysHere(areaId: string, id: string): void {
@@ -86,13 +93,37 @@ export class KnownQuestions {
     if (index) throw standsOutside(index, 'Known questions are for bases whose documents lie in the Runtime.')
   }
 
-  /** The newest first. */
-  list(areaId: string, asker: Asker, id: string, { after = null, limit, ...filter }: QuestionFilter & { after?: string | null; limit?: number }): Promise<{ questions: QuestionView[]; count: number; counts: QuestionCounts; drafting: DraftingRow | null }> {
-    return this.parts.store.inArea(areaId, async (tx) => {
+  /** What somebody is for the documents of the base, here and there. `maySearch` false: they look after it and read no texts. */
+  private async eyesOf(tx: AreaTx, base: BaseRow, asker: Asker, maySearch: boolean): Promise<Eyes> {
+    return { names: await this.there.namesOf(tx, base, readerOf(asker)), maySearch }
+  }
+
+  /** The newest first. `words`: of a title that this one does not see they find nothing, so that nobody learns by trying what a document is called. */
+  async list(areaId: string, asker: Asker, id: string, { after = null, limit, ...filter }: QuestionFilter & { after?: string | null; limit?: number }): Promise<{ questions: QuestionView[]; count: number; counts: QuestionCounts; drafting: DraftingRow | null }> {
+    const { words = null } = filter
+    const titled = words === null ? [] : await this.parts.store.inArea(areaId, async (tx) => (await baseFor(tx, asker, id, 'change'), documentsMarked(tx, id, words)), 'questions.titled')
+    const old = await this.there.look(areaId, id, titled, A_LIST)
+    const read = () => this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change')
-      const rows = await listKnownQuestions(tx, id, { ...filter, after, ...(limit !== undefined && { limit }) })
-      return { questions: await viewsOf(tx, base, may.search ? readerOf(asker) : null, rows), count: await countKnownQuestions(tx, id, filter), counts: await questionCounts(tx, id), drafting: await getDrafting(tx, id) }
+      const eyes = await this.eyesOf(tx, base, asker, may.search)
+      const seen = { ...filter, unseen: [...old.closed, ...(await hiddenThere(tx, base, titled, eyes.names))] }
+      const rows = await listKnownQuestions(tx, id, { ...seen, after, ...(limit !== undefined && { limit }) })
+      return { rows, seen: await seenIn(tx, base, eyes, rows), count: await countKnownQuestions(tx, id, seen), counts: await questionCounts(tx, id), drafting: await getDrafting(tx, id) }
     }, 'questions.list')
+    const { found: { rows, seen, ...found }, closed } = await readAsThere(this.there, areaId, id, read, (one) => namedIn(one.rows))
+    return { ...found, questions: rows.map((row) => viewOf(row, seen, closed)) }
+  }
+
+  /** One, as this one sees it now. What a mark says of a document of another system is asked for there first. */
+  private async seenNow(areaId: string, asker: Asker, id: string, question: string): Promise<QuestionView> {
+    const read = () => this.parts.store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, 'change')
+      const row = await getKnownQuestion(tx, id, question)
+      if (!row) throw new BaseRefused('not_there', 'There is no such question in this knowledge base.')
+      return { row, seen: await seenIn(tx, base, await this.eyesOf(tx, base, asker, may.search), [row]) }
+    }, 'questions.seen')
+    const { found: { row, seen }, closed } = await readAsThere(this.there, areaId, id, read, (one) => namedIn([one.row]))
+    return viewOf(row, seen, closed)
   }
 
   /**
@@ -101,10 +132,11 @@ export class KnownQuestions {
    */
   async mark(areaId: string, asker: Asker, id: string, question: string, seen: PartSeen, is: 'right' | 'wrong' | null): Promise<QuestionView | null> {
     const asked = usable(question)
-    return this.parts.store.inArea(areaId, async (tx) => {
+    const marked = await this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
       this.staysHere(areaId, id)
-      const document = await documentAt(tx, base, seen.document, await editionFor(tx, base, may, seen.version))
+      const { names } = await this.eyesOf(tx, base, asker, may.search)
+      const document = await documentAt(tx, base, seen.document, await editionFor(tx, base, may, seen.version), names)
       const part = document && (await readDocumentParts(tx, document.id)).find(({ number }) => number === seen.part)
       if (!document || !part) throw new BaseRefused('not_there', 'There is no such part in this version of the knowledge base.')
       const before = await findKnownQuestion(tx, id, asked)
@@ -129,20 +161,22 @@ export class KnownQuestions {
         await setMarks(tx, id, known, marks, at)
         await this.note(tx, base, asker, 'marked', 1)
       } else if (before.state === 'draft') await this.note(tx, base, asker, 'approved', 1)
-      return (await this.viewOf(tx, base, asker, known, may.search))!
+      return known
     }, 'questions.mark')
+    return marked === null ? null : this.seenNow(areaId, asker, id, marked)
   }
 
   /** One that somebody has written. The same question again gets these places beside the ones that it has. */
   async add(areaId: string, asker: Asker, id: string, given: GivenQuestion): Promise<QuestionView> {
-    return this.parts.store.inArea(areaId, async (tx) => {
-      const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
+    const added = await this.parts.store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
       this.staysHere(areaId, id)
       const { problems, taken } = await this.take(tx, base, asker, [given], 'hand')
       if (problems[0]) throw refusedFor(problems[0])
       await this.note(tx, base, asker, 'added', 1)
-      return (await this.viewOf(tx, base, asker, taken[0]!, may.search))!
+      return taken[0]!
     }, 'questions.add')
+    return this.seenNow(areaId, asker, id, added)
   }
 
   /** Many at once, as from a table. What cannot be taken is named, and all others come. `isTry`: nothing is kept, and the answer is the same. */
@@ -174,8 +208,8 @@ export class KnownQuestions {
    */
   async set(areaId: string, asker: Asker, id: string, question: string, { question: words, right, isGood, seen }: { question?: string; right?: readonly RightPlace[]; isGood?: true; seen?: Date }): Promise<QuestionView> {
     const { store, clock } = this.parts
-    return store.inArea(areaId, async (tx) => {
-      const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
+    await store.inArea(areaId, async (tx) => {
+      const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
       const before = await getKnownQuestion(tx, id, question, { holds: true })
       if (!before) throw new BaseRefused('not_there', 'There is no such question in this knowledge base.')
       if (seen && seen.getTime() !== before.changedAt.getTime()) throw new BaseRefused('changed', 'Somebody else has changed this question since you have read it. Look at it once more, and then change it.')
@@ -183,15 +217,17 @@ export class KnownQuestions {
       const next = { question: words === undefined ? before.question : usable(words), state: isGood ? ('known' as const) : before.state }
       if (!(await setKnownQuestion(tx, id, question, next, at))) throw new BaseRefused('exists', 'This knowledge base has the same question already.')
       if (right !== undefined) {
-        const found = await marksOf(new Places(tx, base), asker, { question: next.question, right })
+        const found = await marksOf(new Places(tx, base, (await this.eyesOf(tx, base, asker, true)).names), { question: next.question, right })
         if ('why' in found) throw refusedFor({ at: 0, ...found })
-        const marks = [...found.marks, ...before.marks.filter(({ isRight }) => !isRight)]
+        // what this one does not see they have not taken away
+        const { size, has } = await this.hiddenMarks(tx, base, asker, before.marks)
+        const marks = [...found.marks, ...before.marks.filter(({ isRight, name }) => !isRight || (size > 0 && has(name)))]
         if (!Bun.deepEquals(marks, before.marks)) await setMarks(tx, id, question, marks, at)
       }
-      const after = (await this.viewOf(tx, base, asker, question, may.search))!
+      const after = (await getKnownQuestion(tx, id, question))!
       if (after.question !== before.question || after.state !== before.state || after.changedAt.getTime() !== before.changedAt.getTime()) await this.note(tx, base, asker, isGood && before.state === 'draft' ? 'approved' : 'changed', 1)
-      return after
     }, 'questions.set')
+    return this.seenNow(areaId, asker, id, question)
   }
 
   /** With everything that was measured of them. `drafts`: all that no person has said anything about. How many. */
@@ -236,13 +272,13 @@ export class KnownQuestions {
     const at = this.parts.clock.now()
     const problems: QuestionProblem[] = []
     const taken: string[] = []
-    const places = new Places(tx, base)
+    const places = new Places(tx, base, (await this.eyesOf(tx, base, asker, true)).names)
     const counts = await questionCounts(tx, base.id)
     let room = MOST_QUESTIONS - counts.known - counts.drafts
     for (const [index, one] of given.entries()) {
       const question = one.question.trim()
       const why = problemOf(question)
-      const found = why ? { why, document: null } : await marksOf(places, asker, one)
+      const found = why ? { why, document: null } : await marksOf(places, one)
       if ('why' in found) {
         problems.push({ at: index, ...found })
         continue
@@ -264,9 +300,9 @@ export class KnownQuestions {
     return { problems, taken }
   }
 
-  private async viewOf(tx: AreaTx, base: BaseRow, asker: Asker, id: string, maySearch: boolean): Promise<QuestionView | null> {
-    const row = await getKnownQuestion(tx, base.id, id)
-    return row && (await viewsOf(tx, base, maySearch ? readerOf(asker) : null, [row]))[0]!
+  private async hiddenMarks(tx: AreaTx, base: BaseRow, asker: Asker, marks: readonly Mark[]): Promise<{ size: number; has: (name: string) => boolean }> {
+    const hidden = await hiddenThere(tx, base, marks.map(({ name }) => name), (await this.eyesOf(tx, base, asker, true)).names)
+    return { size: hidden.size, has: (name) => hidden.has(name) }
   }
 
   /** Never a word of a question: the record cannot be deleted, and a question can say something about a person. */
@@ -277,9 +313,14 @@ export class KnownQuestions {
 
 const isSameMark = (one: Mark, other: Mark): boolean => one.name === other.name && (one.passage === other.passage || (one.passage !== null && other.passage !== null && isSameText(one.passage, other.passage)))
 
-/** A document of this version by its name or, when only one is called so, by its title, whoever may read it. */
-export const documentAt = async (tx: AreaTx, { shelf }: Pick<BaseRow, 'shelf'>, named: string, edition: number): Promise<BaseDocumentRow | null> =>
-  (await getBaseDocument(tx, shelf, { name: named, edition, reader: null })) ?? documentCalled(tx, shelf, named, edition)
+/**
+ * A document of this version by its name or, when only one is called so, by its title, whoever may read it. `reader`: this one does not see a document of another system that they may not
+ * read there.
+ */
+export async function documentAt(tx: AreaTx, { shelf }: Pick<BaseRow, 'shelf'>, named: string, edition: number, reader: readonly string[]): Promise<BaseDocumentRow | null> {
+  const found = (await getBaseDocument(tx, shelf, { name: named, edition, reader: null })) ?? (await documentCalled(tx, shelf, named, edition))
+  return found && isFromThere(found.readers) && !mayRead(found.readers, reader) ? null : found
+}
 
 /** The documents of the version that answers, and their texts. A table with a thousand questions names the same ones again and again. */
 class Places {
@@ -289,11 +330,13 @@ class Places {
   constructor(
     private readonly tx: AreaTx,
     private readonly base: BaseRow,
+    /** What the one is who names them. */
+    readonly reader: readonly string[],
   ) {}
 
   document(named: string): Promise<BaseDocumentRow | null> {
     if (this.base.inUse === this.base.startsAfter) return Promise.resolve(null)
-    return once(this.documents, named, () => documentAt(this.tx, this.base, named, this.base.inUse))
+    return once(this.documents, named, () => documentAt(this.tx, this.base, named, this.base.inUse, this.reader))
   }
   parts = ({ id }: Pick<BaseDocumentRow, 'id'>): Promise<Array<{ place: string; text: string }>> => once(this.texts, id, () => readDocumentParts(this.tx, id))
 }
@@ -303,7 +346,7 @@ function once<T>(known: Map<string, Promise<T>>, key: string, make: () => Promis
   return made
 }
 
-async function marksOf(places: Places, asker: Asker, { right }: GivenQuestion): Promise<{ marks: Mark[] } | { why: 'no_document' | 'no_text'; document: string }> {
+async function marksOf(places: Places, { right }: GivenQuestion): Promise<{ marks: Mark[] } | { why: 'no_document' | 'no_text'; document: string }> {
   const marks: Mark[] = []
   for (const { document: named, text, isWrong = false } of right) {
     const document = await places.document(named)
@@ -313,7 +356,7 @@ async function marksOf(places: Places, asker: Asker, { right }: GivenQuestion): 
       continue
     }
     // whoever may not read a document hears nothing about what stands in it
-    const part = mayRead(document.readers, readerOf(asker)) ? (await places.parts(document)).find((one) => isSameText(text, one.text)) : undefined
+    const part = mayRead(document.readers, places.reader) ? (await places.parts(document)).find((one) => isSameText(text, one.text)) : undefined
     if (!part) return { why: 'no_text', document: named }
     marks.push({ name: document.name, title: document.title, place: part.place, passage: part.text, isRight: !isWrong })
   }
@@ -346,10 +389,28 @@ async function hasRoom(tx: AreaTx, base: string, more: number): Promise<void> {
   if (known + drafts + more > MOST_QUESTIONS) throw refusedFor({ at: 0, why: 'too_many', document: null })
 }
 
-/** `reader` null: this one changes the base and does not read in it. A document that is gone has nobody left who says who may read it. */
-async function viewsOf(tx: AreaTx, base: BaseRow, reader: readonly string[] | null, rows: readonly KnownQuestionRow[]): Promise<QuestionView[]> {
-  const names = new Set(rows.flatMap(({ marks }) => marks.map(({ name }) => name)))
-  const readers = await readersOf(tx, base.shelf, [...names])
-  const isOpen = (name: string) => reader !== null && readers.has(name) && mayRead(readers.get(name)!, reader)
-  return rows.map(({ marks, draft: _, ...row }) => ({ ...row, marks: marks.map(({ passage, ...mark }) => ({ ...mark, passage: isOpen(mark.name) ? passage : null, isHidden: passage !== null && !isOpen(mark.name) })) }))
+/** With which rights somebody looks at the marks. */
+interface Eyes {
+  names: readonly string[]
+  /** False: this one changes the base and does not read in it. */
+  maySearch: boolean
+}
+interface Seen {
+  /** Whose text this one may read. One that is gone has nobody left who says who may read it. */
+  open: ReadonlySet<string>
+  /** Documents of another system that this one may not read there. */
+  hidden: ReadonlySet<string>
+}
+const namedIn = (rows: readonly KnownQuestionRow[]): string[] => rows.flatMap(({ marks }) => marks.map(({ name }) => name))
+async function seenIn(tx: AreaTx, base: BaseRow, { names, maySearch }: Eyes, rows: readonly KnownQuestionRow[]): Promise<Seen> {
+  const named = [...new Set(namedIn(rows))]
+  const readers = await readersOf(tx, base.shelf, named)
+  return { open: new Set(maySearch ? named.filter((name) => readers.has(name) && mayRead(readers.get(name)!, names)) : []), hidden: await hiddenThere(tx, base, named, names) }
+}
+/** A mark of a document that this one does not see says only that there is one. */
+function viewOf({ marks, draft: _, ...row }: KnownQuestionRow, { open, hidden }: Seen, closed: ReadonlySet<string>): QuestionView {
+  return { ...row, marks: marks.map(({ passage, ...mark }) => {
+    if (hidden.has(mark.name) || closed.has(mark.name)) return { ...mark, name: '', title: '', place: '', passage: null, isHidden: true }
+    return { ...mark, passage: open.has(mark.name) ? passage : null, isHidden: passage !== null && !open.has(mark.name) }
+  }) }
 }

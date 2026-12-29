@@ -30,6 +30,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AgentPrice } from './specs-agent-price.ts'
 import { OLD_SPEC_DIFFERENCE_KINDS } from './specs-old-differences.ts'
 import { RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { FeatureRuleTests } from './specs-rule-tests.ts'
@@ -118,8 +119,11 @@ export const FeatureRuleCertainty = z.strictObject({
     testsOff: z.number().int().min(0).optional(),
     /** The rule's words of now rest on tests alone: lines of the code that were named for an earlier wording do not count. Absent from an older server. */
     onlyTests: z.boolean().optional(),
+    /** QAL-2: what the rule said when the lines were named, while none are named for the words it has now: what the code still does. Absent from an older server. */
+    readText: RuleText.nullable().optional(),
   }),
 })
+
 
 /** RUL-2: how many rules are in each state. */
 export const RuleCertaintyCounts = z.strictObject({
@@ -194,6 +198,8 @@ export const FeatureRuleList = z.strictObject({
   counts: z.strictObject({ live: z.number().int().min(0), changing: z.number().int().min(0), retired: z.number().int().min(0) }),
   /** RUL-2: of the rules in the text; null while `specs.rule_certainty` is off. */
   certainty: RuleCertaintyCounts.nullable(),
+  /** DBR-3.2: what the agent's answer to one **Why?** costs, in US dollars; only for who may ask. */
+  whyPrice: AgentPrice.optional(),
 })
 
 /** RUL-2: the rule's words as the person saw them when they said that it is right. */

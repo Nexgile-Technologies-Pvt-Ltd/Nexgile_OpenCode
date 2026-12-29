@@ -12,7 +12,7 @@ import { pause } from '../clock/index.ts'
 import type { Clock, LeftCall, ModelAnswer, ModelFailure, ModelRequest, ModelTry, PassedOver, PassedOverReason, Stops } from '../contracts/index.ts'
 import { type Chosen, type NextChosen, placeOf } from './chosen.ts'
 import { sum } from './decimal.ts'
-import { nameOfPlace, type ModelState, type ModelStates } from './states.ts'
+import { nameOfPlace, type ModelState, type ModelStates, type Refusal } from './states.ts'
 import type { StepInReason } from './settings.ts'
 
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
@@ -52,6 +52,8 @@ export interface InTurnParts {
   /** The models that have not answered for a while, and the one that answered in their place. */
   tellAway(away: readonly AwayOfList[], instead: Chosen | null): Promise<void>
   tellNotTested(chosen: NextChosen): Promise<void>
+  /** What a call says about its model that `states` does not know yet: it answers after all, or somebody has to repair something. */
+  note(chosen: Chosen, answer: ModelAnswer, begun: Date, about: AboutCall): Promise<void>
 }
 
 /** Beyond this, whoever asked first does not wait to ask the same model once more. */
@@ -62,12 +64,18 @@ const TRY_ENDS_MS = 5_000
 /** What a stand-in says no with, that asking the next one can still help. The first model has to be repaired for these: its agent was built for it. */
 const NOT_THIS_ONE: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['not_allowed', 'model_gone', 'not_set_up', 'bad_request', 'too_long'])
 
-const reasonOf = (code: ModelFailure, { isSlow }: AboutCall): StepInReason | null => {
+export const reasonOf = (code: ModelFailure, { isSlow }: Pick<AboutCall, 'isSlow'>): StepInReason | null => {
   if (isSlow) return 'slow'
   if (code === 'rate_limited') return 'limit'
   // an answer that breaks off is no bad answer: there is none
   return code === 'no_connection' || code === 'server_error' || code === 'broken_answer' ? 'away' : null
 }
+/** Who had enough before the first word does not know whether the model answers. */
+export const saysNothing = (answer: ModelAnswer): boolean => answer.kind === 'answer' && answer.ended === 'enough' && answer.message.text === ''
+
+/** What an administrator has to repair before the model does its work again. */
+export const refusalOf = (answer: ModelAnswer): Refusal['reason'] | null => (answer.kind !== 'failed' ? null : answer.code === 'not_allowed' ? 'refused' : answer.code === 'model_gone' ? 'gone' : null)
+
 const CODE_OF: Record<StepInReason, ModelFailure> = { away: 'server_error', slow: 'server_error', limit: 'rate_limited' }
 
 export async function askInTurn(parts: InTurnParts, request: ModelRequest, first: Chosen, next: readonly NextChosen[], slowAfter: number, signal?: AbortSignal, enough?: AbortSignal): Promise<ModelAnswer> {
@@ -146,8 +154,9 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
       const answer = await parts.ask(chosen, tries, about, longest < chosen.connection.firstAnswerWithin ? longest : undefined)
       const reason = answer.kind === 'failed' ? reasonOf(answer.code, about) : null
       if (answer.kind === 'answer' || reason === null) {
-        // who had enough before the first word does not know whether the model answers
-        if (isTry && !(answer.kind === 'answer' && answer.ended === 'enough' && answer.message.text === '')) await states.answered(areaId, place)
+        // it was asked to find this out, so all others hear of it at once
+        if (isTry && !saysNothing(answer) && refusalOf(answer) === null) await states.answered(areaId, place)
+        await parts.note(chosen, answer, begun, about)
         if (answer.kind === 'answer' || index === 0 || !NOT_THIS_ONE.has(answer.code)) return end(answer, chosen)
         failures.push(answer)
         passOver(chosen, answer.code as PassedOverReason)

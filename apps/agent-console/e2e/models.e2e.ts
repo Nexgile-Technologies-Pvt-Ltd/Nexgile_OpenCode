@@ -275,6 +275,23 @@ test('a model is drawn to another place, and Escape puts it back', async ({ cont
   await expect(page.getByText('It is not saved yet')).toHaveCount(0)
 })
 
+/** Somebody in Los Angeles reads "05:15" and has to know whose clock it is (found on the walk of #1968). */
+test('a model that is away says since when and when the next try is, by the clock of the area, and the page names that clock', async ({ browser, bench }) => {
+  const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' })
+  await context.route(/\/api\/v1\/areas\/forge\/models$/, async (route) => {
+    const response = await route.fetch()
+    const said = await response.json()
+    Object.assign(said.roles.find((one: { role: string }) => one.role === 'main').models[0], { away: { reason: 'away', since: '2026-12-28T23:15:00.000Z', nextTryAt: '2026-12-28T23:23:00.000Z' } })
+    await route.fulfill({ response, json: said })
+  })
+  const { page } = await open(bench, context, 'forge', { name: 'Otto Operator', roles: ['operator'] })
+  await expect(row(page, 1)).toContainText(/Away since (29 Dec 2026, )?08:15\. The next try is at 08:23\./)
+  await expect(row(page, 2)).not.toContainText('Away since')
+  await expect(main(page)).toContainText('Days and times on this page are those of Asia/Tokyo, the time zone of this area.')
+  await expectAccessible(page)
+  await context.close()
+})
+
 test('two administrators change the same role: the second one is told, and nothing is overwritten in silence', async ({ context, browser, bench }) => {
   const { page } = await open(bench, context, 'press')
   await handle(page, 1).press('ArrowDown')
@@ -548,11 +565,17 @@ test('after a change of the model the page says whose tests have to run again, s
   // it comes to the page by itself, sooner than usual
   become(studio, { state: 'running' })
   await expect(usedBy(page)).toContainText('The tests run in “Sandbox”.', { timeout: 15_000 })
-  become(studio, { state: 'passed', endedAt: new Date().toISOString(), version: '2.0.0', tests: 12, right: 12, asNow: true, sameFiles: false })
+  become(studio, { state: 'passed', endedAt: new Date().toISOString(), version: '2.0.0', tests: 12, right: 12, asNow: true, sameFiles: false, older: false })
   await expect(usedBy(page)).toContainText('12 of 12 are right. They ran with version 2.0.0 of the project: release it in Studio, then make it active here.', { timeout: 15_000 })
   await expect(usedBy(page)).not.toContainText('have to run again')
   await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toHaveCount(0)
   await expectAccessible(page)
+  // nobody released them, and a later version became active in between: they say nothing about that one, and can run again
+  become(studio, { version: '1.0.0', older: true })
+  await page.reload()
+  await expect(usedBy(page)).toContainText('with version 1.0.0 of the project, which is older than the active one.')
+  await expect(usedBy(page)).toContainText('have to run again')
+  await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toBeVisible()
 
   // another administrator of an area without tests, an auditor who only looks
   studio.last = null
@@ -672,7 +695,7 @@ test('where this Runtime runs no tests for Studio the page says so; and why the 
   await page.reload()
   await expect(block).toContainText(/Die Tests vom .* sind nicht gelaufen\. The login may not make a <b>database<\/b>\./)
   await expect(block.getByText('The login may not')).toHaveAttribute('lang', 'en')
-  become(studio, { state: 'failed', why: null, message: null, version: '2.0.0', tests: 12, right: 9, asNow: true, sameFiles: false })
+  become(studio, { state: 'failed', why: null, message: null, version: '2.0.0', tests: 12, right: 9, asNow: true, sameFiles: false, older: false })
   await page.reload()
   await expect(block).toContainText('9 von 12 sind richtig. Der Bericht in Studio sagt, warum.')
   await expect(block.getByRole('button', { name: 'Tests noch einmal laufen lassen' })).toBeVisible()

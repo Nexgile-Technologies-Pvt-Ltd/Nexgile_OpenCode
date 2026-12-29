@@ -360,6 +360,22 @@ describe('an Idempotency-Key', () => {
     expect(reasonOf(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1', by: { kind: 'api', id: 'key-2' } }))).toBe('started a new run')
   })
 
+  test('is the same in any order of its fields, because some languages write a map in another one each time', async () => {
+    await area.activate()
+    const first = await area.started({ order: 'A-17', pieces: 2 }, { idempotencyKey: 'request 1' })
+    expect(await area.start({ pieces: 2, order: 'A-17' }, { idempotencyKey: 'request 1' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(reasonOf(await area.start({ pieces: 3, order: 'A-17' }, { idempotencyKey: 'request 1' }))).toBe('other_input')
+  })
+
+  test('that came to the Runtime of before, which looked at the text, is known again after the update', async () => {
+    await area.activate()
+    const input = { pieces: 2, order: 'A-17' }
+    const first = await area.started(input, { idempotencyKey: 'request 1' })
+    await world.sql`update trigger_events set body_digest = ${sha256(JSON.stringify(input))} where area_id = ${area.id}`
+    expect(await area.start(input, { idempotencyKey: 'request 1' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(reasonOf(await area.start({ ...input, pieces: 3 }, { idempotencyKey: 'request 1' }))).toBe('other_input')
+  })
+
   test('with another input is refused, also when that input belongs to a case that is there', async () => {
     await area.activate()
     const first = await area.started({ order: 'A-17' }, { idempotencyKey: 'request 1' })

@@ -21,6 +21,8 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
+import { RunsOf } from './RunsOf.tsx'
+import { daysOfMonth, filterOfLine, runsPath } from '../runs.ts'
 import { type Asked, askedOf, type By, BY, costs, maySeePeople, monthIn, monthNow, monthsFor, nameOf, queryOf, type Report, shareOf, shortMonthIn, tokensIn, usdIn } from '../report.ts'
 
 const EVERY_MS = 60_000
@@ -127,6 +129,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
   const found = looked === '' ? rows : rows.filter(({ name, of, line }) => `${name} ${of} ${line.payer?.email ?? ''}`.toLocaleLowerCase(language).includes(looked))
   const shown = isAll ? found : found.slice(0, FIRST_ROWS)
   const mayChange = area.features?.includes('settings') && maySee({ needs: 'settings.set' }, area.roles)
+  const days = daysOfMonth(report.month)
   const isWithoutCentres = by === 'cost_centre' && rows.length > 0 && rows.every(({ key }) => key === '')
   return (
     <div data-tour-at="spent" className="space-y-4">
@@ -181,7 +184,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
                   {line.callsWithoutPrice > 0 && <span className="block font-medium text-destructive">{t('agents.cost.noPrice.row', { count: line.callsWithoutPrice })}</span>}
                   {line.across && <Across across={line.across} />}
                 </RowName>
-                <Numbers sums={line} before={before && { month: before.month, costUsd: line.before?.costUsd ?? '0' }} />
+                <Numbers sums={line} runs={<RunsOf runs={line.runs} to={runsPath(area, days, filterOfLine(by, line))} of={name} />} before={before && { month: before.month, costUsd: line.before?.costUsd ?? '0' }} />
                 <Cell of="share">
                   <span className="sm:sr-only">{share(language, shareOf(line, total))}</span>
                   <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-fill-selected max-sm:mt-1">
@@ -199,12 +202,13 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
             )}
             <Row data-total="">
               <RowName className="font-semibold max-sm:mb-1">{t('agents.cost.total')}</RowName>
-              <Numbers sums={total} before={before} />
+              <Numbers sums={total} runs={<RunsOf runs={total.runs} to={runsPath(area, days)} of={t('agents.cost.total')} />} before={before} />
               <td role="cell" className="border-0 p-0 max-sm:hidden" />
             </Row>
           </Table>
           {shown.length < found.length && <Button onClick={() => setAll(true)}>{t('agents.cost.all', { count: found.length })}</Button>}
           {rows.some(({ line }) => (line.across?.others.length ?? 0) > 0) && <p className="text-label text-secondary">{t('usage.across.once')}</p>}
+          {area.features?.includes('runs') && <p className="text-label text-secondary">{t('usage.runs.more')}</p>}
           {rows.reduce((sum, { line }) => sum + line.runs, 0) > total.runs && <p className="text-label text-secondary">{t('usage.runsOfBoth')}</p>}
         </>
       )}
@@ -228,12 +232,12 @@ function Across({ across: { others, calledBy } }: { across: NonNullable<Report['
 
 const share = (language: string, percent: number): string => new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(percent / 100)
 
-function Numbers({ sums, before }: { sums: Pick<Report['total'], 'runs' | 'tokensIn' | 'tokensCached' | 'tokensOut' | 'costUsd'>; before: { month: string; costUsd: string } | null }) {
+function Numbers({ sums, runs, before }: { sums: Pick<Report['total'], 'runs' | 'tokensIn' | 'tokensCached' | 'tokensOut' | 'costUsd'>; runs: ReactNode; before: { month: string; costUsd: string } | null }) {
   const { t, language } = useTexts()
   return (
     <>
       <Cell of="runs" className="whitespace-nowrap tabular-nums sm:text-end">
-        {sums.runs.toLocaleString(language)}
+        {runs}
       </Cell>
       <Cell of="tokens" className="tabular-nums lg:whitespace-nowrap">
         <span className="whitespace-nowrap">{tokensIn(language, sums.tokensIn)} /</span> <span className="whitespace-nowrap">{tokensIn(language, sums.tokensOut)}</span>

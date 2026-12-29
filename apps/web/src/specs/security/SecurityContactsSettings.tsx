@@ -19,6 +19,8 @@ import { loadOrgPeople, personLabel } from '../org-people'
 import { findingProblem, type FindingProblem } from './model'
 
 export interface ContactsViewProps {
+  /** A personal space: nobody else is there who could be named. */
+  alone?: boolean
   contacts: SecurityContacts
   people: PeopleLoad
   busy: boolean
@@ -28,8 +30,9 @@ export interface ContactsViewProps {
   onRemove(person: { userId: string; name: string }): void
 }
 
-export function ContactsView({ contacts, people, busy, problem, said, onAdd, onRemove }: ContactsViewProps) {
+export function ContactsView({ alone = false, contacts, people, busy, problem, said, onAdd, onRemove }: ContactsViewProps) {
   const { t } = useTranslation()
+  const mayChange = contacts.mayChange && !alone
   const unnamed = t('specs.members.unnamed')
   const named = contacts.source === 'named'
   // the Owners who are contacts because nobody is named may be named too
@@ -40,7 +43,7 @@ export function ContactsView({ contacts, people, busy, problem, said, onAdd, onR
     <div className="flex min-w-0 flex-col gap-5" data-security-contacts={contacts.source}>
       <section aria-labelledby="security-contacts-list" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="security-contacts-list" className="text-label font-semibold">{t('specs.security.contacts.listTitle')}</h3>
-        {!named && <p className="text-label-sm" data-security-contacts-owners="">{t('specs.security.contacts.owners')}</p>}
+        {!named && !alone && <p className="text-label-sm" data-security-contacts-owners="">{t('specs.security.contacts.owners')}</p>}
         {nobodyMayChange && <p className="rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-security-contacts-nobody="">{t('specs.security.contacts.nobodyMayChange')}</p>}
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-raised">
           {contacts.people.map(person => {
@@ -51,18 +54,18 @@ export function ContactsView({ contacts, people, busy, problem, said, onAdd, onR
                   <span className="min-w-0 font-medium wrap-anywhere" {...nameProps(name, 80)} />
                   {!person.mayChangeFindings && <span className="text-foreground/70" data-security-contact-reads={person.userId}>{t('specs.security.contacts.readsOnly')}</span>}
                 </span>
-                {named && contacts.mayChange && (
+                {named && mayChange && (
                   <SecondaryButton onClick={() => onRemove({ userId: person.userId, name })} disabled={busy} aria-label={t('specs.security.contacts.removeOf', { name })} data-security-contact-remove={person.userId}>{t('common.remove')}</SecondaryButton>
                 )}
               </li>
             )
           })}
         </ul>
-        {contacts.mayChange && !full && (
+        {mayChange && !full && (
           <PersonPicker people={people} exclude={exclude} busy={busy} label={t('specs.security.contacts.add')} addLabel={t('specs.security.people.addButton')} onAdd={person => onAdd({ userId: person.userId, name: personLabel(person, unnamed) })} />
         )}
-        {contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-leaving="">{t(named ? 'specs.security.contacts.leaving' : 'specs.security.contacts.ownersLeave')}</p>}
-        {contacts.mayChange && full && <p className="text-label-sm text-foreground/70">{t('specs.security.contacts.full', { max: SECURITY_FINDING_LIMITS.contacts })}</p>}
+        {mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-leaving="">{t(named ? 'specs.security.contacts.leaving' : 'specs.security.contacts.ownersLeave')}</p>}
+        {mayChange && full && <p className="text-label-sm text-foreground/70">{t('specs.security.contacts.full', { max: SECURITY_FINDING_LIMITS.contacts })}</p>}
         {!contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-read-only="">{t('specs.security.contacts.ownersChange')}</p>}
         <SpecsProblemNotice problem={problem} />
         <p className="sr-only" role="status" data-security-contacts-said="">{said}</p>
@@ -97,7 +100,7 @@ export function SecurityContactsSettings({ org, project, client, onChanged }: { 
     }
   }, [load])
 
-  const mayChange = contacts.status === 'ready' && contacts.value.mayChange
+  const mayChange = contacts.status === 'ready' && contacts.value.mayChange && !org.personal
   useEffect(() => {
     if (!mayChange) return
     let live = true
@@ -140,6 +143,7 @@ export function SecurityContactsSettings({ org, project, client, onChanged }: { 
       {contacts.status === 'error' && <SpecsProblemNotice problem={findingProblem(contacts.error)} onRetry={() => void load()} />}
       {contacts.status === 'ready' && (
         <ContactsView
+          alone={org.personal}
           contacts={contacts.value}
           people={people}
           busy={busy}

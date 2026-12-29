@@ -305,11 +305,19 @@ export class SessionStore {
    * when it has one, else `/sign-in`. A failed call still clears the tab and goes to `/sign-in`.
    * `next` (a path of this origin) replaces both: the invitation's "Use another account" goes
    * straight to the sign-in page or the account chooser (`otherAccountUrl`).
+   * On the acceptance screen the client may have no CSRF token yet, or the documents that bring it did not load, and
+   * `me.get`, where it would fetch one, answers 403 there: they are asked again, so the session really ends.
    */
   async signOut(options: { next?: string } = {}): Promise<void> {
     let endSessionUrl: string | null = null
+    const end = () => this.deps.client.call('auth.signOut', {})
     try {
-      endSessionUrl = (await this.deps.client.call('auth.signOut', {})).endSessionUrl
+      const ended = await end().catch(async (error: unknown) => {
+        if (this.snap.state !== 'legal' || (error as { code?: unknown } | null)?.code !== 'csrf_invalid') throw error
+        this.deps.client.setCsrfToken((await this.deps.client.call('legal.required', {})).csrfToken)
+        return end()
+      })
+      endSessionUrl = ended.endSessionUrl
     } catch {
       endSessionUrl = null
     }

@@ -2,7 +2,9 @@
  * The agent's work on the document (a draft, a change that was asked for) over the chats of the tab **Agent** (PGE-3). It is there
  * while somebody asks for it, then alone in the tab, while the agent works on it and while its text waits for an answer, and stays with
  * its result until the person closes it; a form that is cancelled goes at once. After that, and on the next visit, one line says what
- * the last work was and opens it again. What it shows is the panel of the screens of before. While the agent has no AI connection it
+ * the last work was and opens it again. Work that left nothing behind (failed, stopped, refused) folds into that line by itself once
+ * the text of the page changed, and is no more to be seen once the page is approved: the red "Draft: Failed" stood beside a page
+ * that everybody had agreed to long ago (QAL-1). What it shows is the panel of the screens of before. While the agent has no AI connection it
  * can use there is nothing to start: the chats below say who sets it up, and what leads here goes to that card.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -22,6 +24,14 @@ export function workOf({ job, composing, problem }: Pick<AgentJobState, 'job' | 
   if (job && (isActive(job) || job.textWaits)) return job.id
   return problem ? 'problem' : null
 }
+
+/** Whether the work is over and the page has nothing from it: it is of interest until the page goes on without it. */
+export const isWithoutResult = (job: AgentJobState['job']): boolean => !!job && !isActive(job) && job.status !== 'succeeded' && !job.textWaits
+
+type TextChange = { docChanged: boolean; before: { textContent: string } }
+
+/** Whether somebody wrote in the page: not its text that arrives while it opens, which comes as one change of an empty page. */
+export const changesTheText = ({ docChanged, before }: TextChange): boolean => docChanged && before.textContent.trim() !== ''
 
 /** `asked` grows each time something on the page leads here. */
 export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentContext; asked: number; children: ReactNode }) {
@@ -51,7 +61,19 @@ export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentConte
     else if (asked > 0 || work !== null) setShown(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `turn` reads the state of this drawing
   }, [asked, work])
-  if (isOnlySetup) return null
+  const hasNothing = work === null && isWithoutResult(state.job)
+  const strip = useRef<HTMLDivElement>(null)
+  const { editor } = ctx
+  useEffect(() => {
+    if (!editor || !isShown || !hasNothing) return
+    const onUpdate = ({ transaction }: { transaction: TextChange }) => {
+      // whoever reads it now, or is at its button, keeps it
+      if (changesTheText(transaction) && !strip.current?.matches(':hover, :focus-within')) setShown(false)
+    }
+    editor.on('update', onUpdate)
+    return () => void editor.off('update', onUpdate)
+  }, [editor, isShown, hasNothing])
+  if (isOnlySetup || (hasNothing && ctx.locked)) return null
   if (!isShown)
     return state.job ? (
       <button type="button" className="frame-agent-last" onClick={() => turn(true)} data-agent-job-last="">
@@ -60,7 +82,7 @@ export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentConte
       </button>
     ) : null
   return (
-    <div className="frame-agent-job" data-side-section="agent">
+    <div ref={strip} className="frame-agent-job" data-side-section="agent">
       {children}
       {work !== 'composing' && (
         <button type="button" className="frame-button" aria-label={t('specs.frame.closeAgentJob')} title={t('specs.frame.closeAgentJob')} onClick={() => turn(false)} data-agent-job-close="">

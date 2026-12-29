@@ -1,6 +1,6 @@
 /**
- * The first draft of a spec's document, asked for in the project's chat: the words that **Get started** (HLP-1) and the card of a page nobody
- * wrote yet (PGE-2) put into the agent's box. Nothing is sent: the person reads them, changes them and presses **Ask**.
+ * The first draft of a spec's document, asked for in the project's chat: the words of **Get started** (HLP-1), which puts them into the
+ * agent's box for the person to add to, and of the card of a page that nobody wrote yet (PGE-2), which sends them at once.
  */
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 

@@ -363,6 +363,9 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect(changed.code).toMatchObject({ commit: first, text: '  const limit = 500', changedAt: new Date(w.clock.now).toISOString(), commitGone: false, now: { path, commit: head, text: '  const limit = 300' } })
     expect(changed.code!.url).toContain(first)
     expect(changed.code!.now!.url).toContain(head)
+    // and where the host says who changed them, for the hosts whose page of it is known
+    if (host === 'github' || host === 'gitlab') expect(changed.code!.now!.authorsUrl).toEndWith(`/blame/${head}/${path}#L4`)
+    else expect(changed.code!.now!.authorsUrl).toBeUndefined()
 
     // the changed lines are followed as well, and a push that leaves them alone is no new change
     const when = changed.code!.changedAt

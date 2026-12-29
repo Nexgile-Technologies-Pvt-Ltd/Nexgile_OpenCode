@@ -1,4 +1,4 @@
-"""The business map: objects, links, numbers, reads, rules and actions. Each says where it comes from, who is responsible and from when it holds."""
+"""The business map: objects, links, numbers, examples, reads, rules and actions. Each says where it comes from, who is responsible and from when it holds."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 
 __all__ = [
-    "Action", "Approved", "BusinessObject", "Check", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "ask_tables", "business_object", "check", "found_by",
+    "Action", "Approved", "BusinessObject", "Check", "Example", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "ask_tables", "business_object", "check", "example", "found_by",
     "known", "link", "number", "read", "rule", "sent_in_field", "sent_in_header", "source",
 ]  # fmt: skip
 
@@ -271,6 +271,51 @@ def number(
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Number(id, value, place_of_caller(), tuple(used.parts))
+
+
+# --- Examples -----------------------------------------------------------------------------------------------------------------------------
+
+
+class Example(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "example"
+    before: ClassVar[str] = "ontology/examples/"
+    after: ClassVar[str] = ".yaml"
+
+
+def example(
+    id: str,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    question: str,
+    also: Sequence[str] | None = None,
+    query: str,
+    state: State = "draft",
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None = None,
+    approved: Approved | None = None,
+) -> Example:
+    """A question whose answer was right, with its query. An agent that is asked something like it gets the query as a pattern.
+
+    ::
+
+        by_region = example(
+            "turnover-by-region", question="Which countries brought us the most turnover last quarter?",
+            query="SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+            source=source("person", "Olivia Owner"), owner=role("finance-head"), valid_from="2027-01-01",
+        )
+
+    ``also`` has the same question in other words. Each of them helps to find the example.
+    """
+    value = {
+        **_head(id, "an example", title, description),
+        **written(question=question, also=also, query=query),
+        **_rest(state, source, owner, valid_from, valid_until, approved),
+    }
+    return Example(id, value, place_of_caller(), ())
 
 
 # --- Reads and rules ----------------------------------------------------------------------------------------------------------------------

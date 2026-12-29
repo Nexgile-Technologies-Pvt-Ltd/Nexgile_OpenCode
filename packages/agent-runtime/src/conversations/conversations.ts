@@ -597,7 +597,7 @@ export class Conversations {
       const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: await shown(text) })
       const partsOf = async ({ text, files = [], before = [] }: SaidText): Promise<MessagePart[]> => [
         ...(before.length === 0 ? [] : [{ kind: 'before' as const, messages: await Promise.all(before.map(async ({ by, at, text }) => ({ by: await shown(by), at, text: await shown(text) }))) }]),
-        ...(text === '' && files.length + before.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name) })))),
+        ...(text === '' && files.length + before.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name), isDrawn: false })))),
       ]
       messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
       const state = stateOf(turn)
@@ -624,7 +624,7 @@ export class Conversations {
         parts: [
           ...did,
           ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title })))), ...(written.held ? [{ kind: 'held' as const, ...(await heldPart(written.held, shown, placeOf)) }] : [])] : []),
-          ...(await Promise.all(made.filter(({ runId }) => runId === turn.runId).map(async ({ id, name, type, size }): Promise<MessagePart> => ({ kind: 'file', id, name: await shown(name), type, size })))),
+          ...(await Promise.all(made.filter(({ runId }) => runId === turn.runId).map(async ({ id, name, type, size, drawn }): Promise<MessagePart> => ({ kind: 'file', id, name: await shown(name), type, size, isDrawn: drawn !== null })))),
         ],
       })
     }

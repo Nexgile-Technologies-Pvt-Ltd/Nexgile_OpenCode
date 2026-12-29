@@ -1,15 +1,18 @@
 /**
- * Websites that a knowledge base reads (KBS-6, #1999), in two places: the page of the Console says at once what cannot be, and has the words for each group and each reason, and
- * the Runtime decides. The rules of the Runtime are asked themselves. The Console imports only types of the Runtime, so this test stands here.
+ * What a knowledge base reads by itself (KBS-6, #1999, and KBS-8, #2001), in two places: the page of the Console says at once what cannot be, and has the words for each group and
+ * each reason, and the Runtime decides. The rules of the Runtime are asked themselves. The Console imports only types of the Runtime, so this test stands here.
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  addressIn, cronOf, DAYS, givenOf, GROUP_TONES, GROUPS, LIMITS, newSource, PAGE_WHYS as WORDS, READING_WHYS as READING_WORDS, REPEATS, takenOf, USUAL, type WrittenSource, writtenOf, wrongSource,
+  addressIn, cronOf, DAYS, FILE_WHYS, givenOf, GROUP_TONES, groupName, GROUPS, LIMITS, newSource, PAGE_WHYS as WORDS, PROBLEM_WHYS as PROBLEM_WORDS, READING_WHYS as READING_WORDS, REPEATS, SYSTEM_ENDED, takenOf, USUAL, type WrittenSource, writtenOf, wrongSource,
 } from '../../apps/agent-console/src/knowledge/sources.ts'
+import { CLOSED_WHYS as CLOSED_WORDS, movedTo, nameOfPlace } from '../../apps/agent-console/src/knowledge/document-systems.ts'
+import { SYSTEMS } from '../../apps/agent-console/src/knowledge/systems.ts'
 import { textsOf } from '../../apps/agent-console/src/i18n/all.ts'
 import { cronProblem } from '../../packages/agent-spec/src/schema/index.ts'
 import {
-  DEEPEST, isPattern, MOST_PAGES, MOST_PATTERNS, MOST_SOURCES, MOST_STARTS, PAGE_GROUPS, PAGE_WHYS, pageAddress, READING_WHYS, USUAL_REPEAT, USUAL_WEBSITE,
+  aboutSystem, CLOSED_WHYS, DEEPEST, isPattern, MOST_PAGES, MOST_PATTERNS, MOST_SOURCES, MOST_STARTS, PAGE_GROUPS, PAGE_WHYS, pageAddress, PROBLEM_WHYS, READING_WHYS, SYSTEM_NAMES, titleOfPlace, USUAL_REPEAT, USUAL_WEBSITE, usualRepeat,
+  whyOfPage, whyOfReading,
 } from '../../packages/agent-runtime/src/knowledge-sources/index.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -38,6 +41,34 @@ test('the page has a word for each group, and a sentence for each reason, in bot
   for (const { t } of [en, de]) {
     const said = [...GROUPS.map((group) => t(`bases.sources.group.${group}`)), ...Object.values(WORDS).map((key) => t(key)), ...Object.values(READING_WORDS).map((key) => t(key))]
     expect([said.filter((one) => one === '' || one.startsWith('bases.')), new Set(said).size]).toEqual([[], said.length])
+  }
+})
+
+test('the page knows each document system as the Runtime does', () => {
+  expect(Object.keys(SYSTEMS).toSorted()).toEqual([...SYSTEM_NAMES].toSorted())
+  for (const name of SYSTEM_NAMES) expect([name, SYSTEMS[name].title, SYSTEMS[name].hasRights, SYSTEMS[name].repeats]).toEqual([name, aboutSystem(name).title, aboutSystem(name).hasRights, usualRepeat(name)])
+})
+
+test('a source without a name of its own is called like its place on both sides, and goes on so with another place', () => {
+  const long = '📎'.repeat(150)
+  for (const names of [['IT Service'], ['IT Service', 'Documents', 'Guides'], [long, long], ['Straße ', ' مرحبا'], ['a', '<b>b</b>']]) expect(nameOfPlace(names)).toBe(titleOfPlace({ names }, LIMITS.title))
+  const [old, next] = [{ id: '1', names: ['IT Service', 'Documents', 'Guides'] }, { id: '2', names: ['IT Service', 'Documents'] }]
+  expect(movedTo({ place: old, title: titleOfPlace(old, LIMITS.title) }, next)).toEqual({ place: next, title: 'IT Service / Documents' })
+  // one that somebody gave stays, and so does an empty one, which the Runtime fills
+  expect([movedTo({ place: old, title: 'Our guides' }, next), movedTo({ place: old, title: '' }, next), movedTo({ place: null, title: '' }, next)]).toEqual([{ place: next }, { place: next }, { place: next }])
+})
+
+test('the page has a sentence for each reason of a document system, and another one than for a website just where the Runtime has one', () => {
+  expect(Object.keys(PROBLEM_WORDS).toSorted()).toEqual([...PROBLEM_WHYS].toSorted())
+  expect(Object.keys(CLOSED_WORDS).toSorted()).toEqual([...CLOSED_WHYS].toSorted())
+  const name = 'google_drive:1a2B'
+  expect(Object.keys(FILE_WHYS).toSorted()).toEqual(PAGE_WHYS.filter((why) => whyOfPage(why, name) !== whyOfPage(why)).toSorted())
+  const said = (kind: string, why: string) => whyOfReading({ kind, why, aboutWhy: null })
+  expect(Object.keys(SYSTEM_ENDED).toSorted()).toEqual(READING_WHYS.filter((why) => said('google_drive', why) !== said('website', why)).toSorted())
+  for (const { t } of [en, de]) {
+    const all = [...Object.values(PROBLEM_WORDS), ...Object.values(CLOSED_WORDS), ...Object.values(SYSTEM_ENDED), ...Object.values(FILE_WHYS).filter((key) => key.includes('.there.'))].map((key) => t(key))
+    expect([all.filter((one) => one === '' || one.startsWith('bases.')), new Set(all).size]).toEqual([[], all.length])
+    expect(new Set(GROUPS.map((group) => groupName({ t }, group, true))).size).toBe(GROUPS.length)
   }
 })
 

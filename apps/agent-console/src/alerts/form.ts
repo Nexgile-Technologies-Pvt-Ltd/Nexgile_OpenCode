@@ -70,9 +70,9 @@ export interface AlertDraft {
 
 /** The numbers that are proposed: those of the Runtime (`ALERT_NUMBERS`), and a test holds the two together. */
 export const NUMBERS = {
-  failed: { percent: 5, atLeast: 3, withinMinutes: 60 }, slowSeconds: 30, budgetPercent: 80, scoreUnder: 4, connectionMinutes: 10, approvalMinutes: 1440, scheduleMinutes: 15, queue: { runs: 100, minutes: 15 }, endsInDays: 14, unknownActionMinutes: 10,
+  failed: { percent: 5, atLeast: 3, withinMinutes: 60 }, slowSeconds: 30, budgetPercent: 80, scoreUnder: 4, connectionMinutes: 10, modelMinutes: 5, approvalMinutes: 1440, scheduleMinutes: 15, queue: { runs: 100, minutes: 15 }, endsInDays: 14, unknownActionMinutes: 10,
 } as const
-const LASTS: Partial<Record<Kind, number>> = { connection_away: NUMBERS.connectionMinutes, approval_waits: NUMBERS.approvalMinutes, schedule_late: NUMBERS.scheduleMinutes, action_unknown: NUMBERS.unknownActionMinutes, queue_long: NUMBERS.queue.minutes }
+const LASTS: Partial<Record<Kind, number>> = { connection_away: NUMBERS.connectionMinutes, model_away: NUMBERS.modelMinutes, approval_waits: NUMBERS.approvalMinutes, schedule_late: NUMBERS.scheduleMinutes, action_unknown: NUMBERS.unknownActionMinutes, queue_long: NUMBERS.queue.minutes }
 /** Of the select below "Repeat", in minutes. */
 export const AGAIN = ['', '30', '60', '240', '720', '1440', '10080'] as const
 
@@ -218,6 +218,7 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     case 'approval_waits': return { kind, ...(draft.role.trim() && { role: draft.role.trim() }) }
     case 'queue_long': return { kind, runs: read('runs', draft.runs, { from: 1, to: 1_000_000, isWhole: true }) }
     case 'ends_soon': return { kind, days: read('days', draft.days, { from: 1, to: NUMBERS.endsInDays, isWhole: true }) }
+    case 'model_away':
     case 'schedule_late':
     case 'action_unknown': return { kind }
   }
@@ -268,7 +269,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 }
 
 const NAMES: Readonly<Record<Kind, string>> = {
-  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', connection_away: 'connection-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
+  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
   action_unknown: 'action-unknown',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */

@@ -115,6 +115,7 @@ import { writtenOf } from './written-documents'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
 import { ModelPicker } from './ModelPicker'
+import { NothingWritten } from './NothingWritten'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -873,6 +874,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {problem && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
+      {!streaming && !!message.nothingWritten && <NothingWritten messageId={message.id} tries={message.nothingWritten} hasSteps={!!props.progress} />}
       {again && (
         <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onAskAgain?.(again)} data-answer-ask-again="">
           {t('specs.agent.chat.askAgain')}

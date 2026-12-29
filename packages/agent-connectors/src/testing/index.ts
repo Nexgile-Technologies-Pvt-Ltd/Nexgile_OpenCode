@@ -8,10 +8,11 @@ import type { FileExample, RunName, SentExample } from '../schema/index.ts'
 
 export { attemptOf } from './attempt.ts'
 
-type Run = Partial<Record<RunName, string | null>>
+/** `address` and `secret`: what a function in `event.renew` tells the system, where its events go and what each of them has to bring. */
+type Run = Partial<Record<RunName | 'address' | 'secret', string | null>>
 
 /** The example with the values that this test takes for `${run.…}`. */
-export const withRun = <T>(example: T, run: Run): T => JSON.parse(JSON.stringify(example).replace(/\$\{run\.(\w+)\}/g, (whole, name: string) => { const value = run[name as RunName]; return typeof value === 'string' ? JSON.stringify(value).slice(1, -1) : whole })) as T
+export const withRun = <T>(example: T, run: Run): T => JSON.parse(JSON.stringify(example).replace(/\$\{run\.(\w+)\}/g, (whole, name: string) => { const value = run[name as keyof Run]; return typeof value === 'string' ? JSON.stringify(value).slice(1, -1) : whole })) as T
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
 const sorted = (value: unknown): unknown =>

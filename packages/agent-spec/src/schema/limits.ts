@@ -19,7 +19,7 @@ export const PACKAGE_LIMITS = {
 
   agents: 50,
   workflows: 100,
-  /** Objects, links, reads, rules, actions and numbers, each. */
+  /** Objects, links, reads, rules, actions, numbers and examples, each. */
   entries: 1_000,
   policies: 500,
   /** Characters of one policy file. */
@@ -61,6 +61,9 @@ export const PACKAGE_LIMITS = {
   valueWords: 100,
   wordValues: 100,
   roleRows: 50,
+  /** An example of a right answer: the characters of its question, and how many other wordings it has. */
+  exampleQuestion: 2_000,
+  exampleWordings: 10,
   /** Characters of the unit of a number. */
   unit: 40,
   /** What one read of the facts gives, and how many links it goes from one thing to another. */

@@ -370,6 +370,29 @@ test('when nobody can try it, the page says what is missing: a Studio, its order
   await expect(tries(page).getByRole('combobox', { name: 'Which agent answers' }).getByRole('option')).toHaveText(['Books refunds, Bookings'])
 })
 
+test('tests that somebody started from the page stand beside the others, by agent; those of which only the sum is known never say that an agent was not tested', async ({ context, bench }) => {
+  const at = '2026-12-29T04:31:33.000Z'
+  const numbers = { tests: 6, right: 6, runs: 18, costUsd: 0.0021, ms: 5600 }
+  const [reader, writer] = [{ id: 'reader', title: 'Reads letters' }, { id: 'writer', title: 'Answers letters' }]
+  const result = { version: null, role: 'main', as: 'role', at, package: 'letters', title: 'Letters', release: null, releaseVersion: '1.2.0', isActive: false }
+  const said: Record<string, object[]> = {
+    large: [{ ...result, numbers, agents: [{ ...reader, numbers: { ...numbers, tests: 4, right: 3 } }, { ...writer, numbers: { ...numbers, tests: 2, right: 2 } }] }],
+    medium: [{ ...result, numbers: { ...numbers, runs: null, costUsd: null, ms: null }, agents: [] }],
+    small: [{ ...result, numbers, agents: [{ ...reader, numbers }] }],
+  }
+  await context.route('**/api/v1/areas/marquee/models/catalogue', async (route) => {
+    const answer = await route.fetch()
+    const all = (await answer.json()) as Answer<'models.catalogue'>
+    await route.fulfill({ response: answer, json: { ...all, models: all.models.map((one) => ({ ...one, results: said[one.model] ?? [] })) } })
+  })
+  const { page } = await open(bench, context, 'marquee', { path: compare(LARGE, MEDIUM, SMALL) })
+  const cells = (name: RegExp) => main(page).getByRole('table').getByRole('row', { name }).getByRole('cell')
+  await expect(cells(/^Your tests: Letters/)).toHaveText([/100% 6 of 6 right\s*USD\s0\.0021 a case/, /100% 6 of 6 right$/, /100%/])
+  await expect(cells(/^Reads letters/)).toHaveText([/75% 3 of 4 right/, /Not known$/, /100%/])
+  await expect(cells(/^Answers letters/)).toHaveText([/100% 2 of 2 right/, /Not known$/, /Not run$/])
+  await expectAccessible(page)
+})
+
 test('a slow answer, none at all, and one that fails: the page waits, says so, and one press tries it again', async ({ context, bench }) => {
   let how: 'slow' | 'gone' | 500 | 'well' = 'slow'
   await context.route('**/api/v1/areas/trellis/models/catalogue', async (route) => {

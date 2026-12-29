@@ -27,6 +27,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { loadOrgPeople } from '../org-people'
 import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMyExpertQuestions } from '../expert-interviews/MyExpertQuestions'
 import { HandbookOfCheck } from '../old-specs/RuleHandbook'
@@ -200,7 +201,10 @@ function MyAnswers({ client, org, project, place, version, onChange }: { client:
 }
 
 type Show = 'waiting' | 'answered'
-const showNow = (): Show => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('show') === 'answered' ? 'answered' : 'waiting')
+/** What the page shows, and whether the rules come before the questions to an expert. */
+interface Shown { show: Show; rulesFirst: boolean }
+const shownIn = (search: string): Shown => ({ show: new URLSearchParams(search).get('show') === 'answered' ? 'answered' : 'waiting', rulesFirst: asksForRulesFirst(search) })
+const searchOfShown = ({ show, rulesFirst }: Shown): string => (show === 'answered' ? '?show=answered' : rulesFirst ? '?first=rules' : '')
 
 /** What a screen reader hears after an answer was stored, or came back. */
 function saidOf(queue: Queue, t: ReturnType<typeof useTranslation>['t']): string {
@@ -214,7 +218,9 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const writing = useRef(false)
   const isWriting = useCallback(() => writing.current, [])
   const { status, queue, answer, reopen, keep, reload } = useRuleQueue(client, org.orgId, project.id, isWriting)
-  const [show, setShow] = useState<Show>(showNow)
+  const [{ show, rulesFirst }, setShown] = useInAddress(shownIn, searchOfShown)
+  const setShow = (next: Show) => setShown((now) => ({ ...now, show: next }))
+  const setRulesFirst = (next: boolean) => setShown((now) => ({ ...now, rulesFirst: next }))
   const [keysOn, setKeysOn] = useState(keysAreOn)
   const [people, setPeople] = useState<PeopleLoad | null>(null)
   const emptyHeading = useRef<HTMLHeadingElement>(null)
@@ -226,7 +232,6 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const asking = useFlag('specs.expert_interviews', org.orgId)
   const my = useMyExpertQuestions({ client, org, project, on: asking })
   const mine = my.state.status === 'ready' ? my.state.data : null
-  const [rulesFirst, setRulesFirst] = useState(() => typeof window !== 'undefined' && asksForRulesFirst(window.location.search))
   // once somebody was asked here, the last answer is followed by a word of thanks
   const wasAsked = useRef(false)
   if (mine && asksNow(mine)) wasAsked.current = true
@@ -234,10 +239,6 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [check] = queue.items
   const aboutQuestions = show === 'waiting' && mine !== null && !rulesFirst && (asksNow(mine) || mine.reading || (wasAsked.current && !check))
 
-  useEffect(() => {
-    const url = `${window.location.pathname}${show === 'answered' ? '?show=answered' : rulesFirst ? '?first=rules' : ''}`
-    if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', url)
-  }, [show, rulesFirst])
   const needPeople = useCallback(() => {
     setPeople((now) => {
       if (now && now.status !== 'error') return now

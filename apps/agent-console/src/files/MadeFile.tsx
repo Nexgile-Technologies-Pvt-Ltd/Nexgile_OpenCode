@@ -15,7 +15,7 @@ import { kindName } from './words.ts'
 
 export interface MadeFileProps {
   area: string
-  file: { id: string; name: string; type: string; size: number }
+  file: { id: string; name: string; type: string; size: number; /** A model has drawn it. */ isDrawn?: boolean }
 }
 
 /** What a file is does not change. */
@@ -35,6 +35,7 @@ export function MadeFile({ area, file }: MadeFileProps) {
       <MadeLook area={area} file={file} />
       <figcaption className="text-label not-first:mt-2">
         <FileLink area={area} file={file} /> <span className="text-secondary">{t('made.picture.size', { kind: kindName(t, file.type), size: sizeOf(language, file.size) })}</span>
+        {file.isDrawn && <p>{t('made.picture.byModel')}</p>}
       </figcaption>
       {WITH_PAGES.includes(wordOfType(file.type)) && (
         <div className="mt-2">
@@ -53,17 +54,17 @@ export function MadeFile({ area, file }: MadeFileProps) {
 /** What of it can be seen. Of a text or a program: nothing. */
 export function MadeLook({ area, file }: MadeFileProps) {
   const word = wordOfType(file.type)
-  return word === 'picture' ? <Picture area={area} file={file} /> : word === 'csv' || word === 'excel' ? <TableLook area={area} file={file} /> : null
+  return word === 'picture' ? <Picture area={area} file={file} isOfModel={file.isDrawn === true} /> : word === 'csv' || word === 'excel' ? <TableLook area={area} file={file} /> : null
 }
 
 /** The Runtime draws it once more, so nothing that hides in the file comes to the browser. */
-function Picture({ area, file: { id, name } }: MadeFileProps) {
+export function Picture({ area, file: { id, name }, isOfModel }: { area: string; file: Pick<MadeFileProps['file'], 'id' | 'name'>; isOfModel: boolean }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const [isLost, setLost] = useState(false)
   if (isLost) return <p className="text-label text-secondary">{t('made.picture.lost')}</p>
   // the paper of a chart is white, also where the page is dark
-  return <img src={address.base + addressOf('files.page_picture', { area, file: id, page: 1 })} alt={t('made.picture.alt', { name: visible(name) })} loading="lazy" onError={() => setLost(true)} className="max-h-96 min-h-24 max-w-full rounded-md bg-white object-contain" />
+  return <img src={address.base + addressOf('files.page_picture', { area, file: id, page: 1 })} alt={t(isOfModel ? 'made.picture.byModel.alt' : 'made.picture.alt', { name: visible(name) })} loading="lazy" onError={() => setLost(true)} className="max-h-96 min-h-24 max-w-full rounded-md bg-white object-contain" />
 }
 
 export function TableLook({ area, file: { id, name } }: { area: string; file: Pick<MadeFileProps['file'], 'id' | 'name'> }) {

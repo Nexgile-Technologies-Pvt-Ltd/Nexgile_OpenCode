@@ -51,6 +51,8 @@ export interface StudioLinkOptions {
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
+  /** The address of the Console. Null: the settings do not let Studio know it. */
+  console?: string | null
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
@@ -436,7 +438,7 @@ export class StudioLink {
 
   /** Tells of every area what waits there for people and what is left of its budget, and what the settings keep back. A Studio that is older than this message is asked again after an hour. */
   async tellNow(): Promise<void> {
-    const { clock, areas, store, budgetOf, say } = this.options
+    const { clock, areas, store, budgetOf, console, say } = this.options
     const now = clock.now().getTime()
     if (Math.abs(now - this.now.unknownAt) < SAY_AGAIN_MS) return
     const link = await this.open()
@@ -447,11 +449,11 @@ export class StudioLink {
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({ id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null })
     }
-    const text = JSON.stringify([link.row.publicKey, told])
+    const text = JSON.stringify([link.row.publicKey, told, console])
     // a budget of a unit can come at any time, and then it counts the cost that is kept back
     if (this.now.told?.text === text && Math.abs(now - this.now.told.at) < (this.keptBack.has('cost') ? TELL_EVERY_MS : TELL_AGENTS_AGAIN_MS)) return
     try {
-      const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told }, this.over.signal)
+      const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told, ...(console && { console }) }, this.over.signal)
       this.now.told = { text, at: now }
       const counts = this.keptBack.has('cost') && costCounts
       if (counts && !this.now.costCounts) say({ event: 'studio_cost_counts' })

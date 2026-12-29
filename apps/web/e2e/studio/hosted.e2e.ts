@@ -583,6 +583,7 @@ test('the second person is asked as always, then an editor sends it, a Viewer lo
     // two people press at the same moment: it is sent once, and there is one trial
     await editors.reload()
     await page.goto(path)
+    for (const theirs of [editors, page]) await expect(tryIt(theirs)).toBeVisible()
     await Promise.all([tryIt(editors).click(), tryIt(page).click()])
     for (const theirs of [editors, page]) await expect(way(theirs)).toHaveAttribute('data-way-of', asked.id)
     await expect(wayStep(editors, 'signed')).toContainText('Approved by Olivia Owner')
@@ -592,7 +593,13 @@ test('the second person is asked as always, then an editor sends it, a Viewer lo
     // the Viewer sees how far it is, and has nothing to press
     await viewers.goto(trialPath(org))
     await expect(way(viewers)).toHaveAttribute('data-way-of', asked.id)
+    await expect(way(viewers)).toHaveAttribute('data-way-state', 'active', { timeout: MADE_MS })
     await expect(way(viewers).locator('button, [data-way]')).toHaveCount(0)
+    // the test cases of this project know a field that the made-up accounting does not have: it works all the same, and the page says what that means
+    await expect(wayStep(viewers, 'systems')).toHaveAttribute('data-how', 'done')
+    await expect(wayStep(viewers, 'systems')).toContainText(en('studio.trial.way.systems.ownData_one', { names: 'Ledgerly, the finance system' }))
+    await expect(wayStep(viewers, 'ready')).toHaveAttribute('data-how', 'done')
+    await expect(wayStep(viewers, 'ready')).toContainText(en('studio.trial.whoOpens'))
     await viewers.goto(path)
     await expect(offered(viewers).locator('[data-try-sent]')).toBeVisible()
     await expect(tryIt(viewers)).toHaveCount(0)
@@ -610,7 +617,7 @@ const PLAN: StudioTrialPlan = {
 /** A release as the service would tell of it in a trial. */
 const sentOf = (releaseId: string, projectId: string, over: Partial<StudioTrialRelease> = {}): StudioTrialRelease => ({
   projectId, projectTitle: 'Refund a customer', releaseId, package: 'refund', version: '1.0.0', forTests: false, approvedBy: { id: READY.askedBy!.id, name: 'Olivia Owner' }, isTakenBack: false, askedBy: READY.askedBy, askedAt: at(-1),
-  state: 'active', problem: null, said: null, activeAt: at(0), isReplaced: false, answered: ['ledgerly'], plan: PLAN, ...over,
+  state: 'active', problem: null, said: null, activeAt: at(0), isReplaced: false, answered: ['ledgerly'], ownData: [], plan: PLAN, ...over,
 })
 
 test('at a release: what a trial makes up and leaves out, one that sleeps or is at its limit, and what no trial has', async ({ page, org, addMember, consoleGuard }) => {
@@ -624,6 +631,11 @@ test('at a release: what a trial makes up and leaves out, one that sleeps or is 
     if (broken) return route.fulfill({ status: 500, json: { error: { code: 'internal_error', message: 'x', requestId: 'req_e2e' } } })
     return route.request().method() === 'GET' ? route.fulfill({ json: now }) : route.fallback()
   })
+  // before one asks for a release: no Runtime is connected, and here is where it can be tried all the same
+  await page.goto(releasesPath(org, project))
+  const place = page.locator('[data-release-places="0"]')
+  await expect(place.locator('[data-place-trial]')).toHaveText(en('studio.releases.need.place.trial'))
+  await expectNoSeriousViolations(page)
   await page.goto(releasesPath(org, project, { release: id }))
   const part = offered(page)
   await expect(part.locator('[data-try-made-up]')).toHaveText('Made up there: Ledgerly. Nothing goes to your real system.')
@@ -702,6 +714,9 @@ test('at a release: what a trial makes up and leaves out, one that sleeps or is 
   await page.reload()
   await expect(page.locator('[data-release-file]')).toBeVisible()
   await expect(part).toHaveCount(0)
+  await page.goto(releasesPath(org, project))
+  await expect(place).toBeVisible()
+  await expect(place.locator('[data-place-trial]')).toHaveCount(0)
   await expect(platformClient(page.request).call('studio.trial.send', { params: { orgId: org.id, projectId: project.id, releaseId: id }, body: {} })).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
 })
 

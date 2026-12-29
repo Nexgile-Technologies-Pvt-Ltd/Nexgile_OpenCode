@@ -30,6 +30,12 @@ export function fileState(t: Translate, file: KnowledgeFile, locale: string): Pa
   return { label: going ? t(going.key, going.values) : t(statusWords(file.status).key), tone: 'neutral' }
 }
 
+/** The line where its text will stand. A recording or a scan of many pages is no matter of a moment: the state beside its name says how far it is. */
+export function readingLine(file: Pick<KnowledgeFile, 'status' | 'contentType' | 'reading' | 'recording'>): string {
+  if (file.status === 'uploading') return 'specs.knowledge.page.arriving'
+  return recordingStatus(file) || readingWords(file) ? 'specs.knowledge.page.readingLong' : 'specs.knowledge.page.reading'
+}
+
 /** When its version of now came, or when a note was last written. */
 export const changedAt = (file: Pick<KnowledgeFile, 'documentId' | 'added' | 'updatedAt'>, locale: string): string => formatShortDateTime(file.documentId === null ? (file.added?.at ?? file.updatedAt) : file.updatedAt, locale) ?? ''
 

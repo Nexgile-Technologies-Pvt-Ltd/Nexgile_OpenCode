@@ -22,6 +22,7 @@ import type { LibrarySkillDetail, LibrarySkillVersion, OrgRole, Workspace } from
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import NotFoundPage from '../../shell/NotFoundPage'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -441,10 +442,11 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
     )
   }
   if (state.status === 'error') {
+    if (state.problem.gone) return <NotFoundPage />
     return (
       <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 py-8">
-        <ShellLink href={skillsLibraryPath(org.slug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.skillsLibrary.title')}</ShellLink>
-        <SpecsProblemNotice problem={state.problem} onRetry={state.problem.gone ? undefined : () => void load()} />
+        <h1 className="text-title font-semibold"><ShellLink href={skillsLibraryPath(org.slug)} className="underline-offset-4 hover:underline">{t('specs.skillsLibrary.title')}</ShellLink></h1>
+        <SpecsProblemNotice problem={state.problem} onRetry={() => void load()} />
       </div>
     )
   }

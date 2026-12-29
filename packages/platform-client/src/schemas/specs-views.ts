@@ -197,8 +197,13 @@ export const UpdateWorkItemPhaseBody = z
     startDate: WorkItemDate.nullable().optional(),
     targetDate: WorkItemDate.nullable().optional(),
     note: PhaseNote.nullable().optional(),
+    /**
+     * What stood in the fields that change, as far as the sender knows. When somebody else changed one of them since, nothing changes: 409
+     * `version_conflict`, `details` with the `name`, `startDate`, `targetDate` and `note` as they are now.
+     */
+    was: z.strictObject({ name: z.string(), startDate: z.string().nullable(), targetDate: z.string().nullable(), note: z.string().nullable() }).partial().optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+  .refine((b) => Object.keys(b).some((field) => field !== 'was'), { message: 'must change at least one field' })
   .refine(datesInOrder, DATES_MESSAGE)
 export type UpdateWorkItemPhaseBody = z.input<typeof UpdateWorkItemPhaseBody>
 

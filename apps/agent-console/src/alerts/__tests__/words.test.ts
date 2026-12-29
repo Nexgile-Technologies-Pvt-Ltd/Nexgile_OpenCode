@@ -36,6 +36,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'score', under: 4 }))).toEqual(['The score of an agent falls under 4.0', 'Die Wertung eines Agenten fällt unter 4,0'])
   expect(both(rule({ kind: 'connection_away' }, { forMinutes: 10 }))).toEqual(['A connection does not answer | for 10 minutes', 'Eine Verbindung antwortet nicht | 10 Minuten lang'])
   expect(both(rule({ kind: 'connection_away', connection: 'orders-old' }, { forMinutes: 10 }))[0]).toBe('orders-old does not answer | for 10 minutes')
+  expect(both(rule({ kind: 'model_away' }, { forMinutes: 5 }))).toEqual(['A model does not answer | for 5 minutes', 'Ein Modell antwortet nicht | 5 Minuten lang'])
   expect(both(rule({ kind: 'approval_waits' }, { forMinutes: 1440 }))).toEqual(['An approval waits | longer than 1 day', 'Eine Genehmigung wartet | länger als 1 Tag'])
   expect(both(rule({ kind: 'approval_waits', role: 'approver' }, { forMinutes: 90 }))[0]).toBe('An approval for Approver waits | longer than 1 hour 30 minutes')
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15 }))).toEqual(['A schedule did not start its run | 15 minutes late', 'Ein Zeitplan hat seinen Lauf nicht gestartet | 15 Minuten zu spät'])
@@ -77,6 +78,11 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3.8, judged: 40 }))).toEqual(['Agent clerk of refunds: the score is 3.8', 'Agent clerk von refunds: Die Wertung ist 3,8'])
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: false }))[0]).toBe('orders-old does not answer')
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: true }))[0]).toBe('orders-old does not take our sign-in')
+  const ofModel = (reason: string) => say(told({ kind: 'model_away' }, { connection: 'main', model: 'large' }, { reason }))
+  expect(['away', 'slow', 'limit', 'refused', 'gone', 'a word of a later version'].map((reason) => ofModel(reason)[0])).toEqual([
+    'large does not answer', 'large is too slow', 'large takes no more requests for now', 'large does not take our key', 'large is not there any more', 'large does not answer',
+  ])
+  expect(ofModel('refused')[1]).toBe('large nimmt unseren Schlüssel nicht an')
   expect(say(told({ kind: 'approval_waits' }, { role: 'finance-lead' }, { waiting: 1, oldest: '2026-12-27T07:41:00Z' }))[0]).toBe('1 approval for finance-lead waits')
   expect(say(told({ kind: 'schedule_late' }, { schedule: 'nightly' }, { due: '2026-12-28T07:00:00Z' }))[0]).toBe('The schedule nightly did not start its run')
   expect(say(told({ kind: 'queue_long', runs: 100 }, {}, { runs: 1240 }))).toEqual(['1,240 runs wait for their turn', '1.240 Läufe warten, bis sie an der Reihe sind'])
@@ -130,6 +136,7 @@ test('where somebody looks after it', () => {
   const place = (one: Told) => placeOf(one)?.parts.join('/')
   expect(place(told({ kind: 'connection_away' }, { connection: 'orders' }, {}))).toBe('connections/all/orders')
   expect(place(told({ kind: 'connection_away' }, { several: 'yes' }, {}))).toBe('connections')
+  expect(place(told({ kind: 'model_away' }, { connection: 'main', model: 'large' }, {}))).toBe('problems')
   expect(place(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, {}))).toBe('quality/refunds/clerk')
   expect(place(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, {}))).toBe('cost/budgets')
 })

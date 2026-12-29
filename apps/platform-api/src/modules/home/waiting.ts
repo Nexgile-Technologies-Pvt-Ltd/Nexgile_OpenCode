@@ -8,7 +8,7 @@ import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type WORK_ITEM_
 import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { effectiveRole, findLiveProject, viewableProjectCondition } from '../../specs/authz.ts'
+import { effectiveRole, findLiveProject, readOnlyRow, viewableProjectCondition } from '../../specs/authz.ts'
 import { deputiesNow } from '../../specs/deputies/store.ts'
 import { approvalsFor, automationCallsFor, commentsFor, questionSetsFor } from '../../specs/home-lists.ts'
 import { questionSetsOn } from '../../specs/question-sets/flag.ts'
@@ -97,7 +97,7 @@ async function inProjects(tx: OrgTx, deps: HomeDeps, person: HomePerson, now: Da
           select 1 from automation_pending_calls c join automation_runs r on r.org_id = c.org_id and r.id = c.run_id join automations a on a.org_id = r.org_id and a.id = r.automation_id
           where c.org_id = p.org_id and a.project_id = p.id and c.status = 'pending' and c.expires_at > ${now}) as calls
       from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-      where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, person.role)}
+      where p.org_id = ${tx.orgId} and p.archived_at is null and not ${readOnlyRow(tx)} and ${viewableProjectCondition(tx, person.role)}
     ) found
     where approvals or comments or questions or calls
     order by updated_at desc, id
@@ -164,7 +164,11 @@ interface RunRow {
   at: Date
 }
 
-/** Tasks that the person gave to an agent in the cloud: one that asks them something, and one whose pull request is still open. */
+/**
+ * Tasks that the person gave to an agent in the cloud: one that asks them something, and one whose pull request is still open. The
+ * link of the item knows the address of today, the run the one of the day it ended: a repository that was renamed or moved since
+ * has another one, and the number is the same.
+ */
 async function runsAndPullRequests(tx: OrgTx, person: HomePerson, now: Date) {
   const rows = await tx.named('home.runs_waiting')<RunRow>`
     select r.id, r.status, left(coalesce(r.story_title, w.title, r.task_title, ''), 300) as title, p.key as "projectKey", left(p.name, 200) as "projectName", w.number,
@@ -176,7 +180,9 @@ async function runsAndPullRequests(tx: OrgTx, person: HomePerson, now: Date) {
     left join work_items w on w.org_id = r.org_id and w.id = r.work_item_id
     left join lateral (
       select k.ref from work_item_links k
-      where k.org_id = r.org_id and k.item_id = r.work_item_id and k.kind = 'pull_request' and k.unlinked_at is null and k.ref ->> 'url' = r.pr_url
+      where k.org_id = r.org_id and k.item_id = r.work_item_id and k.kind = 'pull_request' and k.unlinked_at is null
+        and (k.ref ->> 'url' = r.pr_url or k.ref ->> 'number' = substring(r.pr_url from '/([1-9][0-9]*)/?$'))
+      order by (k.ref ->> 'url' = r.pr_url) desc
       limit 1
     ) l on true
     where r.org_id = ${tx.orgId} and r.requested_by = ${person.userId} and ${viewableProjectCondition(tx, person.role)}

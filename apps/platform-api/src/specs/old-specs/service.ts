@@ -130,9 +130,10 @@ const rulesJson = (rules: Rules): OldSpecPlan['rules'] =>
 /** The numbers of a plan for the page of its old system (OLD-1): those of its own page, and what is counted of its differences. `read`: the rules of the project with their code. */
 export async function comparisonNumbers(tx: OrgTx, plan: PlanRow, viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date, read?: () => Promise<readonly RuleWithCode[]>): Promise<Pick<OldSystemNumbers<'compare'>, 'files' | 'compared' | 'rules' | 'same'> & { kinds: OldSpecKindCounts }> {
   const rows = await readFiles(tx, plan.id)
-  const rules = rulesJson(await rulesOf(tx, plan, rows, viewer, at, read))
+  const known = await rulesOf(tx, plan, rows, viewer, at, read)
+  const rules = rulesJson(known)
   const { all, same } = await differencesOf(tx, plan, at)
-  return { files: rows.filter((r) => r.state !== 'left_out').length, compared: rows.filter((r) => r.state === 'done').length, rules: rules && { all: rules.all, looked: rules.looked }, kinds: countKinds(all), same }
+  return { files: rows.filter((r) => r.state !== 'left_out').length, compared: rows.filter((r) => r.state === 'done').length, rules: rules && { all: rules.all, looked: rules.looked, left: rulesLeft(known!) }, kinds: countKinds(all), same }
 }
 
 /** Whether a start has something to do: files or rules that wait or failed, or files that are new or have other words. */

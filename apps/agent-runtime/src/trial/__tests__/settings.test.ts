@@ -55,6 +55,10 @@ test('what a release needs is there without anybody who sets it up: its key, its
   // a role of a model that the platform does not know is done by the usual one, and one that it knows keeps its own
   const { [TRIAL_AREA]: models } = JSON.parse(trialSettings(PLACE, holds)).models.areas
   expect([models.careful.model, models.main.model, models.small.model]).toEqual(['claude-sonnet-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'])
+  // a reserve that is the usual one would be no reserve, and the Runtime would not start with it
+  const reserve = (of: string) => parseSettings(trialSettings({ ...PLACE, models: of }, { ...holds, models: ['main', 'reserve'] }), { folder: '/data/trial', env }).models.areas[TRIAL_AREA]!.reserve
+  expect(reserve('main=claude-sonnet-5-6:2:10')).toBeUndefined()
+  expect(reserve('main=claude-sonnet-5-6:2:10,reserve=claude-opus-5-6:4:20')).toMatchObject({ model: 'claude-opus-5-6' })
 })
 
 test('no package makes anybody administrator or operator by what it calls its roles', () => {

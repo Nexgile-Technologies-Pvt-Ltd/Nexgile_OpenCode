@@ -2,9 +2,8 @@
  * **Rename** and **Delete** on the page of a spec and of a product, steering or system design document (SPC-01,
  * SPC-08): the same routes the project agent's proposals use (AGT-2.2), for a person without the agent. A spec has a
  * title only (its slug is its folder in a repository and never changes); a document also has a name, its file, which an
- * exported document keeps (409 `name_locked`). A deleted spec is listed under the project's specs and can be restored
- * for 30 days ([`DeletedSpecs.tsx`](./DeletedSpecs.tsx)); a deleted document cannot be brought back, and its name
- * stays taken for 30 days. The buttons show only to those whose role allows them; the server checks again. On a page with the
+ * exported document keeps (409 `name_locked`). Both can be restored for 30 days from the list at the end of the page
+ * Requirements ([`DeletedSpecs.tsx`](./DeletedSpecs.tsx)); a document's name stays taken so long. The buttons show only to those whose role allows them; the server checks again. On a page with the
  * menu of a document they are entries of it (PGE-2).
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'

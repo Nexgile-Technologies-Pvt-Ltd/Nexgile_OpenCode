@@ -134,3 +134,10 @@ export function modeOfShortcut(event: Pick<KeyboardEvent, 'code' | 'altKey' | 'c
   for (const mode of SPEC_EDITOR_MODES) if (MODE_SHORTCUTS[mode] === event.code) return mode
   return null
 }
+
+/** Ctrl+S, or Cmd+S on macOS: the letter of the keyboard, and on one of another script the key in its place. */
+export function isSaveShortcut(event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, mac: boolean): boolean {
+  const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+  if (!primary || event.altKey || event.shiftKey) return false
+  return /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() === 's' : event.code === 'KeyS'
+}

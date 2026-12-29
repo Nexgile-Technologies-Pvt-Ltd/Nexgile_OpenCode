@@ -35,7 +35,8 @@
  * - FB-1: an Editor selects a sentence of an item (markup and emoji in it) and quotes it in a theme; types words to quote
  *   in another theme with the keyboard; words that are not in the item and a missing theme are refused under their
  *   fields. The theme's page lists the quote with a link back to the item; the themes list sorts by quotes and by
- *   items; a Viewer reads the quotes without Quote in theme or Remove; Remove on the theme page; axe on both pages.
+ *   items; a Viewer reads the quotes without Quote in theme or Remove; Remove on the theme page; axe on both pages. While the
+ *   browser translates the page, selected words are not taken, and the form says why.
  */
 import type { Page } from '@playwright/test'
 import { isPlatformApiError, type AgentJob, type FeedbackItem, type FeedbackSummary, type Theme, type ThemeProposal, type ThemeVerdictState } from '@nexgile/platform-client'
@@ -48,6 +49,7 @@ import { platformClient } from '../support/platform.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { translate } from '../support/translator.ts'
 import { otherSite } from './support/other-site.ts'
 import { allFeedbackPath, createWorkItemOfTheme, openThemeMore } from './support/feedback-page.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -117,6 +119,22 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   const link = new URL(await owner.locator('[data-form-link]').inputValue())
   expect(link.pathname).toMatch(new RegExp(`^/f/${team.orgId}/[A-Za-z0-9_-]{43}$`))
   await expectNoSeriousViolations(owner)
+  // the button beside the link copies it; where the browser keeps the clipboard to itself, the link is marked and the page says which keys copy it
+  const copy = owner.locator('[data-form-copy]')
+  await owner.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    document.execCommand = () => false
+  })
+  await copy.click()
+  await expect(owner.locator('[data-form-copied="byHand"]')).toHaveText(en('specs.feedback.connect.copy.byHand'))
+  await expect(copy).toHaveText(en('specs.feedback.formSettings.copy'))
+  await expect(owner.locator('[data-form-link]')).toBeFocused()
+  expect(await owner.evaluate(() => window.getSelection()?.toString())).toBe(link.href)
+  await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void ((window as unknown as { __copied?: string }).__copied = text) } }))
+  await copy.click()
+  await expect(copy).toHaveText(en('specs.feedback.formSettings.copied'))
+  await expect(owner.locator('[data-form-copied="yes"]')).toHaveText(en('specs.feedback.formSettings.copied'))
+  expect(await owner.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe(link.href)
 
   // someone signed out
   const outside = await browser.newContext()
@@ -876,6 +894,14 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   await select('title', { part: 0, at: 5 })
   await expect(words).toHaveValue('Hello')
   await words.fill('')
+  // while the browser translates the page, a place in its words is none in the item: nothing is picked, and the form says why
+  const translated = editor.locator('[data-quote-translated]')
+  await expect(translated).toBeEmpty()
+  await editor.evaluate(translate, false)
+  await expect(text).toContainText('«Hello team.»')
+  await editor.evaluate(() => document.getSelection()!.selectAllChildren(document.querySelector('[data-feedback-body] font')!))
+  await expect(translated).toContainText(en('specs.feedback.quotes.translated'))
+  await expect(words).toHaveValue('')
 
   // a second quote in Bulk export from another item, then the themes list by quotes and by items
   const other = await itemOf(team, project.id, 'FB-2')

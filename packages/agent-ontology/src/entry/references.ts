@@ -11,6 +11,8 @@ export const REFERENCES: Readonly<Record<EntryKind, readonly (readonly [field: s
   rule: [],
   link: [['from.object', 'object'], ['to.object', 'object']],
   number: [['object', 'object']],
+  // its query names several of them, by their names in a query
+  example: [],
   read: [['object', 'object']],
   action: [['object', 'object'], ['undo', 'action'], ['check.read', 'read']],
 }

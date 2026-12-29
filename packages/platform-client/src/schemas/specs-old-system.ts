@@ -29,6 +29,8 @@ export const OLD_SYSTEM_LIMITS = {
   languages: 8,
   /** Runs in which rules wait for a person that an answer names. */
   runsNamed: 20,
+  /** Rules of a number that are named one by one. */
+  rulesNamed: 5,
   /** What the steps that start by themselves may cost, in US dollars. */
   autoMinUsd: 1,
   autoMaxUsd: 10_000,
@@ -60,7 +62,7 @@ export const OLD_SYSTEM_REASONS = [
   'areas_failed',
   /** Write: there are rules, and no recovery run wrote them. */
   'without_run',
-  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3); features that no second look has read. */
+  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3), or, in Compare, not looked for in the handbook (OLD-4); features that no second look has read. */
   'rules_to_decide',
   'rules_left',
   'features_left',
@@ -175,6 +177,10 @@ export const OldSystemCheck = step('check', {
       left: Count,
       /** Rules without lines of code, which nobody can check; in no other number here. */
       noCode: Count,
+      /** Rules whose lines of code are named for words they have no longer: nobody checks them until a person says that the lines still fit. In no other number here. */
+      reworded: Count.default(0),
+      /** The first of them. */
+      rewordedFirst: z.array(z.strictObject({ name: z.string().max(64), title: z.string().max(200), anchor: z.string().max(200) })).max(L.rulesNamed).default([]),
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
     })
@@ -196,8 +202,8 @@ export const OldSystemCompare = step('compare', {
   name: z.string().max(400).nullable(),
   files: Count,
   compared: Count,
-  /** The rules of the code that are looked for in the handbook (OLD-4): all, and those whose answer is there. Null while that is switched off. */
-  rules: z.strictObject({ all: Count, looked: Count }).nullable(),
+  /** The rules of the code that are looked for in the handbook (OLD-4): all, those whose answer is there, and those that nobody looked for yet. Null while that is switched off. */
+  rules: z.strictObject({ all: Count, looked: Count, left: Count.default(0) }).nullable(),
   /** Where the two differ, by kind; empty without a comparison. As `specs.oldSpecs.differences` counts them. */
   kinds: z.union([OldSpecKindCounts, z.array(z.never()).length(0)]),
   /** Rules of the code that the handbook has too. */
@@ -243,6 +249,8 @@ export const OldSystemNext = z.strictObject({
       estimate: z.strictObject({ lowUsd: Usd, highUsd: Usd, measured: z.boolean() }).nullable(),
     })
     .nullable(),
+  /** What all steps that are left will cost together, and which of them have a price: from sorting to the comparison, when one is chosen. Null for who may not see costs, and when no more than one of them has a price. */
+  whole: z.strictObject({ lowUsd: Usd, highUsd: Usd, steps: z.array(z.enum(['sort', 'write', 'check', 'compare'])).min(2) }).nullable(),
 })
 export type OldSystemNext = z.infer<typeof OldSystemNext>
 

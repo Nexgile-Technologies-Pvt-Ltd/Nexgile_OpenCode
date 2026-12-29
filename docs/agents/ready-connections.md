@@ -279,7 +279,7 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
 
@@ -408,6 +408,7 @@ fields_of:                         # how the system says which fields there are;
   docs: https://developer.example.com/ticket-fields
   right: tickets:read
   kinds: { ticket: { en: Ticket, de: Ticket } }     # without it, the system says which kinds of records there are
+  # by_name: true                  # in place of kinds: nobody can list them, so a person writes which one, such as the address of a list
 actions:
   read-ticket:
     own_fields:
@@ -423,6 +424,7 @@ actions:
 ```
 
 - A package writes the fields that it needs into `more`, with their types, and gets no others. The check of a package looks at everything beside them, and warns about a field that has to be there: the account may not be allowed to see it.
+- With `by_name: true` the function that reads the fields gets what the person wrote, and can say with `at` what a call has to name in its place. In Studio there is a field for the address and no button that lists the kinds.
 - A name that a package cannot have is written in its letters: the field `360001` is `field_360001`, and `Lead score` is `Lead_score`.
 - **A field that the account may not see is never empty.** The Runtime knows from `fields_of` which fields there are for this account. One that is there without a value is `null`. One that is not there is left out, and the step says that it is missing and that this does not mean that it is empty.
 - A day or a time that the system counts in seconds comes as a day or a time. The day is the one in UTC.
@@ -485,7 +487,7 @@ task-finished:
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
 
 **A token in place of a signature.** Some systems send their events through a service for messages, and that one shows with a token who it is (OpenID Connect). `inside` is where the event lies in the message, as JSON in Base64:
 
@@ -509,15 +511,34 @@ The Runtime takes the event only when one of the issuer's keys has signed the to
 
 **`renew`** is for a system that tells what is new only after it was asked to, and only for a time. The Runtime asks for it with the first look and then as often as `every` says. When the system says no, the operators have the entry `start.not_told`, and everything new is still found by asking.
 
+**A secret in the event itself.** Some systems sign nothing. They bring back a secret that they were given together with our address. And before they send anything, they ask the address whether it wants to hear them. Microsoft 365 does both:
+
+```yaml
+starts:
+  mail-came:
+    event:
+      secret_in: clientState          # each event brings the secret at this place
+      question: validationToken       # the name behind the "?" of the question, whose text the system wants back
+      list: value
+      tells_only: true                # nobody has signed what stands in it, so it starts nothing by itself
+      renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+```
+
+- `secret_in` needs `tells_only: true`. Whoever sees one event knows the secret of all, so an event is only a reason to ask the system itself, with our own account.
+- **`renew.code`** names a function that tells the system our address, so there is no `page` on which somebody writes it down. It gets `told: { address, secret }`. The secret is the part `events` of the connection, which an administrator makes on its page. Until then nobody tells the system anything, and the Runtime asks for what is new. Behind the address stands a short mark of the secret, `?mark=…`. So the function sees that what it once told the system belongs to a secret of before, and tells it anew.
+- **`renew.when`** is a place that only an event about the telling itself has, such as that it ends soon. The function runs at once then.
+- **`question`**: the Runtime answers with the same text, as plain text that no browser runs, and only for a connection whose system asks like that. It says nothing about who sent the question, and nothing begins with it.
+- After a "no" of the system, nobody asks it again to tell what is new for ten minutes.
+
 **`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`. It can also stand beside the key (`with`, or the name in `basic`) of a system that has another way to sign in: then a connection with a key has to say it, and one with another way does without it.
 
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 
-**What the format cannot say yet**: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
+**What the format cannot say yet**: one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
 
 ## Change an action or a start
 

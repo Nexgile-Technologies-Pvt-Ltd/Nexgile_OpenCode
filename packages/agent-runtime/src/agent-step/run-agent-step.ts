@@ -43,6 +43,7 @@ import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { FILE, fileTool, openFile } from './file-step.ts'
+import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
@@ -56,7 +57,8 @@ import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } fr
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
-import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools } from './write-step.ts'
+import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
+import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
 import type { AskModel } from '../claims/index.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, StepTool } from './types.ts'
 
@@ -190,6 +192,8 @@ class AgentStep {
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
   private readonly ownWords = new Set<string>()
   private readonly ownFiles = new Set<string>()
+  /** The vendor of the model that makes pictures has refused the words of one. */
+  private noPictures = false
   /** It has answered once more, because sentences of its answer had no source. */
   private hasTriedAgain = false
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
@@ -280,7 +284,7 @@ class AgentStep {
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
-    const writing = agent.writes && this.offerWriting(agent.writes)
+    const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
     const skillTool = this.freeName(SKILL_TOOL, '-text')
     const programs = programInput(agent.skills)
     const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
@@ -308,7 +312,8 @@ class AgentStep {
     const older = files && (await this.hearOlder())
     if (files) this.read = files.texts
     if (serverPrompts && files && older !== null) {
-      const parts = { ...this.parts, serverPrompts, folder: await this.openFolder() }
+      const draws = await this.offerPictures()
+      const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
@@ -924,14 +929,53 @@ class AgentStep {
           ctx, writtenFiles, content, record, stops, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, wanted: wantedOf(input),
           ...(language !== undefined && { language }), timeZone, isTrial, forChecks: { about: this.about, ...this.forModels }, until,
         })
-        for (const { id } of files) this.ownFiles.add(id.toLowerCase())
-        if (!this.calculates || files.length === 0) return outcome
-        const now = withWritten(this.folder, files, this.writtenInFolder)
-        this.folder = now.files
-        const lies = tellFolder(now)
-        return lies === null || outcome.kind !== 'told' ? outcome : { ...outcome, text: `${outcome.text}\nFor your programs, it lies in their folder:\n${lies}` }
+        return this.nowInFolder(outcome, files)
       }),
     }
+  }
+
+  /**
+   * Whether the area has a model that makes pictures is known only here, and stays so for the whole step. Null: the agent asks for none, or there is no
+   * such model, and then its own model never hears of the tool.
+   */
+  private async offerPictures(): Promise<string | null> {
+    const { ctx, pictureModels } = this.services
+    const { key, scope, agent } = this.request
+    if (!agent.writes?.pictures || !pictureModels) return null
+    const { areaId, runId, releaseDigest } = scope
+    const asks = { areaId, runId, releaseDigest, ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }) }
+    const model = (await ctx.step(`${key}/picture-model`, async () => (await pictureModels.of(asks)) as unknown as Json, RECORD_OPTIONS)) as unknown as PictureModel | null
+    if (!model) return null
+    const name = this.freeName('make-picture', '-of-case')
+    this.offer(this.pictureTool(name, model, asks))
+    return name
+  }
+
+  private pictureTool(name: string, model: PictureModel, asks: AsksForPictures): Omit<Offered, 'check'> {
+    const { ctx, pictureModels, writtenFiles, content, record, stops, budgets } = this.services
+    const { key: step, scope, workflowId, agent, calledBy, until = null, chat } = this.request
+    return {
+      ref: null, name, ...pictureTool(model), inOrder: true,
+      call: (key, input) => this.told(key, { kind: 'write', id: 'make-picture' }, MAKES_PICTURE, async () => {
+        if (this.noPictures) return notDrawn(NO_OTHER_WORDS).outcome
+        const { outcome, files, isRefused } = await makePicture({
+          ctx, pictures: pictureModels!, writtenFiles, content, record, stops, limits: agent.limits, budgets, shared: this.budgets, scope, actor: this.actor, workflowId, agentId: agent.id,
+          ...(calledBy !== undefined && { calledBy }), step, key, model, input, asks, allowed: this.allowed, forChecks: { about: this.about, ...this.forModels }, until, isWatched: chat !== undefined, use: this.use,
+        })
+        this.noPictures ||= isRefused
+        return this.nowInFolder(outcome, files)
+      }),
+    }
+  }
+
+  /** What it has written is no source for its own sentences, and its programs find it in their folder. */
+  private nowInFolder(outcome: ToolOutcome, files: readonly WroteFile[]): ToolOutcome {
+    for (const { id } of files) this.ownFiles.add(id.toLowerCase())
+    if (!this.calculates || files.length === 0) return outcome
+    const now = withWritten(this.folder, files, this.writtenInFolder)
+    this.folder = now.files
+    const lies = tellFolder(now)
+    return lies === null || outcome.kind !== 'told' ? outcome : { ...outcome, text: `${outcome.text}\nFor your programs, it lies in their folder:\n${lies}` }
   }
 
   private memoryTool(name: string, does: 'recall' | 'remember', of: StepMemory): Omit<Offered, 'check'> {
@@ -1511,6 +1555,8 @@ function chatAnswer({ sources: written }: ChatAnswer, text: string, { output, sh
 
 /** What a person reads while the agent writes a file in its own words. */
 const WRITES_FILE = 'Write a file'
+const MAKES_PICTURE = 'Have a picture made'
+const NOTHING_TO_WRITE: WritingTools = { writes: null, fills: [] }
 /** `claim` for `claim.docx`. */
 const stemOf = ({ id }: StepTemplate): string => id.slice(0, id.lastIndexOf('.'))
 const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'

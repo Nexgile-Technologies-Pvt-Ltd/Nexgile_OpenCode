@@ -45,6 +45,7 @@
     "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
+    "./reduced-motion": "./src/motion/reduced.ts",
     "./utils": "./src/lib/utils.ts",
     "./after-sending": "./src/lib/after-sending.ts",
     "./drop-when-drawn": "./src/lib/drop-when-drawn.ts",

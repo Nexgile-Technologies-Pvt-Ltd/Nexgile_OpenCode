@@ -574,7 +574,7 @@ const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
-const MapEntryName = z.string().max(80).regex(/^(object|link|number|read|rule|action)\/.{1,64}$/)
+const MapEntryName = z.string().max(80).regex(/^(object|link|number|example|read|rule|action)\/.{1,64}$/)
 /** EVL-4: what settled cases test. */
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
@@ -2899,6 +2899,12 @@ export const AUDIT_ACTIONS = {
     description: 'An API contract was taken out of its spec (it is purged 30 days later).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
+  'specs.contract.restored': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'A deleted API contract was put back into its spec within 30 days.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.project_document.renamed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
@@ -2940,8 +2946,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.project_document.restored': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, kind: z.literal('skill') }),
-    description: 'A project skill that a proposal of **Improve our skills** had deleted is there again (LRN-5).',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
+    description: 'A deleted product or steering document, project skill or feature document is there again: a person restored it within its 30 days, or took back a proposal of **Improve our skills** (LRN-5).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'skill' },
   },
   'specs.steering.front_matter_changed': {
@@ -2974,6 +2980,12 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, scope: DesignScope }),
     description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
+  },
+  'specs.design_document.restored': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope }),
+    description: 'A person restored a deleted system design document within its 30 days.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
   },
   // RPO-10: the release a project document describes.

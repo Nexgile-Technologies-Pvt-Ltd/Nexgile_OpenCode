@@ -14,8 +14,11 @@ import { Beside } from '../budgets/pages/Beside.tsx'
 import { Section } from '../inbox/pages/parts.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { ANY_MODEL, type Filter } from '../runs/filter.ts'
 import { MonthOfCost } from '../usage/pages/MonthOfCost.tsx'
+import { RunsOf } from '../usage/pages/RunsOf.tsx'
 import { asksForDays } from '../usage/report.ts'
+import { runsPath } from '../usage/runs.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link, LinkButton } from '../ui/Link.tsx'
@@ -81,7 +84,7 @@ function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
           isWanted={part === 'budgets'}
           end={
             <p className="text-label text-secondary">
-              {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}
+              {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}{area.features?.includes('runs') && <> {t('usage.runs.more')}</>}
               {area.features?.includes('usage') && (
                 <>
                   {' '}
@@ -192,24 +195,25 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
   useHeard(() => (data ? t('agents.cost.shown', { from: dayIn(language, from), to: dayIn(language, to), amount: dollarsIn(language, data.total.costUsd) }) : ''), { when: `${from} ${to}` })
   const days = useMemo(() => daysOf({ from, to }), [from, to])
   const byDay = useMemo(() => new Map(data?.days.map((day) => [day.day, day])), [data])
+  const runsOf = (filter?: Filter | null, day?: string): string | null => runsPath(area, day === undefined ? { from, to } : { from: day, to: day }, filter)
   const dayPath = (day: string): string => `${areaPath(area.id, 'cost')}?${day === today ? 'days=1' : new URLSearchParams({ from: day, to: day }).toString()}`
   return (
     <>
       <KnownPart known={known}>
         {data && (
           <div className="space-y-8">
-            <Total from={from} to={to} total={data.total} />
+            <Total from={from} to={to} total={data.total} toRuns={runsOf()} />
             {data.total.calls > 0 && (
               <>
                 {days.length > 1 && (
                   <Section title={t('agents.cost.byDay')}>
                     <DayChart days={days} costs={byDay} onDay={(day) => address.go(dayPath(day))} />
-                    <DayTable days={data.days} dayPath={dayPath} />
+                    <DayTable days={data.days} dayPath={dayPath} runsOf={(day) => runsOf(undefined, day)} />
                   </Section>
                 )}
-                <Shares title={t('agents.cost.byAgent')} total={data.total} rows={data.agents.map((row) => ({ ...row, key: `${row.package}/${row.agent}`, name: visible(row.title ?? row.agent), of: row.package, to: row.title === null ? null : areaPath(area.id, 'agents', row.package, row.agent) }))} />
-                <Shares title={t('agents.cost.byWorkflow')} total={data.total} rows={data.workflows.map((row) => ({ ...row, key: `${row.package}/${row.workflow}`, name: visible(row.title ?? row.workflow), of: row.package, to: null }))} />
-                <Shares title={t('agents.cost.byModel')} total={data.total} rows={data.models.map((row) => ({ ...row, key: `${row.connection}/${row.model}`, name: row.model === null ? t('agents.cost.noModel') : visible(row.model), of: row.connection, to: null }))} />
+                <Shares title={t('agents.cost.byAgent')} total={data.total} rows={data.agents.map((row) => ({ ...row, key: `${row.package}/${row.agent}`, name: visible(row.title ?? row.agent), of: row.package, to: row.title === null ? null : areaPath(area.id, 'agents', row.package, row.agent), toRuns: runsOf(row.agent ? { package: row.package, agent: row.agent } : null) }))} />
+                <Shares title={t('agents.cost.byWorkflow')} total={data.total} rows={data.workflows.map((row) => ({ ...row, key: `${row.package}/${row.workflow}`, name: visible(row.title ?? row.workflow), of: row.package, to: null, toRuns: runsOf({ model: ANY_MODEL, package: row.package, workflow: row.workflow }) }))} />
+                <Shares title={t('agents.cost.byModel')} total={data.total} rows={data.models.map((row) => ({ ...row, key: `${row.connection}/${row.model}`, name: row.model === null ? t('agents.cost.noModel') : visible(row.model), of: row.connection, to: null, toRuns: runsOf(row.model === null ? null : { model: `${row.connection}/${row.model}` }) }))} />
               </>
             )}
           </div>
@@ -219,7 +223,7 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
   )
 }
 
-function Total({ from, to, total }: { from: string; to: string; total: Sum }) {
+function Total({ from, to, total, toRuns }: { from: string; to: string; total: Sum; toRuns: string | null }) {
   const { t, language } = useTexts()
   return (
     <section aria-label={t('agents.cost.total')} data-tour-at="spent">
@@ -230,7 +234,7 @@ function Total({ from, to, total }: { from: string; to: string; total: Sum }) {
         <>
           <p className="text-title break-words">{dollarsIn(language, total.costUsd)}</p>
           <p className="text-label text-secondary">
-            <Counts of={total} />
+            <Counts of={total} name={t('agents.cost.total')} to={toRuns} />
           </p>
         </>
       )}
@@ -246,13 +250,17 @@ function Total({ from, to, total }: { from: string; to: string; total: Sum }) {
 }
 
 /** `3 runs · 12 calls of models · 4,500 tokens in, 300 out` */
-function Counts({ of: { runs, calls, tokensIn, tokensOut } }: { of: Sum }) {
+function Counts({ of: { runs, calls, tokensIn, tokensOut }, name, to }: { of: Sum; name: string; to: string | null }) {
   const { t } = useTexts()
-  return [t('agents.cost.runs', { count: runs }), t('agents.cost.calls', { count: calls }), t('agents.cost.tokens', { in: tokensIn, out: tokensOut })].join(' · ')
+  return (
+    <>
+      <RunsOf runs={runs} to={to} of={name} isSaid /> · {[t('agents.cost.calls', { count: calls }), t('agents.cost.tokens', { in: tokensIn, out: tokensOut })].join(' · ')}
+    </>
+  )
 }
 
 /** The newest day first. Days on which no model was called are not in it. */
-function DayTable({ days, dayPath }: { days: Costs['days']; dayPath(day: string): string }) {
+function DayTable({ days, dayPath, runsOf }: { days: Costs['days']; dayPath(day: string): string; runsOf(day: string): string | null }) {
   const { t, language } = useTexts()
   return (
     <details className="mt-3 text-label">
@@ -274,7 +282,9 @@ function DayTable({ days, dayPath }: { days: Costs['days']; dayPath(day: string)
                 </Link>
               </th>
               <td className="px-3 py-2 text-end">{dollarsIn(language, costUsd)}</td>
-              <td className="px-3 py-2 text-end">{runs.toLocaleString(language)}</td>
+              <td className="px-3 py-2 text-end">
+                <RunsOf runs={runs} to={runsOf(day)} of={dayIn(language, day)} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -289,6 +299,7 @@ interface Share extends Sum {
   /** The package, or the connection of a model. */
   of: string | null
   to: string | null
+  toRuns: string | null
 }
 
 function Shares({ title, total, rows }: { title: string; total: Sum; rows: readonly Share[] }) {
@@ -312,7 +323,7 @@ function Shares({ title, total, rows }: { title: string; total: Sum; rows: reado
               <div className="h-full rounded-e-full bg-accent-solid" style={{ width: `${whole > 0 ? (Number(row.costUsd) / whole) * 100 : 0}%` }} />
             </div>
             <p className="text-label text-secondary">
-              <Counts of={row} />
+              <Counts of={row} name={row.name} to={row.toRuns} />
             </p>
             {row.callsWithoutPrice > 0 && <p className="text-label font-medium text-destructive">{t('agents.cost.noPrice.row', { count: row.callsWithoutPrice })}</p>}
           </li>

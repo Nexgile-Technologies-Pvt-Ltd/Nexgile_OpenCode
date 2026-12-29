@@ -218,7 +218,7 @@ left out, as in the [code coverage](design-documents.md).
 | ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
 | ◉ | **seen** | somebody saw it on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)); `observed` in the API |
 | ✓ | **confirmed** | a person said that it is right, in the words it has now |
-| ○ | **no evidence** | none of these. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
+| ○ | **no code named** | none of these. A rule that a meeting decided can have its sources all the same: they stand beside it. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
 
 A confirmed rule is confirmed whatever the code says. A rule the agent calls concluded stays so also when it names lines
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
@@ -233,7 +233,7 @@ word, and the two routes take a person's browser session only.
 
 - **In the text**, after each rule, its symbol and its word. A press opens the rule in the section **Rules**. Like the other
   marks they are not part of the text: they are in no export, version or copy.
-- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no evidence
+- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no code named
   when there are any.
 - **In the section Rules**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
   should know of its code: lines that a push changed, that are not compared yet, or that stand in a test alone. **Show what is not confirmed** leaves
@@ -282,7 +282,11 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 
 "Why is the limit 37 days?" The lines do not say. The commit that wrote them often does, or its pull request, or the ticket
 it was made for. **Why?** in the section **Rules** stands beside each rule that rests on lines of code. Whoever may suggest changes
-asks with it; everyone with a role on the project reads the answer.
+asks with it; everyone with a role on the project reads the answer. What an answer costs, mostly less than a cent, is said at the button.
+
+**What the document names for the rule comes first**: the meeting that decided it, a file, a ticket or what a person said, with its words. That
+is there at once and costs nothing, and it is often the whole answer: the history of the code knows nothing of a decision that nobody has built yet.
+**Ask the history of its code** then asks the agent. A rule that names nothing besides its code is asked about at once.
 
 It is an [agent job](agent-jobs.md) and takes up to a few minutes:
 
@@ -334,6 +338,20 @@ its state stay what they are: the document says what the product does today. A r
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
+## When a rule was changed and the code was not
+
+A meeting decides 21 days, somebody accepts it into the rule, and the code does 14 until it is built. The app keeps what the rule said when its
+code was read, so that every page can say both:
+
+- **Beside the rule** and in the section **Rules**: "When its code was read, the rule said …". **What is live today** shows those words, and
+  below them what the rule says now.
+- **Where the old value still stands**, in another rule, in the design of the feature, or in a rule of another feature that rests on the same
+  lines, a card on the page of the changed rule names each place ([alerts](checks.md#alerts-beside-a-page)), and the design has a line that says so.
+  "14 days", "14-day" and "two weeks" are the same value. A place that says 14 of something else is not named.
+- **In the [evidence](connections.md#save-it-as-evidence)** and in [the published files](publish-old-system.md) the rule is not without evidence: they say what the code was read for.
+
+It ends when lines of code are named for the new words, for example because an agent built the change.
+
 ## Seen in the running system
 
 What the code says and what the system does can differ: a setting, an old release on the server, a job at night. So the rules
@@ -352,7 +370,7 @@ before, and only a person confirms it.
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since |
-| `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, and `notRead` with what did not answer |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, `named` with what the document names for the rule besides its code, and `notRead` with what did not answer |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/code-files` | the linked files with and without evidence, by repository; at most 100 names each |

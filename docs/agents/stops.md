@@ -25,6 +25,16 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 
 The same person who asks twice for the same stop gets the first one again.
 
+The answer also says whether the stop holds something, because a letter too much would be a stop that stops nothing:
+
+| Field | Says |
+| --- | --- |
+| `covered` | `true`: something in the area has this name now. `false`: nothing has it. The stop is set all the same, because it may be meant for what comes with the next release, and holds from then on. `null`: nobody could look at everything within three seconds, for example because the object store was away |
+| `message` | What to tell whoever set it, when `covered` is not `true` |
+| `didYouMean` | What is there and has a name like it: `{ "covers": "agent", "id": "letter-reader" }` for `refund/letter-reader` |
+
+The names are those of the packages that new runs take or that an open run has, of the connections of the area, and of the models in its settings. `covered: true` says that the name is there, not that something is at work.
+
 **Whoever may use the server**, also when the sign-in service, Studio, a model or the Runtime itself is down. The command needs the settings and the database and nothing else:
 
 ```sh
@@ -34,7 +44,7 @@ bun run apps/agent-runtime/src/main.ts stops list
 bun run apps/agent-runtime/src/main.ts stops lift --stop <id> --reason "It is repaired."
 ```
 
-Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
+Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. It also says when nothing in the area has the name that you wrote, after the stop is set. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
 
 ## What each one covers
 
@@ -94,13 +104,14 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 ```
 
 - `StoredStops.covering(question, place)` answers whether something may begin. With a place it also writes down that the run waits there (`stopped_runs`) and that it goes on. Whoever gets a stop back waits with `untilContinued` and asks again with `again: true`.
-- `StopSwitches` sets a stop, takes it away and lists them. The routes and the command use nothing else.
+- `StopSwitches` sets a stop, takes it away and lists them. After it is set, the route and the command ask `coveredBy` whether something has its name.
 - `StopKeeper` runs in every program: it cancels runs under a stop of the form `end`, tells waiting runs that their stop is over, and sends the reminder. That nothing new begins does not depend on it. It is woken when this program changes a stop, and looks every 2 seconds for those of other programs.
 - Each place of a run waits for a signal of its own (`continueSignal`), because two branches of a run cannot wait for the same one. A place that nobody has told looks again by itself after 10 minutes.
 
 | Tests in `src/stops/__tests__` | What they show |
 | --- | --- |
 | `covering.test.ts` | Which stop counts, without a database |
+| `named.test.ts` | Whether a name is there, and what is offered in place of a wrong one |
 | `stored-stops.integration.ts` | Setting, taking away, the list, the record, and that a database that is away allows nothing |
 | `stopped-runs.integration.ts` | Runs on the real engine: every kind of stop, two at once, a restart in the middle, deadlines, approvals, agents |
 | `fifty-runs.integration.ts` | 50 runs with the real gateway, ledger and connector against the log of the made-up finance system: a pause, an end, one tool of an agent, and a database that goes away directly before the call |

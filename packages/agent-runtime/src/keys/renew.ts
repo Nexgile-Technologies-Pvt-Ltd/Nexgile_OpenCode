@@ -10,11 +10,12 @@ import { createSealer } from '../content-checks/seal.ts'
 import { sameValueKey } from '../content-checks/find.ts'
 import { aboutHiddenValue, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
+import { aboutMarker } from '../knowledge-sources/there.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putQuestionKey, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedQuestions, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -146,6 +147,22 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'run_question', (tx, after: string | null) => takeEncryptedQuestions(tx, { ...from, after }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putQuestionKey),
       anew: (row) => ({ ...row, ...anew(['run_question', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'secret', (tx, after: Pick<EncryptedEventSecret, 'triggerId' | 'number'> | null) => takeEventSecrets(tx, { ...from, after }), {
+      cursor: ({ triggerId, number }) => ({ triggerId, number }), id: ({ triggerId }) => `the events of ${triggerId}`, put: each(putEventSecretKey),
+      anew: (row) => ({ ...row, ...anew(['event_secret', areaId, row.triggerId, String(row.number)], row) }),
+    })
+    // as with a file: the message stays as it is
+    await inArea(areaId, 'event_message', (tx, after: string | null) => takeEventMessageKeys(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putEventMessageKey),
+      anew: (row) => ({ ...row, ...anew(['event_message', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'source_marker', (tx, after: Pick<EncryptedMarker, 'source' | 'number'> | null) => takeMarkers(tx, { ...from, after }), {
+      cursor: ({ source, number }) => ({ source, number }), id: ({ source, number }) => `the source ${source}${number === 0 ? '' : `, reading ${number}`}`, put: each(putMarker),
+      anew(row) {
+        const { bytes, keyId } = sealer.seal(sealer.open({ bytes: row.ciphertext, keyId: row.keyId }, aboutMarker(areaId, row.source)), aboutMarker(areaId, row.source))
+        return { ...row, ciphertext: bytes, keyId }
+      },
     })
     await inArea(areaId, 'outside_link', (tx, after: string | null) => takeOutsideLinks(tx, { ...from, after: after ?? '' }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putOutsideLink),

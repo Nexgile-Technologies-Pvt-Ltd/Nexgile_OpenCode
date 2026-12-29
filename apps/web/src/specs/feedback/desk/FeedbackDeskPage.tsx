@@ -39,13 +39,13 @@ import { compareCasesPath, feedbackConnectPath, feedbackItemPath, feedbackPath, 
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackItemPane } from '../FeedbackItemPage'
 import FeedbackInboxPage, { useSuggestStore } from '../FeedbackInboxPage'
+import { CannotSend, useSenders } from '../connect/CannotSend'
 import { ALL_FEEDBACK, asksForList, feedbackProblem, mayTriage, openProposals, type FeedbackProblem } from '../model'
 import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sorters, sortsNewItems, sortsWaiting } from './model'
-import { RefusedNotice } from './RefusedNotice'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
 import { ThemePane } from './ThemePane'
 
@@ -210,6 +210,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     onDragCancel: () => t('specs.feedback.desk.drag.canceled'),
   }
 
+  const senders = useSenders(client, org.orgId, project.id, canTriage)
   const connectHref = feedbackConnectPath(org.slug, project.key)
   const newFeedback = () => {
     setSent(null)
@@ -267,7 +268,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.feedback.desk.drag.hint') } }}
       >
         <div ref={root} className="flex min-w-0 flex-col gap-4" data-feedback-desk={hasRoom === false ? 'narrow' : 'wide'}>
-          {canTriage && <RefusedNotice client={client} params={params} orgSlug={org.slug} projectKey={project.key} now={now} />}
+          {senders && <CannotSend senders={senders} orgSlug={org.slug} projectKey={project.key} now={now} />}
           {sent && <Notice tone="info">{t('specs.feedback.new.sent', { key: sent })} <ShellLink href={feedbackItemPath(org.slug, project.key, sent)} className="underline underline-offset-2" data-feedback-sent-open="">{t('specs.feedback.new.addFiles')}</ShellLink></Notice>}
           {composing === 'feedback' && (
             <NewFeedbackForm
@@ -320,7 +321,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
               place="feedback"
               mayMake={canTriage}
               ways={[
-                canTriage && { label: t('specs.help.empty.feedback.connect'), href: connectHref },
+                canTriage && { label: t(senders?.some(({ workItem, lastHeardAt }) => workItem || lastHeardAt) ? 'specs.help.empty.feedback.connectOn' : 'specs.help.empty.feedback.connect'), href: connectHref },
                 canSend && { label: t('specs.help.empty.feedback.write'), onPress: newFeedback },
               ]}
             />

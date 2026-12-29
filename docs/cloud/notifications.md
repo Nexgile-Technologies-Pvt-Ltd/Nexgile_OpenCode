@@ -61,6 +61,7 @@ an agent said or a credential.
 | `knowledge.relay_away` | security | SRC-10 | the Owner or Admin who looks after the connection, and the owners | on | on | Nothing was heard for an hour of the relay that reads documents inside the company's network; once for each silence, from `relay.watch` every five minutes ([knowledge-sources.md](../specs/knowledge-sources.md)). |
 | `sso.break_glass_used` | security | PLT-18 | the other owners | on | on | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token); once per session or token ([single-sign-on.md](single-sign-on.md#enforcement)). |
 | `sso.certificate_expiring` | security | PLT-18 | owners | on | on | The signing certificate of the organisation's SAML identity provider (the one that expires last) does so within 30 days, then within 7; once each, from the daily `sso.certificates.check` ([single-sign-on.md](single-sign-on.md#certificates)). |
+| `ai.connection_failing` | agents | QAL-1 | owners and admins | on | on | A shared AI connection of the organisation stopped working and does not start again by itself: the provider refuses the key, reports a billing problem, no longer offers the model, or its data policy refuses the requests. Once, then once a week while it lasts, and again when a connection that was repaired stops anew ([organisation-ai.md](organisation-ai.md#when-a-shared-connection-fails)). |
 | `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
 | `billing.payment_failed` | billing | PLT-16 | owners | on | on | Mandatory. When a subscription becomes past due, and again 2 days before its grace ends; the organisation then moves to the default plan ([billing.md](billing.md#mapping)). Once per past-due spell. |
 | `workspace.retention_warning` | agents | OPS-07 | the workspace's owner | on | on | Mandatory. A workspace not opened for 60 and 83 days: its volume and snapshots are deleted at 90 days ([privacy-requests.md](../runbooks/privacy-requests.md)). |
@@ -163,6 +164,11 @@ Session only (pages of the web app), CSRF on writes. Reads are limited to 120 a 
 Each item has its type, organisation, time, read time, the actor (id and name at the time), the resource it is about
 and its payload. Rows are protected by row-level security twice over: the organisation's policy and a policy that
 only lets a person see their own rows.
+
+**What a person cannot open any more is not listed or counted.** That is what belongs to an organisation they left, to a
+project of Studio that is shut to them, and to a private project of Specs on which they have no role and no part. The
+emails are checked in the same way before each is sent. Nothing is deleted: somebody who comes back finds them again. A
+type without a `resource` is also for people without a role on the project (a question set, a deputy), so it stays.
 
 ## Tables
 

@@ -105,6 +105,21 @@ describe('a release that was signed', () => {
   })
 })
 
+test('the fields stand in the order in which somebody has to fill them in, also inside of others, although the database forgets it', async () => {
+  const id = await r.ready(filesNamed('packages-order'))
+  const from = await signed(id)
+  const text = { type: 'string' }
+  const line = { type: 'object', properties: { total: text, of: text, a: text }, required: ['total', 'of'] }
+  const input = { type: 'object', properties: { customerId: text, amount: text, note: text, lines: { type: 'array', items: line } }, required: ['customerId', 'amount', 'lines', 'gone'] }
+  await copies(from, [{ name: 'packages-ordered', version: '1.0.0', offers: [{ ...FLOW, expects: { input, output: line } as never }] }])
+  const { expects } = (await one('packages-ordered', 'new-offer'))!.offers[0]! as unknown as { expects: { input: typeof input; output: typeof line } }
+  expect(Object.keys(expects.input.properties)).toEqual(['customerId', 'amount', 'lines', 'note'])
+  expect(Object.keys(expects.input.properties.lines.items.properties)).toEqual(['total', 'of', 'a'])
+  expect(Object.keys(expects.output.properties)).toEqual(['total', 'of', 'a'])
+  expect(expects).toEqual({ input, output: line })
+  expect((await releases('packages-ordered', 'new-offer')).releases[0]!.offers[0]!.expects).toEqual(expects)
+})
+
 describe('which releases are there', () => {
   let id = ''
   let from = ''

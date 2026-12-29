@@ -38,7 +38,12 @@ export interface SourceRow {
   madeAt: Date
   /** Its settings. */
   changedAt: Date
+  /** Of a document system: when the last whole reading began. A right that was asked for before that is asked for again. */
+  rightsFrom: Date | null
 }
+
+/** Only this kind has its time where programs of the release before this one look: they take every source for a website. */
+const WEBSITE = 'website'
 
 interface RawSource extends Omit<SourceRow, 'settings' | 'madeBy'> {
   settings: string
@@ -47,15 +52,15 @@ interface RawSource extends Omit<SourceRow, 'settings' | 'madeBy'> {
 }
 const toSource = ({ settings, madeAs, maker, ...row }: RawSource): SourceRow => ({ ...row, settings: JSON.parse(settings) as JsonObject, madeBy: { kind: madeAs, id: maker } })
 const sourceColumns = (tx: AreaTx) => partOf(tx)`
-  s.id::text as id, s.base_id as base, s.kind, s.title, s.settings::text as settings, s.repeats, s.time_zone as "timeZone", s.next_at as "nextAt", s.paused_at as "pausedAt", s.paused_by as "pausedBy", s.readings,
-  s.from_new as "fromNew", s.failures, s.message_id::text as "messageId", s.made_as as "madeAs", s.made_by as maker, s.made_at as "madeAt", s.changed_at as "changedAt"`
+  s.id::text as id, s.base_id as base, s.kind, s.title, s.settings::text as settings, s.repeats, s.time_zone as "timeZone", coalesce(s.next_at, s.there_next_at) as "nextAt", s.paused_at as "pausedAt", s.paused_by as "pausedBy", s.readings,
+  s.from_new as "fromNew", s.failures, s.message_id::text as "messageId", s.made_as as "madeAs", s.made_by as maker, s.made_at as "madeAt", s.changed_at as "changedAt", s.rights_from as "rightsFrom"`
 
 export type NewSource = Pick<SourceRow, 'id' | 'base' | 'kind' | 'title' | 'settings' | 'repeats' | 'timeZone' | 'nextAt' | 'madeBy'>
 
 export async function addSource(tx: AreaTx, source: NewSource, at: Date): Promise<void> {
   await sqlOf(tx)`
-    insert into knowledge_sources (area_id, id, base_id, kind, title, settings, repeats, time_zone, next_at, made_as, made_by, made_at, changed_at)
-    values (${tx.area}, ${source.id}::uuid, ${source.base}, ${source.kind}, ${source.title}, ${saveableJson(source.settings)}::text::jsonb, ${source.repeats}, ${source.timeZone}, ${source.nextAt},
+    insert into knowledge_sources (area_id, id, base_id, kind, title, settings, repeats, time_zone, next_at, there_next_at, made_as, made_by, made_at, changed_at)
+    values (${tx.area}, ${source.id}::uuid, ${source.base}, ${source.kind}, ${source.title}, ${saveableJson(source.settings)}::text::jsonb, ${source.repeats}, ${source.timeZone}, ${source.kind === WEBSITE ? source.nextAt : null}, ${source.kind === WEBSITE ? null : source.nextAt},
       ${source.madeBy.kind}, ${source.madeBy.id}, ${at}, ${at})`
 }
 
@@ -68,7 +73,6 @@ export async function getSource(tx: AreaTx, id: string, { holds = false }: { hol
   return row && toSource(row)
 }
 
-/** Those of a base, the oldest first. */
 /** Of those that are still there. */
 export async function titlesOfSources(tx: AreaTx, ids: readonly string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map()
@@ -76,6 +80,7 @@ export async function titlesOfSources(tx: AreaTx, ids: readonly string[]): Promi
   return new Map(rows.map(({ id, title }) => [id, title]))
 }
 
+/** Those of a base, the oldest first. */
 export async function listSources(tx: AreaTx, base: string): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base} order by s.made_at, s.id`).map(toSource)
 }
@@ -83,14 +88,14 @@ export async function listSources(tx: AreaTx, base: string): Promise<SourceRow[]
 /** Other settings. Its next reading takes every page again: with other patterns, a page that has not changed can still lead to new ones. */
 export async function setSource(tx: AreaTx, id: string, source: Pick<SourceRow, 'title' | 'settings' | 'repeats' | 'timeZone' | 'nextAt'>, { isOtherContent }: { isOtherContent: boolean }, at: Date): Promise<void> {
   await sqlOf(tx)`
-    update knowledge_sources set title = ${source.title}, settings = ${saveableJson(source.settings)}::text::jsonb, repeats = ${source.repeats}, time_zone = ${source.timeZone}, next_at = ${source.nextAt},
+    update knowledge_sources set title = ${source.title}, settings = ${saveableJson(source.settings)}::text::jsonb, repeats = ${source.repeats}, time_zone = ${source.timeZone}, next_at = case when kind = ${WEBSITE} then ${source.nextAt}::timestamptz end, there_next_at = case when kind <> ${WEBSITE} then ${source.nextAt}::timestamptz end,
       from_new = from_new or ${isOtherContent}, changed_at = ${at}
     where area_id = ${tx.area} and id = ${id}::uuid`
 }
 
 /** `by` null: it goes on. */
 export async function pauseSource(tx: AreaTx, id: string, by: string | null, nextAt: Date | null, at: Date): Promise<void> {
-  await sqlOf(tx)`update knowledge_sources set paused_at = ${by === null ? null : at}, paused_by = ${by}, next_at = ${nextAt} where area_id = ${tx.area} and id = ${id}::uuid`
+  await sqlOf(tx)`update knowledge_sources set paused_at = ${by === null ? null : at}, paused_by = ${by}, next_at = case when kind = ${WEBSITE} then ${nextAt}::timestamptz end, there_next_at = case when kind <> ${WEBSITE} then ${nextAt}::timestamptz end where area_id = ${tx.area} and id = ${id}::uuid`
 }
 
 /** With its readings and its report. Its documents stay, unless a change takes them out. */
@@ -103,18 +108,18 @@ export async function deleteSource(tx: AreaTx, id: string): Promise<void> {
 
 /** When it comes again, after a reading or after the time zone of the area has changed. */
 export async function setNextReading(tx: AreaTx, id: string, { nextAt, timeZone }: Pick<SourceRow, 'nextAt' | 'timeZone'>): Promise<void> {
-  await sqlOf(tx)`update knowledge_sources set next_at = ${nextAt}, time_zone = ${timeZone} where area_id = ${tx.area} and id = ${id}::uuid`
+  await sqlOf(tx)`update knowledge_sources set next_at = case when kind = ${WEBSITE} then ${nextAt}::timestamptz end, there_next_at = case when kind <> ${WEBSITE} then ${nextAt}::timestamptz end, time_zone = ${timeZone} where area_id = ${tx.area} and id = ${id}::uuid`
 }
 
 /** The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them. */
 export async function takeDueSources(tx: AreaTx, now: Date, limit = 20): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`
-    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at <= ${now} order by s.next_at limit ${limit} for no key update skip locked`).map(toSource)
+    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and (s.next_at <= ${now} or s.there_next_at <= ${now}) order by coalesce(s.next_at, s.there_next_at) limit ${limit} for no key update skip locked`).map(toSource)
 }
 
 /** Those that repeat, with the time zone in which their next time was reckoned. */
 export async function listOtherTimeZones(tx: AreaTx, timeZone: string): Promise<SourceRow[]> {
-  return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at is not null and s.time_zone <> ${timeZone} for no key update skip locked`).map(toSource)
+  return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and (s.next_at is not null or s.there_next_at is not null) and s.time_zone <> ${timeZone} for no key update skip locked`).map(toSource)
 }
 
 /** Its owner hears of its failures in the emails with this number. */
@@ -128,17 +133,24 @@ export async function getSourceOfMessage(tx: AreaTx, messageId: string): Promise
   return row && toSource(row)
 }
 
-/** The bases with a source that is read with this connection: nobody takes it away without a word about them. */
-export async function basesOfConnection(tx: AreaTx, connection: string): Promise<Array<{ id: string; title: string }>> {
-  return all(await sqlOf(tx)<{ id: string; title: string }>`
-    select b.id, b.title from knowledge_bases b
-    where b.area_id = ${tx.area} and exists (select 1 from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id and s.settings->>'connection' = ${connection}) order by b.title, b.id`)
+export interface BaseOfConnection {
+  connection: string
+  id: string
+  title: string
+}
+/** The bases with a source that is read with this connection, or with any: nobody takes one away without a word about them. */
+export async function basesOfConnection(tx: AreaTx, connection: string | null): Promise<BaseOfConnection[]> {
+  return all(await sqlOf(tx)<BaseOfConnection>`
+    select distinct s.settings->>'connection' as connection, b.id, b.title from knowledge_sources s join knowledge_bases b on b.area_id = s.area_id and b.id = s.base_id
+    where s.area_id = ${tx.area} and s.settings->>'connection' is not null and (${connection}::text is null or s.settings->>'connection' = ${connection}) order by b.title, b.id`)
 }
 
 // --- Readings ---------------------------------------------------------------------------------------------------------------
 
 export interface ReadingRow {
   source: string
+  /** Of its source. */
+  kind: string
   number: number
   /** `in_part`: the site has ended it in the middle. What was read is in the base, and nothing was taken out. `stopped`: a person has paused the source. */
   state: 'open' | 'done' | 'in_part' | 'failed' | 'stopped'
@@ -171,19 +183,19 @@ interface RawReading extends Omit<ReadingRow, 'askedBy' | 'counts'> {
 }
 const toReading = ({ askedAs, asker, counts, ...row }: RawReading): ReadingRow => ({ ...row, askedBy: { kind: askedAs, id: asker }, counts: counts === null ? null : (JSON.parse(counts) as Record<string, number>) })
 const readingColumns = (tx: AreaTx) => partOf(tx)`
-  r.source_id::text as source, r.number, r.state, r.from_new as "fromNew", r.asked_as as "askedAs", r.asked_by as asker, r.begun_at as "begunAt", r.started_at as "startedAt", r.ended_at as "endedAt", r.why, r.about_why as "aboutWhy",
+  r.source_id::text as source, r.kind, r.number, r.state, r.from_new as "fromNew", r.asked_as as "askedAs", r.asked_by as asker, r.begun_at as "begunAt", r.started_at as "startedAt", r.ended_at as "endedAt", r.why, r.about_why as "aboutWhy",
   r.is_cut as "isCut", r.counts::text as counts, r.change, r.rests, case when r.state = 'open' and r.held_by is null then r.held_until end as "restsUntil"`
 
 /** The number of the new reading. Null: one is open, or there is no such source. The source has to be held. */
-export async function openReading(tx: AreaTx, source: Pick<SourceRow, 'id' | 'fromNew'>, { askedBy, hosts }: { askedBy: MadeBy; hosts: readonly string[] }, at: Date): Promise<number | null> {
+export async function openReading(tx: AreaTx, source: Pick<SourceRow, 'id' | 'kind' | 'fromNew'>, { askedBy, hosts }: { askedBy: MadeBy; hosts: readonly string[] }, at: Date): Promise<number | null> {
   const sql = sqlOf(tx)
   if ((await getOpenReading(tx, source.id)) !== null) return null
   const begun = one(await sql<{ number: number }>`update knowledge_sources set readings = readings + 1, from_new = false where area_id = ${tx.area} and id = ${source.id}::uuid returning readings as number`)
   if (!begun) return null
   const { number } = begun
   await sql`
-    insert into knowledge_readings (area_id, source_id, number, state, from_new, asked_as, asked_by, begun_at, hosts)
-    values (${tx.area}, ${source.id}::uuid, ${number}, 'open', ${source.fromNew}, ${askedBy.kind}, ${askedBy.id}, ${at}, ${words(tx, hosts)})`
+    insert into knowledge_readings (area_id, source_id, kind, number, state, from_new, asked_as, asked_by, begun_at, hosts)
+    values (${tx.area}, ${source.id}::uuid, ${source.kind}, ${number}, 'open', ${source.fromNew}, ${askedBy.kind}, ${askedBy.id}, ${at}, ${words(tx, hosts)})`
   return number
 }
 
@@ -208,6 +220,8 @@ export interface SourceNow {
   known: number
   /** Documents of the newest version that it keeps up to date. */
   documents: number
+  /** Of those, the ones that nobody may read for now, by the reason. Only a document system says who may read one. */
+  closed: Record<string, number>
 }
 
 /** How the sources of a base are. */
@@ -219,11 +233,13 @@ export async function sourcesNow(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' 
         (select * from knowledge_readings x where x.area_id = s.area_id and x.source_id = s.id and x.state <> 'open' order by x.number desc limit 1)
         union all (select * from knowledge_readings x where x.area_id = s.area_id and x.source_id = s.id and x.state = 'open')) r
     where s.area_id = ${tx.area} and s.base_id = ${base.id}`).map(toReading)
-  const counts = all(await sql<{ source: string; asked: number; known: number; documents: number }>`
+  const counts = all(await sql<{ source: string; asked: number; known: number; documents: number; closed: string }>`
     select s.id::text as source,
       (select count(*)::int from knowledge_source_pages p where p.area_id = s.area_id and p.source_id = s.id and p.reading = o.number and p.asked = o.number) as asked,
       (select count(*)::int from knowledge_source_pages p where p.area_id = s.area_id and p.source_id = s.id and p.reading = o.number) as known,
-      coalesce(d.documents, 0) as documents
+      coalesce(d.documents, 0) as documents,
+      (select coalesce(jsonb_object_agg(c.why, c.count), '{}') from (
+        select p.readers_why as why, count(*)::int as count from knowledge_source_pages p where p.area_id = s.area_id and p.source_id = s.id and p.readers_why is not null and p.there is not null and p.result in ('new', 'changed', 'same', 'missing') group by 1) c)::text as closed
     from knowledge_sources s
       left join knowledge_readings o on o.area_id = s.area_id and o.source_id = s.id and o.state = 'open'
       left join (
@@ -232,9 +248,9 @@ export async function sourcesNow(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' 
           -- the newest version of this moment: the reading that ended just now has made one, and the caller may have read the base before it
           and d.editions @> (select b.latest from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${base.id}) group by 1) d on d.source = s.id::text
     where s.area_id = ${tx.area} and s.base_id = ${base.id}`)
-  return counts.map((count) => {
+  return counts.map(({ closed, ...count }) => {
     const own = rows.filter(({ source }) => source === count.source)
-    return { ...count, last: own.find(({ state }) => state !== 'open') ?? null, open: own.find(({ state }) => state === 'open') ?? null }
+    return { ...count, closed: JSON.parse(closed) as Record<string, number>, last: own.find(({ state }) => state !== 'open') ?? null, open: own.find(({ state }) => state === 'open') ?? null }
   })
 }
 
@@ -253,6 +269,14 @@ export async function takeReading(tx: AreaTx, holder: string, now: Date, until: 
     returning ${readingColumns(tx)}`)
   return row && toReading(row)
 }
+
+/** So often in a row the source had to be left alone. Null: another program has the reading now, or it is over. */
+export async function restsOf(tx: AreaTx, { source, number, holder }: HeldReading): Promise<number | null> {
+  return one(await sqlOf(tx)<{ rests: number }>`select r.rests from knowledge_readings r where r.area_id = ${tx.area} and r.source_id = ${source}::uuid and r.number = ${number} and r.held_by = ${holder} and r.state = 'open'`)?.rests ?? null
+}
+
+/** Its beginning says from which program it is: those of the release before cannot hold a reading of a document system. */
+export const newHolder = (): string => `there:${Bun.randomUUIDv7()}`
 
 export type HeldReading = Pick<ReadingRow, 'source' | 'number'> & { holder: string }
 
@@ -290,7 +314,7 @@ const READINGS_KEPT = 30
 export async function endReading(tx: AreaTx, source: string, number: number, { state, why = null, aboutWhy = null, counts = null, change = null }: EndOfReading, at: Date): Promise<boolean> {
   const sql = sqlOf(tx)
   const ended = await sql`
-    update knowledge_readings set state = ${state}, ended_at = ${at}, why = ${why}, about_why = ${aboutWhy}, counts = ${counts === null ? null : JSON.stringify(counts)}::text::jsonb, change = ${change}, held_by = null, held_until = null
+    update knowledge_readings set state = ${state}, ended_at = ${at}, why = ${why}, about_why = ${aboutWhy}, counts = ${counts === null ? null : JSON.stringify(counts)}::text::jsonb, change = ${change}, marker = null, marker_key = null, held_by = null, held_until = null
     where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and state = 'open' returning number`
   if (ended.length === 0) return false
   await dropReadFiles(tx, source)
@@ -348,6 +372,13 @@ export interface KnownPage extends Standing {
   changedOn: Date | null
   marks: string[]
   about: JsonObject | null
+  /** The document system has it now. */
+  isThere: boolean
+  /** Where a person opens it, for a document whose name is no address. */
+  url: string | null
+  /** Who may read it, as documents name them. Null: everybody who may search in the base. */
+  readers: string[] | null
+  readersAt: Date | null
   /** Its new text, when the area may take it: `refused` has a reason, such as a virus. */
   file: { id: string; state: string; why: string | null } | null
   result: string | null
@@ -363,9 +394,10 @@ export interface KnownPage extends Standing {
  * source are as they are. `isLast` false is for the beginning of a reading, which does not need what the last one has said.
  */
 export async function pagesBesideBase(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' | 'latest'>, source: Pick<SourceRow, 'id' | 'changedAt'>): Promise<KnownPage[]> {
-  const rows = all(await sqlOf(tx)<Omit<KnownPage, 'about' | 'marks' | 'file'> & { about: string | null; marks: string; fileId: string | null; fileState: string | null; fileWhy: string | null }>`
+  const rows = all(await sqlOf(tx)<Omit<KnownPage, 'about' | 'marks' | 'file' | 'readers'> & { about: string | null; marks: string; readers: string | null; fileId: string | null; fileState: string | null; fileWhy: string | null }>`
     select p.address, p.depth, p.place::float8 as place, p.reading, p.linked, p.asked, p.said, p.why, p.leads_to as "leadsTo", p.canonical, p.title, p.digest, p.mark, p.changed_on as "changedOn", to_jsonb(p.marks)::text as marks,
-      p.about::text as about, f.id as "fileId", f.state as "fileState", f.why as "fileWhy", p.result, p.missed, p.change, p.left_out_by is not null as "isLeftOut", p.links is not null as "hasLinks",
+      p.about::text as about, f.id as "fileId", f.state as "fileState", f.why as "fileWhy", p.result, p.missed, p.change, p.left_out_by is not null as "isLeftOut", p.links is not null as "hasLinks", p.there is not null as "isThere", p.url,
+      to_jsonb(p.readers)::text as readers, p.readers_at as "readersAt",
       coalesce(h.source = ${source.id}, false) as "hasDocument",
       -- one whose source was deleted belongs to nobody, and this one can go on with it
       h.name is not null and (h.source is null or (h.source <> ${source.id} and exists (select 1 from knowledge_sources o where o.area_id = p.area_id and o.id::text = h.source))) as "isOfOthers",
@@ -388,8 +420,8 @@ export async function pagesBesideBase(tx: AreaTx, base: Pick<BaseRow, 'id' | 'sh
         where c.area_id = p.area_id and c.base_id = ${base.id} and c.number = p.change and v.refused_at >= ${source.changedAt} limit 1) no on true
       left join files f on f.area_id = p.area_id and f.id = p.file_id
     where p.area_id = ${tx.area} and p.source_id = ${source.id}::uuid order by p.place`)
-  return rows.map(({ about, marks, fileId, fileState, fileWhy, ...row }) => ({
-    ...row, about: about === null ? null : (JSON.parse(about) as JsonObject), marks: JSON.parse(marks) as string[], file: fileId === null || fileState === null ? null : { id: fileId, state: fileState, why: fileWhy },
+  return rows.map(({ about, marks, readers, fileId, fileState, fileWhy, ...row }) => ({
+    ...row, readers: readers === null ? null : (JSON.parse(readers) as string[]), about: about === null ? null : (JSON.parse(about) as JsonObject), marks: JSON.parse(marks) as string[], file: fileId === null || fileState === null ? null : { id: fileId, state: fileState, why: fileWhy },
   }))
 }
 
@@ -536,6 +568,9 @@ export interface ReportedPage {
   marks: string[]
   change: number | null
   leftOutBy: string | null
+  /** Of a document system: where a person opens it, and the names of its folders. */
+  url: string | null
+  folder: string | null
 }
 
 export interface PageFilter {
@@ -544,19 +579,25 @@ export interface PageFilter {
   words?: string | null
   /** Only those with a sign of an order to a model. */
   isMarked?: boolean
+  /** Only this one. */
+  address?: string | null
+  /** Only those that this one may read there. Null, or left out: all of them. */
+  reader?: readonly string[] | null
 }
 const like = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`
-const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = null, isMarked = false }: PageFilter) => {
+const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = null, isMarked = false, address = null, reader = null }: PageFilter) => {
   const part = partOf(tx)
   return part`p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.result is not null
     ${groups === null ? part`` : part`and p.result = any(${words(tx, groups)})`} ${isMarked ? part`and cardinality(p.marks) > 0` : part``}
-    ${some === null ? part`` : part`and (p.address ilike ${like(some)} or p.title ilike ${like(some)})`}`
+    ${some === null ? part`` : part`and (p.address ilike ${like(some)} or p.title ilike ${like(some)} or p.folder ilike ${like(some)})`}
+    ${address === null ? part`` : part`and p.address = ${address}`}
+    ${reader === null ? part`` : part`and (p.readers_at is not null and p.readers is null or p.readers && ${words(tx, reader)})`}`
 }
 
 /** The report of the last reading that came to an end, by its addresses. */
 export async function listPages(tx: AreaTx, source: string, { after = null, limit, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<ReportedPage[]> {
   return all(await sqlOf(tx)<Omit<ReportedPage, 'marks'> & { marks: string }>`
-    select p.address, p.title, p.result as "group", p.result_why as why, p.same_as as "sameAs", p.leads_to as "leadsTo", p.status, p.found_on as "foundOn", p.depth, p.missed, to_jsonb(p.marks)::text as marks, p.change, p.left_out_by as "leftOutBy"
+    select p.address, p.title, p.result as "group", p.result_why as why, p.same_as as "sameAs", p.leads_to as "leadsTo", p.status, p.found_on as "foundOn", p.depth, p.missed, to_jsonb(p.marks)::text as marks, p.change, p.left_out_by as "leftOutBy", p.url, p.folder
     from knowledge_source_pages p where ${whichPages(tx, source, filter)} and (${after}::text is null or p.address > ${after}::text) order by p.address limit ${pageSize(limit, 201, 50)}`).map(({ marks, ...page }) => ({ ...page, marks: JSON.parse(marks) as string[] }))
 }
 
@@ -567,9 +608,11 @@ export async function countPages(tx: AreaTx, source: string, filter: PageFilter 
 }
 
 /** Whoever saves a page changes the rows of those to which it leads too, in the order of its links. So everybody else who changes pages has the open readings first. */
-const holdOpenReadings = (tx: AreaTx, base: string): Promise<unknown> => sqlOf(tx)`
-  select 1 from knowledge_readings r where r.area_id = ${tx.area} and r.state = 'open' and r.source_id = any(array(select s.id from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base}))
-  order by r.source_id for update`
+export async function holdOpenReadings(tx: AreaTx, base: string): Promise<void> {
+  await sqlOf(tx)`
+    select 1 from knowledge_readings r where r.area_id = ${tx.area} and r.state = 'open' and r.source_id = any(array(select s.id from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base}))
+    order by r.source_id for update`
+}
 
 /** A person has taken out these documents with this change, and none of them comes back by itself. */
 export async function leaveRemovedOut(tx: AreaTx, base: string, change: number, by: string, at: Date): Promise<void> {

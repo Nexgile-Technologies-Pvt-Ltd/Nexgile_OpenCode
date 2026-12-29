@@ -13,6 +13,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { FileLink, MachineState, USES_LINK } from '../code-uses/UsesResult'
+import { copyText } from '../components/copy-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useCandidates, type CandidatesSnapshot } from './candidates-store'
 import { CANDIDATE_REASON_KEYS } from './model'
@@ -140,7 +141,7 @@ function Query({ name, text }: { name: string; text: string }) {
   const copy = () =>
     // a page without HTTPS has no clipboard at all
     Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
+      .then(() => copyText(text))
       .then(() => setCopied('yes'), () => setCopied('no'))
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-2 sm:flex-nowrap">

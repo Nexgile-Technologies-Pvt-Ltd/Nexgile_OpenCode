@@ -46,7 +46,7 @@ export const test: Command = {
     runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 to compare.' },
     'at-once': { value: '<number>', says: 'How many run at the same time. Without it: 20.' },
     minutes: { value: '<number>', says: 'How long one test may take. Without it: 5.' },
-    with: { value: '<package>', many: true, says: 'Another package whose flows or agents this one uses, as a folder or an archive. It runs too, wherever a test has no answer in its place.' },
+    with: { value: '<package>', many: true, says: 'Another package whose flows or agents this one uses, a folder or an archive. It runs too, where a test has no answer in its place.' },
     before: { value: '<package>', says: 'The version that is in use now, as a folder or an archive. It runs the same tests, and the two are compared.' },
     against: { value: 'one-agent', says: 'Let one agent alone run the same tests too, in the place of all that work on a case, and compare the two.' },
     report: { value: '<file>', says: 'Write the report that a release needs: "nexgile-agents sign --report <file>" takes it.' },
@@ -166,7 +166,8 @@ async function openOthers(words: readonly string[], pkg: AgentPackage, around: S
   const others: Array<{ model: PackageModel; files: PackageFiles }> = []
   for (const word of words) {
     const { open, files, findings } = await readSide(word, around)
-    if (!open) return { findings }
+    // without a manifest it has no name, and a finding says so
+    if (!open?.model.manifest) return { findings }
     const { name } = open.model.manifest
     if (names.has(name)) throw wrongUse(name === pkg.manifest.name ? `--with names the other packages that this one uses, and ${word} is ${name} itself.` : `--with names ${name} twice.`)
     names.add(name)

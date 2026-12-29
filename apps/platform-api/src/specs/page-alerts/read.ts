@@ -19,6 +19,7 @@ import { factsBehind } from '../document-facts.ts'
 import { finishedSpecs, isBehind, isUnwritten, readDesign } from '../feature-designs/store.ts'
 import { canBeWalked } from '../review-walk/store.ts'
 import { changedSources } from '../source-changes/rows.ts'
+import { valuesElsewhere } from '../still-says.ts'
 import { behindSources, summariesOn } from '../summaries/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
@@ -93,6 +94,29 @@ async function flags({ tx, ids }: Question): Promise<FoundAlert[]> {
     threadId: own[0]!.id,
     kinds: FINDINGS_ORDER.map((kind) => ({ kind, count: own.filter((r) => r.finding === kind).length })).filter((k) => k.count > 0),
   }))
+}
+
+/**
+ * A rule got another value and its code was not read for it, while other places still say the one it had (QAL-2). Somebody with a part of
+ * the project hears of those on this page only: the others may be on pages that they do not see.
+ */
+async function valueElsewhere({ tx, projectId, ids, reader }: Question): Promise<FoundAlert[]> {
+  const found = await valuesElsewhere(tx, projectId, ids)
+  const seen = reader.seesPart ? found.map((v) => ({ ...v, places: v.places.filter((p) => p.documentId === v.documentId) })).filter((v) => v.places.length > 0) : found
+  return byDocument(seen).map((own) => {
+    const first = own[0]!
+    return {
+      kind: 'value_elsewhere',
+      documentId: first.documentId,
+      since: new Date(Math.min(...own.map((v) => v.since.getTime()))),
+      causes: own.flatMap((v) => v.places.map((p) => `${v.rule.id}:${v.was}:${p.id}`)),
+      rule: cut(first.rule.name, 200),
+      was: cut(first.was, PAGE_ALERT_LIMITS.valueChars),
+      now: first.now === null ? null : cut(first.now, PAGE_ALERT_LIMITS.valueChars),
+      others: own.length - 1,
+      places: first.places.slice(0, PAGE_ALERT_LIMITS.places).map((p) => ({ on: p.on, name: cut(p.name, 200), page: p.page })),
+    }
+  })
 }
 
 /**
@@ -221,6 +245,7 @@ const READ: ReadonlyArray<{ kinds: readonly PageAlertKind[]; read: (q: Question)
   { kinds: ['ready'], read: ready },
   { kinds: ['difference', 'contradiction'], read: differences },
   { kinds: ['flags'], read: flags },
+  { kinds: ['value_elsewhere'], read: valueElsewhere },
   { kinds: ['untested'], read: untested },
   { kinds: ['source_changed'], read: sourceChanged },
   { kinds: ['summary_behind'], read: summaryBehind },

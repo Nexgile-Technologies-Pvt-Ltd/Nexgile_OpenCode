@@ -73,6 +73,9 @@ export interface AgentJobStore {
   stop(): void
 }
 
+/** The refusals of a second job on the document. */
+const RUNNING_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.jobRunning', 'specs.agent.errors.jobRunningBy'])
+
 export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
@@ -112,7 +115,9 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     const before = state.job
     if (before && job && before.id !== job.id && Date.parse(job.createdAt) < Date.parse(before.createdAt)) return
     const finished = before !== undefined && before !== null && job !== null && before.id === job.id && isActive(before) && !isActive(job)
-    set({ job, ...(finished ? { finishedVersion: state.finishedVersion + 1 } : {}) })
+    // "Wait for it to finish": it has
+    const waited = finished && RUNNING_PROBLEMS.has(state.problem?.key ?? '')
+    set({ job, ...(finished ? { finishedVersion: state.finishedVersion + 1 } : {}), ...(waited ? { problem: null } : {}) })
   }
 
   const poll = async () => {

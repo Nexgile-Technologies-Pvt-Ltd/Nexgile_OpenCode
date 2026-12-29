@@ -42,6 +42,8 @@ export interface ContentsViewProps {
   projectKey: string
   mayCreate: boolean
   now: number
+  filter: PartFilter
+  onFilter(next: PartFilter): void
   view: ViewState
   onView(change: Partial<ViewState>): void
   onRetry(): void
@@ -61,12 +63,11 @@ export interface ContentsViewProps {
   lineIn?: HTMLElement | null
 }
 
-export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download, lineIn = null }: ContentsViewProps) {
+export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, filter, onFilter, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download, lineIn = null }: ContentsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const documentName = useDocumentNames()
   const newScreens = useNewScreens()
-  const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const ready = state.status === 'ready' ? state : null
@@ -94,7 +95,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
     setClosed(next)
   }
   const change = (next: Partial<PartFilter>) => {
-    setFilter({ ...filter, ...next })
+    onFilter({ ...filter, ...next })
     setClosedInFilter(new Set())
   }
   const move = async (body: MoveContentsBody) => {
@@ -123,7 +124,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
   }
   const noFolders = contents.tree.folders.length === 0
   const specs = contents.specs
-  const phases = phaseChoices(specs)
+  const phases = phaseChoices(specs, filter.phase)
   const isSomeClosed = closed.size > 0 && !filtered
   const openOrCloseAll = () => setClosed(new Set(isSomeClosed ? [] : contents.tree.folders.map((f) => f.id)))
   const words = filtered

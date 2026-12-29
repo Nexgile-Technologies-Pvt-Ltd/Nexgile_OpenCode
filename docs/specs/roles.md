@@ -91,22 +91,29 @@ Archiving a project (`project.delete`) is a project owner's right, and also ever
 A project's Owners and Admins (`members.manage`) can share one document with a member of the organisation whose
 project role does not cover it (EDT-7): **Share** in the bar over the document, or
 `PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
-person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
+person gets a notification and an email (`specs.document.shared`) that say who shared what, what they can do there and
+how to get there. They find it under **Shared with me** on the Specs home too, and open it at
+`/o/<org>/specs/shared/<documentId>`. Somebody with a role on the project can be chosen as well, to show them a page: they
+get the same message, which leads to the page itself.
 For somebody who should write there, the dialog leads to the members of the project; whoever may invite people to the
 organisation gets from there straight to the invitation.
 
 - A share gives **Commenter** or **Viewer** on that document only: its text and Markdown, its live editing
   (read-only), its comments, suggestions (Commenter), versions and images. It counts with the person's project role,
-  if any: the higher of the two on that document.
+  if any: the higher of the two on that document. Somebody who is a Viewer of the organisation can only view, also with a share
+  as Commenter: the dialog lists them as **Viewer**.
 - It never gives anything on the project: the project, its members, its other documents, its activity and events,
   and the reads across documents (links and backlinks, checks, knowledge links) answer 404 as before. Accepting or
   rejecting a suggestion, resolving others' comments and editing take a project role.
 - An organisation **viewer** counts as **Viewer** whatever the share says, as on a project. Whoever is made one while a
   document is open there can only read it within two seconds, and write again when they are more than a viewer again. Only members of the
   organisation can be given a share (422 `not_org_member`), and someone who leaves the organisation loses it.
+- A change made from an old page changes nothing: with `was`, the role that the page showed (null for none), the answer is 409
+  `version_conflict` with `details.role`, how it is now, when somebody else changed or took back the share meanwhile. `PUT
+  …/projects/:projectId/members/:userId` takes `was` too. Without it the role is set as before.
 - A document is shared with at most 100 people (422 `limit_reached`, `shares_per_document`).
 - Shared people are not project members: they cannot be mentioned in a comment (422 `mention_not_member`) and get no
-  notifications of the project. They cannot attach files to a comment, which take the project's storage.
+  notifications of the project but the one that it was shared with them. They cannot attach files to a comment, which take the project's storage.
 - Taking a share back (`DELETE …/shares/:userId`, or **Remove** in the dialog) closes the person's open document within
   a few seconds (the live connection closes with 4403). A deleted spec hides its shared documents until it is
   restored, and an archived project hides them until it is restored, which brings the project back as it was; the

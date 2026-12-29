@@ -484,6 +484,8 @@ describe('the specs module sources', () => {
         'specs.projectDocs.create specs.spec.create spec_project',
         'specs.projectDocs.delete specs.spec.delete spec_document',
         'specs.projectDocs.list specs.document.read spec_project',
+        'specs.projectDocs.listDeleted specs.spec.delete spec_project',
+        'specs.projectDocs.restore specs.spec.delete spec_project',
         'specs.projectDocs.starterSet specs.spec.create spec_project',
         'specs.projectDocs.update specs.document.edit spec_document',
         // SGN-5: requests between projects, of the side in the path; who answers for the receiving project is checked by mayAnswer
@@ -537,6 +539,7 @@ describe('the specs module sources', () => {
         'guest.documents.sendBack specs.document.read spec_document_shared',
         'guest.documents.startSigning specs.document.read spec_document_shared',
         'guest.documents.withdrawApproval specs.document.read spec_document_shared',
+        'guest.evidence.check org.read -',
         'guest.questionSets.answer org.read -',
         'guest.questionSets.get org.read -',
         'guest.questionSets.list org.read -',

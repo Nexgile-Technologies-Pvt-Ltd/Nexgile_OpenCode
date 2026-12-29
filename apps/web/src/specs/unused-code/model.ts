@@ -31,11 +31,13 @@ export interface UnusedSearch {
   repository: string | null
   /** Null: the first one that holds something. */
   view: UnusedCodeView | null
+  /** What is looked for in it. */
+  words: string
 }
 export function unusedSearchOf(search: string): UnusedSearch {
   const q = new URLSearchParams(search)
   const [repository, view] = [q.get('repository'), q.get('view')]
-  return { repository: repository && UUID.test(repository) ? repository.toLowerCase() : null, view: UNUSED_CODE_VIEWS.find((v) => v === view) ?? null }
+  return { repository: repository && UUID.test(repository) ? repository.toLowerCase() : null, view: UNUSED_CODE_VIEWS.find((v) => v === view) ?? null, words: q.get('q')?.slice(0, L.searchChars) ?? '' }
 }
 
 /** What opens without a choice: before the first list nothing is confirmed, so that is where the code is. */

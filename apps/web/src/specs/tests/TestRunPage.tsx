@@ -40,9 +40,10 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, onEveryMove } from '../../shell/router'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
@@ -822,7 +823,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [bugFilters, view])
 
   useEffect(() => {
-    const onPop = () => {
+    const path = window.location.pathname
+    const onMove = () => {
+      if (window.location.pathname !== path) return
       const bugsView = runViewOf(readSearch()) === 'bugs'
       setView(bugsView ? 'bugs' : 'executions')
       setBugFilters(bugsView ? bugFiltersOf(readSearch()) : NO_BUG_FILTERS)
@@ -831,8 +834,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       // "Saved TC-2: Fail. Next untested: TC-3" is not true of the page Back leads to
       setFlash(null)
     }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
+    return onEveryMove(onMove)
   }, [])
 
   const openExecution = (id: string | null, opts: { replace?: boolean } = {}) => {
@@ -959,6 +961,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     }
   }
 
+  useShownAs(answer?.run.name)
   if (status === 'notFound') return <NotFoundPage />
   const run = answer?.run ?? null
   const title = run ? (
@@ -1092,6 +1095,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             agentOn && typeof agent === 'object' && agent.agentRun ? (
               <AgentRunPanel
                 answer={agent}
+                projectId={project.id}
                 orgSlug={org.slug}
                 keyOf={(id) => list.items.find((e) => e.id === id)?.caseKey ?? null}
                 stopping={stopping}

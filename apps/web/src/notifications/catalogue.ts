@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), and the week of all Runtimes only where their page is (OBS-5). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean } | null | undefined): readonly T[] {
@@ -79,12 +79,28 @@ export function subjectOf(payload: unknown): string | null {
   return null
 }
 
+/** The documents that every spec has: called what their page is called, as in the emails (QAL-1). */
+const SPEC_PAGES: Readonly<Record<string, string>> = { requirements: 'specs.approvals.document.requirements', bugfix: 'specs.approvals.document.bugfix', design: 'specs.approvals.document.design', tasks: 'specs.approvals.document.tasks' }
+
+export interface LineWords {
+  somebody: string
+  locale: string
+  /** What a document of this kind is called; null for one that every spec has not. */
+  document: (kind: string) => string | null
+}
+
+export const lineWords = (t: (key: string) => string, locale: string): LineWords => ({
+  somebody: t('web.notifications.email.specs.deputy.somebody'),
+  locale,
+  document: (kind) => (Object.hasOwn(SPEC_PAGES, kind) ? t(SPEC_PAGES[kind]!) : null),
+})
+
 /**
  * Which thing of a project a notification is about when it carries no name: the key of a work item, an open point or a
  * test case, or the document of a spec. Payloads hold keys in place of titles, and "A work item was assigned to you"
  * without its key says nothing.
  */
-export function referenceOf(payload: unknown): string | null {
+export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null): string | null {
   if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   const project = textOf(record, 'projectKey')
@@ -92,9 +108,9 @@ export function referenceOf(payload: unknown): string | null {
     const key = textOf(record, field)
     if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
   }
-  // The document as the emails name it (`tasks.md`), and the approval step; a knowledge note is no file of a spec (#1138)
+  // The document as the emails name it, and the approval step; a knowledge note is no file of a spec (#1138)
   const kind = textOf(record, 'documentKind')
-  const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? `${kind}.md` : null)
+  const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? (documentName(kind) ?? `${kind}.md`) : null)
   const place = [textOf(record, 'specSlug'), file, textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
@@ -108,10 +124,10 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
 }
 
 /** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
-export function linesOf(item: { type: string; payload: unknown }, words: { somebody: string; locale: string }): { subject: string | null; detail: NotificationDetail | null } {
+export function linesOf(item: { type: string; payload: unknown }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
-  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload) ?? project, detail }
+  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document) ?? project, detail }
 }
 
 export interface NotificationDetail {
@@ -281,11 +297,20 @@ const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['difference', 'web.notifications.email.specs.alert.told.difference'],
   ['contradiction', 'web.notifications.email.specs.alert.told.contradiction'],
   ['flags', 'web.notifications.email.specs.alert.told.flags'],
+  ['value_elsewhere', 'web.notifications.email.specs.alert.told.value_elsewhere'],
   ['untested', 'web.notifications.email.specs.alert.told.untested'],
   ['source_changed', 'web.notifications.email.specs.alert.told.source_changed'],
   ['summary_behind', 'web.notifications.email.specs.alert.told.summary_behind'],
   ['design_behind', 'web.notifications.email.specs.alert.told.design_behind'],
   ['ready', 'web.notifications.email.specs.alert.told.ready'],
+])
+
+/** Why an AI connection stopped, in the words of the AI settings. */
+const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['key', 'web.settings.ai.lastErrorInvalidApiKey'],
+  ['billing', 'web.settings.ai.lastErrorBilling'],
+  ['model', 'web.settings.ai.lastErrorInvalidModel'],
+  ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
@@ -300,6 +325,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
+  // The connection is the item's subject
+  'ai.connection_failing': ({ stop }) => {
+    const key = AI_STOP_KEYS.get(stop)
+    return key ? { key, values: {} } : null
+  },
   'join_request.made': (payload, { somebody }) => {
     const domain = textOf(payload, 'domain')
     return domain ? { key: 'web.notifications.inbox.asksToJoin', values: { name: textOf(payload, 'personName') ?? somebody, domain } } : null
@@ -311,6 +341,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return date && isStep(payload.step) ? { key: `web.notifications.inbox.stepEnds.${payload.step}`, values: { name: personName(payload.personName, somebody), date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  'specs.document.shared': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.document.shared.subject_untitled', values: { actorName: personName(payload.actorName, somebody) } }),
   'specs.member.added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.specs.member.added.subject', values: { name: textOf(payload, 'projectName')!, actorName: personName(payload.actorName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about
   'specs.programme.joined': (payload) => {

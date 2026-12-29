@@ -10,6 +10,8 @@
  *   workspace), a taken slug 409, the 51st connection 402;
  * - concurrent edits: a stale `expectedVersion` answers 409 `version_conflict` with the current version and changes
  *   nothing, also when two writes race;
+ * - the last error that a workspace reported; an error that lasts until a person does something is told to the owners and admins, once a week
+ *   while it goes on, and again when a repaired one fails anew;
  * - the policy: defaults with version 0, a saved policy, a default connection that must exist and is cleared when its
  *   connection is deleted;
  * - the runner's `GET /internal/v1/runner/ai-settings`: the connections whose scope includes its workspace with their
@@ -601,6 +603,97 @@ describe('the last error a workspace reported', () => {
     expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'network_error', workspaceId: r.id, workspaceName: null })
     await w.t.admin`delete from workspaces where id = ${r.id}`
     expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'network_error', workspaceId: null, workspaceName: null })
+  })
+
+  describe('who is told that it stopped', () => {
+    const DAY = 86_400_000
+    /** The notices of the organisation, oldest first: who got one, and with what. */
+    const told = async (orgId: string) =>
+      (await w.t.admin`select user_id, payload from notifications where org_id = ${orgId} and type = 'ai.connection_failing' order by created_at, user_id`) as Array<{ user_id: string; payload: Record<string, unknown> }>
+    const stops = async (orgId: string, who: Person) => (await told(orgId)).filter((n) => n.user_id === who.userId).map((n) => n.payload.stop)
+    const emails = async (orgId: string) =>
+      ((await w.t.admin`select to_address from email_outbox where org_id = ${orgId} and template = 'ai.connection_failing' order by to_address`) as Array<{ to_address: string }>).map((e) => e.to_address)
+
+    test('the owner and the admin, in the app and by email; no editor, viewer or other organisation; nothing but the name and the reason', async () => {
+      const o = await newOrg()
+      const r = await runningWorkspace(o.org.id, o.owner)
+      const { id } = await created(o.owner, o.org.id, { slug: 'told', name: 'Our Claude' })
+      await report(r, warning('told', 'invalid_api_key', await versionOf(o.org.id)))
+      const notices = await told(o.org.id)
+      expect(new Set(notices.map((n) => n.user_id))).toEqual(new Set([o.owner.userId, o.admin.userId]))
+      for (const { payload } of notices) expect(payload).toEqual({ connectionId: id, name: 'Our Claude', stop: 'key' })
+      expect(await emails(o.org.id)).toEqual([o.owner.email, o.admin.email].map((e) => e.toLowerCase()).sort())
+      expect(await told(B())).toEqual([])
+    })
+
+    test('only what lasts until a person does something: no rate limit, no outage, no network', async () => {
+      const o = await newOrg()
+      const r = await runningWorkspace(o.org.id, o.owner)
+      await created(o.owner, o.org.id, { slug: 'passing' })
+      const v = await versionOf(o.org.id)
+      for (const code of ['rate_limited', 'service_error', 'service_unavailable', 'provider_error', 'network_error', 'proxy_error']) {
+        w.clock.now += 1_000
+        await report(r, warning('passing', code, v))
+      }
+      expect(await told(o.org.id)).toEqual([])
+      for (const [code, stop] of [['billing_error', 'billing'], ['invalid_model', 'model'], ['data_policy_error', 'policy'], ['token_expired', 'key']] as const) {
+        w.clock.now += 1_000
+        await report(r, warning('passing', code, v))
+        expect((await stops(o.org.id, o.owner)).at(-1)).toBe(stop)
+      }
+      expect(await stops(o.org.id, o.owner)).toEqual(['billing', 'model', 'policy', 'key'])
+    })
+
+    test('once a week while it goes on, from any workspace and in any batch; a limit in between that passes changes nothing', async () => {
+      const o = await newOrg()
+      const [r1, r2] = [await runningWorkspace(o.org.id, o.owner), await runningWorkspace(o.org.id, o.owner)]
+      await created(o.owner, o.org.id, { slug: 'goes-on' })
+      const v = await versionOf(o.org.id)
+      // the session of a runner ends within a day, so the days are in the past
+      const day = (n: number) => new Date(w.clock.now - (15 - n) * DAY).toISOString()
+      // two workspaces at once
+      await Promise.all([report(r1, warning('goes-on', 'invalid_api_key', v, day(0))), report(r2, warning('goes-on', 'invalid_api_key', v, day(0)))])
+      expect(await stops(o.org.id, o.owner)).toEqual(['key'])
+      // every day, twice in a batch, with another word for the same, and with a limit in between
+      const seen: number[] = []
+      for (let n = 1; n <= 15; n++) {
+        await report(r1, warning('goes-on', 'rate_limited', v, day(n)), warning('goes-on', n % 2 ? 'invalid_api_key' : 'invalid_credentials', v, day(n)), warning('goes-on', 'invalid_api_key', v, day(n)))
+        seen.push((await stops(o.org.id, o.owner)).length)
+      }
+      expect(seen).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3])
+      expect(await stops(o.org.id, o.admin)).toEqual(['key', 'key', 'key'])
+    })
+
+    test('two reasons that take turns: each once a day at most', async () => {
+      const o = await newOrg()
+      const r = await runningWorkspace(o.org.id, o.owner)
+      await created(o.owner, o.org.id, { slug: 'turns' })
+      const v = await versionOf(o.org.id)
+      for (let n = 0; n < 3; n++) {
+        for (const code of ['billing_error', 'invalid_model']) {
+          w.clock.now += 1_000
+          await report(r, warning('turns', code, v))
+        }
+      }
+      expect((await stops(o.org.id, o.owner)).sort()).toEqual(['billing', 'model'])
+    })
+
+    test('a new key that is refused too is told on the same day; a late report of the key before is not', async () => {
+      const o = await newOrg()
+      const r = await runningWorkspace(o.org.id, o.owner)
+      const { id } = await created(o.owner, o.org.id, { slug: 'anew' })
+      const before = await versionOf(o.org.id)
+      await report(r, warning('anew', 'invalid_api_key', before))
+      const newKey = guardedValue()
+      handedOut.add(newKey)
+      expect((await app.call(o.owner, 'PUT', connections(o.org.id, id, true), { apiKey: newKey })).status).toBe(200)
+      w.clock.now += 1_000
+      await report(r, warning('anew', 'invalid_api_key', before))
+      expect(await stops(o.org.id, o.owner)).toEqual(['key'])
+      await report(r, warning('anew', 'invalid_api_key', await versionOf(o.org.id)))
+      expect(await stops(o.org.id, o.owner)).toEqual(['key', 'key'])
+      expect(await stops(o.org.id, o.editor)).toEqual([])
+    })
   })
 })
 

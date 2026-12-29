@@ -30,10 +30,12 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
-/** `given by Mia`, `made by a program of the agent "analyst"`, `written by the agent "clerk"`, `written by the workflow from the template "claim.docx"`. `agentOf`: how an agent is called, where its title is known. */
+/** `given by Mia`, `made by a program of the agent "analyst"`, `written by the agent "clerk"`, `made by a model for the agent "clerk", and marked as such`, `written by the workflow from the template "claim.docx"`. `agentOf`: how an agent is called, where its title is known. */
 export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy, version }: Pick<Approval['files'][number], 'givenBy' | 'madeBy' | 'version'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string => {
   if (madeBy === null) return t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') })
-  const { agent, template } = madeBy
+  const { agent, template, drawn } = madeBy
+  // a copy of the server from before says nothing of pictures while the installation is updated
+  if (drawn && agent !== null) return t('inbox.files.drawnFor', { agent: agentOf(agent) })
   // only what the Runtime has written has a version. What a program of the agent has made has none
   if (agent !== null && version === null) return t('inbox.files.madeBy', { agent: agentOf(agent) })
   const who = agent === null ? t('inbox.files.written') : t('inbox.files.writtenBy', { agent: agentOf(agent) })

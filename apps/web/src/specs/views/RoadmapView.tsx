@@ -16,6 +16,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { dateTimeFormat } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useShellHash } from '../../shell/router'
 import { openSheet } from '../components/sheet-address'
 import { SheetLink } from '../components/SideSheet'
 import { swallowClick } from '../components/swallow-click'
@@ -197,6 +198,24 @@ export function RoadmapView(props: RoadmapViewProps) {
     measure.current?.()
     // only when the window or the zoom changes
   }, [w.from, w.to, zoom])
+
+  // The source of a statement in a one-page summary, and a link in a document, lead to a phase: `#phase-<id>`
+  const hash = useShellHash()
+  const askedLane = hash.startsWith('#phase-') && lanes === 'phase' ? layout.lanes.find((lane) => `#phase-${lane.id}` === hash) : undefined
+  const asked = useRef(askedLane)
+  asked.current = askedLane
+  const askedId = askedLane?.id
+  useEffect(() => {
+    const [el, lane] = [region.current, asked.current]
+    if (!el || !lane || !askedId) return
+    const from = lane.band?.start ?? lane.band?.end
+    if (from && from >= w.from && from <= w.to) el.scrollLeft = Math.max(0, xOf(from, w, zoom) - ROW_PX)
+    el.scrollTop = lane.top
+    el.scrollIntoView?.({ block: 'nearest' })
+    el.querySelector<HTMLElement>(`[data-roadmap-lane="${CSS.escape(askedId)}"] [tabindex]`)?.focus({ preventScroll: true })
+    // only when the address names another phase, not at each change of the chart
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash, askedId])
 
   // ── drags and key presses ───────────────────────────────────────────────────
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -447,7 +466,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
         {layout.lanes.map((lane) => (
           <div key={lane.id} className="absolute w-full border-b border-border px-3 py-1.5" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
-            <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane, props.people)}</p>
+            <p tabIndex={-1} className="truncate rounded-sm text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent">{valueName(t, lanes, lane, props.people)}</p>
             {datesOfLane(lane) !== null && <p className="truncate text-caption text-foreground/70" data-phase-dates="">{datesOfLane(lane)}</p>}
             {lanes === 'phase' && notes.has(lane.id) && <p className="truncate text-caption text-foreground/70" data-phase-said="">{notes.get(lane.id)}</p>}
           </div>

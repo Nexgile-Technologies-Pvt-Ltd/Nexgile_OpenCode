@@ -1,7 +1,8 @@
 /**
  * PGE-6 on PostgreSQL, through the real routes: what is open on a page, said beside it.
  *
- * - Each of the eight kinds is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
+ * - Each of the eight kinds of a spec's pages is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
+ *   The ninth, of the rules of a feature, is in value-elsewhere.integration.ts.
  * - "Not now": for the person, for 14 days, or for everybody when an editor says that it is no problem; again when something new comes.
  * - Who sees what: roles, a part of the project, a guest, another organisation. An alert never holds a word of a page that somebody may
  *   not open.
@@ -12,7 +13,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { PAGE_ALERT_KINDS, PAGE_ALERT_LIMITS, PageAlerts, PageAlertTold, ProjectWaitList, type PageAlert, type PageAlertKind } from '@nexgile/platform-client'
+import { PAGE_ALERT_LIMITS, PageAlerts, PageAlertTold, ProjectWaitList, type PageAlert, type PageAlertKind } from '@nexgile/platform-client'
 import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -23,7 +24,7 @@ import { writeQueued } from '../../feature-designs/store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { alertsReader, findAlerts } from '../read.ts'
-import { agreed, aChangedSource, aTestCase, cause, DESIGN, leftAlone, pageOfKind, PLAN, REQUIREMENTS, written, type AlertPage } from './world.ts'
+import { agreed, aChangedSource, aTestCase, cause, DESIGN, leftAlone, pageOfKind, PLAN, REQUIREMENTS, SPEC_PAGE_KINDS, written, type AlertPage, type SpecPageKind } from './world.ts'
 
 setDefaultTimeout(120_000)
 
@@ -118,12 +119,12 @@ const failsWith = async (call: ReturnType<OrgsWorld['call']>) => {
 describe('the eight kinds', () => {
   test('on 50 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
     const p = await newProject()
-    const pages: Array<{ page: AlertPage; kinds: PageAlertKind[]; settle: Array<() => Promise<void>> }> = []
+    const pages: Array<{ page: AlertPage; kinds: SpecPageKind[]; settle: Array<() => Promise<void>> }> = []
     for (let i = 0; i < 50; i++) {
       const page = await newPage(p, `Page ${i}`)
       // one kind for each of the first 32, two that can be together for the others
-      const first = PAGE_ALERT_KINDS[i % 8]!
-      const second = PAGE_ALERT_KINDS[(i + 1 + (i % 3)) % 6]!
+      const first = SPEC_PAGE_KINDS[i % 8]!
+      const second = SPEC_PAGE_KINDS[(i + 1 + (i % 3)) % 6]!
       const kinds = i < 32 || first === 'ready' || first === 'design_behind' || second === first ? [first] : [first, second]
       const settle: Array<() => Promise<void>> = []
       for (const kind of kinds) settle.push(await cause(w.t.admin, forMia(page), page, kind))
@@ -131,18 +132,18 @@ describe('the eight kinds', () => {
     }
     const wrong: string[] = []
     const seen = new Map<PageAlertKind, number>()
-    const check = async (when: string, { page, kinds }: (typeof pages)[number], left: readonly PageAlertKind[]) => {
+    const check = async (when: string, { page, kinds }: (typeof pages)[number], left: readonly SpecPageKind[]) => {
       for (const documentId of [page.requirements, page.design, page.tasks]) {
         const is = await alertsOf(documentId)
         // a contradiction is beside both of its pages
-        const wanted = PAGE_ALERT_KINDS.filter((kind) => left.includes(kind) && (pageOfKind(page, kind) === documentId || (kind === 'contradiction' && documentId === page.design)))
+        const wanted = SPEC_PAGE_KINDS.filter((kind) => left.includes(kind) && (pageOfKind(page, kind) === documentId || (kind === 'contradiction' && documentId === page.design)))
         if (is.missing.length > 0 || kindsOf(is).join() !== wanted.join()) wrong.push(`${when} ${kinds.join('+')} on ${documentId === page.requirements ? 'requirements' : documentId === page.design ? 'design' : 'tasks'}: ${kindsOf(is).join() || 'none'}, not ${wanted.join() || 'none'}`)
         for (const kind of kindsOf(is)) seen.set(kind, (seen.get(kind) ?? 0) + 1)
       }
     }
     for (const it of pages) await check('with', it, it.kinds)
     expect(wrong).toEqual([])
-    expect([...seen.keys()].toSorted()).toEqual([...PAGE_ALERT_KINDS].toSorted())
+    expect([...seen.keys()].toSorted()).toEqual([...SPEC_PAGE_KINDS].toSorted())
     for (const it of pages) {
       for (const [i, settle] of it.settle.entries()) {
         await settle()
@@ -522,10 +523,10 @@ describe('telling the person who looks after the page', () => {
       const lists = await Promise.all([page.requirements, other.requirements, other.design, summary.requirements].map((d) => alertsOf(d, who)))
       return Object.fromEntries(lists.flatMap((l) => l.items.map((a) => [a.kind, a.mayAct])))
     }
-    const everything = Object.fromEntries(PAGE_ALERT_KINDS.map((kind) => [kind, true]))
+    const everything = Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, true]))
     for (const who of [P.owner, P.mia]) expect(await may(who)).toEqual(everything)
     expect(await may(P.commenter)).toEqual({ ...everything, difference: false, contradiction: false, untested: false, ready: false })
-    expect(await may(P.viewer)).toEqual(Object.fromEntries(PAGE_ALERT_KINDS.map((kind) => [kind, false])))
+    expect(await may(P.viewer)).toEqual(Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, false])))
   })
 })
 

@@ -213,6 +213,10 @@ document or approves anything.
   (RUL-2, skill version 13): the document marks it so until a person confirms it
   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)), and the answer lists it under **Rules without
   evidence**. Read those first.
+- **The code once more against the rules** (QAL-2, skill version 39). Before the agent proposes a feature it goes through each of its programs
+  from the first line to the last and looks for what no rule says yet: which rows a program takes and which it passes over, what it
+  prints or sends and what stands in it, what it changes besides its result, and what happens at its end or when it stops in the middle.
+  A step that people or another program would miss becomes a rule; a counter or a buffer does not.
 - **What else changes the data** (DBR-4, skill version 14). A program that writes a feature's table can stand in a folder
   that nothing of the feature names: a nightly feed that sets salaries without the limit the screen has. Before the agent
   proposes a feature, it asks the [code graph](../cloud/code-graph.md) for each table, view and data file of the feature

@@ -95,6 +95,8 @@ const HOW: Readonly<Record<string, Lines>> = {
   unit: one(v.plain),
   day: one(v.plain),
   known: one(v.known),
+  question: one(v.plain),
+  query: one(v.plain),
   expressions: (value, say) => Object.entries(fieldsOf(value)).map(([name, expr]) => say.t('studio.map.say.expression', { name, value: v.condition(expr, say) })),
   decided_by: (_value, say, all) => [v.ruleKind(all as Json, say)],
   effect: one(v.word('effect')),
@@ -118,6 +120,7 @@ const HOW: Readonly<Record<string, Lines>> = {
 const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
   object: ['description', 'questions', 'fields', 'key', 'table'],
   number: ['description', 'object', 'formula', 'where', 'unit', 'day', 'also', 'known'],
+  example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when'],
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
@@ -127,6 +130,7 @@ const LAST = ['owner', 'valid']
 const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
   object: new Set(['key', 'table']),
   number: new Set(),
+  example: new Set(),
   link: new Set(),
   read: new Set(['connection', 'call']),
   rule: new Set(),
@@ -137,6 +141,7 @@ const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
 export function fieldLabel(t: TFunction, kind: StudioMapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
   if (kind === 'number' && field === 'object') return t('studio.map.field.countedRows')
+  if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
   const key = `studio.map.field.${field}`
   return i18n.exists(key) ? t(key) : field
 }
@@ -202,7 +207,7 @@ export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pic
 /** The checks of docs/agents/map-checks.md, by the name that a result has. */
 export const CHECK_WORDS = {
   table: 'table', key: 'key', fields: 'fields', age: 'age', partner: 'partner', 'how many': 'howMany', rule: 'rule', cases: 'cases', decisions: 'decisions', 'other rules': 'otherRules',
-  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer',
+  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', query: 'query',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

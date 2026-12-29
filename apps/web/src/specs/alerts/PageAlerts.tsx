@@ -11,8 +11,10 @@
  */
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { PAGE_ALERT_REASONS, type AnswerPageAlertBody, type PageAlert, type PageAlertKind, type PageAlerts as Alerts } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { flagsStore } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
@@ -28,7 +30,8 @@ import { usePageList } from '../editor/page-list'
 import type { SpecDocumentContext } from '../editor/registries'
 import { FEATURE_DESIGN_ENTRY } from '../feature-designs/HowItWorksInside'
 import { projectKeyOfPage } from '../features/ChangesPanel'
-import { alertOf, docChangesHref, documentAddress, sourcesToCheckPath, specPath, testsPath } from '../paths'
+import { askNow } from '../new-change/ask-agent'
+import { alertOf, docChangesHref, documentAddress, ownDocPath, sourcesToCheckPath, specPath, testsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { UPDATE_ENTRY } from '../summaries/model'
 import { draftFlagsOn } from '../tests/draft-with-agent'
@@ -160,6 +163,15 @@ function useAskedAlert(): PageAlertKind | null {
   return asked
 }
 
+const AGENT_CHANGES = ['specs.agent_chat', 'specs.agent_writes'] as const
+
+/** One press asks the agent for the changes; it suggests them, and a person accepts each. */
+async function askToChange({ orgId, projectId, documentId }: SpecDocumentContext, { rule, was, now, places }: Extract<PageAlert, { kind: 'value_elsewhere' }>, t: TFunction): Promise<void> {
+  const names = places.map(({ name }) => name).join(', ')
+  const request = now === null ? t('specs.alerts.valueElsewhere.askGone', { rule, was, places: names }) : t('specs.alerts.valueElsewhere.ask', { rule, was, now, places: names })
+  await askNow({ client: platform, orgId, projectId }, { request, source: null, context: { kind: 'document', documentId }, from: document.activeElement })
+}
+
 /** What the button of each kind does. Null: the page has nothing yet that does it. */
 function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAction | null {
   const { t } = useTranslation()
@@ -187,6 +199,11 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
           data: { 'data-alert-walk': '' },
           onPress: () => go(alert.threadId),
         }
+      case 'value_elsewhere': {
+        if (!ctx.withoutAgent && AGENT_CHANGES.every((flag) => flagsStore.isOn(ctx.orgId, flag))) return { label: t('specs.alerts.valueElsewhere.change', { count: alert.count }), onPress: () => askToChange(ctx, alert, t), data: { 'data-alert-change-places': '' } }
+        const [{ on, page }] = alert.places as [(typeof alert.places)[number]]
+        return place && { label: t('specs.alerts.valueElsewhere.read'), href: ownDocPath(place.slug, place.key, { kind: on === 'design' ? 'design' : 'feature', name: page }), data: { 'data-alert-read': '' } }
+      }
       case 'untested':
         if (!ctx.withoutAgent && draftFlagsOn(ctx.orgId)) return { label: t('specs.alerts.draftTests'), onPress: () => draftTestCases(ctx), data: { 'data-alert-draft-tests': '' } }
         return place && { label: t('specs.alerts.writeTests'), href: testsPath(place.slug, place.key), data: { 'data-alert-write-tests': '' } }

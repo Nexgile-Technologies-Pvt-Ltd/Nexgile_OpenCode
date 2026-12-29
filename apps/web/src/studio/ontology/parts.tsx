@@ -1,7 +1,7 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, TriangleAlert, UsersRound, Zap, type LucideIcon } from 'lucide-react'
+import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, TriangleAlert, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -9,7 +9,7 @@ import type { ChangeLine } from './entry-changes'
 import { kindWord } from './entry-words'
 import { mapProblem } from './map-words'
 
-export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box, number: Calculator }
+export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'

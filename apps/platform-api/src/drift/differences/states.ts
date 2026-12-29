@@ -8,7 +8,7 @@
  *   gone, not_a_difference → open                                   the sides differ again
  *   any decided or gone → open                                      a person (decide.ts)
  *   code_wrong, text_wrong → open                                   its bug was closed without a fix, its suggestions were all rejected (settle.ts)
- *   gone, open → text_wrong                                         somebody undid what they decided about its suggestions (LIV-5): the answer counts again
+ *   gone, open → text_wrong, code_wrong                             somebody undid what they decided about its suggestions (LIV-5): the answer counts again
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DifferenceReopener } from '@nexgile/platform-client'
@@ -91,12 +91,20 @@ export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, 
 }
 
 /** The answer that a difference had, as far as the difference itself does not have it any more. */
-export type Answer = Pick<DifferenceRow, 'decidedBy' | 'decidedAt' | 'decideReason' | 'rightPosition' | 'changesJobId' | 'suggestionIds'>
+export type Answer = Pick<DifferenceRow, 'decidedBy' | 'decidedAt' | 'decideReason' | 'rightPosition' | 'changesJobId' | 'suggestionIds'> & { answer: 'text_wrong' | 'code_wrong' }
 
-/** The answer that a text is wrong counts again: somebody undid the decision about a suggestion that had ended the difference, or opened it. */
+/** Which side the last answer of a difference that ended was about: its row says only that it is gone. */
+export async function lastAnswerOf(tx: OrgTx, difference: Pick<DifferenceRow, 'id' | 'projectId' | 'workItemId'>): Promise<Answer['answer']> {
+  const [last] = await tx.named('drift.differences.last_side')<{ answer: string | null }>`
+    select data->>'answer' as answer from spec_activity
+    where org_id = ${tx.orgId} and project_id = ${difference.projectId} and object_id = ${difference.id} and verb = 'specs.difference.decided' order by id desc limit 1`
+  return last?.answer === 'code_wrong' || (!last && difference.workItemId !== null) ? 'code_wrong' : 'text_wrong'
+}
+
+/** The answer counts again: somebody undid the decision about a suggestion that had ended the difference, or opened it. */
 export async function answerAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, answer: Answer, at: Date): Promise<void> {
   await tx.named('drift.differences.answer_again')`
-    update drift_differences set state = 'text_wrong', decided_by = ${answer.decidedBy}, decided_at = ${answer.decidedAt}, decide_reason = ${answer.decideReason}, right_position = ${answer.rightPosition},
+    update drift_differences set state = ${answer.answer}, decided_by = ${answer.decidedBy}, decided_at = ${answer.decidedAt}, decide_reason = ${answer.decideReason}, right_position = ${answer.rightPosition},
       changes_job_id = ${answer.changesJobId}, changes_problem = null, suggestion_ids = ${uuidArray(answer.suggestionIds)}::uuid[],
       ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null, reopened_by = null, reopened_at = null, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`

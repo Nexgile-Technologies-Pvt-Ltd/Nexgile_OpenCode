@@ -26,6 +26,7 @@ import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
 import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts'
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
@@ -86,10 +87,15 @@ async function savedModels(program: Program): Promise<{ name: string; seen: numb
   return { name, seen: answer.saved.number }
 }
 
-/** A letter that a step has written, and its next version. */
-async function twoVersions(program: Program): Promise<{ first: string; second: string }> {
-  const { run } = await runWith(program, await handedIn(program))
-  return { first: (await writeIn(program, run, 'Dear Ms Example', { as: 'md' })).id, second: (await writeIn(program, run, 'Dear Mr Example', { as: 'md' })).id }
+/** A letter that a step has written, and its next version. The routes only read them, and each file is made by a process of its own: they are made once, not for each of the 45 kinds of callers. */
+const versions = new WeakMap<Program, Promise<{ first: string; second: string }>>()
+function twoVersions(program: Program): Promise<{ first: string; second: string }> {
+  const made = versions.get(program) ?? (async () => {
+    const { run } = await runWith(program, await handedIn(program))
+    return { first: (await writeIn(program, run, 'Dear Ms Example', { as: 'md' })).id, second: (await writeIn(program, run, 'Dear Mr Example', { as: 'md' })).id }
+  })()
+  versions.set(program, made)
+  return made
 }
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
@@ -635,6 +641,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
+  'event_addresses.list': { who: EVERY_ROLE, status: 200, request: at(ADDRESSES) },
+  'event_addresses.choices': { who: ['administrator'], status: 200, request: at(`${ADDRESSES}/choices`) },
+  'event_addresses.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${ADDRESSES}/look`, body: { name: 'shop_returns_shop', value: { sign: { form: 'github' } } } }) },
+  'event_addresses.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}` }) },
+  'event_addresses.make_secret': { keys: false, who: ['administrator'], status: 201, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/secret`, body: { endsOld: true } }) },
+  'event_addresses.end_old_secrets': { keys: false, who: ['administrator'], status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/secret/end-old` }) },
+  'event_addresses.send_example': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await arrivalIn(program), { path: `${ADDRESSES}/${BY_SHOP}/example`, body: { event: 'order.returned', body: '{"order":"A-1"}' } }) },
+  'event_addresses.arrivals': { who: EVERY_ROLE, status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/arrivals` }) },
+  'event_addresses.arrival': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `${ADDRESSES}/${BY_SHOP}/arrivals/${await arrivalIn(program)}` }) },
+  'event_addresses.take_again': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `${ADDRESSES}/${BY_SHOP}/arrivals/${await arrivalIn(program)}/again` }) },
   'schedules.list': { who: EVERY_ROLE, status: 200, request: at(SCHEDULES) },
   'schedules.choices': { who: ['administrator'], status: 200, request: at(`${SCHEDULES}/choices`) },
   'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },
@@ -834,6 +850,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1?only=missed` }) },
   'knowledge_bases.stop_measuring': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/stop` }) },
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
+  // the area has no such connection to a document system: document-systems.integration.ts has one
+  'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },

@@ -97,7 +97,7 @@ describe.each(appIds())('%s', (id) => {
           if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(start.event.account_by === 'name' ? examples.account.name : examples.account.id)
         }
         expect(example.renew !== undefined).toBe(start.event?.renew !== undefined)
-        if (example.renew) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
+        if (example.renew && start.event!.renew!.request) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
         expect(checkData(start.output, example.output)).toEqual([])
       }
     }
@@ -105,8 +105,9 @@ describe.each(appIds())('%s', (id) => {
 
   test('the test of a connection reads whose account it is', () => {
     expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
-    expect(String(valueAt(examples.account.answer, app.account.name))).toBe(examples.account.name)
-    expect(String(valueAt(examples.account.answer, app.account.id))).toBe(examples.account.id)
+    const { name, id, is_setting: setting } = app.account
+    const read = (place: typeof name) => String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
+    expect([read(name), read(id)]).toEqual([examples.account.name, examples.account.id])
   })
 
   test('every field of an input goes somewhere, and every field of an output has a title or a clear name', () => {
@@ -149,10 +150,15 @@ test('the table of rights says what a program needs, what only a person can have
   app.rights['Chat.Create'] = { title: { en: 'Begin a chat | or two', de: 'Einen Chat beginnen' }, of_program: null }
   app.actions['read-mail']!.right = 'Chat.Create'
   delete app.actions['read-mail']!.right_with
+  // needs the right for itself, and with a field another one beside it
+  Object.assign(app.actions['list-folders'] ?? app.actions['find-folders']!, { right: 'User.ReadBasic.All', right_with: { mailbox: ['User.ReadBasic.All', 'Chat.Create'] } })
   const rows = Object.fromEntries(rightsTable(app).split('\n').slice(2).map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((one) => one.trim())).map(([right, ...more]) => [right, more]))
   expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail'])
   expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail'])
-  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'Only a person can have it', 'Read a mail'])
+  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
+  expect(rows['`User.ReadBasic.All`']![2]).not.toContain('With')
+  // a program can have the right, and yet cannot do this one thing with it
+  expect(rows['`Tasks.Read`']).toEqual(['Read plans in Planner, and the own to-dos', '`Tasks.Read.All`', expect.stringMatching(/^List plans in Planner, .*, Find to-dos \(only a person\)$/)])
   // a system where nobody signs in as a program has no column for one
   expect(rightsTable(readApp('google-workspace')).split('\n')[0]).toBe('| Right | What it opens | What needs it |')
 })

@@ -4,6 +4,7 @@ import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, Content
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
+import { eachOnce } from '../used.ts'
 import { placeOf, Words } from '../words.ts'
 import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 
@@ -11,7 +12,7 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -128,6 +129,12 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     type: 'file.written', v: 1, step: 'read-letter', file: 'file-3', name: 'Letter to Ada Example.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 34_000, digest: 'd'.repeat(64), lookedBy, version, isNew,
     template, madeFrom: null,
   })),
+  // the words from which a model made the picture can say who it is about
+  ...([['ClamAV', 1, true], [null, 2, true], [null, 2, false]] as const).map(([lookedBy, version, isNew]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, {
+    type: 'file.written', v: 2, step: 'read-letter', file: 'file-4', name: 'Way of Ada Example.png', mediaType: 'image/png', size: 80_000, digest: 'd'.repeat(64), lookedBy, version, isNew, template: null, madeFrom: null,
+    drawn: { connection: 'atelier', model: 'atelier-1', width: 1536, height: 1024, words: 'The way of the parcel of Ada Example' },
+  }]),
+  { type: 'file.written', v: 2, step: 'read-letter', file: 'file-5', name: 'Letter to Ada Example.txt', mediaType: 'text/plain', size: 900, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null, drawn: null },
   ...([['5', [4]], ['5', [4, 3]], [null, []]] as const).map(([most, results], index): RunEvent => ({
     type: 'answer.scored', v: 1, step: 'read-letter', number: index + 1, round: 1, answer: { letter: 'Dear Ada Example' }, score: '3.85', most, reason: 'It greets Ada Example.',
     judges: results.map((result, at) => ({ judge: `judge-${at + 1}`, result, least: 1, most: 5, reason: `Judge ${at + 1} on Ada Example.` })),
@@ -290,7 +297,8 @@ function emptied(event: RunEvent): RunEvent {
   const fields = Object.entries(event).map(([field, value]) => [field, isPersonal(field) ? (Array.isArray(value) ? [] : field in EMPTY ? EMPTY[field] : '') : value])
   // since their second version, of a problem too
   const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
-  return { ...Object.fromEntries(fields), ...problem } as unknown as RunEvent
+  const drawn = event.type === 'file.written' && event.v === 2 && event.drawn ? { drawn: { ...event.drawn, words: null } } : {}
+  return { ...Object.fromEntries(fields), ...problem, ...drawn } as unknown as RunEvent
 }
 
 describe('every event has a sentence in every language', () => {
@@ -429,6 +437,9 @@ test('the first event says which releases of other packages the run has chosen, 
   const { text, facts } = sentenceOf(told[0]!, other, wordsFor('en', told, { ...NAMES, ...OTHERS }))
   expect(text).toBe('Mia Member started “Refund a customer”.')
   expect(facts).toContainEqual({ label: 'Other packages', values: [{ name: 'Credit check', value: '3.2.0' }, { name: 'gone', value: 'none fits ~1.0' }] })
+  // two steps ask for the same release in two ways: it is one
+  const [one, none] = [{ package: 'credit-check', version: '3.2.0' }, { package: 'gone', version: null }]
+  expect(eachOnce([{ ...one, range: '^3.2' }, { ...none, range: '~1.0' }, { ...one, range: '^3.2.0' }, { ...none, range: '^2.0' }, { ...none, range: '~1.0' }, { ...one, range: '3.1.0', version: '3.1.0' }]).map(({ range }) => range)).toEqual(['^3.2', '~1.0', '^2.0', '3.1.0'])
 })
 
 test('an agent of another package has its own name and that of its package, and its run is one step away', () => {

@@ -7,7 +7,7 @@
  *
  * - **Never more than allowed.** One paid step at a time, and only as much as is left. A sorting that is done gives back what
  *   it did not need, so new code that a push brings waits for its turn too. A recovery run may go over its budget by one area
- *   (RPO-7), so its budget is that much smaller.
+ *   (RPO-7), so its budget is that much smaller; of a small amount that is half, and one area may then not cost more than that half.
  * - **As the person who allowed it**, and only while they may still say what a run costs.
  * - **Nothing that a person stopped or paused**, and nothing that failed: somebody has to look at it first.
  * - Whoever looks holds the system's row, so nothing starts twice.
@@ -42,6 +42,9 @@ export const OLD_SYSTEM_SWEEP_SECONDS = 300
 /** The sweep starts nothing that reads the rules of a project in whose features somebody wrote this short ago: half a sentence is no rule to check. */
 export const WRITING_MS = 2 * 60_000
 const SWEEP_BATCH = 200
+
+/** What one area of a run may cost of what is left: what the installation says, and never more than half of it. */
+const areaOf = (left: number, areaMaxCostUsd: number) => cents(Math.min(areaMaxCostUsd, left / 2))
 
 /** A budget as the tables keep it: whole cents, never more than there is. */
 const cents = (n: number) => Math.floor(n * 100 + 1e-6) / 100
@@ -94,17 +97,18 @@ async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string
     return next.step === 'check' ? planChecks(env, tx, ctx, actor, system.projectId) : planSteps(env, tx, ctx, actor, system.projectId, facts.repositories.map((r) => r.id))
   }
   // a run spends at most its budget and one area's limit; one that checks rules never more than its budget
-  const kept = next.step === 'write' ? deps.config.specsRecovery.areaMaxCostUsd : 0
-  const left = cents(system.autoBudgetUsd - spent.autoSpentUsd - kept)
-  if (left < LEAST_USD) return stop('budget', spent)
+  const all = system.autoBudgetUsd - spent.autoSpentUsd
+  if (cents(all) < LEAST_USD) return stop('budget', spent)
+  const areaMaxUsd = next.step === 'write' ? areaOf(all, deps.config.specsRecovery.areaMaxCostUsd) : null
+  const left = cents(all - (areaMaxUsd ?? 0))
   await refuseWhenNotReady(tx, system.projectId, hostedModelGate(deps))
   await stop(null, spent)
-  await start(tx, ctx, actor, system, facts, left, at, env.flagEnabled)
+  await start(tx, ctx, actor, system, facts, { left, areaMaxUsd }, at, env.flagEnabled)
   await said(tx, ctx, actor, system, 'auto_started', { step: next.step, budget_usd: left })
   deps.logger.info('An old system went on by itself', { event: 'specs.old_system.auto_started', system_id: system.id, step: next.step })
 }
 
-async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, left: number, at: Date, isOn: FactsEnv['flagEnabled']): Promise<void> {
+async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, { left, areaMaxUsd }: { left: number; areaMaxUsd: number | null }, at: Date, isOn: FactsEnv['flagEnabled']): Promise<void> {
   const { projectId } = system
   const { step, action, id } = facts.next!
   const ready = async () => undefined
@@ -118,7 +122,7 @@ async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, syst
     if (now?.state === 'done' && now.budgetUsd !== null && now.budgetUsd > now.spentUsd) await writeSort(tx, { ...now, budgetUsd: Math.max(0.01, Math.ceil(now.spentUsd * 100) / 100) }, at)
   }
   if (step === 'write' || step === 'check') {
-    await setBudget(tx, ctx, actor, projectId, id!, cents((step === 'write' ? facts.run : facts.checkRun)!.spentUsd + left))
+    await setBudget(tx, ctx, actor, projectId, id!, cents((step === 'write' ? facts.run : facts.checkRun)!.spentUsd + left), areaMaxUsd)
     await (action === 'start' ? startRun : continueRun)(tx, ctx, actor, ready, projectId, id!)
     return
   }

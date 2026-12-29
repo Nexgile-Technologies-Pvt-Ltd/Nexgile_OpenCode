@@ -64,7 +64,7 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const sctx = specsContext(deps, ctx)
-        const put = await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role).catch(noteLastOwner(ctx, params.projectId))
+        const put = await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role, body.was).catch(noteLastOwner(ctx, params.projectId))
         // SPC-07: a person whose new role no longer lets them approve loses their open approvals
         await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         // TST-1: a person who may no longer write test cases stops being their default assignee

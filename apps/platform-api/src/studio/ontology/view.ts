@@ -1,10 +1,12 @@
 /** One entry of the map as a person reviews it (ONT-6): what it says, where it comes from, what is open, and why the reader cannot approve it. */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
+import { exampleProblems } from '@nexgile/agent-ontology/checks'
 import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { namedIn } from '@nexgile/agent-spec/asked'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
-import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageNumber, type Source } from '@nexgile/agent-spec/schema'
+import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber, type Source } from '@nexgile/agent-spec/schema'
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
@@ -12,7 +14,7 @@ import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../..
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
 import { fileOf, partOfKind } from './catch-up.ts'
-import { approvalsOf, decisionsOf, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
+import { approvalsOf, decisionsOf, linksAmong, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
 
 /** The person who looks at the map, or decides. */
 export interface Caller extends ProjectStanding {
@@ -55,13 +57,14 @@ const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(content.so
 const asProblems = (problems: readonly { path: readonly (string | number)[]; message: string }[]): StudioMapProblem[] => problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
 
 /**
- * What keeps an entry from being complete: by the format of its file, and for a number and the rows that a role sees by the columns that they
- * name, because a database would find that only when somebody asks. `project`: for the object of a number.
+ * What keeps an entry from being complete: by the format of its file, and for a number, the rows that a role sees and the query of an example by
+ * the columns that they name, because a database would find that only when somebody asks. `project`: for the object of a number.
  */
 export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }: Pick<MapEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...content, state: 'draft' })
   if (!read.ok) return asProblems(read.problems)
   if (kind === 'object') return asProblems(checkRowsOfRoles(read.value as BusinessObject).filter(({ severity }) => severity === 'error'))
+  if (kind === 'example') return asProblems(exampleProblems(read.value as PackageExample, await entriesNamedIn(tx, projectId, (read.value as PackageExample).query), new Date().toISOString().slice(0, 10)))
   if (kind !== 'number') return []
   const number = read.value as PackageNumber
   const wrong = (message: string) => [{ path: ['object'], message }]
@@ -72,6 +75,18 @@ export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }
   const table = object.value as BusinessObject
   if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
   return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
+}
+
+/** The tables and numbers that a query names, and the links between these tables. */
+async function entriesNamedIn(tx: OrgTx, projectId: string, query: string): Promise<MapEntry[]> {
+  const ids = [...namedIn(query)].map((name) => name.replaceAll('_', '-'))
+  const named = (await readEntries(tx, projectId, ids.flatMap((id) => [{ kind: 'object', id }, { kind: 'number', id }] as const))).filter(({ removed }) => !removed)
+  // a number is worked out over the rows of a table that the query does not have to name
+  const others = named.flatMap(({ entry }) => (entry.kind === 'number' && typeof entry.content.object === 'string' && !ids.includes(entry.content.object) ? [entry.content.object] : []))
+  const tables = others.length === 0 ? [] : (await readEntries(tx, projectId, others.map((id) => ({ kind: 'object', id })))).filter(({ removed }) => !removed)
+  const all = [...named, ...tables].map(({ entry }) => entry)
+  const links = await linksAmong(tx, projectId, all.flatMap(({ kind, content }) => (kind === 'object' ? [content.id] : [])))
+  return [...all, ...links.map(({ entry }) => entry)]
 }
 
 /** How many people have to approve this entry. */

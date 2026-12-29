@@ -49,12 +49,25 @@ describe('a program', () => {
     expect(await w.ask('read-drive')).toMatchObject({ kind: 'not_sent', code: 'person_needed', message: expect.stringMatching(/lets only a person do this, .* signs in as a program\. It works with a value for "Number of the site"\./) })
     expect(w.asked).toEqual([])
   })
+  test('may have a right with which only a person can do this one thing, and nothing is asked for that', async () => {
+    await w.asProgram([INVOICES], 'Tasks.ReadWrite.All')
+    w.asked.length = 0
+    for (const [action, input] of [['find-to-dos', {}], ['make-to-do', { title: 'x' }]] as const) {
+      const outcome = await w.ask(action, input)
+      expect(outcome).toMatchObject({ kind: 'not_sent', code: 'person_needed' })
+      expect((outcome as { message: string }).message).not.toContain('It works with')
+    }
+    expect(w.asked).toEqual([])
+  })
   test('is tested in each of its mailboxes, and one that it does not get into is named', async () => {
     // the connection allows everything, so each mailbox is asked for its mails and for its calendar
     await w.asProgram([INVOICES, DESK], 'Mail.Read', 'Calendars.Read')
     const good = await tested()
     expect(good.filter(({ state }) => state === 'no')).toEqual([])
     expect(JSON.stringify(good)).toContain('It gets into each of the 2 mailboxes of its settings.')
+    // a mailbox that is open for one thing and not for the other says for which
+    await w.asProgram([INVOICES, DESK], 'Mail.Read')
+    expect((await tested()).find(({ state }) => state === 'no')).toMatchObject({ code: 'people_missing', message: expect.stringContaining(`it does not get into "${INVOICES}", "${DESK}" with Calendars.Read.`) })
     await w.asProgram([INVOICES, 'gone@fabrikam.test'], 'Mail.Read', 'Calendars.Read')
     expect((await tested()).find(({ state }) => state === 'no')).toMatchObject({ code: 'people_missing', message: expect.stringContaining('it does not get into "gone@fabrikam.test"') })
     for (const right of ['User.ReadBasic.All', 'Mail.Read', 'Calendars.Read']) {

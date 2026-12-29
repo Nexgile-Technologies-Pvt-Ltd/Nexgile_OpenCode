@@ -47,7 +47,7 @@ export function createTalk(base: GraphBase): Area {
   function shown(place: Place, m: Message): Record<string, unknown> {
     const link = encodeURIComponent(place.id)
     return {
-      id: m.id, replyToId: m.replyTo, etag: m.id, messageType: 'message', createdDateTime: time(m.at), lastModifiedDateTime: time(m.at), lastEditedDateTime: m.edited ? time(m.at) : null, deletedDateTime: m.deleted ? time(m.at) : null, subject: null, summary: null, chatId: place.team ? null : place.id, importance: 'normal', locale: 'en-us',
+      id: m.id, replyToId: m.replyTo, etag: m.id, messageType: 'message', createdDateTime: time(m.at), lastModifiedDateTime: time(m.at), lastEditedDateTime: m.edited ? time(m.at) : null, deletedDateTime: m.deleted ? time(m.at) : null, subject: m.subject ?? null, summary: null, chatId: place.team ? null : place.id, importance: 'normal', locale: 'en-us',
       webUrl: place.team ? `https://teams.microsoft.com/l/message/${link}/${m.id}?groupId=${place.team.groupId}&tenantId=${DEV_ENTRA.tenantId}&createdTime=${m.id}&parentMessageId=${m.root}` : null,
       channelIdentity: place.team ? { teamId: place.team.groupId, channelId: place.id } : null, policyViolation: null, eventDetail: null,
       from: m.by ? { application: null, device: null, user: { '@odata.type': '#microsoft.graph.teamworkUserIdentity', id: entraId(m.by), displayName: m.by.name, userIdentityType: 'aadUser' } } : { user: null, device: null, application: { id: DEV_ENTRA.bot.clientId, displayName: 'Nexgile', applicationIdentityType: 'bot' } },
@@ -57,10 +57,11 @@ export function createTalk(base: GraphBase): Area {
   /** A message as the page of `chatMessage` describes it: only `body` has to be there. */
   function write(c: GraphCall, place: Place, parent: Message | null): Answer {
     if (c.call.body.byteLength > LARGEST) throw failure(413, 'RequestEntityTooLarge', 'The request size exceeds the maximum limit.')
-    const { body, mentions = [], attachments = [] } = c.body
+    const { body, mentions = [], attachments = [], subject } = c.body
     if (!isRecord(body) || typeof body.content !== 'string' || body.content.trim() === '') throw failure(400, 'BadRequest', 'Missing body content')
     const type = body.contentType ?? 'text'
     if (type !== 'text' && type !== 'html') throw failure(400, 'BadRequest', "Requested value for contentType is 'text' or 'html'.")
+    if (subject !== undefined && subject !== null && typeof subject !== 'string') throw failure(400, 'BadRequest', 'subject is a text.')
     if (!Array.isArray(mentions) || !Array.isArray(attachments)) throw failure(400, 'BadRequest', 'mentions and attachments are lists.')
     const { content } = body
     // `<at id="0">Mia</at>` in the text and an entry with the same id in `mentions` belong together
@@ -75,7 +76,7 @@ export function createTalk(base: GraphBase): Area {
     for (const id of named) if (!(mentions as { id?: unknown }[]).some(m => String(m.id) === id)) throw failure(400, 'BadRequest', `Invalid mentions: there is no mention with the id ${id}.`)
     for (const attachment of attachments as unknown[]) if (!isRecord(attachment) || typeof attachment.contentType !== 'string' || !(type === 'html' && content.includes(`<attachment id="${String(attachment.id)}">`))) throw failure(400, 'BadRequest', 'An attachment has a contentType, and the text names it with <attachment id="…"></attachment>.')
     slow(place, c.person)
-    const message = rooms().write(place, c.person!, { content, html: type === 'html', mentions: mentions as Record<string, unknown>[], attachments: attachments as Record<string, unknown>[], parent, toBot: people.includes(DEV_ENTRA.bot.clientId) })
+    const message = rooms().write(place, c.person!, { content, html: type === 'html', mentions: mentions as Record<string, unknown>[], attachments: attachments as Record<string, unknown>[], ...(subject ? { subject } : {}), parent, toBot: people.includes(DEV_ENTRA.bot.clientId) })
     return { status: 201, body: { '@odata.context': `${GRAPH}/v1.0/$metadata#${place.team ? `teams('${place.team.groupId}')/channels('${encodeURIComponent(place.id)}')` : `chats('${encodeURIComponent(place.id)}')`}/messages/$entity`, ...shown(place, message) } }
   }
   const seen = (place: Place, person: Person | null) => place.messages.filter(m => m.only === null || m.only.key === person?.key).reverse()

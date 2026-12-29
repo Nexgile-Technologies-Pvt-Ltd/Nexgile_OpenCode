@@ -244,7 +244,7 @@ describe('typed in the editor (AC1)', () => {
     console.log(`[spc-14] typed to found: ${ms.toFixed(0)} ms (materialization debounce ${config().materializeDebounceMs} ms; ${machine})`)
     expect(ms).toBeLessThan(5000)
     const [hit] = page.items
-    expect(hit).toMatchObject({ objectType: 'document', documentKind: 'requirements', specSlug: m.specSlug, projectKey: m.key, headingPath: 'Requirement 2 > Acceptance Criteria', title: 'Requirements' })
+    expect(hit).toMatchObject({ objectType: 'document', documentKind: 'requirements', specSlug: m.specSlug, specTitle: 'Sign in', projectKey: m.key, headingPath: 'Requirement 2 > Acceptance Criteria', title: 'Requirements' })
     expect(marked(hit!)).toEqual(['lockout'])
     expect(hit!.url).toMatch(new RegExp(`^/o/[^/]+/specs/${m.key}/s/${m.specSlug}/requirements\\?block=\\d+$`))
     editor.destroy()

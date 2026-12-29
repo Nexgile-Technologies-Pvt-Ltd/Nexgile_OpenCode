@@ -139,6 +139,12 @@ export function jobFilterOf(search: string): string | null {
   return value && CHAT_ID.test(value) ? value.toLowerCase() : null
 }
 
+/** OLD-1: the run that wrote documents from the code, through whose documents the bar goes (`?recovery=<id>`); null without one. */
+export function recoveryFilterOf(search: string): string | null {
+  const value = new URLSearchParams(search).get('recovery')
+  return value && CHAT_ID.test(value) ? value.toLowerCase() : null
+}
+
 /** What a link says that is followed while its document is open: whose suggestions it is about. Null when it names nobody's; the filter stays. */
 export function linkedFilterOf(search: string): { chat: string | null; job: string | null } | null {
   const linked = { chat: chatFilterOf(search), job: jobFilterOf(search) }

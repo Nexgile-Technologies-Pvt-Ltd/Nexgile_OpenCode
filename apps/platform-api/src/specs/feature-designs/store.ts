@@ -15,6 +15,7 @@ import { designTemplateType } from '@nexgile/spec-model/templates'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
 import type { SpecType } from '@nexgile/spec-model/types'
 import { uuidArray } from '../work-items/rules.ts'
+import { valuesElsewhere } from '../still-says.ts'
 import { updateOf } from '../features.ts'
 import { IS_ITS_RETIREMENT } from '../retirement/store.ts'
 import { isStarterText } from '../starter-text.ts'
@@ -198,6 +199,8 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
     order by lower(f.title), f.id`
   if (features.length === 0) return []
   const specs = Map.groupBy(await finishedSpecs(tx, { projectId, featureId }), (row) => row.featureId)
+  // only a design that is newer than every finished spec would be said to be up to date
+  const old = new Map((await valuesElsewhere(tx, projectId, features.filter((f) => f.designId !== null).map((f) => f.featureId))).flatMap(({ rule, was, now, places }) => places.filter((p) => p.on === 'design').map((p) => [p.id, { rule: rule.name, was, now }] as const)))
   const out: FeatureDesign[] = []
   for (const f of features) {
     const own = specs.get(f.featureId) ?? []
@@ -221,6 +224,7 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
       behindCount: behind.length,
       suggestions: f.suggestions,
       finishedSpecs: own.length,
+      oldValue: (f.designId !== null && old.get(f.designId)) || null,
     })
   }
   return out

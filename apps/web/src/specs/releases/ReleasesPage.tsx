@@ -18,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useShellHash } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -67,9 +68,17 @@ export function ReleaseRow({ orgSlug, projectKey, orgId, release: r, allowed, cl
   const scopeOn = useFlag('specs.scope', orgId)
   const frozen = r.state === 'frozen'
   const write = allowed.includes('releases.write')
+  // The source of a statement in a one-page summary leads to a release that has no page yet: `#release-<id>`
+  const isAsked = useShellHash() === `#release-${r.id}`
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!isAsked) return
+    row.current?.scrollIntoView?.({ block: 'nearest' })
+    row.current?.focus({ preventScroll: true })
+  }, [isAsked])
   const scope = r.scope.type === 'project' ? null : r.scope.type === 'features' ? t('specs.releases.list.features', { count: r.scope.featureIds.length }) : t('specs.releases.list.specs', { count: r.scope.specIds.length })
   return (
-    <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-start lg:justify-between" data-release-row={r.id} data-release-state={r.state}>
+    <li ref={row} tabIndex={isAsked ? -1 : undefined} className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-sm px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:px-5 lg:flex-row lg:items-start lg:justify-between" data-release-row={r.id} data-release-state={r.state}>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {frozen ? (
@@ -190,6 +199,8 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
     void read(true)
   }
   const write = list.status === 'ready' && list.allowed.includes('releases.write')
+  /** The release of an open form as the list has it now. */
+  const now = (release: Release): Release => (list.status === 'ready' && list.items.find((one) => one.id === release.id)) || release
   // a release that was frozen or deleted took the button that was pressed with it: the reader goes on from the heading
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -238,7 +249,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
         {list.status === 'ready' && <DeletedReleases deleted={list.deleted} />}
       </section>
       {dialog?.kind === 'new' && <ReleaseForm {...params} client={client} onClose={close} onSaved={({ release: r }) => done(t(r.state === 'frozen' ? 'specs.releases.said.frozen' : 'specs.releases.said.planned', { name: r.name }))} />}
-      {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={dialog.release} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
+      {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={now(dialog.release)} onStale={() => void read(true)} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
       {dialog?.kind === 'freeze' && <FreezeDialog {...params} client={client} release={dialog.release} onClose={close} onFrozen={({ release: r }) => done(t('specs.releases.said.frozen', { name: r.name }))} />}
       {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={dialog.release} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
       {dialog?.kind === 'policy' && list.status === 'ready' && <PolicyDialog {...params} client={client} policy={list.policy} onClose={close} onSaved={() => done(t('specs.releases.said.policy'))} />}

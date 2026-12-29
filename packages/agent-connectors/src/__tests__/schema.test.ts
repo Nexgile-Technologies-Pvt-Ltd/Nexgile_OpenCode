@@ -69,6 +69,13 @@ function withToken(app: Record<string, any>): Record<string, any> {
   return Object.assign(event, { token: { issuer: 'https://todoist.com', keys: 'https://todoist.com/keys', email: 'sender' }, inside: 'message.data', account_by: 'name', renew: { every: '1d', request: { method: 'POST', path: '/watch', body: { topic: '${settings.topic}' } } } })
 }
 
+/** Events that bring the secret themselves, from a system that is told our address by a function. */
+function withSecretInside(app: Record<string, any>): Record<string, any> {
+  const { event } = app.starts['task-finished']
+  for (const name of ['signature', 'page', 'value', 'is']) delete event[name]
+  return Object.assign(event, { secret_in: 'clientState', question: 'validationToken', list: 'value', tells_only: true, renew: { every: '1h', code: 'tell-of-tasks', when: 'lifecycleEvent' } })
+}
+
 const REFUSED: Array<[string, Change, string]> = [
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
@@ -149,6 +156,15 @@ const REFUSED: Array<[string, Change, string]> = [
   ['an event that shows nothing of its sender', (a) => { delete a.starts['task-finished'].event.signature }, 'Say how an event shows who sent it'],
   ['an event whose time in the body nobody signed', (a) => { Object.assign(a.starts['task-finished'].event.signature, { of: '{time}', time: { at: 'sent' } }) }, 'counts only when the body is signed'],
   ['an event that shows it in two ways', (a) => { withToken(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'Say how an event shows who sent it'],
+  ['an event that brings the secret and a signature', (a) => { withSecretInside(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'One of the three.'],
+  ['an entry that nobody has signed', (a) => { delete withSecretInside(a).tells_only }, 'Write "tells_only: true".'],
+  ['an address that nobody writes down', (a) => { delete a.starts['task-finished'].event.page }, 'starts.task-finished.event.page: Somebody writes our address down on a page of the system'],
+  ['an address that the function tells and somebody writes down', (a) => { withSecretInside(a).page = 'https://todoist.com/x' }, 'one of the two'],
+  ['a function that tells the system no secret', (a) => { const event = withToken(a); delete event.page; event.renew = { every: '1d', code: 'tell-of-tasks' } }, 'starts.task-finished.event.renew.code: The function tells the system a secret'],
+  ['events that are asked for in two ways', (a) => { withSecretInside(a).renew.request = { method: 'POST', path: '/watch' } }, 'It is asked with a "request" or with a function in "code": one of the two.'],
+  ['events that are asked for in no way', (a) => { withToken(a).renew = { every: '1d' } }, 'one of the two'],
+  ['a question that is no name', (a) => { withSecretInside(a).question = 'a b' }, 'starts.task-finished.event.question'],
+  ['an event about the telling that could hold an entry', (a) => { a.starts['task-finished'].event.renew = { every: '1d', request: { method: 'POST', path: '/watch' }, when: 'lifecycle' } }, 'Such an event holds no entry'],
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
@@ -239,6 +255,8 @@ const TAKEN: Array<[string, Change]> = [
   ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
   ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
+  ['an event that brings the secret, from a system that is told the address by a function', (a) => { withSecretInside(a) }],
+  ['a signature with a secret of its own, from a system that is told the address by a function', (a) => { const { event } = a.starts['task-finished']; delete event.page; event.signature.secret = 'own'; event.renew = { every: '1d', code: 'tell-of-tasks' } }],
   ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],

@@ -160,7 +160,7 @@ export interface ConversationView {
 export type MessagePart =
   | { kind: 'text'; text: string }
   /** What the person has sent with the message, or what the agent has made for its answer. */
-  | ({ kind: 'file' } & SaidFile)
+  | ({ kind: 'file'; /** It is a picture that a model has made for the agent. */ isDrawn: boolean } & SaidFile)
   /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
   | { kind: 'before'; messages: SaidBefore[] }
   /** What the sign `[source 2]` in the text stands for. */

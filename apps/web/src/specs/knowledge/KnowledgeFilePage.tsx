@@ -21,6 +21,7 @@ import { settingsPath } from '../../settings/registry'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -69,6 +70,7 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
   }, [isOn, back])
   const name = state.status === 'ready' ? state.detail.file.name : null
   useSpecsTitle(name, projectKey)
+  useShownAs(name)
   if (problem?.gone) return <NotFoundPage />
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-file-page={fileId}>

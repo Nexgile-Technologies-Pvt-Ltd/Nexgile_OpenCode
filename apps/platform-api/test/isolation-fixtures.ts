@@ -32,7 +32,7 @@ import { createContract } from '../src/specs/contracts/store.ts'
 import { syncProjectRules } from '../src/specs/feature-rules.ts'
 import { moveFeature } from '../src/specs/feature-tree.ts'
 import { writeAreaMember } from '../src/specs/areas/store.ts'
-import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { createProjectDoc, deleteProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
@@ -729,12 +729,13 @@ function openPointFixture(make: (point: { projectId: string; number: string; lin
 }
 
 /** SPC-08: a steering document A's owner made in A's project (its id), with the project's ids and the document's name. */
-async function aProjectDoc(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+async function aProjectDoc(ctx: TwoOrgContext, isDeleted = false): Promise<{ id: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
   const doc = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'steering', name: `a-secret-${p.key.toLowerCase()}`, title: 'A secret steering' }), { userId: owner })
-  return { id: doc.id, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+  if (isDeleted) await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => deleteProjectDoc(tx, sctx, { userId: owner, source: 'person' }, doc.id), { userId: owner })
+  return { id: doc.id, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
 }
 
 /** SSK-1: a skill of A's project (its id and its project's id). */
@@ -1341,11 +1342,11 @@ function restrictedFixture(make: (r: { projectId: string; documentId: string; te
   }
 }
 
-function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext, projectId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { isDeleted?: boolean } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
-      const d = await aProjectDoc(ctx)
-      const input = make(d.id, ctx)
+      const d = await aProjectDoc(ctx, opts.isDeleted)
+      const input = make(d.id, ctx, d.projectId)
       return { input, ids: d.ids, mixed: underB(ctx, input) }
     },
   }
@@ -4519,7 +4520,7 @@ function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): Iso
 function studioPackagesFixture(request: { ofPackage?: true } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
-      const { input, ids } = await studioReleaseFixture({ ofRelease: true }).setup(ctx)
+      const { input, ids } = await studioReleaseFixture({ ofRelease: true }).setup!(ctx)
       const [flow, title] = [`a-secret-flow-${++n}`, `A secret title ${n}`]
       const offers = [{ kind: 'workflow', id: flow, title, openTo: ['caller'], expects: { input: { type: 'object', properties: {} } } }]
       const [row] = (await ctx.world.t.admin`update studio_releases set offers = ${{ offers }}::jsonb->'offers' where id = ${input.params!.releaseId!} returning package`) as Array<{ package: string }>
@@ -6039,6 +6040,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
   'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.projectDocs.listDeleted': projectDocFixture((_d, ctx, p) => ({ params: { orgId: A(ctx), projectId: p }, query: { limit: '100' } }), { isDeleted: true }),
+  'specs.projectDocs.restore': projectDocFixture((d, ctx, p) => ({ params: { orgId: A(ctx), projectId: p, documentId: d } }), { isDeleted: true }),
   // SSK-1: A's skills, and an Editor's delete of A's skill
   'specs.skills.list': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.skills.delete': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
@@ -7067,6 +7070,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cloudRuns.list': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, query: { limit: '20' } })),
   'specs.cloudRuns.get': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   'specs.cloudRuns.askForChange': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id }, body: { text: 'B was here' } })),
+  'specs.cloudRuns.tryNow': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   'specs.cloudRuns.film': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
   'specs.cloudRuns.filmVideo': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
   'specs.cloudRuns.filmPicture': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId, place: '0' } })),

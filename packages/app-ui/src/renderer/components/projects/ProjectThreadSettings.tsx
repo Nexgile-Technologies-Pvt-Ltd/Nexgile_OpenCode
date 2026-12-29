@@ -32,6 +32,7 @@ import { filesAreHere } from '@/lib/file-place'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
@@ -88,7 +89,7 @@ export function ProjectSettingsNav({ threadsEnabled }: { threadsEnabled: boolean
             <button
               type="button"
               className="motion-press inline-flex h-control-sm items-center rounded-sm px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
-              onClick={() => document.getElementById(projectSettingsAnchor(section.id))?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() => document.getElementById(projectSettingsAnchor(section.id))?.scrollIntoView({ behavior: slideThere(), block: 'start' })}
             >
               {t(section.labelKey)}
             </button>

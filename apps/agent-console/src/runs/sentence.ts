@@ -14,6 +14,7 @@ import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
+import { eachOnce } from './used.ts'
 import { type Fact, placeOf, type Words } from './words.ts'
 
 export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
@@ -119,8 +120,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.taken_away':
       return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
-      const { connection, person, sql, values, tables, limits } = event
-      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables)]
+      const { connection, person, sql, values, tables, limits, example } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.example', example ?? null)]
       return say('plain', sentence('runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
     }
     case 'other_agent.told': {
@@ -147,6 +148,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.written': {
       const { name, mediaType, size, lookedBy, version, isNew, template } = event
       const values = { step: words.step(event.step), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size), version }
+      if (event.v === 2 && event.drawn) {
+        const { model, words: told } = event.drawn
+        const drawn = lookedBy === null ? sentence('runs.story.fileDrawnNotLooked', values) : sentence('runs.story.fileDrawn', { ...values, program: lookedBy })
+        return say('good', isNew ? drawn : sentence('runs.story.fileWrittenSame', values), fact('runs.fact.file', name || null), fact('runs.fact.drawnFrom', told || null), fact('runs.fact.drawnWith', model))
+      }
       const text = !isNew ? sentence('runs.story.fileWrittenSame', values) : lookedBy === null ? sentence('runs.story.fileWrittenNotLooked', values) : sentence('runs.story.fileWritten', { ...values, program: lookedBy })
       return say('good', text, fact('runs.fact.file', name || null), fact('runs.fact.template', template))
     }
@@ -550,7 +556,7 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
   const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
   const harms = event.harms ?? []
-  const named = (found: readonly HarmFinding[]): string[] => found.map(({ harm, level }) => words.t('runs.content.harm', { harm: words.t(`runs.content.harm.${harm}`), level: words.t(`content.harm.level.${level}`) }))
+  const named = (found: readonly HarmFinding[]): string[] => found.map(({ harm, level }) => words.t('runs.content.harm', { harm: words.t(`runs.content.harm.${harm}`), level: words.t(`runs.content.harm.level.${level}`) }))
   const isHeld = ({ rule }: HarmFinding): boolean => (event.verdict === 'refuse' && rule === 'refuse') || (event.verdict === 'ask' && rule === 'ask')
   const held = named(harms.filter(isHeld))
   const went = named(harms.filter((one) => !isHeld(one)))
@@ -615,6 +621,6 @@ function usedPackages(uses: Extract<RunEvent, { type: 'run.started'; v: 2 }>['us
   if (uses === undefined || uses.length === 0) return null
   return {
     label: words.t('runs.fact.uses'),
-    values: uses.map((one) => ({ name: nameIn(words.names.others ?? {}, one.package)?.title ?? one.package, value: one.version ?? words.t('runs.fact.uses.none', { range: one.range }) })),
+    values: eachOnce(uses).map((one) => ({ name: nameIn(words.names.others ?? {}, one.package)?.title ?? one.package, value: one.version ?? words.t('runs.fact.uses.none', { range: one.range }) })),
   }
 }

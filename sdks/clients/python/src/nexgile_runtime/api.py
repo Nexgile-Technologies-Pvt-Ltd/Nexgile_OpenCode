@@ -1,0 +1,1071 @@
+"""Written by scripts/agent-clients.ts from docs/agents/runtime-openapi.json. Do not change it by hand: run `bun run agents:clients`."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, TypedDict
+
+ROUTES = """
+me.get GET /api/v1/me
+area.get GET /api/v1/areas/{area}
+connections.list GET /api/v1/areas/{area}/connections
+connections.forms GET /api/v1/areas/{area}/connection-forms
+connections.get GET /api/v1/areas/{area}/connections/{connection}
+connections.test POST /api/v1/areas/{area}/connections/{connection}/test
+connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
+connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
+other_agents.list GET /api/v1/areas/{area}/other-agents
+other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
+asked.list GET /api/v1/areas/{area}/asked
+asked.card GET /api/v1/areas/{area}/asked/card
+channels.list GET /api/v1/areas/{area}/channels
+channel_links.list GET /api/v1/areas/{area}/channel-links
+channels.get GET /api/v1/areas/{area}/channels/{channel}
+channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
+people.list GET /api/v1/areas/{area}/people
+people.roles GET /api/v1/areas/{area}/roles
+people.role_times GET /api/v1/areas/{area}/role-times
+access_keys.list GET /api/v1/areas/{area}/access-keys
+identities.list GET /api/v1/areas/{area}/identities
+agents.list GET /api/v1/areas/{area}/agents
+agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
+costs.list GET /api/v1/areas/{area}/costs
+budgets.list GET /api/v1/areas/{area}/budgets
+alerts.list GET /api/v1/areas/{area}/alerts
+alerts.told GET /api/v1/areas/{area}/told-alerts
+alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
+usage.get GET /api/v1/areas/{area}/usage
+quality.list GET /api/v1/areas/{area}/quality
+quality.days GET /api/v1/areas/{area}/quality/days
+quality.runs GET /api/v1/areas/{area}/quality/runs
+quality.choices GET /api/v1/areas/{area}/quality/choices
+quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+case_tests.list GET /api/v1/areas/{area}/case-tests
+case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+releases.list GET /api/v1/areas/{area}/releases
+releases.install POST /api/v1/areas/{area}/releases
+releases.get GET /api/v1/areas/{area}/releases/{release}
+releases.report GET /api/v1/areas/{area}/releases/{release}/report
+releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
+releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
+releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
+runs.failed GET /api/v1/areas/{area}/runs/failed
+troubles.list GET /api/v1/areas/{area}/troubles
+stops.list GET /api/v1/areas/{area}/stops
+stops.set POST /api/v1/areas/{area}/stops
+stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+recovery.get GET /api/v1/areas/{area}/recovery
+organization_rules.get GET /api/v1/areas/{area}/organization-rules
+studio.releases GET /api/v1/areas/{area}/studio/releases
+studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
+sources.list_changes GET /api/v1/areas/{area}/source-changes
+sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
+knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
+knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.set PATCH /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.delete DELETE /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.choices GET /api/v1/areas/{area}/knowledge-base-choices
+knowledge_bases.documents GET /api/v1/areas/{area}/knowledge-bases/{base}/documents
+knowledge_bases.put_document PUT /api/v1/areas/{area}/knowledge-bases/{base}/documents
+knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
+knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
+knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
+knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
+knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+knowledge_bases.drop_file DELETE /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+knowledge_bases.change POST /api/v1/areas/{area}/knowledge-bases/{base}/changes
+knowledge_bases.changes GET /api/v1/areas/{area}/knowledge-bases/{base}/changes
+knowledge_bases.get_change GET /api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}
+knowledge_bases.unreadable GET /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+knowledge_bases.forget_unreadable DELETE /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+knowledge_bases.versions GET /api/v1/areas/{area}/knowledge-bases/{base}/versions
+knowledge_bases.compare GET /api/v1/areas/{area}/knowledge-bases/{base}/compare
+knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdraw
+knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
+knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
+knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
+knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
+knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
+knowledge_bases.set_question PATCH /api/v1/areas/{area}/knowledge-bases/{base}/questions/{question}
+knowledge_bases.remove_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/remove
+knowledge_bases.bring_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+knowledge_bases.questions_file GET /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+knowledge_bases.draft_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+knowledge_bases.stop_drafting DELETE /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+knowledge_bases.measured GET /api/v1/areas/{area}/knowledge-bases/{base}/measured
+knowledge_bases.compare_settings PUT /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared
+knowledge_bases.compare_no_more DELETE /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared/{key}
+knowledge_bases.measurements GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+knowledge_bases.measure POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+knowledge_bases.measurement GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}
+knowledge_bases.stop_measuring POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/stop
+knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
+knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
+knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.read_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/read
+knowledge_bases.pause_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pause
+knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/resume
+knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
+knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
+knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+memory.list GET /api/v1/areas/{area}/memory
+memory.find GET /api/v1/areas/{area}/memory-found
+memory.get GET /api/v1/areas/{area}/memory/{memory}
+memory.growth GET /api/v1/areas/{area}/memory-growth
+memory.unused GET /api/v1/areas/{area}/memory-unused
+memory.proposals GET /api/v1/areas/{area}/memory-proposals
+memory.service GET /api/v1/areas/{area}/memory-service
+memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
+kept.list GET /api/v1/areas/{area}/kept
+kept.get GET /api/v1/areas/{area}/kept/{kept}
+kept.look POST /api/v1/areas/{area}/kept/{kept}/look
+box.get GET /api/v1/areas/{area}/box
+settings.list GET /api/v1/areas/{area}/settings
+settings.changes GET /api/v1/areas/{area}/settings/changes
+settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
+settings.proposals GET /api/v1/areas/{area}/settings/proposals
+models.list GET /api/v1/areas/{area}/models
+models.places_to_try GET /api/v1/areas/{area}/models/try
+models.catalogue GET /api/v1/areas/{area}/models/catalogue
+models.test POST /api/v1/areas/{area}/models/test
+models.run_tests POST /api/v1/areas/{area}/models/release-tests
+models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
+models.connection GET /api/v1/areas/{area}/models/connections/{connection}
+checks.test POST /api/v1/areas/{area}/checks/{check}/test
+tools.list_changes GET /api/v1/areas/{area}/tool-changes
+tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
+starts.list GET /api/v1/areas/{area}/starts
+starts.form GET /api/v1/areas/{area}/starts/{start}/form
+runs.start POST /api/v1/areas/{area}/workflows/{workflow}/runs
+runs.start_with_files POST /api/v1/areas/{area}/workflows/{workflow}/runs/with-files
+events.tell POST /api/v1/areas/{area}/events
+events.follow GET /api/v1/areas/{area}/events
+schedules.list GET /api/v1/areas/{area}/schedules
+schedules.choices GET /api/v1/areas/{area}/schedules/choices
+schedules.look POST /api/v1/areas/{area}/schedules/look
+schedules.get GET /api/v1/areas/{area}/schedules/{schedule}
+schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
+schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
+schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
+schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+files.list GET /api/v1/areas/{area}/files
+files.begin POST /api/v1/areas/{area}/files
+files.space GET /api/v1/areas/{area}/files-space
+holds.list GET /api/v1/areas/{area}/holds
+event_addresses.list GET /api/v1/areas/{area}/event-addresses
+event_addresses.choices GET /api/v1/areas/{area}/event-addresses/choices
+event_addresses.look POST /api/v1/areas/{area}/event-addresses/look
+event_addresses.get GET /api/v1/areas/{area}/event-addresses/{address}
+event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}/example
+event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
+event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
+event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+files.go_on PATCH /api/v1/areas/{area}/files/{file}
+files.drop DELETE /api/v1/areas/{area}/files/{file}
+files.get GET /api/v1/areas/{area}/files/{file}
+files.content GET /api/v1/areas/{area}/files/{file}/content
+runs.files GET /api/v1/areas/{area}/runs/{run}/files
+files.pages GET /api/v1/areas/{area}/files/{file}/pages
+files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
+files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
+files.table GET /api/v1/areas/{area}/files/{file}/table
+files.versions GET /api/v1/areas/{area}/files/{file}/versions
+files.lines GET /api/v1/areas/{area}/files/{file}/lines
+files.compare GET /api/v1/areas/{area}/files/{file}/compare
+conversations.all GET /api/v1/areas/{area}/all-conversations
+runs.list GET /api/v1/areas/{area}/runs
+runs.get GET /api/v1/areas/{area}/runs/{run}
+runs.events GET /api/v1/areas/{area}/runs/{run}/events
+runs.agents GET /api/v1/areas/{area}/runs/{run}/agents
+runs.check GET /api/v1/areas/{area}/runs/{run}/check
+runs.export GET /api/v1/areas/{area}/runs/{run}/export
+runs.numbers GET /api/v1/areas/{area}/runs/numbers
+runs.uses GET /api/v1/areas/{area}/runs/uses
+runs.choices GET /api/v1/areas/{area}/runs/choices
+runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
+runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
+runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
+outside_rules.get GET /api/v1/areas/{area}/outside
+webhooks.list GET /api/v1/areas/{area}/webhooks
+webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+telemetry.content GET /api/v1/areas/{area}/telemetry/content
+worker.next POST /api/v1/worker/next
+worker.alive POST /api/v1/worker/calls/{ticket}/alive
+worker.result POST /api/v1/worker/calls/{ticket}/result
+worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
+worker.hand_over POST /api/v1/worker/calls/{ticket}/files
+workers.list GET /api/v1/areas/{area}/workers
+door.mcp POST /api/v1/door/mcp
+"""
+"""Each route that a program may call: its name, its method and its address."""
+
+
+class _MeAreasSees(TypedDict, total=False):
+    bases: bool
+    alerts: bool
+
+
+class MeAreasSees(_MeAreasSees):
+    """Of `me.get`."""
+
+    starts: bool
+    runs: bool
+
+
+class _MeAreas(TypedDict, total=False):
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
+
+
+class MeAreas(_MeAreas):
+    """Of `me.get`."""
+
+    id: str
+    name: str
+    roles: list[str]
+    sees: MeAreasSees
+
+
+class Me(TypedDict):
+    """Of `me.get`."""
+
+    kind: Literal["person", "access_key"] | str
+    id: str
+    name: str
+    email: str | None
+    areas: list[MeAreas]
+    version: str
+    development: bool
+
+
+class StartInfoLimit(TypedDict):
+    """Of `starts.list`."""
+
+    atOnce: int | None
+    perHour: int | None
+
+
+class StartInfoLine(TypedDict):
+    """Of `starts.list`."""
+
+    waiting: int
+    since: str
+
+
+class StartInfoEvent(TypedDict):
+    """Of `starts.list`."""
+
+    address: str
+    proof: Literal["signature", "access_key"] | str
+    hasSecret: bool
+    form: Literal["standard", "github", "gitlab", "stripe", "shopify", "slack", "jira", "salesforce", "graph", "hmac", "header", "basic", "certificate"] | str | None
+
+
+class StartInfoSchedule(TypedDict):
+    """Of `starts.list`."""
+
+    cron: str
+    timeZone: str
+    isNeverLate: bool
+    nextAt: str | None
+    lastAt: str | None
+    pausedAt: str | None
+
+
+class StartInfoAppWhat(TypedDict):
+    """Of `starts.list`."""
+
+    en: str
+    de: str
+
+
+class StartInfoAppProblem(TypedDict):
+    """Of `starts.list`."""
+
+    code: str
+    message: str
+
+
+class StartInfoAppEvents(TypedDict):
+    """Of `starts.list`."""
+
+    address: str
+    page: str | None
+    hasSecret: bool
+
+
+class StartInfoApp(TypedDict):
+    """Of `starts.list`."""
+
+    connection: str
+    app: str
+    system: str
+    start: str
+    version: str
+    what: StartInfoAppWhat | None
+    everySeconds: int
+    since: str | None
+    askedAt: str | None
+    eventAt: str | None
+    problem: StartInfoAppProblem | None
+    events: StartInfoAppEvents | None
+
+
+class StartInfo(TypedDict):
+    """Of `starts.list`."""
+
+    id: str
+    package: str
+    workflow: str
+    workflowTitle: str | None
+    name: str
+    title: str | None
+    kind: Literal["manual", "api", "event", "app", "schedule"] | str
+    openTo: list[str]
+    isForYou: bool
+    limit: StartInfoLimit
+    line: StartInfoLine | None
+    event: StartInfoEvent | None
+    schedule: StartInfoSchedule | None
+    app: StartInfoApp | None
+
+
+class Starts(TypedDict):
+    """Of `starts.list`."""
+
+    starts: list[StartInfo]
+
+
+class StartFormNeedsPersonConnections(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
+class StartFormNeedsPersonLimits(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
+class StartFormNeedsPersonQuestions(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
+class _StartFormNeedsPerson(TypedDict, total=False):
+    questions: list[StartFormNeedsPersonQuestions]
+
+
+class StartFormNeedsPerson(_StartFormNeedsPerson):
+    """Of `starts.form`."""
+
+    connections: list[StartFormNeedsPersonConnections]
+    limits: list[StartFormNeedsPersonLimits]
+
+
+class StartFormFiles(TypedDict):
+    """Of `starts.form`."""
+
+    most: int
+    lookedBy: str | None
+
+
+class StartFormExamples(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+    input: dict[str, Any]
+
+
+class StartForm(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    kind: Literal["manual", "api", "event", "app", "schedule"] | str
+    title: str | None
+    package: str
+    packageTitle: str
+    workflow: str
+    workflowTitle: str
+    description: str | None
+    input: dict[str, Any]
+    needsPerson: StartFormNeedsPerson | None
+    isInYourName: bool
+    files: StartFormFiles | None
+    examples: list[StartFormExamples]
+
+
+class _StartRequestWebhook(TypedDict, total=False):
+    events: list[Literal["run.done", "run.failed", "run.waits", "approval.decided"] | str]
+
+
+class StartRequestWebhook(_StartRequestWebhook):
+    """Of `runs.start`."""
+
+    address: str
+
+
+class _StartRequest(TypedDict, total=False):
+    package: str
+    trigger: str
+    inMyName: bool
+    trial: bool
+    webhook: StartRequestWebhook
+
+
+class StartRequest(_StartRequest):
+    """Of `runs.start`."""
+
+    input: dict[str, Any]
+
+
+class _StartedWaitsFor(TypedDict, total=False):
+    package: str
+    agent: str
+    unit: str | None
+
+
+_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+
+
+class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
+    """Of `runs.start`."""
+
+
+class _Started(TypedDict, total=False):
+    waitsFor: StartedWaitsFor
+    callsWebhook: bool
+
+
+class Started(_Started):
+    """Of `runs.start`."""
+
+    runId: str
+    isNew: bool
+
+
+class _TellRequest(TypedDict, total=False):
+    value: dict[str, Any]
+
+
+class TellRequest(_TellRequest):
+    """Of `events.tell`."""
+
+    event: str
+    key: str
+
+
+class Told(TypedDict):
+    """Of `events.tell`."""
+
+    heard: float
+
+
+class FileInfoMadeByDrawn(TypedDict):
+    """Of `files.get`."""
+
+    model: str
+    width: int
+    height: int
+
+
+class FileInfoMadeBy(TypedDict):
+    """Of `files.get`."""
+
+    agent: str | None
+    step: str
+    template: str | None
+    drawn: FileInfoMadeByDrawn | None
+
+
+class FileInfoProblem(TypedDict):
+    """Of `files.get`."""
+
+    code: str
+    message: str
+
+
+class FileInfoWrittenHolds(TypedDict):
+    """Of `files.get`."""
+
+    what: Literal["pages", "sheets", "rows", "slides"] | str
+    count: int
+
+
+class FileInfoWritten(TypedDict):
+    """Of `files.get`."""
+
+    version: int
+    newer: str | None
+    madeFrom: str | None
+    holds: list[FileInfoWrittenHolds] | None
+    standsIn: bool
+
+
+class FileInfoReadHolds(TypedDict):
+    """Of `files.get`."""
+
+    what: str
+    count: int
+
+
+class FileInfoReadNoticed(TypedDict):
+    """Of `files.get`."""
+
+    code: str
+    count: int
+
+
+class FileInfoRead(TypedDict):
+    """Of `files.get`."""
+
+    why: str | None
+    holds: list[FileInfoReadHolds]
+    noticed: list[FileInfoReadNoticed]
+
+
+class FileInfoRecognised(TypedDict):
+    """Of `files.get`."""
+
+    pages: int
+    words: int
+    unsure: int
+    unread: int
+
+
+class FileInfo(TypedDict):
+    """Of `files.get`."""
+
+    id: str
+    name: str
+    type: str
+    size: int
+    givenBy: str | None
+    madeBy: FileInfoMadeBy | None
+    addedAt: str
+    question: str | None
+    state: Literal["coming", "waiting", "ready", "refused"] | str
+    received: int
+    digest: str | None
+    problem: FileInfoProblem | None
+    hasPassword: bool
+    lookedBy: str | None
+    until: str | None
+    run: str | None
+    written: FileInfoWritten | None
+    read: FileInfoRead | None
+    recognised: FileInfoRecognised | None
+    hasPictures: bool
+
+
+class RunFileMadeByDrawn(TypedDict):
+    """Of `runs.files`."""
+
+    model: str
+    width: int
+    height: int
+
+
+class RunFileMadeBy(TypedDict):
+    """Of `runs.files`."""
+
+    agent: str | None
+    step: str
+    template: str | None
+    drawn: RunFileMadeByDrawn | None
+
+
+class RunFileProblem(TypedDict):
+    """Of `runs.files`."""
+
+    code: str
+    message: str
+
+
+class RunFileWrittenHolds(TypedDict):
+    """Of `runs.files`."""
+
+    what: Literal["pages", "sheets", "rows", "slides"] | str
+    count: int
+
+
+class RunFileWritten(TypedDict):
+    """Of `runs.files`."""
+
+    version: int
+    newer: str | None
+    madeFrom: str | None
+    holds: list[RunFileWrittenHolds] | None
+    standsIn: bool
+
+
+class RunFileReadHolds(TypedDict):
+    """Of `runs.files`."""
+
+    what: str
+    count: int
+
+
+class RunFileReadNoticed(TypedDict):
+    """Of `runs.files`."""
+
+    code: str
+    count: int
+
+
+class RunFileRead(TypedDict):
+    """Of `runs.files`."""
+
+    why: str | None
+    holds: list[RunFileReadHolds]
+    noticed: list[RunFileReadNoticed]
+
+
+class RunFileRecognised(TypedDict):
+    """Of `runs.files`."""
+
+    pages: int
+    words: int
+    unsure: int
+    unread: int
+
+
+class RunFile(TypedDict):
+    """Of `runs.files`."""
+
+    id: str
+    name: str
+    type: str
+    size: int
+    givenBy: str | None
+    madeBy: RunFileMadeBy | None
+    addedAt: str
+    question: str | None
+    state: Literal["coming", "waiting", "ready", "refused"] | str
+    received: int
+    digest: str | None
+    problem: RunFileProblem | None
+    hasPassword: bool
+    lookedBy: str | None
+    until: str | None
+    run: str | None
+    written: RunFileWritten | None
+    read: RunFileRead | None
+    recognised: RunFileRecognised | None
+    hasPictures: bool
+
+
+class RunFiles(TypedDict):
+    """Of `runs.files`."""
+
+    files: list[RunFile]
+    hidden: int
+
+
+class RunRowStartedBy(TypedDict):
+    """Of `runs.list`."""
+
+    kind: Literal["person", "api", "schedule", "event", "workflow"] | str
+    id: str
+    name: str | None
+
+
+class RunRowWaitsFor(TypedDict):
+    """Of `runs.list`."""
+
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    id: str
+    role: str | None
+    people: list[str]
+    name: str | None
+    key: str | None
+    since: str
+    until: str | None
+
+
+class RunRowDoor(TypedDict):
+    """Of `runs.list`."""
+
+    agent: str
+    namedCase: bool
+
+
+class RunRowFactsTools(TypedDict):
+    """Of `runs.list`."""
+
+    id: str
+    title: str | None
+    times: int
+    errors: int
+    tookMs: int
+
+
+class RunRowFacts(TypedDict):
+    """Of `runs.list`."""
+
+    version: str
+    tookMs: int | None
+    isWorking: bool
+    tools: list[RunRowFactsTools]
+    tags: list[str]
+
+
+class _RunRow(TypedDict, total=False):
+    facts: RunRowFacts | None
+
+
+class RunRow(_RunRow):
+    """Of `runs.list`."""
+
+    id: str
+    caseKey: str
+    subject: str | None
+    package: str
+    workflow: str
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str
+    startedBy: RunRowStartedBy
+    isTest: bool
+    createdAt: str
+    endedAt: str | None
+    deadlineAt: str | None
+    costUsd: str
+    waitsFor: list[RunRowWaitsFor]
+    door: RunRowDoor | None
+    workflowTitle: str | None
+
+
+class _RunPage(TypedDict, total=False):
+    timeZone: str
+
+
+class RunPage(_RunPage):
+    """Of `runs.list`."""
+
+    runs: list[RunRow]
+    next: str | None
+
+
+class RunInfoStartedBy(TypedDict):
+    """Of `runs.get`."""
+
+    kind: Literal["person", "api", "schedule", "event", "workflow"] | str
+    id: str
+    name: str | None
+
+
+class RunInfoWaitsFor(TypedDict):
+    """Of `runs.get`."""
+
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    id: str
+    role: str | None
+    people: list[str]
+    name: str | None
+    key: str | None
+    since: str
+    until: str | None
+
+
+class RunInfoDoor(TypedDict):
+    """Of `runs.get`."""
+
+    agent: str
+    namedCase: bool
+
+
+class RunInfoRelease(TypedDict):
+    """Of `runs.get`."""
+
+    version: str
+    digest: str
+    state: Literal["installed", "retired", "revoked"] | str
+
+
+class RunInfoChildren(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    package: str
+    workflow: str
+    subject: str | None
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str
+    step: str | None
+
+
+class RunInfoOthersUses(TypedDict):
+    """Of `runs.get`."""
+
+    package: str
+    range: str
+    version: str | None
+    problem: str | None
+
+
+class RunInfoOthersCalledBy(TypedDict):
+    """Of `runs.get`."""
+
+    package: str
+    version: str
+    agent: str | None
+
+
+class RunInfoOthers(TypedDict):
+    """Of `runs.get`."""
+
+    uses: list[RunInfoOthersUses]
+    calledBy: RunInfoOthersCalledBy | None
+
+
+class RunInfoError(TypedDict):
+    """Of `runs.get`."""
+
+    code: str
+    step: str | None
+
+
+class RunInfoGoesOnFromAfter(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    workflow: str
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str
+
+
+class RunInfoGoesOnFrom(TypedDict):
+    """Of `runs.get`."""
+
+    step: str
+    after: RunInfoGoesOnFromAfter | None
+
+
+RunInfoRepeats = TypedDict("RunInfoRepeats", {"run": "str", "from": "list[str] | None"})
+
+
+class RunInfoRepeatedBy(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str
+    createdAt: str
+    by: str | None
+
+
+class _RunInfoNamesSteps(TypedDict, total=False):
+    branch: str
+    classes: dict[str, str]
+
+
+class RunInfoNamesSteps(_RunInfoNamesSteps):
+    """Of `runs.get`."""
+
+    title: str
+    kind: str
+    parent: str | None
+
+
+class RunInfoNamesRules(TypedDict):
+    """Of `runs.get`."""
+
+    title: str
+    notes: dict[str, str]
+
+
+class RunInfoNamesOthers(TypedDict):
+    """Of `runs.get`."""
+
+    title: str
+    workflows: dict[str, str]
+    agents: dict[str, str]
+
+
+class _RunInfoNames(TypedDict, total=False):
+    others: dict[str, RunInfoNamesOthers]
+
+
+class RunInfoNames(_RunInfoNames):
+    """Of `runs.get`."""
+
+    workflows: dict[str, str]
+    steps: dict[str, RunInfoNamesSteps]
+    tools: dict[str, str]
+    undo: list[str]
+    rules: dict[str, RunInfoNamesRules]
+    agents: dict[str, str]
+
+
+class RunInfoFactsTools(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    title: str | None
+    times: int
+    errors: int
+    tookMs: int
+
+
+class RunInfoFacts(TypedDict):
+    """Of `runs.get`."""
+
+    version: str
+    tookMs: int | None
+    isWorking: bool
+    tools: list[RunInfoFactsTools]
+    tags: list[str]
+
+
+class _RunInfoBudget(TypedDict, total=False):
+    package: str
+    agent: str
+    unit: str | None
+
+
+_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+
+
+class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
+    """Of `runs.get`."""
+
+
+class _RunInfo(TypedDict, total=False):
+    others: RunInfoOthers
+    searches: dict[str, str]
+    facts: RunInfoFacts | None
+    budget: RunInfoBudget | None
+
+
+class RunInfo(_RunInfo):
+    """Of `runs.get`."""
+
+    id: str
+    caseKey: str
+    subject: str | None
+    package: str
+    workflow: str
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str
+    startedBy: RunInfoStartedBy
+    isTest: bool
+    createdAt: str
+    endedAt: str | None
+    deadlineAt: str | None
+    costUsd: str
+    waitsFor: list[RunInfoWaitsFor]
+    door: RunInfoDoor | None
+    release: RunInfoRelease
+    parentRunId: str | None
+    children: list[RunInfoChildren]
+    error: RunInfoError | None
+    goesOnFrom: RunInfoGoesOnFrom | None
+    repeats: RunInfoRepeats | None
+    repeatedBy: list[RunInfoRepeatedBy]
+    isSettled: bool
+    events: int
+    lastEventAt: str | None
+    values: Literal["shown", "own", "own_conversation", "hidden", "conversation", "deleted"] | str
+    conversation: str | None
+    recordDeleted: bool
+    hasDecisionRecord: bool
+    names: RunInfoNames
+
+
+class WebhookInfoSecret(TypedDict):
+    """Of `webhooks.list`."""
+
+    source: Literal["stored", "vault", "aws", "azure"] | str
+    reference: str | None
+    since: str
+    oldUntil: str | None
+
+
+class WebhookInfoOff(TypedDict):
+    """Of `webhooks.list`."""
+
+    since: str
+    why: Literal["person", "gone", "failed"] | str
+
+
+class WebhookInfoLast(TypedDict):
+    """Of `webhooks.list`."""
+
+    at: str
+    status: int | None
+    code: str | None
+    tookMs: int | None
+    again: str | None
+
+
+class WebhookInfo(TypedDict):
+    """Of `webhooks.list`."""
+
+    id: str
+    kind: Literal["address", "host"] | str
+    address: str
+    events: list[str]
+    workflows: list[str] | None
+    withOutput: bool
+    version: int
+    addedAt: str
+    addedBy: str
+    secret: WebhookInfoSecret
+    off: WebhookInfoOff | None
+    waiting: int
+    last: WebhookInfoLast | None
+
+
+class WebhooksWorkflows(TypedDict):
+    """Of `webhooks.list`."""
+
+    id: str
+    title: str
+
+
+class Webhooks(TypedDict):
+    """Of `webhooks.list`."""
+
+    webhooks: list[WebhookInfo]
+    workflows: list[WebhooksWorkflows]
+    services: list[Literal["vault", "aws", "azure"] | str]
+
+
+class WebhookCall(TypedDict):
+    """Of `webhook_calls.list`."""
+
+    id: str
+    webhook: str
+    address: str
+    event: str
+    run: str | None
+    number: int | None
+    state: Literal["waits", "sent", "given_up", "not_needed"] | str
+    at: str
+    tries: int
+    triedAt: str | None
+    again: str | None
+    status: int | None
+    code: str | None
+    tookMs: int | None
+    canSendAgain: bool
+
+
+class WebhookCalls(TypedDict):
+    """Of `webhook_calls.list`."""
+
+    calls: list[WebhookCall]
+    next: str | None

@@ -6,6 +6,9 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why          specs.ruleWhy.ask    specs.document.suggest (Idempotency-Key)
  * POST   /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source   specs.ruleWhy.keep   specs.document.edit (201)
  *
+ * What the document itself names for the rule, such as the meeting that decided it, is there before anybody asks (`named`, #1955): the
+ * history of the code knows nothing of a decision that nobody has built yet.
+ *
  * An answer is one of three: a `reason` with the words of the text that gives it; `no_reason`: when and in which commit the
  * lines came to what they are, and that nobody wrote why; `not_found`: their history could not be read. A reason is never
  * the agent's guess: its words stand in the text it names, or it is no reason. Who made a change is never said.
@@ -18,7 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
+import { REQUIREMENT_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
 
 export const RULE_WHY_OUTCOMES = ['reason', 'no_reason', 'not_found'] as const
 /** Where a reason was written. */
@@ -66,6 +69,18 @@ export const RuleWhyAnswer = z.strictObject({
   notRead: z.array(z.enum(RULE_WHY_NOT_READ)),
 })
 
+/** What the document names for a rule besides its code, such as the meeting that decided it. */
+export const RuleWhyNamed = z.strictObject({
+  kind: z.enum(REQUIREMENT_SOURCE_KINDS),
+  name: z.string().max(L.labelChars).nullable(),
+  /** Its own words. */
+  quote: z.string().max(L.quoteChars),
+  at: Timestamp,
+  fileId: Id.nullable(),
+})
+export type RuleWhyNamed = z.infer<typeof RuleWhyNamed>
+export const RULE_WHY_NAMED_MAX = 3
+
 export const RULE_WHY_STATES = ['none', 'asking', 'answered', 'failed'] as const
 
 export const RuleWhy = z.strictObject({
@@ -86,6 +101,8 @@ export const RuleWhy = z.strictObject({
   canKeep: z.boolean(),
   /** The rule has it as a source already. */
   kept: z.boolean(),
+  /** The newest of what the document names for the rule besides its code, as far as the reader may open it: nobody has to be asked for these. Absent: nothing. */
+  named: z.array(RuleWhyNamed).min(1).max(RULE_WHY_NAMED_MAX).optional(),
 })
 
 export type RuleWhyAnswer = z.infer<typeof RuleWhyAnswer>

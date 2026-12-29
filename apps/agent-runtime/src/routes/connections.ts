@@ -17,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -83,7 +83,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
+const KINDS = ['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.
@@ -113,8 +113,8 @@ export const ConnectionForms = z.object({
   forms: z.array(
     z.object({
       kind: z.enum([...KINDS, 'a2a']),
-      /** Of a database: which one it is, with the port when nobody writes one. */
-      system: z.object({ id: z.string(), title: z.string(), port: z.number() }).nullable(),
+      /** Of a database or a document system: which one it is, with the port when nobody writes one. Null: a document system has no such port. */
+      system: z.object({ id: z.string(), title: z.string(), port: z.number().nullable() }).nullable(),
       /** Where it is and how it is asked. */
       fields: Fields,
       /** What says who signs in, whatever the way. */
@@ -198,8 +198,8 @@ export const ShownSettings = z.object({
   oldUntil: Time.nullable(),
   /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
   mayGoOn: z.boolean(),
-  /** Of a ready connection: the secret with which its system signs events, under the name `events` among the parts. Null: it needs none of its own. */
-  eventSecret: z.object({ state: z.enum(['kept', 'missing', 'elsewhere']), endsAt: Time.nullable(), oldUntil: Time.nullable() }).nullable(),
+  /** Of a ready connection: the secret with which its system signs events or that they bring, under the name `events` among the parts. Null: it needs none of its own. `isMadeHere`: the Runtime gives it to the system, so it is made up here. */
+  eventSecret: z.object({ state: z.enum(['kept', 'missing', 'elsewhere']), isMadeHere: z.boolean(), endsAt: Time.nullable(), oldUntil: Time.nullable() }).nullable(),
   /** The settings file names this connection. Of one that a page has: what stands there does not count. */
   isInFile: z.boolean(),
   /** Of the settings file: whether an administrator can take it over into the Console, and else why not. Null: it is there already, or the area is only set up in the file. */
@@ -292,9 +292,9 @@ export const connectionRoutes = [
           from: z.enum(['file', 'page']).optional(),
           /** Tests of packages and drafts may reach it. */
           test: z.boolean().optional(),
-          /** Of a database or an index of the company, what people call it: `Oracle`. */
+          /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
-          /** The titles of the packages that new runs take and that work with it. Of an index of the company, the title of its knowledge base. */
+          /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
         }),
       ),
@@ -304,9 +304,9 @@ export const connectionRoutes = [
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, indexes, packages, identities] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
-        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], []]
+      const [standing, states, indexes, packages, identities, bases] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
       const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -320,7 +320,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : (users.get(one.name) ?? []) }) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -331,7 +331,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true }),
+    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true, hasKnowledge: hasFeature(runtime.settings, area, 'knowledge') }),
   }),
   route({
     id: 'connections.get',
@@ -463,7 +463,7 @@ export const connectionRoutes = [
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
-      /** The knowledge bases that read a website with it, for an administrator, who alone may choose the connection of a source. */
+      /** The knowledge bases that read something with it. */
       bases: z.array(Named),
       /** The knowledge base that is searched in this index of the company, or keeps its vectors there. Null: it is no such connection. */
       index: Named.nullable(),
@@ -481,7 +481,7 @@ export const connectionRoutes = [
       return {
         packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
-        bases: hasFeature(settings, area, 'knowledge') && rolesOf(caller, area).has('administrator') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
+        bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,
       }
     },
@@ -552,6 +552,8 @@ export const connectionRoutes = [
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
+      // what waited for the secret goes on now: an account that works again, or a system that is to be told the secret of its events
+      await runtime.appAsker.hurryConnection(area, connection)
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

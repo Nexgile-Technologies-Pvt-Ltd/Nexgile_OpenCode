@@ -26,6 +26,7 @@ export const ALERT_NUMBERS = {
   budgetPercent: 80,
   scoreUnder: 4,
   connectionMinutes: 10,
+  modelMinutes: 5,
   approvalMinutes: 24 * 60,
   scheduleMinutes: 15,
   queue: { runs: 100, minutes: 15 },
@@ -52,6 +53,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('score'), ...whose, under: z.number().min(1).max(5) }),
   /** A connection does not answer, or refuses our sign-in. */
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
+  /** A model gives no answer, or refuses us. */
+  z.strictObject({ kind: z.literal('model_away') }),
   /** Nobody decides about an approval. */
   z.strictObject({ kind: z.literal('approval_waits'), role: z.string().min(1).max(200).optional() }),
   /** A schedule should have started a run. */
@@ -67,7 +70,7 @@ export type AlertWhen = z.output<typeof whenSchema>
 export type AlertKind = AlertWhen['kind']
 export const ALERT_KINDS = whenSchema.options.map((one) => one.shape.kind.value) as readonly AlertKind[]
 /** Here the time says it all: `forMinutes` is the number of the question. */
-export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/

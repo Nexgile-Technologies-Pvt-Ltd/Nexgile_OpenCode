@@ -130,7 +130,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       params: route.params ? check(route.params, decoded, 'path', route.anyText !== undefined) : decoded,
       query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
       body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY, places), 'body', route.anyText !== undefined) : undefined,
-      file: route.file ? await readFile(request, { type: route.file.type, max: route.file.maxHere?.(runtime, decoded) ?? route.file.max }, places) : new Uint8Array(),
+      file: route.file ? await readFile(request, { type: route.file.anyTypeHere?.(runtime, decoded) ? null : route.file.type, max: route.file.maxHere?.(runtime, decoded) ?? route.file.max }, places) : new Uint8Array(),
       pieces: route.pieces ? readPieces(request, route.pieces, places) : NO_PIECES,
     })
     const ctx = await read().catch((error: unknown) => {

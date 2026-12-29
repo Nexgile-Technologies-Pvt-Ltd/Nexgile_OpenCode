@@ -1,0 +1,952 @@
+// Written by scripts/agent-clients.ts from docs/agents/runtime-openapi.json. Do not change it by hand: run `bun run agents:clients`.
+
+/** Each route that a program may call: its name, its method and its address. */
+export const ROUTES = `
+me.get GET /api/v1/me
+area.get GET /api/v1/areas/{area}
+connections.list GET /api/v1/areas/{area}/connections
+connections.forms GET /api/v1/areas/{area}/connection-forms
+connections.get GET /api/v1/areas/{area}/connections/{connection}
+connections.test POST /api/v1/areas/{area}/connections/{connection}/test
+connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
+connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
+other_agents.list GET /api/v1/areas/{area}/other-agents
+other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
+asked.list GET /api/v1/areas/{area}/asked
+asked.card GET /api/v1/areas/{area}/asked/card
+channels.list GET /api/v1/areas/{area}/channels
+channel_links.list GET /api/v1/areas/{area}/channel-links
+channels.get GET /api/v1/areas/{area}/channels/{channel}
+channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
+people.list GET /api/v1/areas/{area}/people
+people.roles GET /api/v1/areas/{area}/roles
+people.role_times GET /api/v1/areas/{area}/role-times
+access_keys.list GET /api/v1/areas/{area}/access-keys
+identities.list GET /api/v1/areas/{area}/identities
+agents.list GET /api/v1/areas/{area}/agents
+agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
+costs.list GET /api/v1/areas/{area}/costs
+budgets.list GET /api/v1/areas/{area}/budgets
+alerts.list GET /api/v1/areas/{area}/alerts
+alerts.told GET /api/v1/areas/{area}/told-alerts
+alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
+usage.get GET /api/v1/areas/{area}/usage
+quality.list GET /api/v1/areas/{area}/quality
+quality.days GET /api/v1/areas/{area}/quality/days
+quality.runs GET /api/v1/areas/{area}/quality/runs
+quality.choices GET /api/v1/areas/{area}/quality/choices
+quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+case_tests.list GET /api/v1/areas/{area}/case-tests
+case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+releases.list GET /api/v1/areas/{area}/releases
+releases.install POST /api/v1/areas/{area}/releases
+releases.get GET /api/v1/areas/{area}/releases/{release}
+releases.report GET /api/v1/areas/{area}/releases/{release}/report
+releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
+releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
+releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
+runs.failed GET /api/v1/areas/{area}/runs/failed
+troubles.list GET /api/v1/areas/{area}/troubles
+stops.list GET /api/v1/areas/{area}/stops
+stops.set POST /api/v1/areas/{area}/stops
+stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+recovery.get GET /api/v1/areas/{area}/recovery
+organization_rules.get GET /api/v1/areas/{area}/organization-rules
+studio.releases GET /api/v1/areas/{area}/studio/releases
+studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
+sources.list_changes GET /api/v1/areas/{area}/source-changes
+sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
+knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
+knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.set PATCH /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.delete DELETE /api/v1/areas/{area}/knowledge-bases/{base}
+knowledge_bases.choices GET /api/v1/areas/{area}/knowledge-base-choices
+knowledge_bases.documents GET /api/v1/areas/{area}/knowledge-bases/{base}/documents
+knowledge_bases.put_document PUT /api/v1/areas/{area}/knowledge-bases/{base}/documents
+knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
+knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
+knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
+knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
+knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+knowledge_bases.drop_file DELETE /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}
+knowledge_bases.change POST /api/v1/areas/{area}/knowledge-bases/{base}/changes
+knowledge_bases.changes GET /api/v1/areas/{area}/knowledge-bases/{base}/changes
+knowledge_bases.get_change GET /api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}
+knowledge_bases.unreadable GET /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+knowledge_bases.forget_unreadable DELETE /api/v1/areas/{area}/knowledge-bases/{base}/unreadable
+knowledge_bases.versions GET /api/v1/areas/{area}/knowledge-bases/{base}/versions
+knowledge_bases.compare GET /api/v1/areas/{area}/knowledge-bases/{base}/compare
+knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdraw
+knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
+knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
+knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
+knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
+knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
+knowledge_bases.set_question PATCH /api/v1/areas/{area}/knowledge-bases/{base}/questions/{question}
+knowledge_bases.remove_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/remove
+knowledge_bases.bring_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+knowledge_bases.questions_file GET /api/v1/areas/{area}/knowledge-bases/{base}/questions/file
+knowledge_bases.draft_questions POST /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+knowledge_bases.stop_drafting DELETE /api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting
+knowledge_bases.measured GET /api/v1/areas/{area}/knowledge-bases/{base}/measured
+knowledge_bases.compare_settings PUT /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared
+knowledge_bases.compare_no_more DELETE /api/v1/areas/{area}/knowledge-bases/{base}/measured/compared/{key}
+knowledge_bases.measurements GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+knowledge_bases.measure POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements
+knowledge_bases.measurement GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}
+knowledge_bases.stop_measuring POST /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/stop
+knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
+knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
+knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
+knowledge_bases.read_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/read
+knowledge_bases.pause_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pause
+knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/resume
+knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
+knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
+knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+memory.list GET /api/v1/areas/{area}/memory
+memory.find GET /api/v1/areas/{area}/memory-found
+memory.get GET /api/v1/areas/{area}/memory/{memory}
+memory.growth GET /api/v1/areas/{area}/memory-growth
+memory.unused GET /api/v1/areas/{area}/memory-unused
+memory.proposals GET /api/v1/areas/{area}/memory-proposals
+memory.service GET /api/v1/areas/{area}/memory-service
+memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
+kept.list GET /api/v1/areas/{area}/kept
+kept.get GET /api/v1/areas/{area}/kept/{kept}
+kept.look POST /api/v1/areas/{area}/kept/{kept}/look
+box.get GET /api/v1/areas/{area}/box
+settings.list GET /api/v1/areas/{area}/settings
+settings.changes GET /api/v1/areas/{area}/settings/changes
+settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
+settings.proposals GET /api/v1/areas/{area}/settings/proposals
+models.list GET /api/v1/areas/{area}/models
+models.places_to_try GET /api/v1/areas/{area}/models/try
+models.catalogue GET /api/v1/areas/{area}/models/catalogue
+models.test POST /api/v1/areas/{area}/models/test
+models.run_tests POST /api/v1/areas/{area}/models/release-tests
+models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
+models.connection GET /api/v1/areas/{area}/models/connections/{connection}
+checks.test POST /api/v1/areas/{area}/checks/{check}/test
+tools.list_changes GET /api/v1/areas/{area}/tool-changes
+tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
+starts.list GET /api/v1/areas/{area}/starts
+starts.form GET /api/v1/areas/{area}/starts/{start}/form
+runs.start POST /api/v1/areas/{area}/workflows/{workflow}/runs
+runs.start_with_files POST /api/v1/areas/{area}/workflows/{workflow}/runs/with-files
+events.tell POST /api/v1/areas/{area}/events
+events.follow GET /api/v1/areas/{area}/events
+schedules.list GET /api/v1/areas/{area}/schedules
+schedules.choices GET /api/v1/areas/{area}/schedules/choices
+schedules.look POST /api/v1/areas/{area}/schedules/look
+schedules.get GET /api/v1/areas/{area}/schedules/{schedule}
+schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
+schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
+schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
+schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+files.list GET /api/v1/areas/{area}/files
+files.begin POST /api/v1/areas/{area}/files
+files.space GET /api/v1/areas/{area}/files-space
+holds.list GET /api/v1/areas/{area}/holds
+event_addresses.list GET /api/v1/areas/{area}/event-addresses
+event_addresses.choices GET /api/v1/areas/{area}/event-addresses/choices
+event_addresses.look POST /api/v1/areas/{area}/event-addresses/look
+event_addresses.get GET /api/v1/areas/{area}/event-addresses/{address}
+event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}/example
+event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
+event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
+event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+files.go_on PATCH /api/v1/areas/{area}/files/{file}
+files.drop DELETE /api/v1/areas/{area}/files/{file}
+files.get GET /api/v1/areas/{area}/files/{file}
+files.content GET /api/v1/areas/{area}/files/{file}/content
+runs.files GET /api/v1/areas/{area}/runs/{run}/files
+files.pages GET /api/v1/areas/{area}/files/{file}/pages
+files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
+files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
+files.table GET /api/v1/areas/{area}/files/{file}/table
+files.versions GET /api/v1/areas/{area}/files/{file}/versions
+files.lines GET /api/v1/areas/{area}/files/{file}/lines
+files.compare GET /api/v1/areas/{area}/files/{file}/compare
+conversations.all GET /api/v1/areas/{area}/all-conversations
+runs.list GET /api/v1/areas/{area}/runs
+runs.get GET /api/v1/areas/{area}/runs/{run}
+runs.events GET /api/v1/areas/{area}/runs/{run}/events
+runs.agents GET /api/v1/areas/{area}/runs/{run}/agents
+runs.check GET /api/v1/areas/{area}/runs/{run}/check
+runs.export GET /api/v1/areas/{area}/runs/{run}/export
+runs.numbers GET /api/v1/areas/{area}/runs/numbers
+runs.uses GET /api/v1/areas/{area}/runs/uses
+runs.choices GET /api/v1/areas/{area}/runs/choices
+runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
+runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
+runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
+outside_rules.get GET /api/v1/areas/{area}/outside
+webhooks.list GET /api/v1/areas/{area}/webhooks
+webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+telemetry.content GET /api/v1/areas/{area}/telemetry/content
+worker.next POST /api/v1/worker/next
+worker.alive POST /api/v1/worker/calls/{ticket}/alive
+worker.result POST /api/v1/worker/calls/{ticket}/result
+worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
+worker.hand_over POST /api/v1/worker/calls/{ticket}/files
+workers.list GET /api/v1/areas/{area}/workers
+door.mcp POST /api/v1/door/mcp
+`
+
+/** Of `me.get`. */
+export interface MeAreasSees {
+  starts: boolean
+  runs: boolean
+  bases?: boolean
+  alerts?: boolean
+}
+
+/** Of `me.get`. */
+export interface MeAreas {
+  id: string
+  name: string
+  roles: Array<string>
+  sees: MeAreasSees
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'channels' | 'chat' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'mcp' | 'memory' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | (string & {})>
+}
+
+/** Of `me.get`. */
+export interface Me {
+  kind: 'person' | 'access_key' | (string & {})
+  id: string
+  name: string
+  email: string | null
+  areas: Array<MeAreas>
+  version: string
+  development: boolean
+}
+
+/** Of `starts.list`. */
+export interface StartInfoLimit {
+  atOnce: number | null
+  perHour: number | null
+}
+
+/** Of `starts.list`. */
+export interface StartInfoLine {
+  waiting: number
+  since: string
+}
+
+/** Of `starts.list`. */
+export interface StartInfoEvent {
+  address: string
+  proof: 'signature' | 'access_key' | (string & {})
+  hasSecret: boolean
+  form: 'standard' | 'github' | 'gitlab' | 'stripe' | 'shopify' | 'slack' | 'jira' | 'salesforce' | 'graph' | 'hmac' | 'header' | 'basic' | 'certificate' | (string & {}) | null
+}
+
+/** Of `starts.list`. */
+export interface StartInfoSchedule {
+  cron: string
+  timeZone: string
+  isNeverLate: boolean
+  nextAt: string | null
+  lastAt: string | null
+  pausedAt: string | null
+}
+
+/** Of `starts.list`. */
+export interface StartInfoAppWhat {
+  en: string
+  de: string
+}
+
+/** Of `starts.list`. */
+export interface StartInfoAppProblem {
+  code: string
+  message: string
+}
+
+/** Of `starts.list`. */
+export interface StartInfoAppEvents {
+  address: string
+  page: string | null
+  hasSecret: boolean
+}
+
+/** Of `starts.list`. */
+export interface StartInfoApp {
+  connection: string
+  app: string
+  system: string
+  start: string
+  version: string
+  what: StartInfoAppWhat | null
+  everySeconds: number
+  since: string | null
+  askedAt: string | null
+  eventAt: string | null
+  problem: StartInfoAppProblem | null
+  events: StartInfoAppEvents | null
+}
+
+/** Of `starts.list`. */
+export interface StartInfo {
+  id: string
+  package: string
+  workflow: string
+  workflowTitle: string | null
+  name: string
+  title: string | null
+  kind: 'manual' | 'api' | 'event' | 'app' | 'schedule' | (string & {})
+  openTo: Array<string>
+  isForYou: boolean
+  limit: StartInfoLimit
+  line: StartInfoLine | null
+  event: StartInfoEvent | null
+  schedule: StartInfoSchedule | null
+  app: StartInfoApp | null
+}
+
+/** Of `starts.list`. */
+export interface Starts {
+  starts: Array<StartInfo>
+}
+
+/** Of `starts.form`. */
+export interface StartFormNeedsPersonConnections {
+  id: string
+  title: string
+}
+
+/** Of `starts.form`. */
+export interface StartFormNeedsPersonLimits {
+  id: string
+  title: string
+}
+
+/** Of `starts.form`. */
+export interface StartFormNeedsPersonQuestions {
+  id: string
+  title: string
+}
+
+/** Of `starts.form`. */
+export interface StartFormNeedsPerson {
+  connections: Array<StartFormNeedsPersonConnections>
+  limits: Array<StartFormNeedsPersonLimits>
+  questions?: Array<StartFormNeedsPersonQuestions>
+}
+
+/** Of `starts.form`. */
+export interface StartFormFiles {
+  most: number
+  lookedBy: string | null
+}
+
+/** Of `starts.form`. */
+export interface StartFormExamples {
+  id: string
+  title: string
+  input: Record<string, unknown>
+}
+
+/** Of `starts.form`. */
+export interface StartForm {
+  id: string
+  kind: 'manual' | 'api' | 'event' | 'app' | 'schedule' | (string & {})
+  title: string | null
+  package: string
+  packageTitle: string
+  workflow: string
+  workflowTitle: string
+  description: string | null
+  input: Record<string, unknown>
+  needsPerson: StartFormNeedsPerson | null
+  isInYourName: boolean
+  files: StartFormFiles | null
+  examples: Array<StartFormExamples>
+}
+
+/** Of `runs.start`. */
+export interface StartRequestWebhook {
+  address: string
+  events?: Array<'run.done' | 'run.failed' | 'run.waits' | 'approval.decided' | (string & {})>
+}
+
+/** Of `runs.start`. */
+export interface StartRequest {
+  input: Record<string, unknown>
+  package?: string
+  trigger?: string
+  inMyName?: boolean
+  trial?: boolean
+  webhook?: StartRequestWebhook
+}
+
+/** Of `runs.start`. */
+export interface StartedWaitsFor {
+  for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
+  package?: string
+  agent?: string
+  unit?: string | null
+  per: 'day' | 'week' | 'month' | (string & {})
+  until: string
+  isHeld: boolean
+  message: string
+}
+
+/** Of `runs.start`. */
+export interface Started {
+  runId: string
+  isNew: boolean
+  waitsFor?: StartedWaitsFor
+  callsWebhook?: boolean
+}
+
+/** Of `events.tell`. */
+export interface TellRequest {
+  event: string
+  key: string
+  value?: Record<string, unknown>
+}
+
+/** Of `events.tell`. */
+export interface Told {
+  heard: number
+}
+
+/** Of `files.get`. */
+export interface FileInfoMadeByDrawn {
+  model: string
+  width: number
+  height: number
+}
+
+/** Of `files.get`. */
+export interface FileInfoMadeBy {
+  agent: string | null
+  step: string
+  template: string | null
+  drawn: FileInfoMadeByDrawn | null
+}
+
+/** Of `files.get`. */
+export interface FileInfoProblem {
+  code: string
+  message: string
+}
+
+/** Of `files.get`. */
+export interface FileInfoWrittenHolds {
+  what: 'pages' | 'sheets' | 'rows' | 'slides' | (string & {})
+  count: number
+}
+
+/** Of `files.get`. */
+export interface FileInfoWritten {
+  version: number
+  newer: string | null
+  madeFrom: string | null
+  holds: Array<FileInfoWrittenHolds> | null
+  standsIn: boolean
+}
+
+/** Of `files.get`. */
+export interface FileInfoReadHolds {
+  what: string
+  count: number
+}
+
+/** Of `files.get`. */
+export interface FileInfoReadNoticed {
+  code: string
+  count: number
+}
+
+/** Of `files.get`. */
+export interface FileInfoRead {
+  why: string | null
+  holds: Array<FileInfoReadHolds>
+  noticed: Array<FileInfoReadNoticed>
+}
+
+/** Of `files.get`. */
+export interface FileInfoRecognised {
+  pages: number
+  words: number
+  unsure: number
+  unread: number
+}
+
+/** Of `files.get`. */
+export interface FileInfo {
+  id: string
+  name: string
+  type: string
+  size: number
+  givenBy: string | null
+  madeBy: FileInfoMadeBy | null
+  addedAt: string
+  question: string | null
+  state: 'coming' | 'waiting' | 'ready' | 'refused' | (string & {})
+  received: number
+  digest: string | null
+  problem: FileInfoProblem | null
+  hasPassword: boolean
+  lookedBy: string | null
+  until: string | null
+  run: string | null
+  written: FileInfoWritten | null
+  read: FileInfoRead | null
+  recognised: FileInfoRecognised | null
+  hasPictures: boolean
+}
+
+/** Of `runs.files`. */
+export interface RunFileMadeByDrawn {
+  model: string
+  width: number
+  height: number
+}
+
+/** Of `runs.files`. */
+export interface RunFileMadeBy {
+  agent: string | null
+  step: string
+  template: string | null
+  drawn: RunFileMadeByDrawn | null
+}
+
+/** Of `runs.files`. */
+export interface RunFileProblem {
+  code: string
+  message: string
+}
+
+/** Of `runs.files`. */
+export interface RunFileWrittenHolds {
+  what: 'pages' | 'sheets' | 'rows' | 'slides' | (string & {})
+  count: number
+}
+
+/** Of `runs.files`. */
+export interface RunFileWritten {
+  version: number
+  newer: string | null
+  madeFrom: string | null
+  holds: Array<RunFileWrittenHolds> | null
+  standsIn: boolean
+}
+
+/** Of `runs.files`. */
+export interface RunFileReadHolds {
+  what: string
+  count: number
+}
+
+/** Of `runs.files`. */
+export interface RunFileReadNoticed {
+  code: string
+  count: number
+}
+
+/** Of `runs.files`. */
+export interface RunFileRead {
+  why: string | null
+  holds: Array<RunFileReadHolds>
+  noticed: Array<RunFileReadNoticed>
+}
+
+/** Of `runs.files`. */
+export interface RunFileRecognised {
+  pages: number
+  words: number
+  unsure: number
+  unread: number
+}
+
+/** Of `runs.files`. */
+export interface RunFile {
+  id: string
+  name: string
+  type: string
+  size: number
+  givenBy: string | null
+  madeBy: RunFileMadeBy | null
+  addedAt: string
+  question: string | null
+  state: 'coming' | 'waiting' | 'ready' | 'refused' | (string & {})
+  received: number
+  digest: string | null
+  problem: RunFileProblem | null
+  hasPassword: boolean
+  lookedBy: string | null
+  until: string | null
+  run: string | null
+  written: RunFileWritten | null
+  read: RunFileRead | null
+  recognised: RunFileRecognised | null
+  hasPictures: boolean
+}
+
+/** Of `runs.files`. */
+export interface RunFiles {
+  files: Array<RunFile>
+  hidden: number
+}
+
+/** Of `runs.list`. */
+export interface RunRowStartedBy {
+  kind: 'person' | 'api' | 'schedule' | 'event' | 'workflow' | (string & {})
+  id: string
+  name: string | null
+}
+
+/** Of `runs.list`. */
+export interface RunRowWaitsFor {
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  id: string
+  role: string | null
+  people: Array<string>
+  name: string | null
+  key: string | null
+  since: string
+  until: string | null
+}
+
+/** Of `runs.list`. */
+export interface RunRowDoor {
+  agent: string
+  namedCase: boolean
+}
+
+/** Of `runs.list`. */
+export interface RunRowFactsTools {
+  id: string
+  title: string | null
+  times: number
+  errors: number
+  tookMs: number
+}
+
+/** Of `runs.list`. */
+export interface RunRowFacts {
+  version: string
+  tookMs: number | null
+  isWorking: boolean
+  tools: Array<RunRowFactsTools>
+  tags: Array<string>
+}
+
+/** Of `runs.list`. */
+export interface RunRow {
+  id: string
+  caseKey: string
+  subject: string | null
+  package: string
+  workflow: string
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {})
+  startedBy: RunRowStartedBy
+  isTest: boolean
+  createdAt: string
+  endedAt: string | null
+  deadlineAt: string | null
+  costUsd: string
+  waitsFor: Array<RunRowWaitsFor>
+  door: RunRowDoor | null
+  workflowTitle: string | null
+  facts?: RunRowFacts | null
+}
+
+/** Of `runs.list`. */
+export interface RunPage {
+  runs: Array<RunRow>
+  next: string | null
+  timeZone?: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoStartedBy {
+  kind: 'person' | 'api' | 'schedule' | 'event' | 'workflow' | (string & {})
+  id: string
+  name: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoWaitsFor {
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  id: string
+  role: string | null
+  people: Array<string>
+  name: string | null
+  key: string | null
+  since: string
+  until: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoDoor {
+  agent: string
+  namedCase: boolean
+}
+
+/** Of `runs.get`. */
+export interface RunInfoRelease {
+  version: string
+  digest: string
+  state: 'installed' | 'retired' | 'revoked' | (string & {})
+}
+
+/** Of `runs.get`. */
+export interface RunInfoChildren {
+  id: string
+  package: string
+  workflow: string
+  subject: string | null
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {})
+  step: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoOthersUses {
+  package: string
+  range: string
+  version: string | null
+  problem: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoOthersCalledBy {
+  package: string
+  version: string
+  agent: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoOthers {
+  uses: Array<RunInfoOthersUses>
+  calledBy: RunInfoOthersCalledBy | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoError {
+  code: string
+  step: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoGoesOnFromAfter {
+  id: string
+  workflow: string
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {})
+}
+
+/** Of `runs.get`. */
+export interface RunInfoGoesOnFrom {
+  step: string
+  after: RunInfoGoesOnFromAfter | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoRepeats {
+  run: string
+  from: Array<string> | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoRepeatedBy {
+  id: string
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {})
+  createdAt: string
+  by: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesSteps {
+  title: string
+  kind: string
+  parent: string | null
+  branch?: string
+  classes?: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRules {
+  title: string
+  notes: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesOthers {
+  title: string
+  workflows: Record<string, string>
+  agents: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNames {
+  workflows: Record<string, string>
+  steps: Record<string, RunInfoNamesSteps>
+  tools: Record<string, string>
+  undo: Array<string>
+  rules: Record<string, RunInfoNamesRules>
+  agents: Record<string, string>
+  others?: Record<string, RunInfoNamesOthers>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoFactsTools {
+  id: string
+  title: string | null
+  times: number
+  errors: number
+  tookMs: number
+}
+
+/** Of `runs.get`. */
+export interface RunInfoFacts {
+  version: string
+  tookMs: number | null
+  isWorking: boolean
+  tools: Array<RunInfoFactsTools>
+  tags: Array<string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoBudget {
+  for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
+  package?: string
+  agent?: string
+  unit?: string | null
+  per: 'day' | 'week' | 'month' | (string & {})
+  until: string
+  isHeld: boolean
+  message: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfo {
+  id: string
+  caseKey: string
+  subject: string | null
+  package: string
+  workflow: string
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {})
+  startedBy: RunInfoStartedBy
+  isTest: boolean
+  createdAt: string
+  endedAt: string | null
+  deadlineAt: string | null
+  costUsd: string
+  waitsFor: Array<RunInfoWaitsFor>
+  door: RunInfoDoor | null
+  release: RunInfoRelease
+  parentRunId: string | null
+  children: Array<RunInfoChildren>
+  others?: RunInfoOthers
+  error: RunInfoError | null
+  goesOnFrom: RunInfoGoesOnFrom | null
+  repeats: RunInfoRepeats | null
+  repeatedBy: Array<RunInfoRepeatedBy>
+  isSettled: boolean
+  events: number
+  lastEventAt: string | null
+  values: 'shown' | 'own' | 'own_conversation' | 'hidden' | 'conversation' | 'deleted' | (string & {})
+  conversation: string | null
+  recordDeleted: boolean
+  hasDecisionRecord: boolean
+  names: RunInfoNames
+  searches?: Record<string, string>
+  facts?: RunInfoFacts | null
+  budget?: RunInfoBudget | null
+}
+
+/** Of `webhooks.list`. */
+export interface WebhookInfoSecret {
+  source: 'stored' | 'vault' | 'aws' | 'azure' | (string & {})
+  reference: string | null
+  since: string
+  oldUntil: string | null
+}
+
+/** Of `webhooks.list`. */
+export interface WebhookInfoOff {
+  since: string
+  why: 'person' | 'gone' | 'failed' | (string & {})
+}
+
+/** Of `webhooks.list`. */
+export interface WebhookInfoLast {
+  at: string
+  status: number | null
+  code: string | null
+  tookMs: number | null
+  again: string | null
+}
+
+/** Of `webhooks.list`. */
+export interface WebhookInfo {
+  id: string
+  kind: 'address' | 'host' | (string & {})
+  address: string
+  events: Array<string>
+  workflows: Array<string> | null
+  withOutput: boolean
+  version: number
+  addedAt: string
+  addedBy: string
+  secret: WebhookInfoSecret
+  off: WebhookInfoOff | null
+  waiting: number
+  last: WebhookInfoLast | null
+}
+
+/** Of `webhooks.list`. */
+export interface WebhooksWorkflows {
+  id: string
+  title: string
+}
+
+/** Of `webhooks.list`. */
+export interface Webhooks {
+  webhooks: Array<WebhookInfo>
+  workflows: Array<WebhooksWorkflows>
+  services: Array<'vault' | 'aws' | 'azure' | (string & {})>
+}
+
+/** Of `webhook_calls.list`. */
+export interface WebhookCall {
+  id: string
+  webhook: string
+  address: string
+  event: string
+  run: string | null
+  number: number | null
+  state: 'waits' | 'sent' | 'given_up' | 'not_needed' | (string & {})
+  at: string
+  tries: number
+  triedAt: string | null
+  again: string | null
+  status: number | null
+  code: string | null
+  tookMs: number | null
+  canSendAgain: boolean
+}
+
+/** Of `webhook_calls.list`. */
+export interface WebhookCalls {
+  calls: Array<WebhookCall>
+  next: string | null
+}

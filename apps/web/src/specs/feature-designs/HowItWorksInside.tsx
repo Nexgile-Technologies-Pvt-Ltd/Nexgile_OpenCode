@@ -22,7 +22,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import type { T } from '../product-docs/facts'
-import { behindLine, canWrite, notUpdatedKey, stateLine, writeProblem } from './model'
+import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
 
 /** The entry of the page's menu that has a design brought up to date. */
@@ -69,7 +69,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
     fact: {
       id: 'inside',
       words: insideWords(design, on, t),
-      isWarning: design.state === 'behind',
+      isWarning: design.state === 'behind' || saysOldValue(design) !== null,
       label: t(on === 'design' ? 'specs.frame.facts.label.feature' : 'specs.featureDesigns.link'),
       details: (
         <>
@@ -111,9 +111,11 @@ const INSIDE_KEYS: Record<FeatureDesign['state'], string> = {
 }
 
 /** What the line says of it: on the page of the design whose it is, and on both how new it is. */
-export function insideWords(design: Pick<FeatureDesign, 'state' | 'suggestions' | 'featureTitle'>, on: 'feature' | 'design', t: T): string {
+export function insideWords(design: Pick<FeatureDesign, 'state' | 'suggestions' | 'featureTitle' | 'oldValue'>, on: 'feature' | 'design', t: T): string {
   const { state, suggestions: count, featureTitle: title } = design
-  if (on === 'design') return t(state === 'behind' ? 'specs.frame.facts.inside.ofBehind' : 'specs.frame.facts.inside.of', { title })
+  const old = saysOldValue(design)
+  if (on === 'design') return t(state === 'behind' || old ? 'specs.frame.facts.inside.ofBehind' : 'specs.frame.facts.inside.of', { title })
+  if (old) return t('specs.frame.facts.inside.oldValue', { was: old.was })
   return t(INSIDE_KEYS[state], { count, formatted: formatNumber(count) })
 }
 

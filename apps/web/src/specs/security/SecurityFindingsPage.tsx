@@ -8,7 +8,7 @@
  *
  * The page never reads the list by itself again: every read is a row in the organisation's audit log.
  */
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert, Users } from 'lucide-react'
 import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -25,6 +25,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectSettingsPath, securityFindingPath, workItemPath } from '../paths'
 import { findingProblem, KIND_KEYS, STATE_KEYS, stateFilterOf, stateFilterSearch } from './model'
@@ -119,18 +120,13 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
 
 function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [state, setState] = useState<SecurityFindingState | null>(() => stateFilterOf(typeof window === 'undefined' ? '' : window.location.search))
+  const [state, setState] = useInAddress(stateFilterOf, stateFilterSearch)
   const [contact, setContact] = useState(false)
   const [list, pages] = usePagedList<SecurityFindingSummary>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, async cursor => {
     const page = await client.call('specs.findings.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) } })
     setContact(page.contact)
     return page
   })
-
-  useEffect(() => {
-    const url = `${window.location.pathname}${stateFilterSearch(state)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [state])
 
   return (
     <ProjectFrame

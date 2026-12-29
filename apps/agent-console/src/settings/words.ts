@@ -19,6 +19,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   connections: 'setting.connections',
   content: 'setting.content',
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
+  eventAddresses: 'setting.eventAddresses',
   fileDays: 'setting.fileDays',
   improvesIn: 'setting.improvesIn',
   memoryServices: 'setting.memoryServices',

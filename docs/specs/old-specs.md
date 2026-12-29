@@ -48,7 +48,8 @@ anything yet, is looked for in the old files, 30 rules in a run: a file **says t
 
 A rule that gets other words is looked for again when the comparison goes on; until then nothing is decided about its difference. The
 comparison comes to it only when lines of code are named for the new words. When there are none, the difference says so: somebody says
-at the rule's sources that the code does what it says now (**Still right**, [rule-evidence.md](rule-evidence.md)), and **Continue** is there. A difference about a
+at the rule's sources that the code does what it says now (**Still right**, [rule-evidence.md](rule-evidence.md)), and **Continue** is there. So it is for rules that were written after the
+comparison. The page of its [old system](old-systems.md) says how many they are and offers to go on. A difference about a
 rule that was taken away says that too; its open point can still be decided.
 
 A rule is looked for again when its words change, or when a file changes. After a run that failed the next one takes ten rules, then
@@ -115,8 +116,14 @@ unit is never a difference: 24 months are 2 years, a month is 30 days, 10 thousa
 
 Each difference shows its two sides beside each other: the rule of today with its document and its lines of code, and the sentence of the
 old file with its heading, its page and the year of the file. When the rule has a condition that the old sentence does not
-mention, a line says so: **Says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
+mention, a line says so: **As the agent read it, this says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
 state are in the address of the page, so a link leads to the same list.
+
+From six differences on, the list has a search and, when they are about more than one document of today, a choice of the document with the
+number of its differences. The search takes up to ten words, which all have to be there: in the question, the sentence of the old file, its
+heading, the file's name, the rule of today, its document or the path of its code. It looks through all pages of the list, and
+never in the words of a file that the reader may not open. Both stand in the address too. The question is a press to choose the difference, as its box is. When two
+differences of the list have the same question, each says behind it where it stands.
 
 The page is the one that the sentence begins on. Of a file that was read before this existed, only the page is known on which each passage of
 some paragraphs begins: the difference then names a page only when the whole passage is on it. A new version of the file has them all.
@@ -135,7 +142,8 @@ Choose one or more, up to 100 at a time, and say:
 | **Ask the expert** | A rule goes into the [queue of the rules](rule-checks.md) that this person checks, anything else becomes their open point. When they say that the rule is right, it is decided. With any other answer the difference waits again, with the answer beside it |
 
 The first two need a reason in a few words. A decision is written for all that are chosen or for none. What somebody else decided
-meanwhile stands, and the page says for how many. **Take back** opens it again.
+meanwhile stands, and the page says for how many. **Take back** opens it again. The page of the [open point](open-points.md#a-rule-that-looks-wrong)
+of a difference has the same three answers.
 
 A decided difference **does not come back**: a decision belongs to the two sides and not to the comparison, so it also holds after
 another run or in a new comparison. It ends when one side says something else.

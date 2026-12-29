@@ -87,10 +87,11 @@ export const PLATFORM_SERVICES = {
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an
-   * answer was lost. No channel here merges a pull request (`threads:prAction` is not in it): a person merges on
+   * answer was lost. A person who presses **Try now** while a thread waits to ask its AI model again has it told so
+   * (`threads:sendToThread`). No channel here merges a pull request (`threads:prAction` is not in it): a person merges on
    * GitHub. The thread's changes come back as the runner event `work_item_thread.changed`, not as pushes.
    */
-  handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
   /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the

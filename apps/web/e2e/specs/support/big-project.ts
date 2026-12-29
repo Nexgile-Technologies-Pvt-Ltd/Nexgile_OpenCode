@@ -26,6 +26,8 @@ import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec
 const EDITOR = 'editor@acme.test'
 
 export interface BigProjectOptions {
+  /** Everything is made by the one person of a personal space (`personalTeam`), who is `editor` too. */
+  isPersonal?: boolean
   /** Nobody else is on the main spec. */
   isAlone?: boolean
   /** The project's key; several projects of one test need different ones. */
@@ -259,11 +261,11 @@ const TEST_CASES: ReadonlyArray<readonly [title: string, action: string, expecte
 
 /** Builds it. Tests call the fixture `bigProject()` instead (`specs-fixtures.ts`). */
 export async function buildBigProject(browser: Browser, specsTeam: SpecsTeamBuilder, options: BigProjectOptions = {}): Promise<BigProject> {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, ...(options.members ?? []), ...(options.colleagues ?? [])])
-  const editor = team.people[EDITOR]!
+  const team = await specsTeam(browser, options.isPersonal ? [] : [{ email: EDITOR, orgRole: 'editor' }, ...(options.members ?? []), ...(options.colleagues ?? [])])
+  const editor: SpecsPerson = options.isPersonal ? { ...team.owner, orgRole: 'owner', context: team.owner.page.context() } : team.people[EDITOR]!
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key: options.key ?? 'SHOP', description: 'The basket, the checkout and the payment of the web shop.' })
-  await addProjectMember(team, project.id, EDITOR, 'editor')
+  if (!options.isPersonal) await addProjectMember(team, project.id, EDITOR, 'editor')
   for (const { email, role } of options.members ?? []) await addProjectMember(team, project.id, email, role)
   const inOrg = { orgId: team.orgId }
   const params = { ...inOrg, projectId: project.id }
@@ -423,6 +425,6 @@ export async function buildBigProject(browser: Browser, specsTeam: SpecsTeamBuil
   await expect.poll(waiting, { timeout: 90_000, message: 'files that are not read yet' }).toBe(0)
   await expect.poll(async () => (await client.call('specs.automations.run', { params: { ...inOrg, runId: shop.automationRunId } })).run.status, { timeout: 60_000, message: 'the run of the automation has ended' }).toMatch(/^(failed|succeeded|skipped)$/)
   await client.call('specs.demandLists.create', { params, body: { name: 'What the card provider asks for', kind: 'contract', fileIds: [files[files.length - 9]!] } }, key())
-  if (!options.isAlone) await openSpec(editor.page, team, project.key, specs[0]!.slug, 'requirements')
+  if (!options.isAlone && !options.isPersonal) await openSpec(editor.page, team, project.key, specs[0]!.slug, 'requirements')
   return shop
 }

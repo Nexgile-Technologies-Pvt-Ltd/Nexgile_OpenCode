@@ -36,7 +36,7 @@ const fixed = (stage: RuleFixStage, of: OpenPointBug | null = bug()) => point({ 
 
 const [editor, commenter, viewer] = [pointRights(ALLOWED.editor), pointRights(ALLOWED.commenter), pointRights(ALLOWED.viewer)]
 const show = (p: OpenPoint, props: Partial<PointViewProps> = {}) =>
-  render(<PointView at={AT} detail={{ point: p, history: [], log: null, tests: [] }} me={ME} rights={editor} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+  render(<PointView at={AT} detail={{ point: p, history: [], log: null, tests: [], oldDifference: null }} me={ME} rights={editor} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
 const fix = (p: OpenPoint, props: Partial<FixStateProps> = {}) => render(<FixState point={p} at={AT} busy={false} onFileBug={noop} onPromote={noop} onWording={noop} {...props} />)
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z-]+)"/g)].map((m) => m[1])
 
@@ -52,6 +52,30 @@ describe('the page of a rule that looks wrong', () => {
     const pushed = show(point({ rule: rule({ evidence: [{ ...CODE, ...CHANGED }] }) }))
     expect(textOf(pushed)).toContain('const LIMIT = 30')
     expect(pushed).not.toContain('data-source-still-right')
+  })
+
+  test('OLD-4: what an old handbook says otherwise is decided in the words of its list, proposed or accepted; who only reads sees no button', () => {
+    const comparisonHref = '/o/acme-dev/specs/NEX/old-specs/1?show=differs'
+    const pair = ['code', 'handbook', 'expert']
+    const answers = (markup: string) => actions(markup).filter((a) => !['edit', 'people', 'link'].includes(a!))
+    for (const kind of ['behaviour', 'contradiction'] as const) {
+      const proposed = show(point({ kind, state: 'proposed', source: 'agent' }), { comparisonHref })
+      expect(answers(proposed)).toEqual([...pair, 'dismiss'])
+      expect(textOf(proposed)).toContain('An old handbook says something else. Say which of the two is right')
+      for (const words of ['The code is right', 'The handbook is right', 'Ask the expert']) expect(textOf(proposed)).toContain(words)
+      expect(textOf(proposed)).not.toContain('Accept')
+      expect(proposed).toContain(`href="${comparisonHref}"`)
+    }
+    // accepted before: the same two answers; that nobody knows it yet can still be said of a rule
+    expect(answers(show(point(), { comparisonHref }))).toEqual([...pair, 'unknown', 'dismiss'])
+    expect(answers(show(point({ kind: 'contradiction' }), { comparisonHref }))).toEqual([...pair, 'dismiss'])
+    for (const rights of [viewer, commenter]) {
+      const markup = show(point({ state: 'proposed', source: 'agent' }), { comparisonHref, rights })
+      expect(actions(markup).filter((a) => pair.includes(a!))).toEqual([])
+      expect(markup).not.toContain('data-point-old-difference')
+    }
+    // decided: nothing of it is left
+    expect(actions(show(kept(), { comparisonHref })).filter((a) => pair.includes(a!))).toEqual([])
   })
 
   test('DBR-7: a test that expects something else is one of the sides: its lines as text, and a link to them', () => {

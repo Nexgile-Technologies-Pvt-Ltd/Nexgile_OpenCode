@@ -26,6 +26,7 @@ import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from
 import { FINDING_KINDS } from '@nexgile/platform-client'
 import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -278,7 +279,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; existing?: string | null; retry: () => void } | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<boolean | 'byHand'>(false)
   const [now, setNow] = useState(serverNow)
   const [fromWord, setFromWord] = useState(false)
   const [said, setSaid] = useState<keyof typeof SAID | null>(null)
@@ -471,13 +472,19 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           }),
         onCopyLink: () => {
           const link = threadLink(window.location, ctx.kind, selected.id)
-          void navigator.clipboard?.writeText(link).then(
-            () => {
-              setCopied(true)
-              setTimeout(() => alive.current && setCopied(false), 2000)
-            },
-            () => undefined,
-          )
+          Promise.resolve()
+            .then(() => copyText(link))
+            .then(
+              () => {
+                setCopied(true)
+                setTimeout(() => alive.current && setCopied(false), 2000)
+              },
+              () => {
+                // the address bar then has it to copy
+                window.history.replaceState(window.history.state, '', link)
+                if (alive.current) setCopied('byHand')
+              },
+            )
         },
         onShow: () => {
           uncoverText()

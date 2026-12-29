@@ -8,9 +8,11 @@ import { useTranslation } from 'react-i18next'
 import { DEMAND_LIMITS, type DemandList, type DemandLists } from '@nexgile/platform-client'
 import { Lock } from 'lucide-react'
 import { formatList } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { PersonToList, type PeopleLoad } from '../components/PersonPicker'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useOneAction } from '../hooks/useOneAction'
@@ -123,6 +125,12 @@ export function PeopleField({ client, orgId, value, fixed, busy, fault, onChange
   )
 }
 
+/** A list that somebody else changed first is read again, so that the open form has it (`useLiveForm`). */
+export const toldOf = (onStale: () => void) => (error: unknown): never => {
+  if (demandsProblem(error).stale) onStale()
+  throw error
+}
+
 export interface ListPeopleDialogProps {
   client: DemandsClient
   orgId: string
@@ -130,19 +138,22 @@ export interface ListPeopleDialogProps {
   list: Pick<DemandList, 'id' | 'name' | 'revision'> & { people: readonly ListPerson[] | null }
   /** The signed-in person, when they can open the list now. */
   me: ListPerson | null
+  /** Somebody else changed the list first: it is read again. */
+  onStale(): void
   onClose(): void
   /** `list` is null when the person cannot open it any more. */
   onSaved(list: DemandList | null): void
 }
 
-export function ListPeopleDialog({ client, orgId, projectId, list, me, onClose, onSaved }: ListPeopleDialogProps) {
+export function ListPeopleDialog({ client, orgId, projectId, list, me, onStale, onClose, onSaved }: ListPeopleDialogProps) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(demandsProblem)
-  const [people, setPeople] = useState<ListPerson[] | null>(list.people ? [...list.people] : null)
+  const { values, set, theirs, isChanged } = useLiveForm(list, ({ people: named }): { people: readonly ListPerson[] | null } => ({ people: named }))
+  const { people } = values
   const [tried, setTried] = useState(false)
   // who limits an open list may forget themself: they are on it first, and may still take themself off
   const choose = (next: ListPerson[] | null) => {
-    setPeople(next !== null && people === null && me !== null ? [me] : next)
+    set({ people: next !== null && people === null && me !== null ? [me] : next })
   }
   const isEmpty = people !== null && people.length === 0
   const leaves = me !== null && people !== null && !isEmpty && !people.some((p) => p.userId === me.userId)
@@ -158,7 +169,10 @@ export function ListPeopleDialog({ client, orgId, projectId, list, me, onClose, 
       onSubmit={() => {
         setTried(true)
         if (isEmpty) return
-        void run(async () => onSaved((await client.call('specs.demandLists.setPeople', { params: { orgId, projectId, listId: list.id }, body: { people: people === null ? null : people.map((p) => p.userId), revision: list.revision } })).list))
+        void run(async () => {
+          const body = { people: people === null ? null : people.map((p) => p.userId), revision: list.revision }
+          onSaved((await client.call('specs.demandLists.setPeople', { params: { orgId, projectId, listId: list.id }, body }).catch(toldOf(onStale))).list)
+        })
       }}
       actions={
         <>
@@ -172,6 +186,9 @@ export function ListPeopleDialog({ client, orgId, projectId, list, me, onClose, 
         {leaves && <p data-list-people-leaves="">{t('specs.demands.people.leaves')}</p>}
         {opens && <p data-list-people-opens="">{t('specs.demands.people.opens')}</p>}
       </div>
+      {theirs.people !== undefined
+        ? <BothChanged fields={[[t('specs.demands.people.label'), theirs.people === null ? t('specs.demands.people.everybody') : theirs.people.map((p) => p.name ?? t('specs.demands.owner.former')).join('\n')]]} />
+        : isChanged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

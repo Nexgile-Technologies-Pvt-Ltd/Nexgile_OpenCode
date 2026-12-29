@@ -25,7 +25,7 @@ back from a new workspace uses it).
 
 ## The dialog
 
-You see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
+You see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**; without a price for the model there is no such field, and it says that the run has no limit in dollars), the
 model where there is a choice, and what the item waits for. The rest of the table stands folded under **Workspace, branch and read
 only**, and opens by itself when a refusal is about it.
 
@@ -150,8 +150,9 @@ A step that cannot be done says why, and the run goes on with the next one:
   was not possible, and why: "Tests: Tests ran, but how many passed could not be read."
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
   agent, **Ask for a change** and **Read pull request 219**. While the pull request waits, the page says where a person merges it: **Merge it on
-  GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Its address can be sent to anybody who
-  may see the item.
+  GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Once it is merged, the page says that the
+  change is in the code, and that customers have it once a new version goes live, which Nexgile does not see. Its address can be sent
+  to anybody who may see the item.
 - **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
   A model of a server of your own has a price only when somebody entered it ([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)).
   Without one the run says "cost not known" instead of "$0 of $5" once something is built, because its limit stops nothing.
@@ -363,6 +364,9 @@ workspace reports the cost every 15 seconds.
   not a commit that another branch holds too.
 - It may delete what it made itself, and a single file that git has in the last commit as it is now: the deletion is in the
   pull request, and git keeps the file. A folder of the repository's files, and a file with changes that no commit has, ask.
+- **The AI model does not answer**: the run waits, says what the provider said, and asks again by itself: after a quarter of a minute, a minute
+  and four, and then it has failed. At a limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid
+  or the limit is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one

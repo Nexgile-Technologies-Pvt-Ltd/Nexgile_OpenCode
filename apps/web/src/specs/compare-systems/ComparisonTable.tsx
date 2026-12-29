@@ -4,14 +4,17 @@
  *
  * On a narrow screen the table scrolls inside its own box, also from the keyboard; the page never gets wider.
  */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ComparedEvidence, ComparedRuleOfCell, FeatureComparison } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { resultWords, rowsShown, SHOW_WORDS, SHOWS, type Show } from './model'
 import { BADGE, LINK } from './parts'
+
+const ALL_ROWS = { show: 'all' } as const
 
 function Evidence({ evidence: e }: { evidence: ComparedEvidence }) {
   const { t } = useTranslation()
@@ -56,14 +59,14 @@ export function ComparisonTable({ comparison: c }: { comparison: Pick<FeatureCom
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
-  const [show, setShow] = useState<Show>('all')
+  const [{ show }, setShow] = useChoicesInAddress<{ show: Show }>(ALL_ROWS, { show: SHOWS })
   if (c.rows.length === 0) return <p className="text-label-sm" data-compare-table-empty="">{t('specs.compareSystems.table.empty')}</p>
   const rows = rowsShown(c.rows, show)
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex w-fit max-w-full min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.compareSystems.table.show')}</label>
-        <select id={`${id}-show`} className={SPECS_FIELD} value={show} onChange={(event) => setShow(event.target.value as Show)} data-compare-show="">
+        <select id={`${id}-show`} className={SPECS_FIELD} value={show} onChange={(event) => setShow({ show: event.target.value as Show })} data-compare-show="">
           {SHOWS.map((s) => <option key={s} value={s}>{t(SHOW_WORDS[s], { number: formatNumber(rowsShown(c.rows, s).length, { locale }) })}</option>)}
         </select>
       </div>

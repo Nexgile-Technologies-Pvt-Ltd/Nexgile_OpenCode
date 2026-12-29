@@ -1,10 +1,11 @@
 /**
- * What a question may be about: the approved tables, links and numbers of a package, with the names that they have in a query. Whatever is not in here does
+ * What a question may be about: the approved tables, links, numbers and examples of a package, with the names that they have in a query. Whatever is not in here does
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
 import { checkNumber, checkRows, isNever, type Columns } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
+import type { PackageExample } from '../schema/examples.ts'
 import type { Link } from '../schema/links.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
@@ -48,20 +49,30 @@ export interface AskableLink {
   many: Link['many']
   when: { field: string; equals: string | number | boolean } | null
 }
+/** A question that was answered right before, with its query (`patterns.ts`). Nobody has held the query against these tables yet. */
+export interface AskableExample {
+  id: string
+  title: string
+  question: string
+  also: readonly string[]
+  query: string
+}
 export interface Askable {
   tables: readonly AskableTable[]
   links: readonly AskableLink[]
   numbers: readonly AskableNumber[]
+  examples: readonly AskableExample[]
 }
 
 export interface MapEntries {
   objects: Readonly<Record<string, BusinessObject>>
   links: Readonly<Record<string, Link>>
   numbers: Readonly<Record<string, PackageNumber>>
+  examples: Readonly<Record<string, PackageExample>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
-export type InUse = (part: 'objects' | 'links' | 'numbers', id: string) => boolean
+export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples', id: string) => boolean
 
 export const queryName = (id: string): string => id.replaceAll('-', '_')
 
@@ -95,7 +106,8 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
       written: { formula: number.formula, where: number.where ?? null }, unit: number.unit ?? currency, currency, day: number.day ?? null,
     }]
   })
-  return { tables, links, numbers }
+  const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
+  return { tables, links, numbers, examples }
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */

@@ -70,8 +70,8 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
     }
   }
   for (const file of found.given) {
-    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt, version, template, madeFrom } = file
-    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(version !== null && { version, template, madeFrom }), ...(await save(file, () => parts.whole(areaId, file))) })
+    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt, version, template, madeFrom, drawn } = file
+    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(version !== null && { version, template, madeFrom }), ...(drawn && { drawn: { ...drawn } }), ...(await save(file, () => parts.whole(areaId, file))) })
     await writePages(id)
   }
   for (const { runId, ...file } of found.files) {

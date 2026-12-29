@@ -251,6 +251,17 @@ test('written by the person: the kind by their words, a page of nearly the same 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-more-choices]')).toBeFocused()
+  // what stands in the box stands in the dialog too, and is not there the next time
+  const coupons = 'The total is wrong when two coupons are used. It happens at every till.'
+  await field(page).fill(coupons)
+  await page.locator('[data-more-choices]').click()
+  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toHaveValue('The total is wrong when two coupons are used')
+  await expect(dialog.locator('textarea')).toHaveValue(coupons)
+  await dialog.locator('button[type="submit"]').click()
+  await expect(page).toHaveURL(/\/s\/the-total-is-wrong/, { timeout: 30_000 })
+  expect((await specsOf(team, project.id)).find((one) => one.title.startsWith('The total is wrong'))?.type).toBe('bugfix')
+  await open(page)
+  await expect(field(page)).toHaveValue('')
 })
 
 test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask. The home greets each, and has Add knowledge for the Editor', async ({ browser, specsTeam }) => {
@@ -332,6 +343,40 @@ test('the card: nothing is made before the person agrees, what they change count
     await expect(page.locator('[data-change-words]')).toHaveText(IDEA)
     await expect(page.getByText(w('sentence.card'))).toBeVisible()
     expect(await specsOf(team, project.id)).toEqual([])
+    // elsewhere and back (QAL-1): the proposal still waits, at its own address
+    await page.goto(specsPaths.project(team.orgSlug, 'SHOP'))
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
+    await openShown(page, team, pageOf(team, 'SHOP'), card(page))
+    await expect(page.locator('[data-change-words]')).toHaveText(IDEA)
+    expect(chatIn(page)).toBe(chat)
+    // another change in mind: an empty field, and the browser's way back to the proposal
+    await page.locator('[data-change-another]').click()
+    await expect(field(page)).toHaveValue('')
+    await expect(field(page)).toBeFocused()
+    expect(chatIn(page)).toBeNull()
+    await page.goBack()
+    await expect(card(page)).toBeVisible({ timeout: 30_000 })
+    // the proposal of the last visit is slow to come, and the person writes already: it does not come in the middle of their words
+    const [withCard, slow] = [page.url(), gate()]
+    await page.goto(specsPaths.project(team.orgSlug, 'SHOP'))
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
+    const opening = new RegExp(`/agent-chats/${chat}(\\?|$)`)
+    await page.route(opening, async (route) => {
+      await slow.promise
+      await route.continue().catch(() => {})
+    })
+    await open(page)
+    await field(page).fill('Customers rate what they bought')
+    slow.open()
+    await expect.poll(() => chatIn(page)).toBeNull()
+    await expect(page.getByText(w('opening'))).toHaveCount(0)
+    // only this one: what is sent goes on taking three seconds
+    await page.unroute(opening)
+    await expect(field(page)).toHaveValue('Customers rate what they bought')
+    await expect(card(page)).toHaveCount(0)
+    await page.goto(withCard)
+    await expect(card(page)).toBeVisible({ timeout: 30_000 })
+
     // a second tab, a colleague's eyes: the same card
     const second = await page.context().newPage()
     await second.goto(page.url())
@@ -399,6 +444,16 @@ test('the card: nothing is made before the person agrees, what they change count
     await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 30_000 })
     await expect(page).toHaveURL(/\/SHOP\/new\?chat=/)
     expect(await specsOf(team, project.id)).toHaveLength(2)
+
+    // the chat of the last visit was deleted: the words are there, and nothing red
+    await client.call('specs.agentChats.delete', { params: { orgId: team.orgId, chatId: twice } })
+    consoleGuard.allow(/status of 404/)
+    await page.goto(specsPaths.project(team.orgSlug, 'SHOP'))
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
+    await open(page)
+    await expect(field(page)).toHaveValue('Customers rate what they bought.', { timeout: 30_000 })
+    await expect.poll(() => chatIn(page)).toBeNull()
+    await expect(page.locator('[data-new-change]').getByRole('alert')).toHaveCount(0)
   } finally {
     never.open()
   }
@@ -550,8 +605,11 @@ test('files go with the words: read first, named when they cannot be, and a text
     expect((whole.attachments ?? []).map((one) => one.name)).toEqual(['what-i-want.txt'])
 
     // files alone: the agent proposes the pages, one card for each, in its panel
-    await openShown(page, team, `${pageOf(team, 'SHOP')}`, field(page))
-    await field(page).fill('')
+    const another = page.locator('[data-change-another]')
+    await openShown(page, team, `${pageOf(team, 'SHOP')}`, another)
+    await another.click()
+    await expect(field(page)).toHaveValue('')
+    await expect(page.locator('[data-change-file]')).toHaveCount(0)
     const chooser = page.waitForEvent('filechooser')
     await way(page, 'documents').click()
     await (await chooser).setFiles([{ ...RULES, name: 'Returns.md' }])
@@ -834,7 +892,10 @@ test.describe('with runner containers', () => {
 
     await test.step('the model breaks off: the words are there, and writing it alone works', async () => {
       script.turn = [{ turn: { error: { status: 500, message: 'The model is gone.' } } }]
-      await open(page)
+      // "Returns" was not made: it waits here until the person has something else in mind
+      await openShown(page, team, pageOf(team, 'SHOP'), card(page))
+      await page.locator('[data-change-another]').click()
+      await expect(page.locator('[data-change-file]')).toHaveCount(0)
       await field(page).fill('Customers rate what they bought.')
       await go(page, 'draft').click()
       await expect(page.locator('[data-change-kept]')).toBeVisible({ timeout: 300_000 })

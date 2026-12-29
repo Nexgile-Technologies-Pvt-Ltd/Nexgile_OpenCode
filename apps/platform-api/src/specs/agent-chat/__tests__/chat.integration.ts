@@ -1324,6 +1324,31 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     for (const who of [P.editor2, P.owner, P.outsider]) expect((await apply(who, chatId, messageId, 'p1')).status).toBe(404)
   })
 
+  test('QAL-1: the first draft of requirements arrives with each requirement on its own: one is turned down, and the others stand in their order, whichever was taken first', async () => {
+    const requirement = (n: number) => `### Requirement ${n}: Part ${n}\n\n**User Story:** As a customer, I want part ${n}.\n\n#### Acceptance Criteria\n\n1. WHEN a customer asks for part ${n} THE SYSTEM SHALL answer.\n`
+    const markdown = `## Introduction\n\nReturns.\n\n## Requirements\n\n${[1, 2, 3, 4].map(requirement).join('\n')}`
+    const draft = async (title: string, text = markdown) => {
+      const { chatId, messageId } = await proposed(P.owner, [documentProposal({ documentType: 'spec', title: `${title} ${Date.now().toString(36)}`, flow: 'requirements-first', markdown: text })])
+      const res = await apply(P.owner, chatId, messageId, 'p1')
+      expect([res.status, res.body.error ?? null]).toEqual([200, null])
+      return res.body.proposal.applied as { created: { id: string }; suggestionIds: string[]; skipped: number }
+    }
+    const { created, suggestionIds, skipped } = await draft('Returns')
+    const rows = (await w.t.admin`select id, after_text as text from spec_suggestions where document_id = ${created.id}`) as Array<{ id: string; text: string }>
+    expect(suggestionIds.map((id) => rows.find((row) => row.id === id)!.text.split('\n')[0])).toEqual(['Introduction', 'Requirements', ...[1, 2, 3, 4].map((n) => `Requirement ${n}: Part ${n}`)])
+    expect(skipped).toBe(0)
+    const decide = async (at: number, what: 'accept' | 'reject') => expect((await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/suggestions/${suggestionIds[at]}/${what}`)).status).toBe(200)
+    await decide(5, 'accept')
+    await decide(3, 'reject')
+    for (const at of [2, 4, 0, 1]) await decide(at, 'accept')
+    const headings = async () => ((await w.t.admin`select markdown from spec_documents where id = ${created.id}`) as Array<{ markdown: string }>)[0]!.markdown.split('\n').filter((line) => /^#{2,3} /.test(line))
+    expect(await headings()).toEqual(['## Introduction', '## Requirements', '### Requirement 1: Part 1', '### Requirement 3: Part 3', '### Requirement 4: Part 4'])
+
+    // more of them than one document takes suggestions of: the sections stay whole, and nothing is left out
+    const long = await draft('Many', `## Introduction\n\nMany.\n\n## Requirements\n\n${Array.from({ length: 60 }, (_, i) => `### Requirement ${i + 1}: Part\n\nText.\n`).join('\n')}`)
+    expect([long.suggestionIds.length, long.skipped]).toEqual([2, 0])
+  })
+
   test('TRC-1.2: the sources of a proposal go with the suggestions of its sections, checked again as the person; what no longer holds is left out and counted', async () => {
     const quote = 'Rows of the audit log are kept 400 days.'
     const add = (name: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: P.owner.userId, chunks: [{ path: ['Retention'], text: quote }] })

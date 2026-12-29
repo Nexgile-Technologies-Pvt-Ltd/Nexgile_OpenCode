@@ -19,7 +19,7 @@ export interface RuntimeProgram {
   close(): Promise<void>
 }
 
-export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts' | 'company-runtime-program.ts', args: readonly string[]): RuntimeProgram {
+export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts' | 'company-runtime-program.ts' | 'offices-runtime-program.ts', args: readonly string[]): RuntimeProgram {
   const port = process.env.NEXGILE_DEV_PG_PORT || stackSetting('NEXGILE_DEV_PG_PORT') || '5442'
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^https?_proxy$/i.test(key)))
   const program = spawn(process.env.NEXGILE_E2E_BUN ?? 'bun', [join(REPO_ROOT, 'apps/agent-runtime/src/__tests__', file), ...args], {

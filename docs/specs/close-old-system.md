@@ -48,8 +48,8 @@ everyone who sees the list reads that reason. An owner or admin of **both** proj
 From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
-- **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", and so does the list of
-  projects. Everybody in it has the rights of a viewer, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+- **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
+  a document, the map of the designs and Knowledge, and so does the list of projects. Everybody in it has the rights of a viewer, whatever their role is, and [guests](guests.md) only read too. It can still be read,
   searched and exported. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
   job of theirs;
 - **nothing comes in from outside**: it takes no feedback and its public form answers like one that is off, tickets of [Jira](jira.md) are neither read nor
@@ -57,7 +57,9 @@ From then on
   connected to the same repository. Files of a connected folder are still kept up to date, until you disconnect it;
 - **nobody is reminded of what waits there**, because nobody can do it there: no notice about an approval step, an open point, an urgent fix, new code,
   a fix on a release branch, an idea put off until a day or a request to another project. Rounds of questions stay open, and the regulations it was
-  measured against are not looked at again. What waits is still there, and the notices go on when the system is opened again;
+  measured against are not looked at again. For the same reason **Waits for you** and the numbers in the menu are empty there, a page shows no
+  alert, and the Home of the organisation leaves the project out. What waits is still in its own place, and all of this comes back when the
+  system is opened again;
 - the later dates are planned.
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same

@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import {
-  agentKey, amountIn, type Asked, askedIn, CAN, CATALOGUE, foundIn, MOST_COMPARED, type Catalogue as Known, type ModelOfCatalogue, NOTHING_ASKED, pickedIn, placeOf, queryOf, readsIn, SORTS, whyNot,
+  agentKey, amountIn, type Asked, askedIn, CAN, CATALOGUE, foundIn, kindOf, KINDS, MOST_COMPARED, type Catalogue as Known, type ModelOfCatalogue, NOTHING_ASKED, pickedIn, placeOf, queryOf, readsIn, SORTS, whyNot,
 } from '../catalogue.ts'
 import { labelsIn } from '../catalogue-words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
@@ -213,7 +213,7 @@ function About({ agent, asked }: { agent: Known['agents'][number] | null; asked:
 function Filters({ data, asked, found, send }: { data: Known; asked: Asked; found: { count: number; hasMore: boolean; nothing: string }; send(asked: Asked): void }) {
   const texts = useTexts()
   const { t } = texts
-  const hasSearch = data.models.some(({ writes }) => writes !== 'writes')
+  const kinds = KINDS.filter((kind) => data.models.some((one) => kindOf(one) === kind))
   const isAsked = JSON.stringify(asked) !== JSON.stringify(NOTHING_ASKED)
   const select = 'max-w-full sm:max-w-64'
   return (
@@ -252,11 +252,15 @@ function Filters({ data, asked, found, send }: { data: Known; asked: Asked; foun
         <ListField label={t('models.choose.form.reads')} className="w-full sm:w-52">
           <input name="reads" defaultValue={asked.reads} inputMode="numeric" maxLength={20} autoComplete="off" placeholder={t('models.choose.form.reads.hint')} className={FIELD} />
         </ListField>
-        {hasSearch && (
+        {kinds.length > 0 && (
           <ListField label={t('models.choose.form.kind')}>
             <select name="kind" defaultValue={asked.kind} className={FIELD}>
               <option value="">{t('models.choose.form.kind.writes')}</option>
-              <option value="search">{t('models.choose.form.kind.search')}</option>
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(`models.choose.form.kind.${kind}`)}
+                </option>
+              ))}
             </select>
           </ListField>
         )}

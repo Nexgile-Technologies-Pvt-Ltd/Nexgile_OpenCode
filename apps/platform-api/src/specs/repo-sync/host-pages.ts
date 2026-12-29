@@ -2,7 +2,7 @@
  * RPO-3.2: where a commit, a folder, the lines of a file and a pull request are opened on a repository's Git host, whichever it is.
  * Null when the repository's own address is not http(s), and for a host whose pages are not known (a generic server).
  *
- * - GitHub: `…/commit/<sha>`, `…/blob/<sha>/<path>#L3-L9`, `…/pull/12`.
+ * - GitHub: `…/commit/<sha>`, `…/blob/<sha>/<path>#L3-L9`, `…/pull/12`; who wrote the lines: `…/blame/<sha>/<path>#L3-L9`.
  * - GitLab: the same under `/-/`, `#L3-9`, `…/-/merge_requests/12`.
  * - Azure DevOps: `…/commit/<sha>`, `…/pullrequest/12`, and a file in the query: `?path=/src/a.ts&version=GC<sha>` (`GB` with a
  *   branch). A selection there ends at the first column of the line after it.
@@ -66,6 +66,15 @@ export function filePage(repo: HostedRepository, file: FileOnHost, max = 4096): 
     else if (gitlab || repo.provider === 'github') url = `${page}/${gitlab ? '-/' : ''}blob/${encodePath(file.commit ?? file.branch ?? 'HEAD')}/${encodePath(file.path)}${asText(file) ? '?plain=1' : ''}${lines}`
     else return null
   }
+  return url.length <= max ? url : null
+}
+
+/** Lines of a file at a commit with who wrote each of them last, and in which commit; null for a host whose page for it is not known here. */
+export function authorsPage(repo: HostedRepository, file: { path: string; commit: string; from: number; to: number }, max = 4096): string | null {
+  const page = pageOf(repo)
+  if (!page || (repo.provider !== 'github' && repo.provider !== 'gitlab')) return null
+  const gitlab = repo.provider === 'gitlab'
+  const url = `${page}/${gitlab ? '-/' : ''}blame/${encodeURIComponent(file.commit)}/${encodePath(file.path)}#L${file.from}${file.to > file.from ? `-${gitlab ? '' : 'L'}${file.to}` : ''}`
   return url.length <= max ? url : null
 }
 

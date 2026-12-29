@@ -15,6 +15,7 @@ import { textDirection } from '@nexgile/shared/artifacts/text-direction'
 import { usePlatform } from '../../../context/PlatformContext'
 import { ShikiThemeProvider } from '../../../context/ShikiThemeContext'
 import { cn } from '../../../lib/utils'
+import { slideThere } from '../../../motion/reduced'
 import { ensureArtifactFonts, useArtifactTheme } from '../artifact-theme'
 import { Markdown } from '../../markdown/Markdown'
 import { DOC_HEADING_PREFIX, contentsEntries, extractDocContents, type DocHeading } from './doc-contents'
@@ -36,7 +37,7 @@ function docDate(when: number | string, language: string): { text: string; iso: 
 function goToHeading(root: HTMLElement | null, id: string): boolean {
   const target = root?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)
   if (!target) return false
-  target.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  target.scrollIntoView({ block: 'start', behavior: slideThere() })
   if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
   target.focus({ preventScroll: true })
   return true

@@ -160,6 +160,7 @@ import { traceProject } from './http.ts'
 import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
+import { deletedDocumentHandlers } from './deleted-documents.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
@@ -365,6 +366,7 @@ export function specsHandlers(
     ...commentCheckHandlers(deps),
     ...featureDesignHandlers(deps),
     ...projectDocHandlers(deps),
+    ...deletedDocumentHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),

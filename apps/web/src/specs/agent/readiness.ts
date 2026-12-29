@@ -141,11 +141,13 @@ export function useAgentReadiness(client: ReadinessClient | null, orgId: string,
 
 /**
  * For the agent's buttons: true when the agent may be asked. Known not ready: read again first (it may have been set
- * up in another tab since), and when it still is not, false.
+ * up in another tab since), and when it still is not, false. Also read again when the last read failed: the next press then
+ * says what is missing, not only the next refusal.
  */
 export async function agentMayStart(client: ReadinessClient, orgId: string, projectId: string): Promise<boolean> {
   const store = readinessStoreFor(client, orgId, projectId)
-  if (!needsSetup(store.snapshot())) return true
+  const known = store.snapshot()
+  if (known.status !== 'failed' && !needsSetup(known)) return true
   return !needsSetup(await store.load())
 }
 

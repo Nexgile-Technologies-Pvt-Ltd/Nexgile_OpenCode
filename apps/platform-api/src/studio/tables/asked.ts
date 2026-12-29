@@ -30,7 +30,7 @@ export async function askedIn(tx: OrgTx, projectId: string): Promise<StudioAsked
       and (e.kind <> 'object' or json_typeof(e.content->'questions') = 'object')
     order by e.kind desc, lower(e.title), e.entry_id limit ${3 * L.asked + 1}`
   const [counted] = await tx.named('studio.tables.others_in_map')<{ n: number }>`
-    select count(*)::int as n from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state <> 'removed' and e.kind in ('rule', 'read', 'action')`
+    select count(*)::int as n from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state <> 'removed' and e.kind in ('rule', 'read', 'action', 'example')`
   const head = (row: Row) => ({ id: row.id, title: row.title, state: row.state, checks: checksOf(row) })
   const of = (kind: StudioMapKind) => rows.filter((row) => row.kind === kind)
 

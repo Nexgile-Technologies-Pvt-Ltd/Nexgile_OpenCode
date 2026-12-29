@@ -178,12 +178,12 @@ function fields(name: string): string {
   const part = format.PACKAGE_PARTS[name as format.PartName]
   if (!part) throw new Error(`docs/agents/package-format.md asks for the fields of "${name}", which this script does not know`)
   const list = rows(shapeOf(part.schema))
-  return table(['objects', 'links', 'reads', 'rules', 'actions', 'numbers'].includes(name) ? withoutFields(list, ENTRY) : list)
+  return table(['objects', 'links', 'reads', 'rules', 'actions', 'numbers', 'examples'].includes(name) ? withoutFields(list, ENTRY) : list)
 }
 
 function limits(): string {
   const names: [keyof typeof format.PACKAGE_LIMITS, string][] = [
-    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, reads, rules, actions and numbers, each'],
+    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, reads, rules, actions, numbers and examples, each'],
     ['steps', 'Steps of a workflow, with those inside others'], ['branches', 'Branches of a step'], ['rounds', 'Rounds of `repeat`'], ['id', 'Characters of an id'], ['title', 'Characters of a title'], ['instructions', 'Characters of instructions'],
     ['expression', 'Characters of an expression'], ['template', 'Characters of a text with `${…}`'], ['tools', 'Tools of an agent'], ['fields', 'Fields of an object, an input or an output'], ['rows', 'Rows of a decision table'], ['readRows', 'Rows that one read asks for'],
     ['templates', 'Templates of files'], ['writtenContent', 'Characters of the text of a file that a step writes'], ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'],

@@ -186,14 +186,17 @@ html {
 }
 
 /* WEB-12: the shell's own pages stop their transitions and animations when the person asks for less motion
- * (the shared app's screens have their own rules: `motion-reduce:` and `prefers-reduced-motion`). */
+ * (the shared app's screens have their own rules: `motion-reduce:` and `prefers-reduced-motion`).
+ * No transition at all, not a very short one: every element has `transition-property: all`, so with a duration each change of a style
+ * would come a picture late, and one that is inherited a picture later at each level. A page bar then measured itself too early and
+ * stayed too wide. An animation keeps its end, which the menus wait for before they go. */
 @media (prefers-reduced-motion: reduce) {
   [data-shell-frame] *,
   [data-shell-frame] *::before,
   [data-shell-frame] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

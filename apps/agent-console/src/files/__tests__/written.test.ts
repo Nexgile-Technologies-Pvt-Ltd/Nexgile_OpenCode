@@ -9,12 +9,12 @@ import { aboutWritten } from '../written.ts'
 const [en, de] = [textsOf('en'), textsOf('de')]
 type File = Parameters<typeof aboutWritten>[1]
 const written = (more: Partial<NonNullable<File['written']>> = {}): NonNullable<File['written']> => ({ version: 1, newer: null, madeFrom: null, holds: null, standsIn: false, ...more })
-const LETTER: File = { type: TYPES.docx, madeBy: { agent: null, step: 'write', template: 'claim.docx' }, written: written({ version: 2, holds: [{ what: 'pages', count: 2 }] }) }
+const LETTER: File = { type: TYPES.docx, madeBy: { agent: null, step: 'write', template: 'claim.docx', drawn: null }, written: written({ version: 2, holds: [{ what: 'pages', count: 2 }] }) }
 const others = [{ id: 'letter', name: 'Letter\u202e.docx' }]
 
 test('the second line says how much is in it, of what it was made, and the version when there are more', () => {
   expect([en, de].map((texts) => aboutWritten(texts, LETTER, others))).toEqual(['2 pages, from the template “claim” · version 2', '2 Seiten, aus der Vorlage „claim“ · Version 2'])
-  const table: File = { type: TYPES.xlsx, madeBy: { agent: 'clerk', step: 'write', template: null }, written: written({ holds: [{ what: 'sheets', count: 1 }, { what: 'rows', count: 14 }] }) }
+  const table: File = { type: TYPES.xlsx, madeBy: { agent: 'clerk', step: 'write', template: null, drawn: null }, written: written({ holds: [{ what: 'sheets', count: 1 }, { what: 'rows', count: 14 }] }) }
   expect([en, de].map((texts) => aboutWritten(texts, table, others))).toEqual(['1 sheet, 14 rows', '1 Blatt, 14 Zeilen'])
   // nobody has counted the pages yet
   expect(aboutWritten(en, { ...LETTER, written: written() }, others)).toBe('Word document, from the template “claim”')
@@ -26,12 +26,23 @@ test('the second line says how much is in it, of what it was made, and the versi
 })
 
 test('who has made a file: a program of an agent, an agent with its tool, or a step, and into which template', () => {
-  const of = (agent: string | null, template: string | null, version: number | null) => [en, de].map((texts) => fromWhom(texts, { givenBy: null, madeBy: { agent, step: 'write', template }, version }))
+  const of = (agent: string | null, template: string | null, version: number | null) => [en, de].map((texts) => fromWhom(texts, { givenBy: null, madeBy: { agent, step: 'write', template, drawn: null }, version }))
   expect(of('clerk', null, null)).toEqual(['made by a program of the agent “clerk”', 'von einem Programm des Agenten „clerk“ erstellt'])
   expect(of('clerk', null, 1)).toEqual(['written by the agent “clerk”', 'vom Agenten „clerk“ geschrieben'])
   expect(of('clerk', 'claim.docx', 1)).toEqual(['written by the agent “clerk” from the template “claim.docx”', 'vom Agenten „clerk“ geschrieben, aus der Vorlage „claim.docx“'])
   expect(of(null, 'claim.docx', 3)).toEqual(['written by the workflow from the template “claim.docx”', 'vom Ablauf geschrieben, aus der Vorlage „claim.docx“'])
   expect(of(null, null, 3)).toEqual(['written by the workflow', 'vom Ablauf geschrieben'])
+  // the answer of a copy of the server from before there were pictures
+  const { drawn: _, ...before } = { agent: 'clerk', step: 'write', template: null, drawn: null }
+  expect(fromWhom(en, { givenBy: null, madeBy: before as NonNullable<File['madeBy']>, version: null })).toBe('made by a program of the agent “clerk”')
+})
+
+test('a picture that a model made says so wherever its file is named', () => {
+  const picture: File = { type: 'image/png', madeBy: { agent: 'illustrator', step: 'draw', template: null, drawn: { model: 'atelier-1', width: 1536, height: 1024 } }, written: written({ version: 2 }) }
+  expect([en, de].map((texts) => aboutWritten(texts, picture, others))).toEqual(['Picture made by a model, marked as such · version 2', 'Von einem Modell erstelltes Bild, als solches gekennzeichnet · Version 2'])
+  expect([en, de].map((texts) => fromWhom(texts, { givenBy: null, madeBy: picture.madeBy, version: 2 }))).toEqual([
+    'made by a model for the agent “illustrator”, and marked as such', 'von einem Modell für den Agenten „illustrator“ erstellt und so gekennzeichnet',
+  ])
 })
 
 describe('the marks in a changed part', () => {

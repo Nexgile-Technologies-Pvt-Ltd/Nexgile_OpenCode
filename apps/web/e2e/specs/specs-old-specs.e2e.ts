@@ -357,6 +357,14 @@ interface Insurer {
   handbook: string
   folderId: string
 }
+/** Rules as a feature document, each with its lines of code. */
+async function writeFeature(team: SpecsTeam, params: { orgId: string; projectId: string }, name: string, title: string, rules: ReadonlyArray<Pick<HandbookRule, 'ref' | 'text' | 'code'>>): Promise<string> {
+  const owner = clientOf(team)
+  const { id } = await owner.call('specs.projectDocs.create', { params, body: { kind: 'feature', name, title } })
+  await seedDocument(team, id, [`# ${title}`, '', '## Requirements', '', ...rules.map((r) => `- ${r.ref}: ${r.text}`), ''].join('\n'))
+  for (const r of rules) await owner.call('specs.sources.create', { params: { orgId: team.orgId, documentId: id }, body: { anchor: r.ref, target: { kind: 'code', ...r.code } } }, { idempotencyKey: randomUUID() })
+  return id
+}
 /** The made-up life insurer: its code, the rules of its documents with their lines, and its old handbook from 2009. */
 async function insurer(team: SpecsTeam, fakeGithub: FakeGithubHelpers, subjects: readonly Subject[]): Promise<Insurer> {
   await setNewScreens(team, true)
@@ -371,9 +379,7 @@ async function insurer(team: SpecsTeam, fakeGithub: FakeGithubHelpers, subjects:
   const rules: Insurer['rules'] = []
   for (const subject of subjects) {
     const mine = rulesOf(subject)
-    const { id } = await owner.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: subject, title: titleOf(subject) } })
-    await seedDocument(team, id, ['# ' + titleOf(subject), '', '## Requirements', '', ...mine.map((r) => `- ${r.ref}: ${r.text}`), ''].join('\n'))
-    for (const r of mine) await owner.call('specs.sources.create', { params: { orgId: team.orgId, documentId: id }, body: { anchor: r.ref, target: { kind: 'code', ...r.code } } }, { idempotencyKey: randomUUID() })
+    const id = await writeFeature(team, params, subject, titleOf(subject), mine)
     documents.set(subject, id)
     rules.push(...mine.map((r) => ({ ...r, documentId: id })))
   }
@@ -452,6 +458,47 @@ test.describe('with runner containers', () => {
     await expect(viewer.locator('[data-old-difference]')).toHaveCount(count.condition)
     await expect(viewer.locator('[data-old-differences-bar], [data-old-difference-choose]')).toHaveCount(0)
 
+    // of all kinds: found by words of the old handbook and of the rule together, on any page; a reload keeps what is looked for
+    const [first] = planned(rules, 'value')
+    await editor.locator('[data-old-differences-all]').click()
+    await expect(list(editor, 'all open')).toBeVisible()
+    const search = editor.locator('[data-old-differences-search]')
+    const found = (number: number) => expect(editor.locator('[data-old-differences-found]')).toHaveText(d(number === 1 ? 'filter.found_one' : 'filter.found_other', { number }))
+    await search.fill(`${first!.says!.split(' ').slice(0, 6).join(' ').toUpperCase()} ${first!.code.path}`)
+    await expect(editor).toHaveURL(/[?&]q=/)
+    await found(1)
+    await expect(row(editor, first!.text)).toBeVisible()
+    await editor.reload()
+    await found(1)
+    await expect(search).toHaveValue(new RegExp(`${first!.code.path}$`))
+    // a press on its name chooses it, another one lets it go
+    await row(editor, first!.text).locator('h4 label').click()
+    await expect(box(editor, first!.text)).toBeChecked()
+    await expect(editor.locator('[data-old-differences-bar="1"]')).toBeVisible()
+    await row(editor, first!.text).locator('h4 label').click()
+    await expect(editor.locator('[data-old-differences-bar="0"]')).toBeAttached()
+    await search.fill('nobody ever wrote this')
+    await expect(editor.locator('[data-old-differences-none]')).toHaveText(d('none.found'))
+    await editor.locator('[data-old-differences-clear]').click()
+    await expect(search).toHaveValue('')
+    await expect(editor.locator('[data-old-differences-clear]')).toHaveCount(0)
+    // those about one document of today, with their number; also what is about none
+    const inClaims = rules.filter((r) => r.documentId === documents.get('claims') && r.is !== 'same').length
+    const ofDocument = editor.locator('[data-old-differences-document]')
+    await ofDocument.selectOption(documents.get('claims')!)
+    await found(inClaims)
+    await expect(editor.locator('[data-old-difference]')).toHaveCount(inClaims)
+    await expect(ofDocument.locator('option:checked')).toHaveText(w('verdict.count', { verdict: titleOf('claims'), number: inClaims }))
+    await editor.setViewportSize({ width: 320, height: 800 })
+    await fits(editor, 'the search and the documents at 320 px')
+    await expectNoSeriousViolations(editor, { include: '[data-old-differences]' })
+    await editor.setViewportSize({ width: 1280, height: 800 })
+    await ofDocument.selectOption('none')
+    await found(ONLY_HANDBOOK.length)
+    await bar(editor, 'value').click()
+    await expect(list(editor, 'value open')).toBeVisible()
+    await expect(editor.locator('[data-old-difference]')).toHaveCount(count.value)
+
     // five together, by keyboard; without a reason nothing is sent
     const five = planned(rules, 'value').slice(0, 5)
     for (const r of five) {
@@ -498,6 +545,29 @@ test.describe('with runner containers', () => {
     await editor.locator('[data-old-difference-take-back]').click()
     await expect(said(editor)).toHaveText(d('done.back_one', { number: 1 }))
     await expect(totals(editor, all - 4, 0, 4)).toBeVisible()
+
+    // the same answers on the page of its open point, by keyboard; opened again there, it waits in the list too
+    const plan = { ...params, planId: planUrl.split('/').at(-1)! }
+    const waits = (await clientOf(team).call('specs.oldSpecs.differences', { params: plan, query: { kind: 'value' } })).differences.find((one) => one.today.text === five[4]!.text)!
+    const answer = (name: string) => editor.locator(`[data-point-action="${name}"]`)
+    await openShown(editor, team, pathOf(team, `/open-points/OP-${waits.point!.number}`), answer('handbook'))
+    await expect(answer('handbook')).toHaveText(d('decide.handbook'))
+    for (const other of ['accept', 'keep', 'fix', 'decide']) await expect(answer(other)).toHaveCount(0)
+    await expect(editor.locator('[data-point-comparison]')).toHaveAttribute('href', `${planUrl}?show=differs`)
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await answer('code').focus()
+    await editor.keyboard.press('Enter')
+    await expect(dialog).toContainText(d('decide.titleCode_one', { number: 1 }))
+    await dialog.getByLabel(d('decide.reason')).fill('The law of 2015.')
+    await editor.locator('[data-old-difference-save]').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(editor.getByText(en('specs.openPoints.oldDifference.code'))).toBeAttached()
+    await expect(editor.locator('[data-point-outcome="decided"]')).toContainText('The law of 2015.')
+    await expect(answer('code')).toHaveCount(0)
+    await answer('reopen').click()
+    await editor.locator('dialog[open] [data-point-text="reason"]').fill('The law was changed again.')
+    await editor.locator('dialog[open] [data-point-confirm]').click()
+    await expect(answer('code')).toBeVisible()
 
     // an expert is asked about a rule that only the code has
     await openShown(editor, team, `${planUrl}?kind=only_code`, list(editor, 'only_code open'))
@@ -552,6 +622,19 @@ test.describe('with runner containers', () => {
       await editor.setViewportSize({ width, height: 800 })
       await fits(editor, `${width} px`)
     }
+    await editor.setViewportSize({ width: 1280, height: 900 })
+
+    // a rule that somebody writes after the comparison: the old system says that nobody looked for it, and goes on for it alone
+    await writeFeature(team, params, 'reminders', 'Reminders', [{ ref: 'REQ-REM-001', text: 'WHEN a premium is late THE SYSTEM SHALL send a reminder on paper.', code: rules[0]!.code }])
+    await openShown(editor, team, system, totals(editor, all - 5, 1, 4))
+    const newer = en('specs.oldSystem.reason.rulesToCompare_one', { number: 1 })
+    await expect(compare).toContainText(newer)
+    await expect(editor.locator('[data-old-step="compare"]')).toHaveAttribute('data-state', 'needs_you')
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await button(editor, 'start').click()
+    await button(editor, 'save').click()
+    await expect(totals(editor, all - 4, 1, 4)).toBeVisible({ timeout: 240_000 })
+    await expect(compare).not.toContainText(newer)
   })
 
   test('OLD-4: a handbook for named people, a stranger, slow and refused answers, two presses, what is no decision, the switches; what is decided does not come back', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {

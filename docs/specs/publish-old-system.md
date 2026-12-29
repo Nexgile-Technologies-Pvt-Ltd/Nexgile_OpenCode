@@ -39,6 +39,10 @@ passage of the handbook, the kind of difference, who confirmed it and when, and 
 called wrong, with their words when they said what is right. It goes when the open point about it is decided, or when the rule has other words. A decision to
 repair the code leaves it: until then the rule is what the code does. While a sample is graded, its answers stand in no file.
 
+**A rule that was reworded since its code was read**, for example because a meeting decided another number, says **Reworded since its code was read**. What
+it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
+**Lines of code** as for any other rule.
+
 In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
 (32,767 signs) ends with a sentence that says so, and is whole in the other forms.
 
@@ -82,8 +86,9 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
   says that it is not right.
 - `rules[].sources` counts what else the document names for a rule: a meeting, a file, a decision. Their words are not in the files, because not everybody may
   read them; the page of the rule and its [evidence](connections.md#save-it-as-evidence) have them.
+- `rules[].codeRead` holds what a rule said when its code was read, and those lines, while it says something else now. It is `null` for every other rule.
 - `differences[].today.text` holds the words that were compared with the handbook. `changed` is true when the rule has other words by now, which
-  are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**.
+  are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**, with the words of now.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

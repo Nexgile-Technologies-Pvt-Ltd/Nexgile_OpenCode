@@ -13,7 +13,7 @@ import type { SpecsEventContext } from '../../specs/activity.ts'
 import { UNDO_KEPT_MS } from '../../specs/decision-undos.ts'
 import { AFTER_DECIDED_MS, askToMark, askToSettle, askToTell } from './queue.ts'
 import type { Who } from './states.ts'
-import { answerAgain, changed, endDifference, openAgain } from './states.ts'
+import { answerAgain, changed, endDifference, lastAnswerOf, openAgain } from './states.ts'
 import { isShownOtherwise, lockRows, placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 import { textSide } from './words.ts'
 
@@ -95,7 +95,7 @@ export async function followDifferencesInTx(tx: OrgTx, events: SpecsEventContext
     if (became === 'gone') await endDifference(tx, events, who, difference, { why: 'agree', documentId: doc.documentId, revision: doc.revision }, doc.at)
     else if (became === 'open' && mayBeUndone(difference, doc.at)) {
       // its suggestions wait again as soon as the undoing is stored, right after this text; if none does, it is open again (settle.ts)
-      await answerAgain(tx, events, who, difference, difference, doc.at)
+      await answerAgain(tx, events, who, difference, { ...difference, answer: await lastAnswerOf(tx, difference) }, doc.at)
       await askToSettle(tx, difference.id, `undone:${difference.version + 1}`, doc.at.getTime() + AFTER_DECIDED_MS)
     } else if (became === 'open') {
       await openAgain(tx, events, who, difference, 'text', doc.at)

@@ -1,5 +1,5 @@
 /**
- * DFT-4: what the agent suggests after the answer that a text is wrong: the documents with their suggestions, each a link to the first one
+ * DFT-4: what the agent suggests after the answer that a text is wrong, or beside the bug for the code: the documents with their suggestions, each a link to the first one
  * that waits; what it left as it is, with its reason; and what it would change in tests, which a person takes over one at a time. Where it
  * could not suggest anything, the documents are there for a person, with why and "Try again".
  */
@@ -92,7 +92,7 @@ export function Changes({ difference: d, place, doing, onAgain, onTakeTest }: Ch
           </ul>
         </div>
       )}
-      {d.may.again && (
+      {d.may.again && !(d.state === 'code_wrong' && !d.item) && (
         <div>
           <SecondaryButton className={PRESS} disabled={doing !== null} aria-busy={doing === 'again' || undefined} onClick={() => void again()} data-changes-again="">
             {doing === 'again' && <Waiting t={t} />}

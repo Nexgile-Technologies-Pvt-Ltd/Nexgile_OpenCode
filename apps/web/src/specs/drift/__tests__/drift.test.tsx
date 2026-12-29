@@ -3,7 +3,8 @@
  * `?drift=<id>` address.
  */
 import { describe, expect, test } from 'bun:test'
-import type { DriftCheck, DriftSettings } from '@nexgile/platform-client'
+import type { DifferenceChecks, DriftCheck, DriftSettings } from '@nexgile/platform-client'
+import { AfterMergesView } from '../AfterMerges'
 import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
 import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
 import { daysOf, NobodyAnswers } from '../NobodyAnswers'
@@ -350,6 +351,45 @@ describe('the Drift checks tab', () => {
     expect(html).not.toContain('<script>')
     expect(html).not.toContain('javascript:')
     expect(textOf(html)).toContain(`${SCRIPT}#3`)
+  })
+
+  test('the words under a switch say what holds now', () => {
+    const hint = (over: Partial<DriftSettings>, name: string) => new RegExp(`id="[^"]*-${name}-hint"[^>]*>([^<]*)<`).exec(render(<DriftSettingsView {...props({ settings: { ...SETTINGS, ...over } })} />))![1]
+    expect(hint({ checks: 'linked_prs' }, 'checks')).toBe('On: each pull request that names a work item here gets a drift check.')
+    expect(hint({ checks: 'off' }, 'checks')).toBe('Off: no pull request gets a drift check.')
+    expect(hint({ forkPullRequests: true }, 'forks')).toStartWith('On: a pull request from a fork gets a drift check too')
+    expect(hint({ forkPullRequests: false }, 'forks')).toStartWith('Off: a pull request from a fork gets no drift check')
+  })
+
+  test('after each merge: on, off, off for some, nothing to compare; who may switch it on, and what it says while nobody knows', () => {
+    const checks: DifferenceChecks = { hasCode: true, pullRequests: true, merges: false, offer: { repositories: ['acme/shop'], isNew: false }, mayAnswer: true, people: [] }
+    const view = (over: Partial<DifferenceChecks> | null, state: 'loading' | 'ready' | 'error' = 'ready') =>
+      render(<AfterMergesView client={{ call: async () => ({}) } as never} org={{ orgId: id(), slug: 'acme' } as never} project={{ id: id(), key: 'NEX' } as never} now={{ state, checks: over && { ...checks, ...over }, problem: state === 'error' ? { key: 'specs.errors.generic' } : null, reload: () => {}, put: () => {} }} />)
+    const off = view({})
+    expect(off).toContain('data-drift-merges="off"')
+    expect(off).toContain('href="/o/acme/specs/NEX/automations"')
+    expect(textOf(off)).toContain('The automation “Compare code and documents” does this, one for each repository.')
+    expect(textOf(off)).toContain('Off for acme/shop: code that changes on the main branch there is not compared with the documents.')
+    expect(textOf(off)).toContain('Switch it on')
+    expect(textOf(view({ offer: { repositories: ['a/1', 'a/2', 'a/3', 'a/4', 'a/5'], isNew: true } }))).toContain('Off for a/1, a/2, a/3, and 2 more')
+    const on = view({ merges: true, offer: null })
+    expect(on).toContain('data-drift-merges="on"')
+    expect(textOf(on)).toContain('On: code that changes on the main branch is compared with the documents that belong to it.')
+    // the other check is what the offer is about: this one is on all the same
+    for (const one of [on, view({ merges: true, pullRequests: false })]) expect(one).not.toContain('<button')
+    const none = view({ hasCode: false, offer: null })
+    expect(none).toContain('data-drift-merges="none"')
+    expect(textOf(none)).toContain('there is nothing to compare')
+    // no document yet, or no automations in this organisation: it says that it is off, and offers nothing that would fail
+    const nothing = view({ offer: null })
+    expect(textOf(nothing)).toContain('Off: code that changes on the main branch is not compared with the documents.')
+    expect(nothing).not.toContain('<button')
+    const reader = view({ mayAnswer: false, people: ['Olivia Owner', 'Adam Admin'] })
+    expect(textOf(reader)).toContain('Olivia Owner or Adam Admin can switch it on.')
+    expect(reader).not.toContain('<button')
+    expect(textOf(view({ mayAnswer: false }))).toContain('An Owner or Admin of the project can switch it on.')
+    expect(view(null, 'loading')).toContain('data-specs-skeleton')
+    expect(view(null, 'error')).toContain('role="alert"')
   })
 
   test('the settings turned off and the other choices show as such', () => {

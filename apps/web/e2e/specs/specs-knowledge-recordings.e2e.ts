@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { expectStatus, listed, openFile, panel, searchFor } from './support/knowledge-page.ts'
+import { expectStatus, listed, openFile, panel, searchFor, showFacts } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -136,7 +136,8 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   await pick(editor, recording('kickoff.mp3'))
   await agree(editor)
   const file = await openFile(editor, 'kickoff.mp3')
-  await expect(file.locator('[data-knowledge-status]')).toContainText(/Waiting to be written down|Written down: 0 of 1 min/)
+  await expect(file.locator('[data-bar-part="state"]')).toContainText(/Waiting to be written down|Written down: 0 of 1 min/)
+  await expect(file.locator('[data-knowledge-file-reading]')).toContainText(en('specs.knowledge.page.readingLong'))
   await expect(file.locator('[data-knowledge-recording="waiting"]')).toContainText('Eddie Editor said that everyone in the recording agreed')
   await expect(file.locator('[data-knowledge-recording]')).toContainText(words('closed_other', { count: 7 }))
   await expectNoSeriousViolations(editor)
@@ -158,6 +159,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
 
   // named with the keyboard, on a phone's width; two speakers may be one person, and nothing typed changes nothing
   await editor.setViewportSize({ width: 320, height: 720 })
+  await showFacts(editor)
   await file.locator('[data-knowledge-speakers]').focus()
   await editor.keyboard.press('Enter')
   await expect(speakers(editor).locator('[data-speaker]')).toHaveCount(2)

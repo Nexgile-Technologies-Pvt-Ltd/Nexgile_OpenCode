@@ -279,6 +279,12 @@ describe('the settings', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-request-settings-save/)
   })
 
+  test('in a personal space nobody else is there to hear of a request: only the switch', () => {
+    const html = form({ alone: true, people: [] })
+    expect(html).toContain('data-request-setting="allowed"')
+    expect(html).not.toContain('data-request-setting="person"')
+  })
+
   test('a person who may no longer edit is still named; a reader cannot change anything', () => {
     expect(textOf(form({ settings: { allowed: true, person: { userId: id(12), displayName: 'Vera Former' } } }))).toContain('Vera Former')
     const html = form({ mayChange: false })

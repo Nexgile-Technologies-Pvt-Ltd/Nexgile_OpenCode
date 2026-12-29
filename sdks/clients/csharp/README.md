@@ -1,0 +1,94 @@
+# Nexgile.Runtime for .NET
+
+Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs .NET 8 or later, and nothing else.
+
+```sh
+dotnet pack -c Release -o ~/packages ~/nexgile/sdks/clients/csharp/src     # where your checkout is
+dotnet add package Nexgile.Runtime --version 0.0.0 --source ~/packages     # in the folder of your program
+export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
+```
+
+```csharp
+var finance = new NexgileRuntime().Area("finance");
+var run = await finance.StartAsync("refund", Letter, key: "letter-104");
+await foreach (var happened in run.EventsAsync()) Console.WriteLine(happened.Name);
+Console.WriteLine((await run.ResultAsync()).Output);
+```
+
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+
+```sh
+dotnet run --project examples refund       # a letter goes in, and what was done about it comes out
+dotnet run --project examples more         # what went wrong, files, all runs, a call of the Runtime
+dotnet run --project examples helpdesk     # a conversation in the name of a person
+```
+
+One `NexgileRuntime` serves a whole program, such as a singleton of ASP.NET. Every method takes a `CancellationToken`.
+
+What goes in is any object that `System.Text.Json` can write, with the names in it as they are. What a run brings out is a `JsonElement`: `output.GetProperty("refundId").GetString()`, or `output.Deserialize<Refunded>()` with a record of yours.
+
+## What went wrong
+
+```csharp
+try
+{
+    var run = await Finance.StartAsync("refund", letter, key);
+    return (await run.ResultAsync(TimeSpan.FromMinutes(10))).Output;
+}
+catch (RefusedException no)
+{
+    Console.WriteLine($"{no.Reason}: {string.Join(", ", no.Fields)}");
+}
+catch (RunFailedException run)
+{
+    Console.WriteLine($"{run.RunId} {run.State} {run.Code}");
+}
+catch (TookTooLongException)
+{
+    Console.WriteLine("It goes on. Ask again later, with the same key.");
+}
+```
+
+## Files
+
+```csharp
+var photo = await Finance.SendFileAsync(file);
+Console.WriteLine($"{photo.Id} {photo.Info.State}");
+Console.WriteLine($"{(await Finance.FetchFileAsync(photo.Id)).Length} bytes");
+```
+
+`photo` stands in the input of a start as it is: `Finance.StartAsync("claim", new { photo })`.
+
+## The ends of all your runs
+
+```csharp
+await foreach (var happened in Finance.FollowAsync(["run.done", "run.failed"], after: last, limit: TimeSpan.FromSeconds(1)))
+{
+    Console.WriteLine($"{happened.RunId} {happened.Name}");
+    last = happened.Id;
+}
+```
+
+Without `limit` it goes on until its `CancellationToken` ends it.
+
+## A call of the Runtime
+
+```csharp
+private static int OnCall(byte[] body, Func<string, string?> header, string secret)
+{
+    try
+    {
+        var said = Webhook.Check(body, header, secret);
+        Console.WriteLine($"{said.GetProperty("type")} {said.GetProperty("data")}");
+        return 204;
+    }
+    catch (WrongSignatureException)
+    {
+        return 401;
+    }
+}
+```
+
+`header` gives a header by its name. In ASP.NET: `name => request.Headers[name]`.
+
+Apache License 2.0.

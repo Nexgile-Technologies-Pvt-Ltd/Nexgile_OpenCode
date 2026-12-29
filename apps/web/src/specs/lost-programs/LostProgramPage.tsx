@@ -14,6 +14,7 @@ import { formatDate, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -149,6 +150,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
   }, [said])
 
   const readProblem = state.status === 'error' ? lostProblem(state.error) : null
+  useShownAs(state.status === 'ready' ? state.value.name : null)
   if (readProblem?.gone) return <NotFoundPage />
   const close = () => setDialog(null)
   const done = (words: Words) => {
@@ -192,6 +194,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           <AboutPanel program={program} onChange={() => setDialog({ kind: 'program' })} onDelete={() => setDialog({ kind: 'delete-program' })} />
           {(program.enabled || program.session) && (
             <SessionPanel
+              projectId={project.id}
               program={program}
               busy={busy}
               onStart={() => setDialog({ kind: 'start' })}
@@ -271,7 +274,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
         <ScreenDialog
           {...dialogProps}
           program={program}
-          screen={dialog.screen}
+          screen={program.screens.find((one) => one.id === dialog.screen?.id) ?? dialog.screen}
           name={dialog.name}
           onSaved={(_, screenId) => {
             if (screenId) open(screenId)

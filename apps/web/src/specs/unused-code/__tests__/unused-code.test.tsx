@@ -35,8 +35,8 @@ describe('the address', () => {
   })
 
   test('says which repository and which view, and drops what it does not know', () => {
-    expect(unusedSearchOf(`?repository=${REPOSITORY.toUpperCase()}&view=not_seen`)).toEqual({ repository: REPOSITORY, view: 'not_seen' })
-    for (const bad of ['', '?repository=1&view=all', '?view=', '?repository=../x']) expect(unusedSearchOf(bad)).toEqual({ repository: null, view: null })
+    expect(unusedSearchOf(`?repository=${REPOSITORY.toUpperCase()}&view=not_seen&q=old%20tax`)).toEqual({ repository: REPOSITORY, view: 'not_seen', words: 'old tax' })
+    for (const bad of ['', '?repository=1&view=all', '?view=', '?repository=../x']) expect(unusedSearchOf(bad)).toEqual({ repository: null, view: null, words: '' })
   })
 
   test('without a view: what is probably unused, but before the first list what nothing confirms yet', () => {

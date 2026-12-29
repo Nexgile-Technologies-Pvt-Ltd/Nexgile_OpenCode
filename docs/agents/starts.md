@@ -69,6 +69,8 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
   -d '{ "input": { "letterId": "4711", "customerId": "cus-1", "letter": "…" } }'
 ```
 
+A program in Python, TypeScript, Java or C# does the same with [a small library](program-libraries.md), which also waits for the end and asks again when a line breaks.
+
 It needs the role `operator` or `builder` in the area, or for a person [one that the start names](#for-people-who-are-no-operators). For a person who is signed in, the workflow needs a start of the kind `manual`; for an access key, one of the kind `api`.
 
 | Field | Meaning |
@@ -190,6 +192,10 @@ With `proof: access_key`, the sender shows an access key of the area with the ro
 
 The operators of the area see each of these but the last two in their [list](runtime.md#what-an-operator-has-to-repair), with the reason that the sender does not get: `event.refused` for the proof, at most once a minute, and `start.refused` for the rest.
 
+### As the other system signs
+
+Most systems sign in a way of their own and send messages with other names than those of your workflow. With the part `event_addresses`, an administrator says [on a page](event-addresses.md) how the other system signs, makes and renews the secret, and chooses which value of a message becomes which value of the run, without a new release. Everybody who looks after the area sees what arrived. Without the part, the address takes what is written above.
+
 ### For a run that waits
 
 A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`.
@@ -239,16 +245,18 @@ connections:
       oldSecret: { env: TODOIST_EVENTS_OLD }   # only while the secret is changed
 ```
 
+**Some systems learn the address from the Runtime**, such as [Microsoft 365](microsoft-365.md#a-new-mail-starts-a-workflow). Then there is no page to write it down. An administrator presses **Make the secret** on the page of the connection. The Runtime gives it to the system with the address, asks it to go on before the time is over, and gives it the new one when the secret changes. Each event has to bring the secret back. It only says that something is new, so the Runtime asks the system what it is.
+
 Some systems send their events through a service for messages, such as Google Cloud Pub/Sub. That one shows with a token who it is, and there is no secret. In place of it, `fields` of the connection name the account that sends the events, and where the system tells what is new ([an example](ready-connections.md#a-start)). Over there, the subscription signs in with this account, and for the address that the page shows.
 
 | Status | Means |
 | --- | --- |
-| 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, or when it is about another account |
+| 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, when it is about another account, or when it only says that something is new. A question of the system whether the address wants to hear it gets its own text back |
 | 400 | It is proven, and is no JSON |
-| 401 | Unknown address, wrong signature or token, old time, no secret. It is one answer for all |
+| 401 | Unknown address, wrong signature, token or secret, old time, no secret. It is one answer for all |
 | 503 | A run cannot begin at the moment, for example because an operator has to look at the release. The system sends it again, and the Runtime also finds it when it asks |
 
-For a wrong signature or token the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
+For a wrong signature, token or secret the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
 
 ## The clock
 

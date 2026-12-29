@@ -47,7 +47,7 @@ export async function studioOfModels(context: BrowserContext, area: string, by: 
 
 /** Somebody has started them. */
 export function began(studio: StudioOfModels, place: string, by: { id: string; name: string }): Last {
-  studio.last = { id: crypto.randomUUID(), state: 'waiting', place, by, at: new Date().toISOString(), endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null } as unknown as Last
+  studio.last = { id: crypto.randomUUID(), state: 'waiting', place, by, at: new Date().toISOString(), endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, older: null } as unknown as Last
   return studio.last
 }
 

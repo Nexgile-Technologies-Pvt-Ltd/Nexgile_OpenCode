@@ -1024,6 +1024,13 @@
   outline: none;
 
   & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* "Returns on one page" beside "Returns": cut off before the end that tells them apart */
+  & > .tree-name-parts {
+    display: flex;
+
+    & > span:first-child { min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
+    & > span:last-child { flex: none; white-space: pre; }
+  }
   /* the whole row leads there, its symbol too */
   a&::before { position: absolute; content: ""; inset: 0; }
   @media (pointer: coarse) { padding-block: .625rem; }

@@ -192,6 +192,9 @@ test('an Editor imports a table by keyboard: refusals, personal data left out, a
     await page.locator('[data-config-search]').fill('z12')
     await page.locator('[data-config-search]').press('Enter')
     await expect(page.locator('[data-config-rows="10"]')).toBeVisible()
+    // the same rows after a reload
+    await reloadShown(page, team, page.locator('[data-config-rows="10"]'))
+    await expect(page.locator('[data-config-search]')).toHaveValue('z12')
     await page.locator('[data-config-search]').fill('nothing 🧾')
     await page.locator('[data-config-search]').press('Enter')
     await expect(page.locator('[data-config-shown]')).toHaveText(c('rowsOf.none', { words: 'nothing 🧾' }))

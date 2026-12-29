@@ -1,0 +1,12 @@
+# One case for each order.
+id: by-order
+title: One case for each order
+time_zone: Europe/Berlin
+case: { key: "${input.order}", keep: 7d }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input: { type: object, properties: { order: { type: string, maxLength: 200 } }, required: [order] }
+output: { order: "${input.order}" }
+steps:
+  - { id: over, title: Over, kind: end, result: given-back }
+deadline: 1d

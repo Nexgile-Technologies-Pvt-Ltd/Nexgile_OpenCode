@@ -618,7 +618,7 @@ function Result({ org, project, difference: d, next, isInside, t, me, doing, hea
           </ShellLink>
         )}
         {next === null && !isInside && <ShellLink href={projectPath(org.slug, project.key)} className={`${SPECS_LINK} text-label-sm`} data-difference-home="">{t('specs.differences.home')}</ShellLink>}
-        {d.state === 'code_wrong' && d.may.again && (
+        {d.state === 'code_wrong' && !d.item && d.may.again && (
           <SecondaryButton className={PRESS} disabled={doing !== null} aria-busy={doing === 'again' || undefined} onClick={() => void onAgain()} data-difference-make-bug="">
             {doing === 'again' && <Spinner />}
             {t('specs.differences.decided.makeBug')}
@@ -633,6 +633,8 @@ function Result({ org, project, difference: d, next, isInside, t, me, doing, hea
     </section>
   )
 }
+
+const ENDS = { code: 'specs.differences.answers.endsWithCode', text: 'specs.differences.answers.endsWithText', both: 'specs.differences.answers.endsWithBoth' } as const
 
 /** What was decided or happened, by whom and when, and where it goes on. */
 export function resultWords(d: Difference, me: string | null, place: { orgSlug: string; projectKey: string }, t: T): { title: string; lines: ReactNode[] } {
@@ -660,7 +662,7 @@ export function resultWords(d: Difference, me: string | null, place: { orgSlug: 
     if (d.state !== 'not_a_difference') {
       const answer = answersOf(d).find((a) => a.answer === d.state && (right ? a.lead === right || a.right === right.position : true))
       const wrong = answer && sayAll(answer.wrong.map((p) => sideName(d, p)), t)
-      if (answer && wrong) lines.push(<>{t('specs.differences.answers.hasToChange', { count: new Set(answer.wrong.map((p) => sayName(sideName(d, p), t))).size, sides: startSentence(wrong) })} {t(d.state === 'code_wrong' ? 'specs.differences.answers.endsWithCode' : 'specs.differences.answers.endsWithText')}</>)
+      if (answer && wrong) lines.push(<>{t('specs.differences.answers.hasToChange', { count: new Set(answer.wrong.map((p) => sayName(sideName(d, p), t))).size, sides: startSentence(wrong) })} {t(ENDS[d.state === 'text_wrong' ? 'text' : answer.wrong.some((p) => p.kind !== 'code') ? 'both' : 'code'])}</>)
       if (d.beforeMerge) lines.push(t('specs.differences.follows.afterMerge'))
       else if (d.state === 'code_wrong' && !d.item) lines.push(t('specs.differences.decided.noBug'))
     }

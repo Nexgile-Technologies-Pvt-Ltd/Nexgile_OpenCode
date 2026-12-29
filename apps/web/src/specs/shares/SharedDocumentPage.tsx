@@ -26,10 +26,11 @@ import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { DrawingsOfSharedDocument, SharedDrawing, useDrawingOfAddress } from '../drawings/DrawingsOfDocument'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { sharedDocumentPath, specsHomePath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { sharedFileName } from './model'
+import { sharedFileName, showsSharedFile } from './model'
 // every tab, button and bar of a document
 import '../editor/document-parts'
 
@@ -86,6 +87,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
   const title = ready ? ready.title : doc.status === 'ended' ? doc.title : null
   useSpecsTitle(title)
   const drawing = useDrawingOfAddress()
+  const isNew = useNewScreens()
   if (doc.status === 'notFound') return <NotFoundPage />
   if (drawing !== null && ready) return <SharedDrawing client={client} orgId={org.orgId} orgSlug={org.slug} drawingId={drawing} path={sharedDocumentPath(org.slug, ready.documentId)} />
   const home = specsHomePath(org.slug)
@@ -122,10 +124,12 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
                 <dd {...nameProps(ready.specTitle, 80)} />
               </div>
             )}
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
-              <dd className="font-mono">{sharedFileName(ready)}</dd>
-            </div>
+            {showsSharedFile(ready, isNew) && (
+              <div className="flex gap-1.5" data-shared-file="">
+                <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
+                <dd className="font-mono">{sharedFileName(ready)}</dd>
+              </div>
+            )}
           </dl>
           <div data-shared-notice={ready.role}>
             <Notice tone="info">

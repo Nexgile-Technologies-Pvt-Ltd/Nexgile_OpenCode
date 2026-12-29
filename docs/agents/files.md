@@ -432,10 +432,11 @@ A workflow [writes files from its data](written-files.md) with a step: a letter 
 
 - Until a run begins with it: who handed it in.
 - Afterwards: who sees [what the run began with](database.md#who-reads-what-was-read), whoever decides about an action of the run, whoever is asked a question that names the file, and an access key that sees the runs of the area.
+- A file that a program, an agent or a step has made of what was read with the [own access of a person](person-access.md): this person and auditors. Whoever decides about an action opens it only when the action itself gets this file, and whoever is asked when the question names it. The page of an approval names every other one without a link, and says why.
 
 An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
-The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step, and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step and each [picture that a model has made](pictures.md), and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 
 ## Where the bytes lie, and how long
 

@@ -14,7 +14,7 @@ import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
 import { FeatureFields, FeaturePicker } from '../FeatureDialogs'
-import { FeatureList, featuresInBar, readTreeQuery, treeQueryHref, type FeatureListProps } from '../FeaturesPage'
+import { FeatureList, featuresInBar, readTreeQuery, treeQuerySearch, type FeatureListProps } from '../FeaturesPage'
 import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, moveProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
 import { SpecFeaturesValue } from '../SpecFeaturesField'
 
@@ -190,8 +190,8 @@ describe('the Features page', () => {
     expect(readTreeQuery('?view=az&q=card')).toEqual({ view: 'az', filter: 'card' })
     expect(readTreeQuery('?view=nonsense')).toEqual({ view: 'tree', filter: '' })
     expect(readTreeQuery(`?q=${'x'.repeat(300)}`).filter).toHaveLength(200)
-    expect(treeQueryHref('/o/a/specs/NEX/features', '', 'tree', '')).toBe('/o/a/specs/NEX/features')
-    expect(treeQueryHref('/o/a/specs/NEX/features', '?view=az', 'recent', 'saved cards')).toBe('/o/a/specs/NEX/features?view=recent&q=saved+cards')
+    expect(treeQuerySearch({ view: 'tree', filter: '' }, '')).toBe('')
+    expect(treeQuerySearch({ view: 'recent', filter: 'saved cards' }, '?view=az')).toBe('?view=recent&q=saved+cards')
   })
 
   test('a refused move says why', () => {

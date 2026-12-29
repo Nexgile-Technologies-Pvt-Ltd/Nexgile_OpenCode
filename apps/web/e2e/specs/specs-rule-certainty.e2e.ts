@@ -107,7 +107,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
     await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 20_000 }).toContain(`- REQ-REF-003: ${MAILS}`)
 
     // on the open page of the Viewer: a symbol and a word after each rule, and the numbers above the text
-    await expect(marks(viewer)).toHaveText(['● read', '○ no evidence', '≈ concluded'], { timeout: 20_000 })
+    await expect(marks(viewer)).toHaveText(['● read', '○ no code named', '≈ concluded'], { timeout: 20_000 })
     await openFacts(viewer)
     await expect(countLine(viewer)).toHaveText(counted(1, 1, 0, 1))
     // what a screen reader hears is the sentence, not the symbol
@@ -129,7 +129,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
     await expect(confirmButton(editor, 'REQ-REF-003')).toBeFocused()
     await expect(confirmButton(editor, 'REQ-REF-003')).toHaveText(en('specs.rules.confirm.takeBack'))
     await expect(editor.locator('[data-rules-said]')).toHaveText(en('specs.rules.confirm.done', { rule: `REQ-REF-003 ${MAILS}` }))
-    await expect(marks(editor)).toHaveText(['● read', '○ no evidence', '✓ confirmed'])
+    await expect(marks(editor)).toHaveText(['● read', '○ no code named', '✓ confirmed'])
 
     // the same numbers in the document, in the tab, for the Viewer, on the home, in the API and for the agent
     const numbers = counted(1, 0, 1, 1)
@@ -138,7 +138,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
     await expect(editor.locator('[data-rules-counts]')).toHaveText(numbers)
     await openFacts(viewer)
     await expect(countLine(viewer)).toHaveText(numbers, { timeout: 15_000 })
-    await expect(marks(viewer)).toHaveText(['● read', '○ no evidence', '✓ confirmed'])
+    await expect(marks(viewer)).toHaveText(['● read', '○ no code named', '✓ confirmed'])
     const listed = await owner.call('specs.featureRules.list', { params: { orgId, documentId: feature.id } })
     expect(listed.certainty).toEqual({ read: 1, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 1 })
     const coverage = await call('get_code_coverage', { project: KEY })
@@ -240,6 +240,6 @@ test('RUL-2: somebody else changed the rule meanwhile: nothing is confirmed, and
   await expect(marks(editor)).toHaveCount(0)
   // the next press is right: the page has the words by now
   await confirmButton(editor, 'REQ-REF-002').click()
-  await expect(marks(editor)).toHaveText(['○ no evidence', '✓ confirmed'], { timeout: 10_000 })
+  await expect(marks(editor)).toHaveText(['○ no code named', '✓ confirmed'], { timeout: 10_000 })
   await expect(editor.locator('[data-rule-confirm-problem]')).toHaveCount(0)
 })

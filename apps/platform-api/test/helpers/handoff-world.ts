@@ -27,7 +27,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from './fake-runner-calls
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './two-orgs.ts'
 
 export const RUNNER_PROJECT = 'runner-project-1'
-const ENGINE_WS = 'engine-ws-steps'
+export const ENGINE_WS = 'engine-ws-steps'
 
 export type HandoffPeople = Record<'owner' | 'admin' | 'dana' | 'ravi' | 'viewer' | 'outsider', Person>
 export type TryEvent = Partial<Omit<RunTryInput, 'runId' | 'threadId'>> & Pick<RunTryInput, 'lines'>
@@ -70,6 +70,7 @@ export interface HandoffWorld {
   row(id: string): Promise<RunRow>
   get(who: Person | null, id: string, org?: string): Promise<Answer>
   change(who: Person | null, id: string, text: unknown, headers?: Record<string, string>): Promise<Answer>
+  tryNow(who: Person | null, id: string): Promise<Answer>
   /** Runs the jobs of a kind that are due; with a run, those of the run now. */
   jobs(kind: string, runId?: string): Promise<Array<Error | null>>
   event(run: Pick<RunRow, 'id' | 'workspaceId' | 'threadId'>, change: Partial<ThreadChangeInput> & Pick<ThreadChangeInput, 'state'>): Promise<void>
@@ -235,6 +236,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
     },
     get: (who, id, org = A) => api.call(who, 'GET', `/api/v1/orgs/${org}/cloud-runs/${id}`),
     change: (who, id, text, headers) => api.call(who, 'POST', `/api/v1/orgs/${A}/cloud-runs/${id}/changes`, { text }, headers),
+    tryNow: (who, id) => api.call(who, 'POST', `/api/v1/orgs/${A}/cloud-runs/${id}/try-now`),
     async jobs(kind, runId) {
       if (runId) await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${kind} and payload->>'runId' = ${runId} and status in ('queued', 'failed')`
       const def = registry.get(kind)

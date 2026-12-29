@@ -19,6 +19,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -26,7 +27,7 @@ import { knowledgeFilePath, platformUpgradesPath, testRunPath } from '../paths'
 import { NewTestRunDialog } from '../tests/NewTestRunDialog'
 import { roleThatCounts } from '../permissions'
 import { askAboutUpgrade, askAboutUpgradeShown } from './ask-agent'
-import { Components, NO_FILTERS, type Filters, type Place } from './Components'
+import { Components, FILTER_VALUES, NO_FILTERS, type Filters, type Place } from './Components'
 import { SayDialog, UpgradeDialog } from './dialogs'
 import { AT_WORK_MS, isAtWork, NOTE_KEYS, PLATFORM_KEYS, upgradesProblem } from './model'
 import { AtWork, LINK, Panel, UnreadRepositories } from './parts'
@@ -84,7 +85,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
   const at = { orgSlug: org.slug, projectKey: project.key }
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; value: PlatformUpgrade } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [filters, setFilters] = useChoicesInAddress<Filters>(NO_FILTERS, FILTER_VALUES)
   /** Another number has the list and the plan read again. */
   const [round, setRound] = useState(0)
   const [said, setSaid] = useState<string | null>(null)

@@ -151,9 +151,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-12: without the code and the key of a Runtime
   studio_runtimes: {
-    columns: ['id', 'org_id', 'name', 'created_by', 'created_at', 'paired_at', 'taken_back_at', 'version', 'last_seen_at', 'said', 'clock_behind_ms', 'unit_id'],
+    columns: ['id', 'org_id', 'name', 'created_by', 'created_at', 'paired_at', 'taken_back_at', 'version', 'last_seen_at', 'said', 'clock_behind_ms', 'unit_id', 'console_address'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtimes')<Row>`
-      select id, org_id, name, created_by, created_at, paired_at, taken_back_at, version, last_seen_at, said, clock_behind_ms::float8 as clock_behind_ms, unit_id
+      select id, org_id, name, created_by, created_at, paired_at, taken_back_at, version, last_seen_at, said, clock_behind_ms::float8 as clock_behind_ms, unit_id, console_address
       from studio_runtimes where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

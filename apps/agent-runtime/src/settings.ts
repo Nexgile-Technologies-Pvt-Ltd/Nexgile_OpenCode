@@ -11,6 +11,7 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
+import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -111,6 +112,8 @@ export interface AreaSettings {
   alerts: AlertRules
   /** What the area says about its schedules, by their names: when they start, on which days they do not, and with what. They hold where the feature `schedules` is on. */
   schedules: AreaSchedules
+  /** What the area says about the addresses for events, by their names: how a system signs, which events are taken, and what a run gets of them. They hold where the feature `event_addresses` is on. */
+  eventAddresses: EventAddresses
   /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
@@ -219,6 +222,8 @@ export interface StudioSettings {
   contentRules: boolean | null
   /** Numbers that never go to Studio (OBS-5). What it had of them before goes there. */
   keepsBack: StudioLinkNumber[]
+  /** Studio learns the address of the Console, so that a number on its pages opens the runs behind it. */
+  tellsConsole: boolean
 }
 
 /** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
@@ -237,6 +242,8 @@ export interface Settings {
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
   listen: { host: string; port: number }
+  /** The header in which the proxy in front of this Runtime hands on the certificate that a sender of events has shown to it. Null: nobody can sign with one. */
+  clientCertificateHeader: string | null
   database: { url: string; ownerUrl: string | null; connections: number }
   objects: ObjectSettings
   /** What the database keeps encrypted: new things with the current key, and the others only open old ones. `lost`: the names of those that nobody has any more. */
@@ -425,6 +432,9 @@ export const AREA_VALUES = {
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
     for (const [key, schedule] of Object.entries(all)) for (const { path, message } of problemsOfKey(key, schedule)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
+  }),
+  eventAddresses: z.record(z.string().regex(ADDRESS_KEY, 'is no name of an address: "refunds_refund_order-returned" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), addressSchema).superRefine((all, ctx) => {
+    for (const [key, address] of Object.entries(all)) for (const { path, message } of problemsOfAddress(isOwnAddress(key), address)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
   }),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
@@ -623,6 +633,7 @@ function schemas({ folder, env }: SettingsSource) {
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
     schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),
+    eventAddresses: AREA_VALUES.eventAddresses.nullish().transform((v): EventAddresses => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
@@ -669,6 +680,7 @@ function schemas({ folder, env }: SettingsSource) {
     }),
     // the image names another one: in a container, nobody outside reaches this one
     listen: listenAt(DEFAULT_PORT, env.NEXGILE_AGENTS_LISTEN),
+    clientCertificateHeader: z.string().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,99}$/, 'is not the name of a header, such as "client-cert"').nullish().transform((v) => v ?? null),
     // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
     database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
     objects: place,
@@ -735,6 +747,7 @@ function schemas({ folder, env }: SettingsSource) {
         testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
         contentRules: z.boolean().nullish().transform((v) => v ?? null),
         keepsBack: z.array(z.enum(STUDIO_LINK_NUMBERS, { error: `is no number that Studio gets. Possible are ${STUDIO_LINK_NUMBERS.join(', ')}` })).max(20).nullish().transform((numbers) => [...new Set(numbers ?? [])]),
+        tellsConsole: z.boolean().default(false),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),
@@ -963,6 +976,16 @@ function checkSchedules({ areas = [] }: Partial<Settings>, problem: (path: strin
   }
 }
 
+/** Events that come to an address of which nobody here knows would be refused, and nobody would know why. */
+function checkEventAddresses({ areas = [], clientCertificateHeader }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, eventAddresses } of areas) {
+    for (const [name, { sign }] of Object.entries(eventAddresses)) {
+      if (!features.includes('event_addresses')) problem(['areas', id, 'eventAddresses', name], 'needs "event_addresses" under "features" of the area')
+      if ('certificate' in sign ? sign.certificate : sign.form === 'certificate') if (!clientCertificateHeader) problem(['areas', id, 'eventAddresses', name, 'sign'], 'needs "clientCertificateHeader": the header in which your proxy hands on the certificate of the sender')
+    }
+  }
+}
+
 /** Of the text of a settings file. */
 export const digestOfSettings = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -1040,6 +1063,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkAlerts(settings, problem)
   checkImproving(settings, problem)
   checkSchedules(settings, problem)
+  checkEventAddresses(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

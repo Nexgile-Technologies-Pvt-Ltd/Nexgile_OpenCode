@@ -307,6 +307,8 @@ export interface RunView {
   steps: boolean
   /** `mayAskForChange` of changes.ts. */
   mayAsk: boolean
+  /** `mayTryNow` of try-now.ts. */
+  mayTryNow: boolean
   now: number
 }
 
@@ -354,6 +356,7 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     left: view.steps ? leftOfRound(r) : null,
     changes: view.steps ? r.changes.map((c) => ({ round: c.round, text: c.text, askedBy: c.askedBy, askedByName: c.askedBy ? (c.askedByName?.slice(0, 200) ?? null) : null, at: new Date(c.at).toISOString() })) : [],
     mayAskForChange: view.steps && view.mayAsk,
+    mayTryNow: view.mayTryNow,
     errorCode: r.errorCode,
     errorMessage: r.errorMessage,
     createdAt: r.createdAt.toISOString(),

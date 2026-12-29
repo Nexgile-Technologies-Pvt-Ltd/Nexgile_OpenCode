@@ -5,6 +5,7 @@
  * somebody entered for the model of a server of their own. Without both nothing is known, and an estimate has to name a small and a large model.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { AgentPrice } from '@nexgile/platform-client'
 
 /** What an agent writes costs so many times what it reads. */
 export const WRITTEN = 4
@@ -15,6 +16,21 @@ const LAST_JOBS = 50
 
 /** The cost of a known price is still a range: how much an agent reads again from the model's cache and how long it thinks differ from work to work. */
 export const KNOWN = { low: 0.3, high: 1.5 } as const
+
+/** US dollars for a million tokens that are read, while nothing says what the model costs: a small model, and a large one. */
+export const ASSUMED = { low: 0.15, high: 3 } as const
+/** Read before every question: what the agent is told of itself, of the task and of the answer. */
+const BEFORE = 2_000
+
+/** What a question costs that starts with one press, as a range, for the words beside that press: so many tokens to read and to write, in so many turns. */
+export async function priceOfQuestion(tx: OrgTx, { read, write, turns = 1 }: { read: number; write: number; turns?: number }): Promise<AgentPrice> {
+  const tokens = turns * BEFORE + read + write * WRITTEN
+  const price = await tokenPrice(tx)
+  const [low, high] = price === null ? [ASSUMED.low / 1e6, ASSUMED.high / 1e6] : [price * KNOWN.low, price * KNOWN.high]
+  // a hundredth of a cent: most of them cost less than a cent
+  const usd = (n: number) => Math.ceil(n * 1e4 - 1e-6) / 1e4
+  return { lowUsd: usd(tokens * low), highUsd: usd(tokens * high) }
+}
 
 /** US dollars for one token that is read; one that is written costs `WRITTEN` times as much. Null when nothing says it. */
 export async function tokenPrice(tx: OrgTx): Promise<number | null> {

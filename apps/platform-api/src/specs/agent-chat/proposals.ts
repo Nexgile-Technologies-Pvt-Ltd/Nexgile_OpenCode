@@ -37,6 +37,7 @@ import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
+import { sectionApart } from '../agent-jobs/block-diff.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
@@ -603,7 +604,7 @@ const codeProposed = (code: ProposalCode, connected: ReadonlySet<string>): Check
 
 /**
  * The agent's Markdown as suggestions in the new document: one whole-block insert per top-level section, at the end of
- * the document in order, as the person's chat agent. A section that cannot be placed is skipped; a refusal of the
+ * the document in order, as the person's chat agent; in a requirements document each of several requirements is one. A section that cannot be placed is skipped; a refusal of the
  * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest. TRC-1: `sources` of the
  * text go with the section that holds their place (`kind`: the document's); `sourcesLeft` counts those that did not.
  * `keepTitle`: the document is empty, so the title the text begins with goes into it too.
@@ -618,7 +619,9 @@ export async function suggestSections(
   named: { kind: SpecDocumentKind; sources: readonly SourceOfText[] } | null = null,
   options: { keepTitle?: boolean } = {},
 ): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
-  const sections = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
+  const whole = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
+  const apart = named?.kind === 'requirements' ? whole.flatMap(sectionApart) : whole
+  const sections = apart.length <= AGENT_CHAT_LIMITS.sectionsPerDocument ? apart : whole
   const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []
   let skipped = 0

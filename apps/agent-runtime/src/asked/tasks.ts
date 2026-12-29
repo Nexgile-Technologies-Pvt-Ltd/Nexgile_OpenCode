@@ -168,9 +168,9 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     const end = ends.get(runId)
     const all: Artifact[] = []
     const made: Artifact[] = []
-    for (const { id, name, type } of files.get(runId) ?? []) {
+    for (const { id, name, type, drawn } of files.get(runId) ?? []) {
       if ((await givenFile(runtime, area, readerOf(asker), id)) === null) continue
-      made.push({ artifactId: `file-${id}`, name, parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
+      made.push({ artifactId: `file-${id}`, name, ...(drawn && { description: 'A picture that a model has made. It is marked as such in its metadata too.' }), parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
     }
     let why: string | null = null
     if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))

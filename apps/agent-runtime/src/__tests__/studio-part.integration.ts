@@ -199,7 +199,8 @@ test('an operator installs a release from the list of Studio, and one that is ta
   expect((await list()).releases[1]).toMatchObject({ installed: { id, state: 'installed', isActive: true } })
 
   studio.publish([gone, { ...good, state: 'taken_back' }])
-  await until('it is retired', async () => ((await list()).releases[1]?.installed as { state?: string } | undefined)?.state === 'retired')
+  // it is retired first, so that nothing new begins with it, and then the list says why
+  await until('the list says it', async () => (await list()).releases[1]?.state === 'taken_back')
   expect((await list()).releases[1]).toMatchObject({ state: 'taken_back', installed: { id, state: 'retired', isActive: false } })
   expect(t.lines.find((line) => line.event === 'release_taken_back')).toMatchObject({ level: 'warn', area: 'finance', release: id, version: '4.0.0' })
   // and what is decided here holds: Studio says the same once more, and nothing happens

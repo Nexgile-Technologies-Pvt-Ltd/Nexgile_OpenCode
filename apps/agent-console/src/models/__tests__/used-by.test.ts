@@ -12,7 +12,7 @@ const again = (why: NonNullable<Tests['again']>['why'], more: Partial<NonNullabl
 // half past eleven at night in London is the next day in Berlin
 const used = (tests: Partial<Tests> | null, more: Partial<Used> = {}): Used => ({ package: 'refund', title: 'Refunds', version: '1.4.0', agents: [], moreAgents: false, tests: tests && { at: '2026-12-27T23:30:00.000Z', again: null, last: null, ...tests }, ...more })
 const last = (more: Partial<LastTests> = {}): LastTests =>
-  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, ...more }) as LastTests
+  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, older: null, ...more }) as LastTests
 
 describe('the report of the release', () => {
   const said = (tests: Partial<Tests> | null, texts = en) => reportText(texts, used(tests), ZONE)
@@ -24,6 +24,7 @@ describe('the report of the release', () => {
     expect(said({ again: again('other_values', { was: 'large-1' }) }).words).toBe('Its tests have to run again: on 28 Dec 2026 this model worked with other values.')
     expect(said({ at: null, again: again('no_report') }).words).toBe('Its tests have to run: this release has no test report.')
     expect(said({ again: again('other', { message: 'The tests are 91 days old.' }) })).toEqual({ tone: 'waiting', words: 'Its tests have to run again.', more: 'The tests are 91 days old.' })
+    expect(said({ again: again('levels') })).toEqual({ tone: 'waiting', words: 'Its tests have not run with the cheaper model for easy requests, as it is set now.', more: null })
     expect(said(null)).toMatchObject({ tone: 'plain', words: 'This is an area for tests, so it needs no test report.' })
     expect(said({ again: again('other_model', { was: 'large-1' }) }, de).words).toBe('Die Tests müssen noch einmal laufen: Am 28.12.2026 liefen sie mit large-1.')
   })
@@ -36,7 +37,7 @@ describe('the report of the release', () => {
 
 describe('the last tests', () => {
   const said = (more: Partial<LastTests>, texts = en) => lastText(texts, last(more), 'Try-out', ZONE)
-  const over = { endedAt: '2026-12-28T09:45:00.000Z', version: '1.5.0', tests: 12, right: 12, asNow: true, sameFiles: false } as const
+  const over = { endedAt: '2026-12-28T09:45:00.000Z', version: '1.5.0', tests: 12, right: 12, asNow: true, sameFiles: false, older: false } as const
 
   test('on their way, passed and failed', () => {
     expect(said({})).toEqual({ tone: 'waiting', words: expect.stringMatching(/^Ada started the tests on 28 December 2026 at 10:31\. They begin in a moment\.$/), more: null })
@@ -53,11 +54,20 @@ describe('the last tests', () => {
     for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, asNow: false })).toMatchObject({ tone: 'waiting', words: expect.stringContaining('before the model was changed again') })
   })
 
+  test('that ran with a version before the active one say so, whatever they brought, and may run again', () => {
+    for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, version: '1.1.0', older: true })).toEqual({ tone: 'waiting', words: 'The last tests ran on 28 December 2026 at 10:45 with version 1.1.0 of the project, which is older than the active one.', more: null })
+    expect(canStart(used({ again: again('levels'), last: last({ ...over, state: 'passed', older: true }) }))).toBe(true)
+  })
+
   test('that did not run say why, also with a word that this page does not know', () => {
     const notRun = (why: string, message: string | null = null) => said({ state: 'not_run', endedAt: over.endedAt, why, message })
     expect(notRun('lost')).toEqual({ tone: 'bad', words: expect.stringMatching(/^The tests of .* did not run\. The program that ran them does not answer any more\.$/), more: null })
     expect(notRun('no_place', 'The Runtime belongs to another unit.')).toMatchObject({ words: expect.stringContaining('Studio cannot run the tests there.'), more: 'The Runtime belongs to another unit.' })
     expect(notRun('could_not_run', 'The login may not make a database.')).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: 'The login may not make a database.' })
+    // Studio does not listen to this Runtime (found on the walk of #1968): the sentence, and not our word for it, here and in the dialog
+    expect(notRun('studio_off')).toMatchObject({ words: expect.stringMatching(/did not run\. Studio starts no tests for a Runtime at the moment\./), more: null })
+    for (const why of ['runtime_unknown', 'signature_invalid']) expect(notRun(why)).toMatchObject({ words: expect.stringContaining('Studio does not know this Runtime any more.'), more: null })
+    for (const why of ['studio_off', 'runtime_unknown', 'signature_invalid']) expect(notRun(why).words).toEndWith(en.t(REFUSED[why]!))
     for (const why of ['word_of_later', 'constructor', '__proto__']) expect(notRun(why)).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: why })
   })
 })

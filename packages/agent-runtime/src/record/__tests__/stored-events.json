@@ -2005,6 +2005,39 @@
       },
       "private": "AAGyCMr+duzHAXTPJG9W1NhM+X210+Gm7KGuryxjzjvFrnrfYjcXncNyqUGNqcake71yA98coN/4navlj4MTaXyK9KJilz75pRo4Yz2MLySI4MeRuEOH69Dc7p4sfMkynxIgLSSQt/6Xwg4=",
       "digest": "9ca56da466640c1de3ab384da64bf97931744d64e27fc62ac56e6df6d3067524"
+    },
+    {
+      "number": 78,
+      "key": "example-78",
+      "at": "2026-12-04T10:01:18.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.written",
+      "v": 2,
+      "previousDigest": "9ca56da466640c1de3ab384da64bf97931744d64e27fc62ac56e6df6d3067524",
+      "details": {
+        "type": "file.written",
+        "v": 2,
+        "step": "draw",
+        "file": "file-5",
+        "mediaType": "image/png",
+        "size": 5432,
+        "lookedBy": "ClamAV",
+        "version": 1,
+        "isNew": true,
+        "template": null,
+        "madeFrom": null,
+        "drawn": {
+          "connection": "drawing",
+          "model": "made-up-image-1",
+          "width": 1536,
+          "height": 1024
+        }
+      },
+      "private": "AAGlCgE2LIzgo+yqU1fa/k0KBkA5XUq8pkotDigLW7WRme76lz7RLggrHWYFcxLdlhUsGPc/c9HfiRDoczJ7PDNiD90wbIN9gpAdj7hFQ1L2WXSyKhtlZnq/JKpnanrYou6q3RaMgYb/WEiuCXDf+Nu48WZPKFl3IAJmD6oKojwBKGvT3p6EoBTYMW8wNj2zHcHzbZ7/cOK22gBiBczDy7JHCg==",
+      "digest": "98e91f50c3194f8c73b389abda61f1a38a60d9249472eeceae569e148fac8822"
     }
   ]
 }

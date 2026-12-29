@@ -10,6 +10,7 @@ import type { ProjectWaits } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useOnlyReadWords } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsProblem } from '../specs-errors'
@@ -46,6 +47,7 @@ export interface WaitsForYouProps {
 
 export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now, locale, onOpen, onWalk, inDocuments }: WaitsForYouProps) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const id = useId()
   const box = useRef<HTMLElement>(null)
   const shown = waits?.items.filter((wait) => !puts.gone.has(wait.id)) ?? []
@@ -88,7 +90,7 @@ export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now
       )}
       {isRead && total === 0 && waits.missing.length === 0 && (
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-waits-none="">
-          <p>{t(waits.putOff > 0 ? 'specs.project.waits.noneToday' : last.length > 0 ? 'specs.project.waits.none' : 'specs.project.waits.noneYet')}</p>
+          <p>{onlyRead ?? t(waits.putOff > 0 ? 'specs.project.waits.noneToday' : last.length > 0 ? 'specs.project.waits.none' : 'specs.project.waits.noneYet')}</p>
           {last.length > 0 && (
             <p className="min-w-0 text-foreground/70 wrap-anywhere">
               {t('specs.project.waits.last')}{' '}

@@ -22,6 +22,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
+import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -361,6 +362,7 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
 
 export interface AgentRunPanelProps {
   answer: TestAgentRunAnswer
+  projectId?: string
   orgSlug: string
   /** An execution's case key, when the page knows it. */
   keyOf(executionId: string): string | null
@@ -370,7 +372,7 @@ export interface AgentRunPanelProps {
 }
 
 /** The agent's progress in the run's header: what it runs now, how far it is, what it cost, how it ended; and Stop. */
-export function AgentRunPanel({ answer, orgSlug, keyOf, stopping, problem, onStop }: AgentRunPanelProps) {
+export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, problem, onStop }: AgentRunPanelProps) {
   const { t } = useTranslation()
   const a = answer.agentRun
   if (!a) return null
@@ -393,6 +395,7 @@ export function AgentRunPanel({ answer, orgSlug, keyOf, stopping, problem, onSto
         {t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
         {a.startedBy?.name ? ` ${t('specs.tests.agent.startedBy', { name: a.startedBy.name })}` : ''}
       </p>
+      {projectId && a.status === 'failed' && <JobTrouble projectId={projectId} errorCode={a.errorCode} at={a.createdAt} />}
       <AgentRunProblemNotice problem={problem} orgSlug={orgSlug} />
     </div>
   )

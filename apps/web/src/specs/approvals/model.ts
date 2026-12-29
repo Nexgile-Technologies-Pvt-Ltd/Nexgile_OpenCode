@@ -128,6 +128,9 @@ export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSugg
   return status.starter === true && status.pendingSuggestions === 0
 }
 
+/** In a personal space nobody else is there to ask for a review or to send a document back to. */
+export const withNobodyElse = (approvals: SpecApprovals): SpecApprovals => ({ ...approvals, mayRequestReview: false, phases: approvals.phases.map((phase) => ({ ...phase, maySendBack: false })) })
+
 function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
   if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
   if (status.state !== 'current') return []

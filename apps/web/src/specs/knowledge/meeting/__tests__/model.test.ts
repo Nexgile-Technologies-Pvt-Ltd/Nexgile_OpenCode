@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { CreateOpenPointBody, OPEN_POINT_LIMITS, type KnowledgeFile, type MeetingPoint, type SpecTree } from '@nexgile/platform-client'
 import { shownLines } from '@nexgile/file-readers/transcript-text'
 import { en } from '../../../__tests__/fixtures'
-import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isTranscript, matchingPages, mayBeMeeting, openPointOf, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
+import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isMeeting, isTranscript, matchingPages, mayBeMeeting, openPointOf, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
 import { countWords, takenWords } from '../MeetingPanel'
 import { ADDRESS, ME, OLIVIA, page, point } from './fixtures'
 
@@ -17,6 +17,15 @@ describe('which files are a meeting', () => {
     expect([file({ recording: { state: 'done' } as never }), file({ contentType: 'text/vtt' })].map((f) => [isTranscript(f), mayBeMeeting(f)])).toEqual([[true, true], [true, true]])
     expect([file({ kind: 'note', contentType: 'text/markdown' }), file({ contentType: 'image/png' })].map((f) => [isTranscript(f), mayBeMeeting(f)])).toEqual([[false, true], [false, true]])
     expect([file({}), file({ contentType: null as never }), file({ contentType: 'text/markdown' })].map((f) => [isTranscript(f), mayBeMeeting(f)])).toEqual([[false, false], [false, false], [false, false]])
+  })
+
+  test('a file whose name says that it is one, in the languages people write; not one that only shares a word with it', () => {
+    const named = (name: string) => isMeeting(file({ name, contentType: 'application/pdf' }))
+    for (const name of ['Meeting 12 Dec.md', 'team_meeting_notes.txt', 'Minutes of 3 May.docx', 'Minutes.pdf', 'Sprint 12 - minutes.pdf', 'Workshop returns.docx', 'Kick-off billing', 'Standup 2026-12-04', 'Teambesprechung Retouren.docx', 'Sitzungsprotokoll 4.pdf', 'Réunion du 3 mars.md', 'Re\u0301union.md', 'Compte rendu.pdf', 'Reunión de equipo', 'Riunione fornitori', 'Reunião semanal', 'Notulen maandag', '定例会議メモ.txt', '議事録.docx', '会议纪要.md', '주간회의.md']) expect([name, named(name)]).toEqual([name, true])
+    for (const name of ['Refund within 30 minutes.pdf', '30 minutes.pdf', 'HTTP-Protokoll.pdf', 'Sitzungsverwaltung.md', 'Reunification.pdf', 'Shops_api.md', 'Motel prices.xlsx', 'Handbook.pdf', '']) expect([name, named(name)]).toEqual([name, false])
+    expect(isMeeting({ kind: 'file', contentType: null as never, status: 'ready' })).toBe(false)
+    // whoever only may be one is asked, and gets no line above the text
+    expect([isMeeting, mayBeMeeting].map((is) => is(file({ kind: 'note', name: 'Prices', contentType: 'text/markdown' })))).toEqual([false, true])
   })
 })
 

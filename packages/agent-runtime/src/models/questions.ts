@@ -9,8 +9,8 @@ import { sum } from './decimal.ts'
 
 /** In the order in which a page and the command say them. */
 const OF_WRITERS = ['answers', 'tool', 'shape', 'stream', 'picture'] as const
-/** The last two are for the models of a search (`search/try.ts`). */
-export const MODEL_QUESTIONS = [...OF_WRITERS, 'vectors', 'sorts'] as const
+/** The last ones are for the models of a search (`search/try.ts`) and for the one that makes pictures (`pictures/try.ts`). */
+export const MODEL_QUESTIONS = [...OF_WRITERS, 'vectors', 'sorts', 'pictures'] as const
 export type ModelQuestion = (typeof MODEL_QUESTIONS)[number]
 
 export interface ModelLine {

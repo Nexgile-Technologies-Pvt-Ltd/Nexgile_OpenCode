@@ -35,7 +35,7 @@ const TEXTS = {
   },
 } as const satisfies Record<'en' | 'de', Record<string, string | Words>>
 const KINDS: Record<HttpErrorCode, 'signIn' | 'forbidden' | 'nothing' | 'incomplete' | 'notNow' | 'away'> = {
-  bad_request: 'incomplete', not_signed_in: 'signIn', forbidden: 'forbidden', not_found: 'nothing', method_not_allowed: 'nothing', conflict: 'notNow', gone: 'nothing', too_large: 'incomplete', wrong_type: 'incomplete', too_many: 'away', internal: 'away', unavailable: 'away',
+  bad_request: 'incomplete', not_signed_in: 'signIn', forbidden: 'forbidden', not_found: 'nothing', method_not_allowed: 'nothing', conflict: 'notNow', gone: 'nothing', too_large: 'incomplete', wrong_type: 'incomplete', unprocessable: 'incomplete', too_many: 'away', internal: 'away', unavailable: 'away',
 }
 
 /** A request with many wrong fields has a long one. */

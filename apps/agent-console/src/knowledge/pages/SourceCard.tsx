@@ -1,4 +1,4 @@
-/** One website of a knowledge base: how it stands, what the last reading brought, and for whoever may do it what is read and how often. */
+/** One source of a knowledge base: how it stands, what the last reading brought, and for whoever may do it what is read and how often. */
 import { useId, useRef, useState } from 'react'
 import { type Shown, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -10,12 +10,17 @@ import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { sourcePath } from '../address.ts'
-import { CHANGED, changedSource, countsOf, nameOf, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource } from '../sources.ts'
+import { basePath, sourcePath } from '../address.ts'
+import { pathText, whatText, whoText, whyClosed } from '../document-systems.ts'
+import {
+  CHANGED, changedSource, countsOf, isOfSystem, isWebsite, nameOf, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, type WebsiteSource, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource,
+} from '../sources.ts'
+import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
 import { useAct } from './act.tsx'
 import { Refused } from './Refused.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
+import { SystemMark } from './SystemMark.tsx'
 
 export type SourcesAnswer = { sources: Source[] }
 export interface OfSource extends Pick<OfBase, 'area' | 'base'> {
@@ -27,7 +32,7 @@ export interface OfSource extends Pick<OfBase, 'area' | 'base'> {
 const readingsOf = (source: Source | undefined): number => source?.open?.number ?? source?.last?.number ?? 0
 const sourceIn = ({ sources }: SourcesAnswer, id: string): Source | undefined => sources.find((one) => one.id === id)
 
-const DOTS: Record<PillTone, string> = { good: 'bg-success-solid', bad: 'bg-destructive-solid', info: 'bg-info-solid', none: 'border border-control' }
+export const DOTS: Record<PillTone, string> = { good: 'bg-success-solid', bad: 'bg-destructive-solid', info: 'bg-info-solid', none: 'border border-control' }
 
 /** Its name, how it stands, and the two buttons. `level`: of its heading. */
 export function SourceHead({ area, base, source, known, level: Heading, isOpen = false }: OfSource & { level: 'h2' | 'h3'; isOpen?: boolean }) {
@@ -38,14 +43,16 @@ export function SourceHead({ area, base, source, known, level: Heading, isOpen =
   const act = useAct(known)
   const params = { area: area.id, base: base.id, source: source.id }
   const { tone, text } = stateOfSource(texts, source, now, base.timeZone)
-  const site = siteOf(source)
-  const why = !source.open && source.last && source.last.state !== 'done' ? whyOfReading(texts, source.last) : null
+  const isThere = isOfSystem(source)
+  /** Which site it is, or which place. */
+  const about = isThere ? whatText(texts, source) : isWebsite(source) ? visible(siteOf(source)) : ''
+  const why = !source.open && source.last && source.last.state !== 'done' ? whyOfReading(texts, source.last, isThere) : null
   const name = visible(nameOf(source))
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">
-          <Icon name="globe" className="mt-0.5 size-5 shrink-0 text-accent" />
+          {isThere ? <SystemMark system={source.kind} /> : <Icon name="globe" className="mt-0.5 size-5 shrink-0 text-accent" />}
           <div className="min-w-0">
             <Heading id={`source-${source.id}`} tabIndex={-1} className="text-label-lg font-semibold wrap-anywhere">
               {isOpen ? (
@@ -56,9 +63,9 @@ export function SourceHead({ area, base, source, known, level: Heading, isOpen =
                 </Link>
               )}
             </Heading>
-            {name !== visible(site) && (
+            {name !== about && (
               <p className="text-label text-secondary wrap-anywhere">
-                <bdi>{visible(site)}</bdi>
+                <bdi>{about}</bdi>
               </p>
             )}
           </div>
@@ -94,12 +101,37 @@ export function SourceHead({ area, base, source, known, level: Heading, isOpen =
       {why !== null && (
         <Notice kind={source.last!.state === 'failed' ? 'bad' : 'info'}>
           <p>{why}</p>
-          {source.last!.state === 'failed' && source.documents > 0 && <p>{t('bases.sources.stays', { count: source.documents })}</p>}
+          {source.last!.state === 'failed' && source.documents > 0 && <p>{t(isThere ? 'bases.sources.stays.there' : 'bases.sources.stays', { count: source.documents })}</p>}
           {source.failures > 1 && <p>{t('bases.sources.failures', { count: source.failures })}</p>}
         </Notice>
       )}
-      {source.last?.isCut && !source.open && <Notice>{t('bases.sources.cut', { count: source.website.most })}</Notice>}
-      {isOpen && (
+      {source.last?.isCut && !source.open && <Notice>{isWebsite(source) ? t('bases.sources.cut', { count: source.website.most }) : t('bases.sources.cut.there')}</Notice>}
+      {isOpen && isThere && (
+        <p className="text-label text-secondary wrap-anywhere">
+          <bdi>{pathText(source.system.names)}</bdi> · {t('bases.sources.whoReads', { who: whoText(texts, source) })} · {repeatText(texts, source.repeats)}
+          {source.system.url !== null && (
+            <>
+              {' · '}
+              <a href={source.system.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                {t('bases.sources.original', { system: systemCalled(source.kind).title })}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {source.closed.length > 0 && (
+        <Notice title={t('bases.sources.closed', { count: source.closed.reduce((sum, { count }) => sum + count, 0) })} data-closed="">
+          <ul className={source.closed.length > 1 ? 'ms-4 list-disc' : ''}>
+            {source.closed.map((one) => (
+              <li key={one.why}>
+                {source.closed.length > 1 && `${one.count}: `}
+                {whyClosed(texts, one)}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {isOpen && isWebsite(source) && (
         <p className="text-label text-secondary wrap-anywhere">
           {[
             t('bases.sources.what', { pages: takenText(texts, source.website) || t('bases.sources.take.every'), depth: source.website.depth, most: new Intl.NumberFormat(language).format(source.website.most) }), repeatText(texts, source.repeats),
@@ -121,7 +153,7 @@ export function Counts({ area, base, source, isReport = false }: Pick<OfSource, 
   return (
     <div className="flex flex-wrap items-center gap-2 text-label">
       <Link to={to({ show: 'all' })} className="inline-flex min-h-6 items-center rounded-2xl border px-2.5 py-0.5 font-medium hover:bg-fill-hover pointer-coarse:min-h-11">
-        {t('bases.sources.pages', { count: source.documents })}
+        {t(isOfSystem(source) && !systemCalled(source.kind).isOfPages ? 'bases.sources.files.count' : 'bases.sources.pages', { count: source.documents })}
       </Link>
       {all.map(({ of, groups, count, tone }) => (
         <Link key={of} to={to(of === 'marked' ? { show: 'marked' } : { show: groups.join(',') })} className="inline-flex min-h-6 items-center rounded-2xl underline-offset-2 hover:underline pointer-coarse:min-h-11">
@@ -138,7 +170,7 @@ export function Counts({ area, base, source, isReport = false }: Pick<OfSource, 
   )
 }
 
-export function SourceCard(of: OfSource) {
+export function SourceCard(of: OfSource & { source: WebsiteSource }) {
   const { source } = of
   return (
     <li>
@@ -150,7 +182,7 @@ export function SourceCard(of: OfSource) {
   )
 }
 
-function SourceForm(of: OfSource) {
+function SourceForm(of: OfSource & { source: WebsiteSource }) {
   const { area, base, source, known } = of
   const texts = useTexts()
   const { t } = texts
@@ -187,7 +219,7 @@ function SourceForm(of: OfSource) {
     }
     if (changed === null) return
     void act.run(() => client('knowledge_bases.set_source', { params: { area: area.id, base: base.id, source: source.id }, body: { ...changed, seen: first.seen } }), {
-      isDone: ({ sources }) => sources.some((one) => one.id === source.id && changedSource(one, written) === null),
+      isDone: ({ sources }) => sources.some((one) => one.id === source.id && isWebsite(one) && changedSource(one, written) === null),
       said: t(readsAnew(changed) ? 'bases.sources.kept.reads' : 'bases.sources.kept'),
     })
   }
@@ -230,10 +262,13 @@ function SourceForm(of: OfSource) {
 
 const WAYS = ['stay', 'go'] as const
 
-function DeleteSource({ area, base, source, known }: OfSource) {
+export function DeleteSource({ area, base, source, known }: OfSource) {
   const { t } = useTexts()
-  const { client } = useConsole()
-  const [way, setWay] = useState<(typeof WAYS)[number]>('stay')
+  const { client, address } = useConsole()
+  // nobody would ask any more who may read them there, so they cannot stay
+  const isBound = source.system?.rights === 'there'
+  const usual = isBound ? 'go' : 'stay'
+  const [way, setWay] = useState<(typeof WAYS)[number]>(usual)
   return (
     <ReasonDialog
       label={t('bases.sources.delete')}
@@ -242,18 +277,27 @@ function DeleteSource({ area, base, source, known }: OfSource) {
       confirm={t('bases.sources.delete.go')}
       reasonLabel={null}
       isForm
-      onOpen={() => setWay('stay')}
+      onOpen={() => setWay(usual)}
       send={() => client('knowledge_bases.delete_source', { params: { area: area.id, base: base.id, source: source.id }, query: { documents: way } })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void known.refresh()}
       at={known.at}
       hasArrived={() => known.data !== undefined && sourceIn(known.data, source.id) === undefined}
       said={() => t('bases.sources.delete.said')}
-      onDone={() => void known.refresh()}
+      onDone={() => {
+        void known.refresh()
+        // on the page of the source alone there is nothing left
+        address.go(basePath(area.id, base.id, 'sources'))
+      }}
       goesAway
     >
       {source.documents === 0 ? (
         <p className="text-label">{t('bases.sources.delete.none')}</p>
+      ) : isBound ? (
+        <div className="space-y-2 text-label">
+          <p>{t('bases.sources.delete.bound', { count: source.documents, system: systemCalled(source.kind).title })}</p>
+          <p>{t(base.needsApproval && !base.may.approve ? 'bases.sources.delete.takeOut.waits' : 'bases.sources.delete.takeOut.more')}</p>
+        </div>
       ) : (
         <fieldset className="space-y-2 text-label">
           <legend className="mb-2">{t('bases.sources.delete.more', { count: source.documents })}</legend>

@@ -23,7 +23,7 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | --- | --- |
 | The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
 | **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
-| **Sources** | The [websites](#websites-as-a-source) that the base reads by itself: what they brought the last time, and what became of each page. Whoever may change documents reads them now or pauses them, and the owner says which ones there are |
+| **Sources** | The [websites](#websites-as-a-source) and the places in [SharePoint, Google Drive, Confluence and Notion](#document-systems-as-a-source) that the base reads by itself: what they brought the last time, and what became of each page or file. Whoever may change documents reads them now or pauses them. The owner says which websites there are, and an administrator which places |
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
 | **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
 | **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
@@ -160,6 +160,10 @@ A page that asks for a sign-in with a form cannot be read. An address in your ow
 | "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Ask its owner for pages that work without them, or bring the text by hand |
 | It takes long | A site with `Crawl-delay: 10` gives six pages in a minute. Nothing else is held up by that |
 | `state: stopped`, `changed` | Somebody has changed the settings of the source while it was read. The next reading has begun already |
+
+## Document systems as a source
+
+A base can read a site, a library or a folder of SharePoint, a shared drive of Google, a space of Confluence or a page of Notion in the same way: [document-systems.md](document-systems.md). Two things are different from a website. **Each document keeps the readers that it has there:** whoever may not open it in its system finds nothing of it here. And only an administrator of the area chooses the place, because the names of folders tell something already.
 
 ## Search in it from a package
 
@@ -375,7 +379,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
-| Websites of a base | 20, each with up to 10 first pages and 50 entries in `take` and in `leave` |
+| Sources of a base | 20. Of [document systems](document-systems.md#limits) each with up to 50,000 files, and of websites each with up to 10 first pages and 50 entries in `take` and in `leave` |
 | Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
 | A page of a website / a file behind a link | 5 MB / 50 MB |
 | One reading of a website | 24 hours |

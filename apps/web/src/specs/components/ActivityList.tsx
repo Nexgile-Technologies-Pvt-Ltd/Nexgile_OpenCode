@@ -305,6 +305,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.contract.created': 'specs.project.activity.contractCreated',
   'specs.contract.updated': 'specs.project.activity.contractUpdated',
   'specs.contract.deleted': 'specs.project.activity.contractDeleted',
+  'specs.contract.restored': 'specs.project.activity.contractRestored',
   // SGN-5: requests between projects, by key; what the other project did has no person
   'specs.project_request.sent': 'specs.project.activity.requestSent',
   'specs.project_request.edited': 'specs.project.activity.requestEdited',
@@ -422,6 +423,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.design_document.created': 'specs.project.activity.designDocCreated',
   'specs.design_document.updated': 'specs.project.activity.designDocUpdated',
   'specs.design_document.deleted': 'specs.project.activity.designDocDeleted',
+  'specs.design_document.restored': 'specs.project.activity.designDocRestored',
   'specs.design_document.export_path_changed': 'specs.project.activity.designDocPathChanged',
   // the release a document belongs to
   'specs.document.release_changed': 'specs.project.activity.documentReleaseChanged',

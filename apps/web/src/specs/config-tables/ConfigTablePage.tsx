@@ -9,7 +9,7 @@
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
 import { SPECS_LIST } from '../components/specs-styles'
-import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONFIG_TABLE_LIMITS, type ConfigTable, type ConfigTableDetail, type ConfigTableImport, type ConfigTableImported, type ConfigTableKind, type ConfigTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
@@ -17,6 +17,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -25,6 +26,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { useChoicesInAddress, useTyped } from '../hooks/useInAddress'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { configTablesPath, featurePath, sourcesToCheckPath } from '../paths'
@@ -36,6 +38,7 @@ import { JobPlan } from './JobPlan'
 import { CHANGE_KEYS, dayWords, hasColumn, importWords, rowName, tableName, tablesProblem, type Words } from './model'
 
 const L = CONFIG_TABLE_LIMITS
+const ALL_ROWS = { search: '' }
 
 interface PageProps {
   org: CurrentOrg
@@ -82,8 +85,9 @@ function Loader({ org, project, tableId, client }: PageProps) {
   const readFlags = useCallback<ReadFlags>((query) => client.call('specs.configTables.flags', { params: { orgId: org.orgId, projectId: project.id, tableId }, query }), [client, org.orgId, project.id, tableId])
   const onNewer = useCallback(() => void reload(true), [reload])
   const problem = state.status === 'error' ? tablesProblem(state.error) : null
-  if (problem?.gone) return <NotFoundPage />
   const detail = state.status === 'ready' ? state.value : null
+  useShownAs(detail?.table.name)
+  if (problem?.gone) return <NotFoundPage />
   const kind = detail?.table.kind ?? 'settings'
   return (
     <Frame org={org} project={project} title={detail ? <bdi className="wrap-anywhere">{detail.table.name}</bdi> : t('specs.configTables.title')}>
@@ -126,6 +130,8 @@ function Loader({ org, project, tableId, client }: PageProps) {
           onImported={(result) => {
             setImported(result)
             setOpen(null)
+            // the lists open on the new version as they do at first, and not on what was looked for in the old one
+            navigateShell(window.location.pathname, { replace: true })
             void reload(true)
           }}
           onStale={() => void reload(true)}
@@ -218,7 +224,9 @@ type Page = Pick<ConfigTableDetail, 'rows' | 'total'>
 function Rows({ detail, read, onNewer }: { detail: ConfigTableDetail; read(query: { search?: string; offset?: number }): Promise<ConfigTableDetail>; onNewer(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState('')
+  const [{ search: asked }, setAsked] = useChoicesInAddress(ALL_ROWS)
+  const [typed, setTyped] = useTyped(asked)
+  /** The words of the rows that are shown. */
   const [search, setSearch] = useState('')
   // the first page comes with the table, and again whenever the project changes
   const [found, setFound] = useState<Page | null>(null)
@@ -249,8 +257,17 @@ function Rows({ detail, read, onNewer }: { detail: ConfigTableDetail; read(query
   }
   const look = (event: FormEvent) => {
     event.preventDefault()
-    void load(typed.trim(), [])
+    if (typed.trim() === asked) void load(asked, [])
+    else setAsked({ search: typed.trim() })
   }
+  // the first rows come with the table; other words come from the field, a link, Back and Forward
+  const latest = useRef(load)
+  useEffect(() => { latest.current = load })
+  const isFirst = useRef(true)
+  useEffect(() => {
+    if (!isFirst.current || asked !== '') void latest.current(asked, [])
+    isFirst.current = false
+  }, [asked])
   return (
     <section aria-labelledby={`${id}-title`} aria-busy={busy} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-config-rows={rows.length}>
       <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.configTables.rowsOf.title')}</h2>

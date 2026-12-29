@@ -15,6 +15,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { AgentPrice } from './specs-agent-price.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 export const MEETING_LIMITS = {
@@ -157,6 +158,8 @@ export const MeetingPoints = z.strictObject({
   mayTake: z.boolean(),
   /** Not everybody of the project may open the file, and what is suggested from it is for all of them. */
   isRestricted: z.boolean(),
+  /** What reading it costs, in US dollars; null once somebody had it read, and for who cannot. */
+  price: AgentPrice.nullable(),
 })
 export type MeetingPoints = z.infer<typeof MeetingPoints>
 

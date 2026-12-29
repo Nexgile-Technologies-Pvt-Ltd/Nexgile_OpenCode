@@ -22,6 +22,9 @@ const DAY_MS = 24 * HOUR_MS
 /** A picture with more bars says nothing any more. */
 export const MOST_BARS = 400
 
+/** Of a run whose use counts for no cost centre. The id of one begins with a letter or a digit. */
+export const NO_CENTRE = '-'
+
 /** A text of one line that can be read. */
 export const Tag = z.string().trim().min(1).max(LONGEST_TAG).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 /** `2026-12-24`, a day of the area, or a moment in UTC such as `2026-12-24T09:00:00.000Z`. */
@@ -50,7 +53,7 @@ export const FINDER = {
   /** `person:` or `api:` with an id: whoever has started the run, or in whose name it works, with the runs that these have started. */
   who: z.string().regex(/^(?:person|api):/, 'is not a person such as person:… or a key such as api:…').transform((text) => ({ kind: text.slice(0, text.indexOf(':')) as 'person' | 'api', id: text.slice(text.indexOf(':') + 1) })).pipe(z.object({ kind: z.enum(['person', 'api']), id: Id })).optional(),
   startedBy: z.enum(STARTS).optional(),
-  /** The connection, `/` and the name of the model. */
+  /** The connection, `/` and the name of the model, or `*`: it has asked any of them. */
   model: z.string().min(1).max(500).optional(),
   /** The id of a read or an action. */
   tool: Id.optional(),
@@ -62,12 +65,14 @@ export const FINDER = {
   error: Id.optional(),
   /** Whoever has only a role that a package names sees no tags, so none of their runs has one. */
   tag: Tag.optional(),
+  /** The id of a cost centre that the use of the run counts for, or `-`: it has none. */
+  costCentre: Tag.optional(),
 } as const
 const Finder = z.object(FINDER)
 export type FinderQuery = z.output<typeof Finder>
 
 /** The fields that the list did not have before. */
-export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag'] as const).some((field) => query[field] !== undefined)
+export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre'] as const).some((field) => query[field] !== undefined)
 
 const isDay = (text: string): boolean => text.length === 10
 const dayStart = (day: string, timeZone: string): Date => {
@@ -92,11 +97,11 @@ export function timesOf({ last, from, to }: Pick<FinderQuery, 'last' | 'from' | 
 }
 
 /** The runs that a filter asks for, of those that the caller may see. */
-export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
+export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
   // of a tag they would learn that somebody has put it on their run
   const isHidden = tag !== undefined && !seesAllRuns(caller, area)
   return {
-    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, ...runsOf(caller, area),
+    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, ...runsOf(caller, area),
   }
 }
 

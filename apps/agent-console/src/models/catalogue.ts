@@ -61,7 +61,9 @@ export function amountIn(text: string): number | null {
 export type Fits = 'yes' | 'no' | 'open'
 type Wants = { asked: Asked; words: readonly string[]; most: number | null; least: number | null; agent: AgentToChooseFor | null; connections: ReadonlyMap<string, ConnectionOfCatalogue> }
 
-const kindOf = ({ writes }: ModelOfCatalogue): string => (writes === 'writes' ? '' : 'search')
+/** What stands apart from the models that write. */
+export const KINDS = ['search', 'pictures'] as const
+export const kindOf = ({ writes }: ModelOfCatalogue): string => (writes === 'writes' ? '' : writes === 'pictures' ? 'pictures' : 'search')
 const of = (known: boolean | null): Fits => (known === null ? 'open' : known ? 'yes' : 'no')
 
 function fits(one: ModelOfCatalogue, { asked, words, most, least, agent, connections }: Wants): Fits {
@@ -122,9 +124,9 @@ function sorted(by: SortBy, agent: AgentToChooseFor | null): (models: ModelOfCat
 }
 
 /** Why nobody can give it a role here. Null: they can. */
-export type WhyNot = 'not_allowed' | 'lacks' | 'search'
+export type WhyNot = 'not_allowed' | 'lacks' | 'search' | 'pictures'
 export const whyNot = ({ notAllowed, lacks, writes }: Pick<ModelOfCatalogue, 'notAllowed' | 'lacks' | 'writes'>): WhyNot | null =>
-  notAllowed ? 'not_allowed' : lacks.length > 0 ? 'lacks' : writes !== 'writes' ? 'search' : null
+  notAllowed ? 'not_allowed' : lacks.length > 0 ? 'lacks' : writes === 'pictures' ? 'pictures' : writes !== 'writes' ? 'search' : null
 
 /** In use, and its vendor switches it off soon or has done so. The next one first. */
 export const endingIn = ({ models }: Pick<Catalogue, 'models'>): ModelOfCatalogue[] =>

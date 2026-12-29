@@ -12,6 +12,11 @@ export const lineKey = ({ runtime, area }: Pick<StudioAreaLine, 'runtime' | 'are
 export const placeWords = (t: TFunction, { runtime, area }: { runtime: { name: string }; area: string | null }): string =>
   area === null ? written(runtime.name) : t('studio.allRuntimes.place', { runtime: written(runtime.name), area: written(area) })
 
+/** The Console adds up the cost of so many days at most; of a longer time it shows the months. */
+export const CONSOLE_DAYS = 90
+/** A page of an area in the Console of a Runtime: `https://agents.example.com/areas/finance/runs?state=waiting`. */
+export const consolePath = (console: string, area: string, page: string): string => `${console.replace(/\/+$/, '')}/areas/${encodeURIComponent(area)}/${page}`
+
 /** In a hundred. Null: nothing was done. */
 export const shareOf = (part: number, all: number): number | null => (all > 0 ? (part / all) * 100 : null)
 const SIGNED = { maximumFractionDigits: 1, signDisplay: 'exceptZero' } as const

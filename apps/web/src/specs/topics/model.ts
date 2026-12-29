@@ -32,7 +32,7 @@ export interface TopicRights {
   points: boolean
   /** The agent may be asked and may suggest. */
   agent: boolean
-  /** Questions can be put to people (SCP-6). */
+  /** Questions can be put to people (SCP-6). In a personal space nobody else is there to ask. */
   people: boolean
 }
 export type TopicAction = 'point' | 'people' | 'ask' | 'exclude' | 'include'

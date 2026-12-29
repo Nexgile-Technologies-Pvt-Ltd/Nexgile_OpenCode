@@ -4,14 +4,14 @@
  * strings. Pressing, the keys and the focus run in the browser (`e2e/specs/specs-differences-list.e2e.ts`).
  */
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
-import { DifferenceLine, DifferencesAtWork, type DifferenceChecks, type DifferenceChecksCost } from '@nexgile/platform-client'
+import { DifferenceLine, DifferenceOverviewQuery, DifferencesAtWork, type DifferenceChecks, type DifferenceChecksCost } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { ChecksOffer, monthOf } from '../ChecksOffer'
-import { ChoiceBar, chosenWords, type ChoiceBarProps } from '../ChoiceBar'
+import { ChoiceBar, chosenWords, itemsWords, type ChoiceBarProps } from '../ChoiceBar'
 import { JobCards } from '../JobCards'
 import { LineCards, type LineCardsProps } from '../LineCards'
-import { cardsOf, choiceOf, chosenAtStart, isChoosable, lineName, lineSays, listAddressOf, listSearchOf, MOST_TOGETHER, opinionOf, orderOf, pullsNote, withMore, type ListAddress } from '../list-model'
+import { cardsOf, choiceOf, chosenAtStart, chosenIn, isChoosable, lineName, lineSays, listAddressOf, listSearchOf, MOST_TOGETHER, NOTHING_CHOSEN, opinionOf, orderOf, pullsNote, withMore, type Chosen, type ListAddress } from '../list-model'
 import { becameOf, checkedParts, leftWords, momentWords } from '../list-words'
 import { ADAM, design, EDDIE, OLIVIA, requirement } from './fixtures'
 
@@ -37,18 +37,27 @@ test('the made-up lines are what the server answers', () => {
 })
 
 describe('the address', () => {
-  const plain: ListAddress = { show: 'waiting', by: 'kind', found: null }
+  const plain: ListAddress = { show: 'waiting', by: 'kind', found: null, q: '' }
 
   test('without anything it is what waits, by its kind; each choice comes back from what it wrote', () => {
     expect(listAddressOf('')).toEqual(plain)
     expect(listSearchOf(plain)).toBe('')
-    for (const show of ['mine', 'waiting', 'decided', 'gone', 'all'] as const) for (const by of ['kind', 'document', 'pull_request', 'person'] as const) for (const found of [null, '2026-12']) expect(listAddressOf(listSearchOf({ show, by, found }))).toEqual({ show, by, found })
+    for (const show of ['mine', 'waiting', 'decided', 'gone', 'all'] as const) for (const by of ['kind', 'document', 'pull_request', 'person'] as const) for (const found of [null, '2026-12']) expect(listAddressOf(listSearchOf({ show, by, found }))).toEqual({ show, by, found, q: '' })
+  })
+
+  test('a search stands in it with every sign as it was typed, without the space at its ends; not longer than the server takes', () => {
+    for (const q of ['basket', '#12', '100 % & more + less', 'saved-basket.ts', 'a=b?c#d', 'Größe 日本', '"<b>"']) expect(listAddressOf(listSearchOf({ ...plain, q }))).toEqual({ ...plain, q })
+    expect(listSearchOf({ ...plain, show: 'decided', q: 'basket' })).toBe('?show=decided&q=basket')
+    expect(listAddressOf('?q=%20%20basket%20').q).toBe('basket')
+    for (const none of ['?q=', '?q=%20%20', '?q']) expect(listAddressOf(none)).toEqual(plain)
+    expect(listAddressOf(`?q=${'x'.repeat(300)}`).q).toBe('x'.repeat(100))
+    expect(DifferenceOverviewQuery.parse({ q: listAddressOf(`?q=${'y'.repeat(99)}%20z`).q }).q).toBe('y'.repeat(99))
   })
 
   test('a month shows whatever became of them; anything that is no view, no group and no month is as if it was not there', () => {
-    expect(listAddressOf('?found=2026-12')).toEqual({ show: 'all', by: 'kind', found: '2026-12' })
+    expect(listAddressOf('?found=2026-12')).toEqual({ ...plain, show: 'all', found: '2026-12' })
     expect(listSearchOf({ show: 'all', by: 'kind', found: '2026-12' })).toBe('?found=2026-12')
-    expect(listAddressOf('?found=2026-12&show=waiting')).toEqual({ show: 'waiting', by: 'kind', found: '2026-12' })
+    expect(listAddressOf('?found=2026-12&show=waiting')).toEqual({ ...plain, found: '2026-12' })
     for (const search of ['?found=2026-13', '?found=2026-1', '?found=', '?show=x&by=y', '?found=2026-12-01', '?show=__proto__']) expect(listAddressOf(search)).toEqual(plain)
   })
 })
@@ -147,6 +156,30 @@ describe('several together', () => {
     expect(chosenAtStart(lines, NOT)).toEqual([])
     expect(chosenAtStart(lines, { changeDesigns: false, makeItems: true })).toEqual([])
     expect(chosenAtStart(Array.from({ length: 80 }, (_, i) => line(i + 1)), MAY)).toHaveLength(MOST_TOGETHER)
+  })
+
+  test('a search: what it hides stays chosen, what it shows for the first time is chosen as at the start, fifty at most; what comes meanwhile is not', () => {
+    const ids = (c: Chosen) => [...c.ids].map(Number)
+    const lines = [1, 2, 3].map((n) => line(n))
+    const opened = chosenIn(NOTHING_CHOSEN, { of: 'waiting', words: '', lines }, MAY, true)
+    expect(ids(opened)).toEqual([1, 2, 3])
+    // somebody takes 2 out; a search for it does not choose it again, and hides the others
+    const own: Chosen = { ...opened, ids: new Set(['1', '3']), anchor: '2' }
+    const searched = chosenIn(own, { of: 'waiting', words: 'two', lines: [lines[1]!] }, MAY, true)
+    expect([ids(searched), searched.anchor, choiceOf([lines[1]!], searched.ids, MAY).all]).toEqual([[1, 3], '2', []])
+    // 4 comes while they search, 5 while everything is shown: the first is seen when the search ends, the second is not chosen
+    const all = chosenIn(searched, { of: 'waiting', words: '', lines: [...lines, line(4)] }, MAY, true)
+    expect(ids(all)).toEqual([1, 3, 4])
+    expect(ids(chosenIn(all, { of: 'waiting', words: '', lines: [...lines, line(4), line(5)] }, MAY, true))).toEqual([1, 3, 4])
+    // opened with a search: the others follow when it is cleared, up to the most that one answer takes
+    const many = Array.from({ length: MOST_TOGETHER + 9 }, (_, i) => line(i + 1))
+    const few = chosenIn(NOTHING_CHOSEN, { of: 'waiting', words: 'x', lines: many.slice(-2) }, MAY, true)
+    expect(ids(few)).toHaveLength(2)
+    expect(ids(chosenIn(few, { of: 'waiting', words: '', lines: many }, MAY, true))).toHaveLength(MOST_TOGETHER)
+    // another view begins anew; in one of what does not wait nothing is chosen, nor for who may change nothing
+    expect(ids(chosenIn(own, { of: 'mine', words: '', lines }, MAY, true))).toEqual([1, 2, 3])
+    expect(ids(chosenIn(own, { of: 'decided', words: '', lines }, MAY, false))).toEqual([])
+    expect(ids(chosenIn(NOTHING_CHOSEN, { of: 'waiting', words: '', lines }, NOT, true))).toEqual([])
   })
 
   test('counts designs and requirements apart, without what went or cannot be chosen any more', () => {
@@ -251,6 +284,12 @@ describe('the bar', () => {
     expect(acts(html)).toEqual(['designs: Bring them up to date', 'items: Make items instead'])
     expect(textOf(html)).toContain('13 designs chosen')
     expect(textOf(html)).toContain('You read every change before it counts. About $1.20')
+  })
+
+  test('items for the code: where another document says the old thing too, its change is suggested, and that is said before', () => {
+    expect(itemsWords([line(1)], t)).toBe('The document stays as it is, and the code has to change. A bug holds what each side says, for whoever takes it up.')
+    const three = line(2, { sides: [...line(2).sides, { ...line(2).sides.find((s) => s.kind !== 'code')!, kind: 'requirement' as const }] })
+    expect(itemsWords([line(1), three], t)).toEndWith('for whoever takes it up. Where another document says the old thing too, the agent suggests the change in it.')
   })
 
   test('designs and requirements: two buttons with their numbers, the requirements apart with the reason', () => {

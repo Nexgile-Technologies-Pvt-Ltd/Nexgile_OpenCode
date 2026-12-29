@@ -1,0 +1,4 @@
+# what a build leaves behind
+target/
+bin/
+obj/

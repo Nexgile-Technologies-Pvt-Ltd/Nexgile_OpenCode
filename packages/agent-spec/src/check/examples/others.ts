@@ -90,6 +90,7 @@ const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The lette
 const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
 const ORDER = 'ontology/objects/order.yaml'
 const TURNOVER = 'ontology/numbers/turnover.yaml'
+const BY_REGION = 'ontology/examples/turnover-by-region.yaml'
 const KNOWN = 'known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n'
 const ROWS = `  rows:
     - { who: role:sales-de, where: region == "DE" }
@@ -815,6 +816,14 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'NUMBER_WITHOUT_ANSWER', name: 'nobody-said-a-right-answer', base: 'sales', at: { file: TURNOVER, path: '' },
     changes: [swap(TURNOVER, KNOWN, '')],
     repair: [swap(TURNOVER, 'also: [sales, revenue]\n', `also: [sales, revenue]\n${KNOWN}`)],
+  },
+  {
+    code: 'EXAMPLE_NOT_USED', name: 'nobody-may-group-by-the-region', base: 'sales', at: { file: BY_REGION, path: 'query' },
+    changes: [swap(ORDER, 'agents_may: [show, group]\n    examples: [DE, AT, CH, FR]', 'agents_may: [show]\n    examples: [DE, AT, CH, FR]')],
+  },
+  {
+    code: 'SAME_EXAMPLE', name: 'one-question-with-two-queries', base: 'sales', at: { file: BY_REGION, path: 'question' },
+    changes: [copy(BY_REGION, 'ontology/examples/turnover-by-region-2.yaml', ['id: turnover-by-region', 'id: turnover-by-region-2'], ["GROUP BY region ORDER BY turnover DESC", 'GROUP BY region'])],
   },
   {
     code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },

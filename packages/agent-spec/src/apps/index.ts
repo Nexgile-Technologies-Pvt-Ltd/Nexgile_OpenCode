@@ -32,6 +32,8 @@ export interface OwnFieldsFacts {
   of: { field: string } | { kind: string }
   input?: string
   output?: string
+  /** Nobody can list the kinds, so a person writes which one, such as the address of a list. */
+  byName?: true
   /** The action makes a new record: what the company needs in one is needed here. */
   isNew?: true
   /** The fields over there that other fields of the input fill, by the names of those. The system refuses one that comes twice. */

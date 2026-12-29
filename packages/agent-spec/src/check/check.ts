@@ -22,7 +22,7 @@ import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
-import { checkQuestions } from './questions.ts'
+import { checkExamples, checkQuestions } from './questions.ts'
 import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
 import { checkScores } from './scores.ts'
@@ -133,6 +133,8 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   unsent.check()
   unfilled.check()
   checkTimes(known, brokenOrders, add)
+  // what is wrong in a table or a number is said there, and not once more for each example that uses it
+  if (!findings.some(({ severity, file }) => severity === 'error' && file.startsWith('ontology/'))) checkExamples(known, add)
   between()
   checkTables(known, add)
   between()

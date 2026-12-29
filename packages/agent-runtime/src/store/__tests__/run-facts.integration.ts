@@ -215,6 +215,7 @@ interface Known {
   tools: string[]
   model: string
   tag: string | null
+  centre: string | null
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
 
@@ -236,7 +237,7 @@ describe('the numbers above a list', () => {
       const one: Known = {
         id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder', 'refund', 'reminder', 'chat:clerk']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
         state: pick(['queued', 'running', 'waiting', 'done', 'done', 'done', 'failed', 'canceled', 'overdue'] as const), error: null, cost: Math.floor(random() * 300) / 100, workedMs: random() < 0.05 ? null : Math.floor(random() * 30_000),
-        tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null,
+        tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null, centre: pick([null, '4711', '4712']),
       }
       if (one.state === 'failed' || one.state === 'overdue') one.error = one.state === 'overdue' ? 'overdue' : pick(['timeout', 'limit'])
       known.push(one)
@@ -256,7 +257,7 @@ describe('the numbers above a list', () => {
     }
     await owner.begin(async (sql) => {
       await sql`set local session_replication_role = replica`
-      for (const { id, workedMs } of known) await sql`update run_facts set worked_ms = ${workedMs}, working_since = null where run_id = ${id}`
+      for (const { id, workedMs, centre } of known) await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre} where run_id = ${id}`
     })
   }, 60_000)
 
@@ -277,7 +278,7 @@ describe('the numbers above a list', () => {
       .filter((run) =>
         (!own || own.has(run.id)) && (!whose || whose.has(run.id)) && (!finder.from || run.at >= finder.from) && (!finder.to || run.at < finder.to) &&
         (finder.workflow === undefined || run.workflow === finder.workflow) && (finder.releaseId === undefined || run.releaseId === finder.releaseId) && (!finder.states || finder.states.includes(run.state)) &&
-        (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || `house/${run.model}` === finder.model) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
+        (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || finder.model === store.ANY_MODEL || `house/${run.model}` === finder.model) && (finder.costCentre === undefined || run.centre === finder.costCentre) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
         (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
         (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
         (finder.agent === undefined || finder.agent === 'clerk') && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
@@ -317,7 +318,7 @@ describe('the numbers above a list', () => {
       from: new Date(night + hours * 3_600_000 - 14 * 3_600_000), to: new Date(night + 40 * 3_600_000),
       forPerson: maybe(() => pick(['ada', 'ben', 'nobody'])), workflow: maybe(() => pick(['refund', 'reminder'])), releaseId: maybe(() => pick([releases.one, releases.two])),
       states: maybe(() => pick<RunState[]>([['done'], ['failed', 'overdue'], ['queued', 'running', 'waiting', 'paused'], ['canceled']])), who: maybe(() => pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }])),
-      startedBy: maybe(() => pick(['person', 'api', 'schedule', 'event', 'workflow'] as const), 0.15), model: maybe(() => pick(['house/large', 'house/small'])), tool: maybe(() => pick(['list-invoices', 'pay', 'write'])), agent: maybe(() => pick(['clerk', 'clerk', 'other']), 0.1),
+      startedBy: maybe(() => pick(['person', 'api', 'schedule', 'event', 'workflow'] as const), 0.15), model: maybe(() => pick(['house/large', 'house/small', store.ANY_MODEL])), costCentre: maybe(() => pick([null, '4711', '4712', 'x']), 0.15), tool: maybe(() => pick(['list-invoices', 'pay', 'write'])), agent: maybe(() => pick(['clerk', 'clerk', 'other']), 0.1),
       longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15), onlyCases: maybe(() => true),
     }
     return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as RunFinder
@@ -365,7 +366,7 @@ describe('the numbers above a list', () => {
       expect(await store.sumRunUses(tx, {})).toEqual([])
       expect((await store.factsOfRuns(tx, ['r-007'])).size).toBe(0)
       expect(await store.oldestRunAt(tx, {})).toBeNull()
-      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], tags: [] })
+      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], tags: [] })
     })
   })
 
@@ -376,6 +377,7 @@ describe('the numbers above a list', () => {
     expect(sorted(choices.tools.map(({ name }) => name))).toEqual(sorted(own.flatMap(({ tools }) => tools)))
     expect(sorted(choices.errors)).toEqual(sorted(own.flatMap(({ error }) => error ?? [])))
     expect(sorted(choices.models)).toEqual(sorted(own.map(({ model }) => `house/${model}`)))
+    expect(sorted(choices.costCentres.map(String))).toEqual(sorted(own.map(({ centre }) => String(centre))))
     // whose run it was: a run of ada that ben has started names both, and no id of a run stands there
     expect(sorted(choices.startedBy.map(({ kind, id }) => `${kind} ${id}`))).toEqual(sorted(own.filter(({ startedBy }) => startedBy.kind !== 'workflow').map(({ startedBy }) => `${startedBy.kind} ${startedBy.id}`)))
     expect(await inFinance((tx) => store.listRunChoices(tx, { forPerson: 'nobody' }))).toMatchObject({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [] })

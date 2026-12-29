@@ -7,7 +7,7 @@ import { useShellPath } from '../../shell/router'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import type { SpecDocumentContext } from '../editor/registries'
 import { changedDocumentName } from './dock-model'
-import { withReviewFilters, type ReviewFilters } from './review-model'
+import { countedAsOne, withReviewFilters, type ReviewFilters } from './review-model'
 import { undoStackFor, type Decision, type UndoStack } from './undo-stack'
 
 const mine = new Set<string>()
@@ -42,7 +42,7 @@ export function useDecidedHere(ctx: OpenDocument, filters: ReviewFilters, t: Tra
       if (ids.length === 0) return
       const name = changedDocumentName({ specName: ctx.specTitle ?? null, title: ctx.title ?? '', kind: ctx.kind }, t)
       const part = { documentId: ctx.documentId, name, href: `${pathname}${withReviewFilters('', filters)}`, id: ids[0]!, count: ids.length }
-      stack.add({ orgId: ctx.orgId, projectId: ctx.projectId, chatId: filters.chat ?? filters.job, decision, parts: [part] }, at)
+      stack.add({ orgId: ctx.orgId, projectId: ctx.projectId, chatId: countedAsOne(filters), decision, parts: [part] }, at)
     },
   }
 }

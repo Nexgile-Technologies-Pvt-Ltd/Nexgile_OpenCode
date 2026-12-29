@@ -314,25 +314,48 @@ const stateSql = (tx: OrgTx, projectId: string, state: DifferenceFilter['state']
 const foundSql = (tx: OrgTx, found: { from: Date; to: Date }): Fragment => tx.fragment`(d.created_at >= ${found.from} and d.created_at < ${found.to} and d.ended_why is distinct from 'same'
   and exists (select 1 from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.found_by in ('automation', 'pull_request')))`
 
-/** A page of a project's differences, the newest first. `me`: whose `mine=true` asks for, the reader and the people they stand in for (SGN-8). */
-export async function listDifferences(tx: OrgTx, projectId: string, query: DifferenceFilter & { found?: { from: Date; to: Date } | undefined }, me: readonly string[]): Promise<{ rows: DifferenceRow[]; nextCursor: string | null }> {
+/** Words that all stand in a difference, and the repositories whose code the reader may open (null: all of them). */
+export interface DifferenceSearch {
+  words: string
+  repositories: ReadonlySet<string> | null
+}
+/** Only in what the reader sees of it: a side in another part of the project is in no row they read, and code that they may not open is left out here. */
+const saysSql = (tx: OrgTx, { words, repositories }: DifferenceSearch): Fragment => {
+  const likes = [...new Set(words.split(/\s+/).filter(Boolean))].map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
+  return tx.fragment`concat_ws(' ', d.question, '#' || d.number, (
+    select string_agg(concat_ws(' ', x.value, x.says, x.anchor, x.anchor_text, x.path, t.title, t.name, s.title), ' ') from drift_difference_places x
+      left join spec_documents t on t.org_id = x.org_id and t.id = x.document_id and t.deleted_at is null left join specs s on s.org_id = t.org_id and s.id = t.spec_id and s.deleted_at is null
+    where x.org_id = d.org_id and x.difference_id = d.id and (x.kind <> 'code' or ${repositories === null ? tx.fragment`true` : tx.fragment`x.repository_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...repositories] }}::jsonb) -> 'v') as v))`})
+  )) ilike all (${textArray(tx, likes)})`
+}
+
+interface ListFilter extends DifferenceFilter {
+  found?: { from: Date; to: Date } | undefined
+  search?: DifferenceSearch | undefined
+}
+
+/** A page of a project's differences, the newest first, and with a search how many there are of them. `me`: whose `mine=true` asks for, the reader and the people they stand in for (SGN-8). */
+export async function listDifferences(tx: OrgTx, projectId: string, query: ListFilter, me: readonly string[]): Promise<{ rows: DifferenceRow[]; nextCursor: string | null; matching: number | null }> {
   const after = decodeCursor(query.cursor)
   const mine = query.mine === 'true'
   const place = (which: Fragment) => tx.fragment`exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.difference_id = d.id and ${which})`
-  const rows = await tx.named('drift.differences.list')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId}
-      and ${after ? tx.fragment`(d.since, d.number) < (${after.since}::timestamptz, ${after.number}::int)` : tx.fragment`true`}
+  const isAsked = tx.fragment`d.org_id = ${tx.orgId} and d.project_id = ${projectId}
       and ${query.pullRequest === undefined ? tx.fragment`true` : tx.fragment`(d.pr_number = ${query.pullRequest} or exists (select 1 from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.pr_number = ${query.pullRequest}))`}
       and ${query.documentId === undefined ? tx.fragment`true` : place(tx.fragment`x.document_id = ${query.documentId}`)}
       and ${query.repositoryId === undefined ? tx.fragment`true` : place(tx.fragment`x.repository_id = ${query.repositoryId}`)}
       and ${query.found ? foundSql(tx, query.found) : tx.fragment`true`}
       and ${mine ? tx.fragment`${waitsForSql(tx, me)} and ${waitsSql(tx, projectId)}` : tx.fragment`true`}
       and ${mine && query.state === 'waiting' ? tx.fragment`true` : stateSql(tx, projectId, query.state)}
+      and ${query.search ? saysSql(tx, query.search) : tx.fragment`true`}`
+  const rows = await tx.named('drift.differences.list')<DifferenceRow>`
+    select ${COLUMNS(tx)} from drift_differences d
+    where ${isAsked} and ${after ? tx.fragment`(d.since, d.number) < (${after.since}::timestamptz, ${after.number}::int)` : tx.fragment`true`}
     order by d.since desc, d.number desc limit ${query.limit + 1}`
   const page = rows.slice(0, query.limit)
   const last = page[page.length - 1]
-  return { rows: page, nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null }
+  const isWhole = !after && rows.length <= query.limit
+  const [all] = query.search && !isWhole ? await tx.named('drift.differences.matching')<{ n: number }>`select count(*)::int as n from drift_differences d where ${isAsked}` : []
+  return { rows: page, nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null, matching: query.search ? (all?.n ?? rows.length) : null }
 }
 
 /** Which of these differences wait, and which of them for one of `me`. */

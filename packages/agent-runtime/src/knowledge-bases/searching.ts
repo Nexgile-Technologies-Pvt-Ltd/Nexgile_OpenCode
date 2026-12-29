@@ -11,9 +11,9 @@ import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Decimal } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, settingsProblem, type WithoutMeaning } from '../search/index.ts'
+import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type SearchAnswer, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
+  type AreaTx, type BaseDocumentRow, type BaseRow, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, settingsOutside } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -24,6 +24,7 @@ import { actorOf, madeByOf } from './of-version.ts'
 import { saidOfPart } from './known.ts'
 import { addressOfPart } from './part-address.ts'
 import { type Asker, NO_READER, readerOf, rightsOf } from './rights.ts'
+import { documentsIn, ONLY_HERE, type RightsThere, withoutDocuments } from './there.ts'
 import { settingsAnswer, settingsChanged } from './settings-version.ts'
 
 export interface HowItSearches {
@@ -90,6 +91,10 @@ export interface SearchedBase {
   notDrafted: NotDrafted | null
   /** The index of the company in which it was searched, and what that one could not do, in whole sentences. Null: in the database of the Runtime. */
   outside: { title: string; index: string; said: string[] } | null
+  /** The titles of sources of which nobody could say now who may read some of their documents. They are left out. */
+  notAsked: string[]
+  /** With `as`: the titles of sources whose documents are in it only when whoever asks may read them there, too. */
+  onlyOwn: string[]
   ms: number
 }
 
@@ -116,13 +121,15 @@ export interface BaseSearchingParts extends AskParts {
   modelsOf(areaId: string): { /** The model that makes the vectors. Null: there is none, and only words are compared. */ meaning: string | null; /** There is one that reads the best parts again. */ sorts: boolean; /** There is one that writes drafts. */ drafts: boolean }
   /** Which bases are searched in an index of the company. `search` knows it by itself. */
   outside?: Pick<OutsideOfBases, 'of'>
+  /** Who may read the documents that come from another system with their rights. Left out: there are none. */
+  there?: RightsThere
   /** There is something to read. */
   ring(): void
   /** Somebody wants the best parts read again from now on: the first question must not wait until the model that does it is in the memory. */
   wakeSorting?(areaId: string): void
 }
 
-const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, waiting: 0, sortedBy: null, notSorted: null, outside: null, ms: 0 }
+const NOTHING_FOUND = { mayNot: false, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], without: null, waiting: 0, sortedBy: null, notSorted: null, outside: null, notAsked: [], onlyOwn: [], ms: 0 }
 
 const MOST_WAITING = 1_000
 
@@ -202,8 +209,9 @@ export class BaseSearching {
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     // before a base had settings, a person who did not say how got both ways
     const by = own.by ?? (settings === null ? 'both' : undefined)
-    const { answer, draft, notDrafted, limit: given, by: way } = await fromOutside(askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) }))
-    if (!answer) return { ...nothing, version: edition, draft, notDrafted }
+    const { answer: found, draft, notDrafted, limit: given, by: way } = await fromOutside(askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) }))
+    if (!found) return { ...nothing, version: edition, draft, notDrafted }
+    const { answer, onlyOwn } = as === undefined || as === 'nobody' ? { answer: found, onlyOwn: [] } : await this.ownOnly(areaId, asker, id, found)
     const numbers = index ? [] : [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
     const times = numbers.length === 0 ? new Map<number, Date>() : await store.inArea(areaId, (tx) => versionTimes(tx, id, [...new Set(numbers)]), 'bases.found')
     const { underCount, without, sortedBy, notSorted, ms } = answer
@@ -213,7 +221,21 @@ export class BaseSearching {
       const one = shownFor(question, known?.marks ?? [], times)(part)
       return index ? { ...one, document: { ...one.document, version: '0', at: typeof part.of.about.changedAt === 'string' ? new Date(part.of.about.changedAt) : null } } : one
     }
-    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, waiting: way === 'words' || without !== null ? 0 : waiting, sortedBy, notSorted, draft, notDrafted, outside: index && { title: index.title, index: index.index, said: answer.said ?? [] }, ms: Math.round(ms) }
+    return { version: edition, mayNot: false, known: known?.id ?? null, parts: chosen.map(shown), more: answer.more || answer.parts.length > chosen.length, isHeld, under: answer.under.map(shown), underCount, least: (settings ?? EARLIER_SETTINGS).least, alike: answer.alike.map(shown), without, waiting: way === 'words' || without !== null ? 0 : waiting, sortedBy, notSorted, draft, notDrafted, outside: index && { title: index.title, index: index.index, said: answer.said ?? [] }, notAsked: answer.notAsked ?? [], onlyOwn, ms: Math.round(ms) }
+  }
+
+  /**
+   * Whoever searches as somebody else sees what that one finds here, but not what another system keeps from themselves. Nothing says whether something was left out: only that it is so.
+   */
+  private ownOnly(areaId: string, asker: Asker, id: string, answer: SearchAnswer): Promise<{ answer: SearchAnswer; onlyOwn: string[] }> {
+    const there = this.parts.there ?? ONLY_HERE
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const sources = await sourcesWithRights(tx, id)
+      if (sources.length === 0) return { answer, onlyOwn: [] }
+      const base = (await getBase(tx, id))!
+      const seen = withoutDocuments(answer, await hiddenThere(tx, base, documentsIn(answer), await there.namesOf(tx, base, readerOf(asker))))
+      return { answer: { ...seen, more: false, underCount: seen.under.length }, onlyOwn: sources.map(({ title }) => title) }
+    }, 'bases.only_own')
   }
 
   /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */

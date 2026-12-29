@@ -98,6 +98,8 @@ export interface CollabProviderOptions {
   /** Backoff bounds in ms (1 s to 30 s). */
   backoff?: { minMs: number; maxMs: number }
   now?: () => number
+  /** How long the browser may take to open the offline copy (`OFFLINE_COPY_OPENS_WITHIN_MS`). */
+  copyOpensWithinMs?: number
   /** The jitter's source (tests). */
   random?: () => number
 }
@@ -124,8 +126,10 @@ export interface CollabProvider {
   oldestUnsentAt(): number | null
   sendStale(): void
   discardStale(): void
-  /** Resolves once the offline copy is loaded (at once without one). */
+  /** Resolves once the offline copy is loaded (at once without one, and when the browser does not open it). */
   whenLoaded(): Promise<void>
+  /** Whether what is typed now is kept on this device, should the page close before the server has it. */
+  keepsCopy(): boolean
 }
 
 const OPEN = 1
@@ -139,6 +143,9 @@ const UNSENT_FROM = 'nexgile:unsentFrom'
  * PREFERRED_TRIM_SIZE), at most this often. */
 export const OFFLINE_MERGE_EVERY_MS = 10_000
 
+/** A browser that has not opened the offline copy by then never will: the document opens without one. */
+export const OFFLINE_COPY_OPENS_WITHIN_MS = 10_000
+
 export { backoffDelay }
 
 /** The IndexedDB database of one person's offline copy of a document. */
@@ -150,6 +157,30 @@ export function offlineDatabaseName(userId: string, documentId: string): string 
 interface DatabaseLister {
   databases(): Promise<{ name?: string }[]>
 }
+
+/** What an open database hears when a write was given up (no room), when it was deleted, and when the browser closed it. */
+const DATABASE_ENDS = ['abort', 'versionchange', 'close'] as const
+interface DatabaseEvents {
+  addEventListener(type: (typeof DATABASE_ENDS)[number], listener: () => void): void
+}
+
+/**
+ * y-indexeddb leaves the error of a database that does not open to nobody. In this one what waits for the database goes on waiting, and
+ * `opened` says the error.
+ */
+class OfflineCopy extends IndexeddbPersistence {
+  declare opened: IndexeddbPersistence['_db']
+}
+const waiting = new WeakMap<OfflineCopy, IndexeddbPersistence['_db']>()
+Object.defineProperty(OfflineCopy.prototype, '_db', {
+  get(this: OfflineCopy) {
+    return waiting.get(this)
+  },
+  set(this: OfflineCopy, db: IndexeddbPersistence['_db']) {
+    this.opened = db
+    waiting.set(this, db.catch(() => new Promise<never>(() => undefined)))
+  },
+})
 
 /** Deletes every offline copy of a person (the web app calls this on sign-out). */
 export async function clearOfflineCopies(userId: string): Promise<number> {
@@ -199,6 +230,9 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let awareness = new Awareness(doc)
   let persistence: IndexeddbPersistence | null = null
   let loaded: Promise<void> = Promise.resolve()
+  /** False without an offline copy, and once the browser refused to write into it (its disk or its share of it is full). */
+  let isCopyKept = false
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
   let status: CollabStatus = 'connecting'
   let socket: CollabSocket | null = null
   let access: 'write' | 'read' = 'read'
@@ -226,12 +260,19 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     opts.onStatus?.(s)
   }
 
-  /** The page may leave the document while its offline copy is still being read or written. The copy is closed then, which is no error. */
-  const unlessClosed = (copy: IndexeddbPersistence) => (error: unknown) => {
-    if (!copy._destroyed) throw error
+  /**
+   * The browser refused to write into the offline copy, or took it away: nothing more goes into it, and the page says so. A copy that
+   * was closed because the page left the document is no loss.
+   */
+  const loseCopy = (copy: IndexeddbPersistence) => {
+    if (copy._destroyed || persistence !== copy || !isCopyKept) return
+    isCopyKept = false
+    copy.doc.off('update', copy._storeUpdate)
+    opts.onStatus?.(status)
   }
   const inCopy = (use: (copy: IndexeddbPersistence) => Promise<unknown>) => {
-    if (persistence) void use(persistence).catch(unlessClosed(persistence))
+    const copy = persistence
+    if (copy) void use(copy).catch(() => loseCopy(copy))
   }
 
   const markUnsent = (update: Uint8Array) => {
@@ -254,7 +295,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let mergedAt = Number.NEGATIVE_INFINITY
   const mergeOfflineCopy = () => {
     const p = persistence
-    if (!p || p._dbsize < PREFERRED_TRIM_SIZE || now() - mergedAt < OFFLINE_MERGE_EVERY_MS) return
+    if (!p || !isCopyKept || p._dbsize < PREFERRED_TRIM_SIZE || now() - mergedAt < OFFLINE_MERGE_EVERY_MS) return
     mergedAt = now()
     try {
       void storeState(p, false).catch(() => undefined)
@@ -288,19 +329,46 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   const attach = (d: Y.Doc) => {
     d.on('update', onDocUpdate)
     awareness.on('update', onAwarenessUpdate)
-    if (opts.offline) {
-      persistence = new IndexeddbPersistence(offlineDatabaseName(opts.offline.userId, opts.documentId), d)
-      const p = persistence
-      loaded = p.whenSynced.then(async () => {
-        const at = (await p.get(OLDEST_UNSENT)) as number | undefined
-        if (typeof at === 'number') {
-          oldestUnsentAt = at
-          pending = Math.max(pending, 1)
+    if (opts.offline) openCopy(offlineDatabaseName(opts.offline.userId, opts.documentId), d)
+  }
+
+  /**
+   * Reads the offline copy, and keeps it from then on. y-indexeddb says nothing when the browser does not open its storage (a broken
+   * profile, a full disk, a policy; Safari sometimes answers nothing at all): the document opens without a copy then. One that is only
+   * slow stays where it is, for the next visit.
+   */
+  const openCopy = (name: string, d: Y.Doc) => {
+    const p = new OfflineCopy(name, d)
+    persistence = p
+    isCopyKept = true
+    const read = p.whenSynced.then(async () => {
+      const at = (await p.get(OLDEST_UNSENT)) as number | undefined
+      if (typeof at === 'number') {
+        oldestUnsentAt = at
+        pending = Math.max(pending, 1)
+      }
+      const from = await p.get(UNSENT_FROM)
+      if (typeof from === 'string') unsentFrom = new Map([...(JSON.parse(from) as [number, number][]), ...unsentFrom])
+    })
+    loaded = new Promise((resolve) => {
+      const goOnWithout = () => {
+        clearTimeout(copyTimer)
+        if (persistence === p && !destroyed) {
+          loseCopy(p)
+          persistence = null
+          void p.destroy()
         }
-        const from = await p.get(UNSENT_FROM)
-        if (typeof from === 'string') unsentFrom = new Map([...(JSON.parse(from) as [number, number][]), ...unsentFrom])
-      }).catch(unlessClosed(p))
-    }
+        resolve()
+      }
+      copyTimer = setTimeout(goOnWithout, opts.copyOpensWithinMs ?? OFFLINE_COPY_OPENS_WITHIN_MS)
+      read.then(() => {
+        clearTimeout(copyTimer)
+        resolve()
+      }, goOnWithout)
+      p.opened.then((db) => {
+        for (const end of DATABASE_ENDS) (db as unknown as DatabaseEvents).addEventListener(end, () => loseCopy(p))
+      }, goOnWithout)
+    })
   }
 
   const detach = (d: Y.Doc) => {
@@ -549,6 +617,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   Object.assign(provider, {
     destroy() {
       destroyed = true
+      clearTimeout(copyTimer)
       if (timer) clearTimeout(timer)
       timer = null
       closeSocket()
@@ -583,6 +652,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       })
     },
     whenLoaded: () => loaded,
+    keepsCopy: () => isCopyKept,
   })
 
   attach(doc)

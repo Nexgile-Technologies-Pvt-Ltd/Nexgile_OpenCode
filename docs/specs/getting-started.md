@@ -352,6 +352,7 @@ what it works on, at which step it is, since when, and what it waits for; press 
 - What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
   see five, and a button such as **7 more** opens the rest in its place.
 - What ended says its result: the pull request, the recording, the suggestions, or in one sentence why it stopped, with **Try again** if you may start it.
+  Work on a document that left nothing behind is no longer told once somebody began it anew, or once the document is approved.
 - The box follows by itself, without a reload.
 - **Your chats are yours.** An answer of the agent in a chat is in the box of the person who asked and in nobody else's, not even as a number.
   Somebody with access to a part of the project, and a guest, have no such box: runs belong to the whole project.
@@ -487,7 +488,8 @@ Three quiet ways stand below the field:
 - **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
 
 **More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
-at most. The address holds the chat, so a reload and a second tab show the same card.
+at most. The address holds the chat, so a reload and a second tab show the same card. When you leave without an answer to the card, it is
+there again the next time you open **New change**; **Say another change** under it gives you an empty field.
 
 Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
 change that. A commenter who opens the page reads who can give them the role Editor.
@@ -547,16 +549,19 @@ Each new document starts from the project's template of its kind. A project's Ow
 **Settings**, **Templates**, and an organisation's Owners and Admins set the ones new projects start with
 ([templates](templates.md)).
 
-## Rename, delete and restore a spec
+## Rename, delete and restore a spec or a document
 
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
-for everyone. For 30 days it is then listed under **Deleted specs**, at the end of the page **Requirements**, where you
+for everyone. For 30 days it is then listed under **Deleted specs and documents**, at the end of the page **Requirements**, where you
 land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
-Product, steering and system design documents have the same two buttons at the top of their page. A deleted document cannot be
-brought back. Features and skills are renamed and deleted on their own pages.
+Product, steering and system design documents have the same two buttons at the top of their page, and features and skills are
+renamed and deleted on their own pages, an [API contract](api-contracts.md) in its spec. A deleted one is in the same list, and **Restore** brings it back the same way. A feature stands in
+the tree where it was, with the sub-features below it that moved up, unless somebody put them elsewhere since. The name of a deleted
+document stays taken for the 30 days, so nothing new can be in its place; only the name of an API contract is free at once, and Restore says so
+when another one has it.
 
 ## Archive a project, and restore it
 

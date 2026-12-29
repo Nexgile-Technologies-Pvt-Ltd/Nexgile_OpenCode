@@ -43,6 +43,7 @@ import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
@@ -522,15 +523,11 @@ export function TestCasesView(props: TestCasesViewProps) {
   )
 }
 
-function readSearch(): string {
-  return typeof window === 'undefined' ? '' : window.location.search
-}
-
 const EMPTY_LIST: CasesList = { status: 'loading', items: [], next: null, total: 0, groups: [], allowed: [], problem: null, more: false }
 
 function CasesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [filters, setFilters] = useState<CaseFilters>(() => filtersOf(readSearch()))
+  const [filters, setFilters] = useInAddress(filtersOf, filtersSearch)
   const [list, setList] = useState<CasesList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
@@ -596,18 +593,9 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
 
   // the address follows the filters (no history entry); the search waits until typing settles
   useEffect(() => {
-    const url = `${window.location.pathname}${filtersSearch(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void load(filters), filters.q ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
   }, [filters, load])
-
-  // back and forward between two addresses of this list (a link from the requirements page, then another)
-  useEffect(() => {
-    const onPop = () => setFilters(filtersOf(readSearch()))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
 
   // somebody changed a case, or the agent made some beside the list: the same list again, as long as it was. A change of
   // ticked cases reads it itself, and the question before a delete keeps its number

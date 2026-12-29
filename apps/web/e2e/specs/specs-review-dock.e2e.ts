@@ -10,6 +10,8 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - In a document that is approved already the bar stays after the last change, with Undo; a button that goes with its press leaves the
+ *   focus to the bar, and to the text once the bar is closed.
  * - A click in another change shows it, and a double click there chooses the word under the mouse: the text waits for the second press.
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
@@ -606,6 +608,52 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect.poll(() => numbers(ana, merge), { timeout: 15_000 }).toEqual(same(1))
   await expect(accept(ana), 'open again: the editor decides').toBeVisible({ timeout: 15_000 })
   await agent.close()
+})
+
+test('QAL: the last change of an approved document rejected with the keyboard: the bar stays with Undo and the focus; closed, the focus is at the text', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DL')
+  const { merge } = shop.documents
+  const phaseOf = { orgId: team.orgId, specId: shop.specs.merge.id }
+  const { phases } = await clientOf(team).call('specs.approvals.get', { params: phaseOf })
+  await clientOf(team).call('specs.phases.approve', { params: { ...phaseOf, phase: 'requirements' }, body: { revision: phases.find((p) => p.phase === 'requirements')!.revision! } })
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change([{ document: merge, kind: 'insert', exact: 'Merging baskets of two customers.', text: ' Merging gift lists.' }])
+  await agent.close()
+  const owner = team.owner.page
+  await open(owner, team, shop, 'merge')
+  await expect(counter(owner)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  const allDecided = dock(owner).locator('[data-dock-all-decided]')
+  const reject = card(owner).locator('[data-change-decision="reject"]')
+
+  await reject.focus()
+  await owner.keyboard.press('Enter')
+  await expect(allDecided).toContainText('1 rejected', { timeout: 10_000 })
+  await expect(dock(owner)).toBeFocused()
+  await expect.poll(() => waitingIn(team, merge)).toEqual([])
+
+  // a decision by mistake is taken back from here, and the text stays approved
+  await undo(owner).focus()
+  await owner.keyboard.press('Enter')
+  await expect(counter(owner)).toHaveText('1 of 1 change', { timeout: 10_000 })
+  await expect(accept(owner)).toBeFocused()
+  await expect(owner.getByText('Approved').first()).toBeVisible()
+  await expect(dock(owner).locator('[data-dock-note]')).toBeVisible()
+  await dock(owner).locator('[data-dock-close-note]').focus()
+  await owner.keyboard.press('Enter')
+  await expect(dock(owner).locator('[data-dock-note]')).toHaveCount(0)
+  await expect(dock(owner), 'the note is gone, the focus is not').toBeFocused()
+
+  await reject.focus()
+  await owner.keyboard.press('Enter')
+  await expect(allDecided).toContainText('1 rejected', { timeout: 10_000 })
+  await dock(owner).locator('[data-dock-close]').focus()
+  await owner.keyboard.press('Enter')
+  await expect(dock(owner)).toHaveCount(0)
+  await expect(owner.locator('[data-frame-scroll]')).toBeFocused()
+  // it does not come back on its own, and a document that is opened again begins without it
+  await reloadShown(owner, team, owner.locator('[data-editor-ready="true"]'))
+  await expect(dock(owner)).toHaveCount(0)
 })
 
 test('LIV-5: one change, two on the same word, one over two criteria, a text that is edited and taken away under a change', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {

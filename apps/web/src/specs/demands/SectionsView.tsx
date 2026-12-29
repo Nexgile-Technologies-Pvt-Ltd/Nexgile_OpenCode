@@ -10,6 +10,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { ReadState } from '../feature-rules/useQuietRead'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import { AddDemandDialog } from './ListDialogs'
 import { demandsProblem, KIND_KEYS, sectionsShown, unnamedPlaces, type SectionFilter } from './model'
@@ -17,6 +18,7 @@ import { Quote, SELECT, type DemandsClient } from './parts'
 
 const FILTER_KEYS: Readonly<Record<SectionFilter, string>> = { all: 'specs.demands.section.all', unread: 'specs.demands.section.unread', gaps: 'specs.demands.section.gaps' }
 const FILTERS = ['all', 'unread', 'gaps'] as const satisfies readonly SectionFilter[]
+const ALL_SECTIONS = { sections: 'all' } as const
 
 export interface SectionsViewProps {
   client: DemandsClient
@@ -35,7 +37,7 @@ export interface SectionsViewProps {
 export function SectionsView({ client, orgId, projectId, list, sections, mayEdit, demandsHref, onRetry, onChanged }: SectionsViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [filter, setFilter] = useState<SectionFilter>('all')
+  const [{ sections: filter }, setFilter] = useChoicesInAddress<{ sections: SectionFilter }>(ALL_SECTIONS, { sections: FILTERS })
   const [open, setOpen] = useState<string | null>(null)
   if (sections.status === 'loading') return <SkeletonRows rows={4} label={t('specs.demands.loading')} />
   if (sections.status === 'error') return <SpecsProblemNotice problem={demandsProblem(sections.error)} onRetry={onRetry} />
@@ -47,7 +49,7 @@ export function SectionsView({ client, orgId, projectId, list, sections, mayEdit
     <div className="flex min-w-0 flex-col gap-3" data-demand-sections={sections.value.length}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.demands.section.show')}</label>
-        <select id={`${id}-filter`} className={SELECT} value={filter} onChange={(event) => setFilter(event.target.value as SectionFilter)} data-section-filter="">
+        <select id={`${id}-filter`} className={SELECT} value={filter} onChange={(event) => setFilter({ sections: event.target.value as SectionFilter })} data-section-filter="">
           {FILTERS.map((f) => <option key={f} value={f}>{t(FILTER_KEYS[f], { count: sectionsShown(sections.value, f).length })}</option>)}
         </select>
       </div>

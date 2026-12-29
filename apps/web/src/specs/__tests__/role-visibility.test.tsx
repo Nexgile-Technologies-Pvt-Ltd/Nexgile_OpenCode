@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { SPECS_ROLES, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { RoleHelp } from '../components/RoleSelect'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SpecsHomeView } from '../pages/SpecsHomePage'
+import { contentWords, SpecsHomeView } from '../pages/SpecsHomePage'
 import { SpecList } from '../pages/SpecsSection'
 import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
@@ -84,6 +84,8 @@ describe('what the pages show', () => {
     const html = render(<SpecsHomeView orgSlug="acme-dev" orgName="Acme Dev" mayCreate snapshot={ready(items)} now={now} onRetry={() => {}} />)
     expect(html.indexOf('data-project-row="NC"')).toBeLessThan(html.indexOf('data-project-row="OLD"'))
     expect(textOf(html)).toContain('12 specs')
+    // a project that was read from its code has features and no spec
+    expect(['0 specs', '1 feature', '4 features and 1 spec']).toEqual([[0, 0], [1, 0], [4, 1]].map(([featuresCount, specsCount]) => contentWords({ featuresCount: featuresCount!, specsCount: specsCount! }, en, 'en')))
     expect(textOf(html)).toContain('1 spec')
     expect(html).toContain('href="/o/acme-dev/specs/NC"')
     expect(html).toContain('data-projects-list="" data-ready=""')

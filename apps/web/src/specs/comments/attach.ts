@@ -10,6 +10,7 @@ import type { Editor } from '@tiptap/core'
 import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { showSpecSidePanel } from '../editor/registries'
 import { showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
@@ -23,6 +24,7 @@ export const COMMENTS_PANEL_ID = 'comments'
 /** Opens a thread in the Comments tab. `isByLink`: the link that led to the page names it. */
 export function openThread(store: CommentStore, id: string, isByLink = false): void {
   store.startNewThread(null)
+  if (store.notice() !== null) store.setNotice(null)
   store.select(id)
   showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink, isAtLine: true })
 }
@@ -44,7 +46,7 @@ export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLo
  * A page that opens at a thread goes there at once (`auto`): what is drawn into the text meanwhile (the tests of each
  * criterion) moves the place, and a scroll under way ends where the place was.
  */
-export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = 'smooth'): boolean {
+export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = slideThere()): boolean {
   const range = store.placed().get(id)
   if (!editor || editor.isDestroyed || !range) return false
   // its own highlight first: the text may stand in one long block (an API contract, DSI-1)
@@ -96,12 +98,16 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   const linked = threadOfSearch(search)
   let pending = linked
   let opened = false
-  const openLinked = () => {
+  const openLinked = (isReadSince = false) => {
     if (!pending || !store.loaded()) return
     const id = pending
     const thread = store.get(id)
     if (!thread) {
+      // the threads of before may lack a new one: only what was read since says that it is gone, or not for this person
+      if (!isReadSince || store.failed()) return
       pending = null
+      store.setNotice('specs.comments.linkGone')
+      showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
       return
     }
     if (!opened) {
@@ -111,16 +117,21 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
     if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id, 'auto')) pending = null
   }
-  const unsubscribe = store.subscribe(openLinked)
-  void store.refresh().then(openLinked)
+  const readLinked = () => {
+    openLinked()
+    void store.refresh().then(() => openLinked(true))
+  }
+  const unsubscribe = store.subscribe(() => openLinked())
+  readLinked()
   // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
   const stopJumps = onSearchJump((jump) => {
     if (jump.documentId !== options.documentId || !jump.threadId) return
     pending = jump.threadId
     opened = false
-    openLinked()
+    readLinked()
   })
   return () => {
+    pending = null
     stopJumps()
     unsubscribe()
     stopWatching()

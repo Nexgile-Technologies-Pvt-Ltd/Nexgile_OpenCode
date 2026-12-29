@@ -36,12 +36,14 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Re
 import { createPortal } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from '@/lib/host-toast'
 import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
 import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useShellHash } from '../../shell/router'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
@@ -54,6 +56,7 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useTellsRights } from '../hooks/use-own-rights'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
@@ -62,7 +65,7 @@ import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
 import { specPageExtensions } from './extensions'
 import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
-import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
+import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
@@ -271,6 +274,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // after the person has had the chance to copy them
   const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
   const holdReload = denied && unsent !== null
+  // without an offline copy they are on this page only
+  useUnsaved(!collab.keepsCopy && collab.pending > 0)
   const removed = collab.removedText !== removedDismissed ? collab.removedText : null
   const heldReload = useRef(false)
   useEffect(() => {
@@ -322,6 +327,21 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [chooseMode, mac, usable])
 
+  // Ctrl+S out of habit: the browser would offer to store the web page as a file, and somebody would think that it holds their work
+  const mayWrite = usable.some((one) => one !== 'viewing')
+  const savedKey = collab.status !== 'synced' ? null : collab.pending > 0 ? 'specs.editor.status.saving' : 'specs.editor.status.savesItself'
+  useEffect(() => {
+    if (!mayWrite) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isSaveShortcut(event, mac)) return
+      event.preventDefault()
+      // without a connection the line of the page says what becomes of the words
+      if (savedKey && !event.repeat) toast.info(t(savedKey), { id: 'document-saves-itself' })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mac, mayWrite, savedKey, t])
+
   const withheld = editingWithheldBecause(facts)
   const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason, usable.includes('suggesting')) : null
   // the notice of a record says it already
@@ -339,6 +359,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   // SGN-7: with a role on a part of the project, what the page adds from all of it is left out, as on a shared document
   const outside = shared || part
+  const alone = useOptionalCurrentOrg()?.personal === true
   const ctx: SpecDocumentContext = {
     orgId,
     projectId,
@@ -355,6 +376,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
+    ...(alone ? { alone: true } : {}),
     ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
     ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
@@ -430,6 +452,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       status={collab.status}
       reason={collab.readOnlyReason}
       pending={collab.pending}
+      keepsCopy={collab.keepsCopy}
       featureOff={featureOff}
       contentError={contentError}
       staleSince={collab.staleSince}
@@ -1070,7 +1093,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   }, [editor, synced])
 
   return (
-    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
+    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready} data-editor-reads={ctx.mode === 'viewing' || !ctx.allowed.includes('document.edit') ? '' : undefined}>
       <EditorContent editor={editor} lang={lang} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}

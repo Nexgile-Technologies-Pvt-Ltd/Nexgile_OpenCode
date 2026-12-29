@@ -34,7 +34,7 @@ describe('the row', () => {
     expect(html).toContain('data-writes="off"')
     expect(html.indexOf('data-writes')).toBeGreaterThan(html.indexOf('data-calculate'))
     expect(html.indexOf('data-calculate')).toBeGreaterThan(html.indexOf('data-field="tools"'))
-    expect(textOf(html)).toContain('Write a file Word, PDF, Excel, and PowerPoint')
+    expect(textOf(html)).toContain('Write a file Word, PDF, Excel, PowerPoint, and pictures')
     expect(html).not.toContain('data-more-field="write_files"')
     expect(html).not.toContain('aria-label="Which ones')
   })
@@ -65,7 +65,7 @@ describe('the row', () => {
   })
 })
 
-test('switched on, it writes the four kinds that the row names, and the package has no mistake; switched off, nothing of it is left', () => {
+test('switched on, it writes the kinds that the row names, a picture among them, and the package has no mistake; switched off, nothing of it is left', () => {
   const set: Array<Json | undefined> = []
   const turn = (value: Json | undefined) => {
     const Probe = () => {
@@ -77,6 +77,6 @@ test('switched on, it writes the four kinds that the row names, and the package 
   }
   turn(undefined)
   turn({ kinds: ['md'] })
-  expect(set).toEqual([{ kinds: ['docx', 'pdf', 'xlsx', 'pptx'] }, undefined])
+  expect(set).toEqual([{ kinds: ['docx', 'pdf', 'xlsx', 'pptx', 'picture'] }, undefined])
   expect(checkPackage(withFiles(set[0]!)).findings.filter(({ file }) => file === READER)).toEqual(checkPackage(refund).findings.filter(({ file }) => file === READER))
 })

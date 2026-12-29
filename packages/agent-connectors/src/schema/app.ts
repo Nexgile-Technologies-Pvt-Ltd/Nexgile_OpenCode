@@ -230,6 +230,7 @@ export const ActionDescriptionSchema = z
     unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
+    person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
     codes: CodesSchema.optional(),
@@ -272,16 +273,23 @@ const SenderTokenSchema = z
 export type AppSenderToken = z.infer<typeof SenderTokenSchema>
 
 const RenewSchema = z
-  .strictObject({ every: DurationSchema, request: RequestSchema })
-  .describe('The system tells it only when it was asked to, and only for a time. It is asked again as often as this. Without the settings that the request names, nobody asks.')
+  .strictObject({
+    every: DurationSchema,
+    request: RequestSchema.optional(),
+    code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that sees to it. It gets our address and the secret of the events in "told", so nobody writes the address down over there.').optional(),
+    when: PlaceSchema.describe('An event with something at this place is about the telling itself, such as that it ends soon. It is asked again at once then.').optional(),
+  })
+  .describe('The system tells it only when it was asked to, and only for a time. It is asked again as often as this. Without the settings that the request names, or without the secret that the function needs, nobody asks.')
 
 const EventSchema = z
   .strictObject({
     signature: SignatureSchema.optional(),
     token: SenderTokenSchema.optional(),
-    page: link.describe('Where somebody writes down the address that gets the events.'),
+    secret_in: PlaceSchema.describe('Nothing is signed: the event itself brings the secret that is only for events, at this place. In a list, each of them does.').optional(),
+    page: link.describe('Where somebody writes down the address that gets the events. Without it, the function in "renew" tells the system.').optional(),
+    question: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,49}$/).describe('Before the system sends anything, it asks the address with this name behind the "?", and wants the text of it back.').optional(),
     inside: PlaceSchema.describe('The event comes in a message of another service, at this place, as JSON in Base64.').optional(),
-    list: z.literal(true).describe('The body is a list of events, and what follows is about each of them.').optional(),
+    list: z.union([z.literal(true), PlaceSchema]).describe('The body is a list of events, or has one at this place, and what follows is about each of them.').optional(),
     is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it.').optional(),
     account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
     account_by: z.literal('name').describe('The event says it as people do, such as with the address of a mailbox, and not with the id of the account.').optional(),
@@ -290,8 +298,16 @@ const EventSchema = z
     renew: RenewSchema.optional(),
   })
   .superRefine((event, ctx) => {
-    if ((event.signature === undefined) === (event.token === undefined)) ctx.addIssue({ code: 'custom', message: 'Say how an event shows who sent it: with a "signature" or with a "token".' })
-    if (event.account_by !== undefined && event.account === undefined) ctx.addIssue({ code: 'custom', path: ['account_by'], message: 'Say in "account" where the event names it.' })
+    const say = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+    if ([event.signature, event.token, event.secret_in].filter((one) => one !== undefined).length !== 1) say([], 'Say how an event shows who sent it: with a "signature", with a "token", or with the secret in it ("secret_in"). One of the three.')
+    if (event.account_by !== undefined && event.account === undefined) say(['account_by'], 'Say in "account" where the event names it.')
+    const { renew } = event
+    if (renew && (renew.request === undefined) === (renew.code === undefined)) say(['renew'], 'It is asked with a "request" or with a function in "code": one of the two.')
+    if ((event.page === undefined) !== (renew?.code !== undefined)) say(['page'], 'Somebody writes our address down on a page of the system, or the function in "renew" tells it: one of the two.')
+    if (renew?.code !== undefined && event.secret_in === undefined && event.signature?.secret !== 'own') say(['renew', 'code'], 'The function tells the system a secret that is only for events: "secret_in", or a signature with "secret: own".')
+    // whoever holds the secret of one event has the one of all, so what stands in it starts nothing by itself
+    if (event.secret_in !== undefined && !event.tells_only) say(['secret_in'], 'Nobody has signed what stands in such an event, so it can only tell that something is new. Write "tells_only: true".')
+    if (renew?.when !== undefined && !event.tells_only) say(['renew', 'when'], 'Such an event holds no entry, so it needs "tells_only: true".')
   })
 export type AppEvent = z.infer<typeof EventSchema>
 
@@ -395,6 +411,14 @@ export const AppDescriptionSchema = z
       })
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
+    change_token: z
+      .strictObject({
+        header: HeaderNameSchema,
+        ask: line(100).describe('What this header says in the question for a token. It goes to the address of the change, with "/" behind it.'),
+        again: line(100).describe('What this header says in the refusal (403) of a change whose token holds no longer. Then nothing was changed, and it goes once more with a new one.'),
+      })
+      .describe('The system takes a change only with a token that it has given a moment before, and with the cookies of that answer (a guard against forged requests): { header: X-CSRF-Token, ask: Fetch, again: Required }.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
@@ -407,6 +431,7 @@ export const AppDescriptionSchema = z
         name: PlaceSchema,
         id: PlaceSchema,
         of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client.').optional(),
+        is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
       .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
     refusals: RefusalsSchema.optional(),
@@ -415,7 +440,9 @@ export const AppDescriptionSchema = z
         docs: link,
         right: NeededSchema,
         kinds: z.record(line(200), WordsSchema).describe('The kinds of records, by the name that the system has for them. Without it, the system says which there are.').optional(),
+        by_name: z.literal(true).describe('Nobody can list the kinds, because each is found only by its address, such as a list of SharePoint. So a person writes which one.').optional(),
       })
+      .refine(({ kinds, by_name: byName }) => kinds === undefined || byName === undefined, { error: 'Where the kinds are listed, nobody has to write one. Say "kinds" or "by_name".' })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
       .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
@@ -534,7 +561,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     requests(path, [start.ask, start.fields])
     if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { event, ask } = start
-    for (const [where, at] of [[['ask', 'request'], ask.request?.at], [['event', 'renew', 'request'], event?.renew?.request.at]] as const) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, ...where, 'at'], `"addresses" has no "${at}".`)
+    for (const [where, at] of [[['ask', 'request'], ask.request?.at], [['event', 'renew', 'request'], event?.renew?.request?.at]] as const) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, ...where, 'at'], `"addresses" has no "${at}".`)
     requests([...path, 'event', 'page'], event?.page)
     requests([...path, 'event', 'renew'], event?.renew, true)
     if (event?.signature?.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')
@@ -542,6 +569,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (event?.account !== undefined && event.account_by === undefined && app.sign_in.service_account) say([...path, 'event', 'account_by'], 'Somebody can sign in with a service account, which knows people by their names. Take a place that has the name, and write "account_by: name".')
     if (event?.token && !Object.hasOwn(app.settings ?? {}, event.token.email)) say([...path, 'event', 'token', 'email'], `"settings" has no field "${event.token.email}".`)
   }
+  if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]

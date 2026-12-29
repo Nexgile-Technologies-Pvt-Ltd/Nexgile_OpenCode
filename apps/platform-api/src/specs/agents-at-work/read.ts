@@ -337,7 +337,10 @@ interface JobRow extends Row {
   specName: string | null
 }
 
-/** What a person asked for on a document. A job of an automation is its run's. */
+/**
+ * What a person asked for on a document. A job of an automation is its run's. One that left nothing behind is told as long as somebody
+ * could try it again: not once the page is approved, nor when it was begun anew (QAL-1).
+ */
 async function documentJobs(q: Question): Promise<Found> {
   const { tx, projectId, reader, since } = q
   const rows = await tx.named('specs.agents_at_work.document_jobs')<JobRow>`
@@ -351,7 +354,10 @@ async function documentJobs(q: Question): Promise<Found> {
         left join spec_documents d on d.org_id = j.org_id and d.id = j.document_id
         left join specs s on s.org_id = j.org_id and s.id = coalesce(j.spec_id, d.spec_id)
         where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.source = 'person' and j.kind = any(${`{${AGENT_JOB_KINDS.join(',')}}`}::text[])
-          and (j.status in ('queued', 'dispatched', 'running') or j.finished_at >= ${since}) and d.deleted_at is null and s.deleted_at is null`,
+          and (j.status in ('queued', 'dispatched', 'running') or j.finished_at >= ${since}) and d.deleted_at is null and s.deleted_at is null
+          and (j.status in ('queued', 'dispatched', 'running', 'succeeded') or not (
+            s.workflow -> 'approvals' -> d.kind is not null
+            or exists (select 1 from agent_jobs n where n.org_id = j.org_id and n.project_id = j.project_id and n.document_id = j.document_id and n.kind = j.kind and n.source = 'person' and n.created_at > j.created_at)))`,
     )})
     select f.id, f.state, f.since, f.total, f.active, f.error_code as "errorCode", f.kind as job, f.status, f.suggestion_count as suggestions,
       f.document_id as "documentId", f.document_kind as "documentKind", f.document_name as "documentName", left(f.document_title, 200) as "documentTitle", f.spec_id as "specId", f.slug as "specSlug", left(f.spec_title, 200) as "specName"

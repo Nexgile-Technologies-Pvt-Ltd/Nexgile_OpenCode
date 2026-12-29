@@ -57,6 +57,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/checks-page.test.ts', keeps: 'what the page "Checks of your own" of the agents sends and asks a second administrator for is what the Runtime means' },
   { path: 'scripts/__tests__/http-service-page.test.ts', keeps: 'the page for a connection over HTTP has words and a place for every setting, and turns them into the same settings' },
   { path: 'scripts/__tests__/database-page.test.ts', keeps: 'the page "Add a database" has a card, words and a place for every system and setting that the Runtime can read, and turns them into the same settings' },
+  { path: 'scripts/__tests__/document-system-page.test.ts', keeps: 'the page "Connect documents" has words, steps and a place for every document system, way to sign in and setting that the Runtime can read, and asks for a second administrator exactly where the Runtime does' },
   { path: 'scripts/__tests__/sources-page.test.ts', keeps: 'what somebody may write about a website that a knowledge base reads, and why a page of it is not there, are the same on the page of the Console and in the Runtime' },
   { path: 'scripts/__tests__/knowledge-base-page.test.ts', keeps: 'who may do what with a knowledge base, and what a setting of its search may be, are the same on the pages of the Console and in the Runtime' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },

@@ -13,6 +13,7 @@ import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
+import { isSeenBy } from './source-readers.ts'
 import { cutName, deleteDocuments, takeShelf } from './search.ts'
 
 /** One condition of a base on the fields of its documents. Only those for which all conditions are true are found in it. */
@@ -457,6 +458,7 @@ export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, na
   return new Map(rows.map(({ name, fields, changedOn, about, ...said }) => [name, { ...said, about: about === null ? null : (JSON.parse(about) as SourceAbout), changedOn: changedOn === null ? null : new Date(changedOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
 }
 
+const FILES_AT_ONCE = 5_000
 /**
  * Its files belong to the base from now on. Null: one of the files is not there any more, or belongs to something else. No name twice. `known`: files
  * that belong to these documents already, because only what is said about them is different now.
@@ -464,11 +466,12 @@ export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, na
 export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items: readonly NewItem[], at: Date, known: ReadonlySet<string> = new Set()): Promise<number | null> {
   const sql = sqlOf(tx)
   const files = items.flatMap((item) => (item.what === 'put' && !known.has(item.file) ? [item.file] : []))
-  if (files.length > 0) {
+  // a source brings tens of thousands at once. `any` of an array is fast also while the database knows nothing of the table yet: joined with a list, 10,000 took it 14 seconds
+  for (let from = 0; from < files.length; from += FILES_AT_ONCE) {
+    const some = files.slice(from, from + FILES_AT_ONCE)
     const taken = await sql`
-      update files set base_id = ${base}, until = null
-      where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(files)}::text::jsonb)) and run_id is null and base_id is null and state in ('waiting', 'ready') returning id`
-    if (taken.length !== files.length) return null
+      update files set base_id = ${base}, until = null where area_id = ${tx.area} and id = any(${words(tx, some)}) and run_id is null and base_id is null and state in ('waiting', 'ready') returning id`
+    if (taken.length !== some.length) return null
   }
   const number = await beginChange(tx, base, madeBy, at)
   if (number === null) return null
@@ -699,12 +702,12 @@ export interface UnreadableRow {
 }
 
 /** The documents that nobody could read, by their names. */
-export async function listUnreadable(tx: AreaTx, { id, shelf, latest }: Pick<BaseRow, 'id' | 'shelf' | 'latest'>, { after = null, limit }: { after?: string | null; limit?: number } = {}): Promise<UnreadableRow[]> {
+export async function listUnreadable(tx: AreaTx, { id, shelf, latest }: Pick<BaseRow, 'id' | 'shelf' | 'latest'>, { after = null, limit, readerThere = null }: { after?: string | null; limit?: number; /** One that has the rights of another system only when this one may read it there. */ readerThere?: readonly string[] | null } = {}): Promise<UnreadableRow[]> {
   return all(await sqlOf(tx)<UnreadableRow>`
     select i.name, i.title, i.why, i.change, i.at, exists (select 1 from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.name = i.name and d.editions @> ${latest}::int) as "isThere"
     from (
       select distinct on (name) name, title, why, change, added_at as at from knowledge_items
-      where area_id = ${tx.area} and base_id = ${id} and state = 'unreadable' and (${after}::text is null or name > ${after}::text) order by name, change desc limit ${pageSize(limit, 200, 50)}) i
+      where area_id = ${tx.area} and base_id = ${id} and state = 'unreadable' and (${after}::text is null or name > ${after}::text) ${readerThere === null ? partOf(tx)`` : partOf(tx)`and ${isSeenBy(tx, partOf(tx)`readers`, readerThere)}`} order by name, change desc limit ${pageSize(limit, 200, 50)}) i
     order by i.name`)
 }
 

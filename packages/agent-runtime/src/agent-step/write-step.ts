@@ -24,6 +24,8 @@ import type { ToolOutcome } from './tool-step.ts'
 export interface StepWrites {
   /** In its own words. None: it only fills templates. */
   kinds: readonly WrittenKind[]
+  /** It may have pictures made, where the area has a model for that (`picture-step.ts`). */
+  pictures?: true
   templates: readonly StepTemplate[]
   /** How numbers and dates are written. */
   language?: string
@@ -43,7 +45,7 @@ export interface StepTemplate {
   free: readonly string[]
 }
 
-const MOST_NAME = 150
+export const MOST_NAME = 150
 /** What a model writes at once is held by the length of its answers first. */
 const MOST_TEXT = 500_000
 const MOST_COLUMNS = 100
@@ -123,15 +125,25 @@ const orOf = (kinds: readonly WrittenKind[]): string => kinds.map((kind) => NAME
 /** The names of its tools: `writes` for files in its own words. */
 export interface WritingTools {
   writes: string | null
+  /** The one that has pictures made, where the area has a model for it. */
+  draws?: string
   fills: ReadonlyArray<{ name: string; template: string }>
 }
 
+/** What the instructions say to an agent that has pictures made (`picture-step.ts`), one line for each. */
+const pictureRules = (tool: string): string[] => [
+  `- "${tool}" has another model draw a picture. Ask for one only when your task needs it, and never for a proof of something: nothing on it has happened. Numbers and names on a picture can be wrong, so what has to be right belongs into a text.`,
+  '- When the provider of that model refuses your words, say so in your answer. Do not try it with other words by yourself.',
+]
+
 /** What the instructions say to an agent that has these tools. */
-export function writingRules({ writes, fills }: WritingTools, isChat: boolean): string {
+export function writingRules({ writes, fills, draws }: WritingTools, isChat: boolean): string {
   const tools = [...(writes === null ? [] : [`"${writes}" writes one in your own words`]), ...fills.map(({ name, template }) => `"${name}" fills the template "${template}"`)]
+  const [drawn, about] = draws === undefined ? ['', []] : [` "${draws}" has a picture made.`, pictureRules(draws)]
   return [
-    `# Writing files\n\nYou can write files: ${tools.join(', ')}. A program makes the file. You say what stands in it.`,
+    tools.length > 0 ? `# Writing files\n\nYou can write files: ${tools.join(', ')}. A program makes the file. You say what stands in it.${drawn}` : `# Pictures\n\nYou can have pictures made.${drawn}`,
     [
+      ...about,
       `- Write a file only when your task needs one, and each one once. People get it with the case.${isChat ? ' The person sees it below your answer: name it there, and write no link.' : ''}`,
       `- To change a file, write it once more${fills.length === 0 ? ' with the same name' : writes === null ? '' : ', one in your own words with the same name'}. That is its next version, and the one before stays as it is.`,
       ...(fills.length === 0 ? [] : ['- A template has the words of the company, and a program puts its names, numbers and days in. Write only what its tool asks you for, and do not repeat there what the template says already.']),
@@ -250,7 +262,7 @@ export interface WroteFile extends Pick<FileRow, 'id' | 'name' | 'size'> {
 type Tried = { is: 'over'; files: WroteFile[]; problem: string | null; ms: number } | { is: 'stopped'; stopId: string } | { is: 'away'; message: string }
 
 /** So long a step waits for the program that looks for viruses, or for the one that makes a PDF, before its agent hears that they are away. */
-const LONGEST_AWAY_MS = 300_000
+export const LONGEST_AWAY_MS = 300_000
 
 export async function writeFile(call: WriteCall): Promise<Wrote> {
   const { ctx, key, until } = call
@@ -321,13 +333,13 @@ async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Pro
     const { id, name: called, type: mediaType, size, digest, lookedBy, version, template, madeFrom, told } = file
     await record.append({
       scope, eventKey: `file.written:${key}:${id}`, actor,
-      event: { type: 'file.written', v: 1, step: stepOf(call.step), file: id, name: called, mediaType, size, digest: digest!, lookedBy, version: version!, isNew, template, madeFrom },
+      event: { type: 'file.written', v: 2, step: stepOf(call.step), file: id, name: called, mediaType, size, digest: digest!, lookedBy, version: version!, isNew, template, madeFrom, drawn: null },
     })
     return { id, name: called, size, digest: digest!, version: version!, isNew, isTold: told === 'text' }
   }
 }
 
-const stepOf = (step: string): string => step.replace(/\/attempt-\d+$/, '')
+export const stepOf = (step: string): string => step.replace(/\/attempt-\d+$/, '')
 
 /** A PDF is made of a file of an Office program. */
 function ownKind({ as, template }: FileWanted): FileToWrite['as'] {
@@ -345,7 +357,7 @@ const lineOf = ({ id, name, size, version, isNew }: WroteFile): string =>
   `${name} (${sizeOf(size)}): version ${version}${isNew ? '' : ', which was there already and is the same'}. A tool that asks for a file takes it as ${id}.`
 
 const MB = 1024 * 1024
-const sizeOf = (bytes: number): string => (bytes < 1024 ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`)
+export const sizeOf = (bytes: number): string => (bytes < 1024 ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`)
 
 /** The folder of its programs with what the agent has written. A next version takes the place of the one before. `last`: the files that lie there, by their names. */
 export function withWritten(folder: readonly FolderFile[], files: readonly WroteFile[], last: Map<string, string>): FirstFolder {

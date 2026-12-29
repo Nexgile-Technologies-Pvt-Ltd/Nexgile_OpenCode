@@ -353,7 +353,7 @@ id), that project; without it, every project the person can view, in `organisati
 `query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`), with the
 filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
-`objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
+`objectId`, `projectKey`, `documentKind`, `specSlug`, `specTitle` and `headingPath` where they apply, `title`, `snippet` (`text`
 and the `marks` of the matched words), `anchor` (the block, the `route` or `component` of an API contract, the comment thread or the item key) and `url` (the whole
 address in the web app). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
@@ -1843,7 +1843,10 @@ asked three times, for at most 9 seconds together; then the difference is writte
 read later.
 
 Answers `difference` (`number`, `url`, `state`) and `is`: `new`, `known` (it is there already, with what somebody decided since) or
-`opened_again`. The same difference is never kept twice, in whatever words the question comes. An answer or a run writes down at most 20 new
+`opened_again`. The text adds the words of people that a passage comes from (a sentence of a meeting or of a document, up to 300
+characters for each place) when the `opinion` is not `text`: a decision that nobody has built yet looks like a mistake of the document to
+whoever read the code alone. When the agent looks again and thinks otherwise, it reports the same difference once more in the same run, and
+its last opinion counts while no person has answered. The same difference is never kept twice, in whatever words the question comes. An answer or a run writes down at most 20 new
 ones; known ones do not count. The others are counted, and the refusal says how many there are so far, for the agent to say it. In a run of an
 automation the tool has the setting of `comment_on_document` until the automation names it. Needs `document.comment` on every document it
 names, and a repository that is read for the person. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`,
@@ -1995,8 +1998,8 @@ deeper than 5 levels), `feature_disabled` (the kill switch `specs.knowledge_fold
 
 Write, Ask the agent turns only (AGT-2.2). Proposes deleting exactly one of `spec`, `document` (a product, steering or
 system design document), `item`, or `comment` (a comment the person's chat agent made, from `list_document_comments`),
-in the chat's project. The person confirms in a dialog naming the item before anything is deleted: a spec can be
-restored for 30 days, a document is removed for good after 30 days, a work item is deleted for good (refused while
+in the chat's project. The person confirms in a dialog naming the item before anything is deleted: a spec or a
+document can be restored for 30 days, a work item is deleted for good (refused while
 pull requests or links are linked), a comment becomes "Comment deleted". Needs the right to delete it (a spec, a
 document or a work item: a project Admin or Owner; a comment: its author, while they may comment there). Errors:
 `forbidden`, `not_found`, `limit_reached`, `request_id_reused`.
@@ -2925,6 +2928,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1955):** a result of `search_specs` that is of a spec has `specTitle`, what people call the spec, beside its `specSlug`.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,

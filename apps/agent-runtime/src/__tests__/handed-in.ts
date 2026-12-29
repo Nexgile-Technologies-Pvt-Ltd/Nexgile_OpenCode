@@ -2,12 +2,14 @@
 import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileRow, getFile, getRelease, getRun } from '@nexgile/agent-runtime/store'
 import { type FileToWrite, StoredWrittenFiles } from '@nexgile/agent-runtime/written-files'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { eventOfFile } from '@nexgile/agent-runtime/files'
+import { DOTS, madeUpDrawing, markPicture, type PictureSize } from '@nexgile/agent-runtime/pictures'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import type { TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
-import { addEvents } from './recorded-run.ts'
+import { addEvents, scopeOf } from './recorded-run.ts'
 
 /** A program that nobody has a key for. */
 const SOMEBODY: TestCaller = { id: 'key-of-somebody', headers: { authorization: '' } }
@@ -83,6 +85,33 @@ export async function writeIn(program: Program, run: string, content: string, { 
   const printed = await writer.print(by, { file: written.file, bytes: written.bytes, isTrial: false })
   if (printed.kind === 'refused') throw new Error(printed.message)
   return printed.file
+}
+
+export interface Drawing {
+  name: string
+  /** What the model was told to draw. */
+  words: string
+  size?: PictureSize
+  /** Of several, each has its number behind its name. */
+  number?: number
+  agent?: string
+  model?: string
+}
+
+/** A model has made these pictures for an agent of this run, and the record says with which words, as after the tool of the agent (FIL-6). */
+export async function drawIn(program: Program, run: string, area: string, { name, words, size = 'wide', number = 1, agent = 'illustrator', model = 'made-up-image-1' }: Drawing): Promise<FileRow[]> {
+  const { store, files, clock, settings } = program.runtime
+  const caseId = (await store.inArea(area, (tx) => getRun(tx, run), 'test'))!.caseId
+  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: files.printer, countPages: (bytes) => files.shower.count(bytes, 'pdf') })
+  const by = { scope: { areaId: area, runId: run, caseId, releaseDigest: 'none' }, by: { kind: 'agent' as const, id: agent }, step: 'draw', requestKey: `draw/${Bun.randomUUIDv7()}` }
+  const pictures = Array.from({ length: number }, (_, index) => markPicture(madeUpDrawing(DOTS[size].width, DOTS[size].height, `${words}\n${index}`), model)!)
+  const kept = await writer.keepPictures(by, { name, pictures, wanted: number, by: { connection: 'drawing', model } })
+  if (kept.kind === 'refused') throw new Error(kept.message)
+  await addEvents(program, await scopeOf(program, run, area), kept.files.map(({ file }) => {
+    const event = eventOfFile(file) as Extract<RunEvent, { type: 'file.written'; v: 2 }>
+    return { ...event, drawn: { ...event.drawn!, words } }
+  }))
+  return kept.files.map(({ file }) => file)
 }
 
 /** `[640.00?] | EUR`: a bar begins a new cell, and a question mark says that a word is not sure. Every word has a place of its own. */

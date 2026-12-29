@@ -16,10 +16,11 @@ const WORDS: Readonly<Record<Line['question'], { yes: TextKey; no: TextKey; not_
   stream: { yes: 'models.can.stream', no: 'models.can.stream.no', not_tested: 'models.can.stream.open' },
   picture: { yes: 'models.can.picture', no: 'models.can.picture.no', not_tested: 'models.can.picture.open' },
   vectors: { yes: 'models.can.vectors', no: 'models.can.vectors.no', not_tested: 'models.can.vectors.open' },
+  pictures: { yes: 'models.can.pictures', no: 'models.can.pictures.no', not_tested: 'models.can.pictures.open' },
   sorts: { yes: 'models.can.sorts', no: 'models.can.sorts.no', not_tested: 'models.can.sorts.open' },
 }
 /** Without these a model cannot do its work at all; the others are missing only to some agents. */
-const NEEDED: readonly Line['question'][] = ['answers', 'tool', 'vectors', 'sorts']
+const NEEDED: readonly Line['question'][] = ['answers', 'tool', 'vectors', 'sorts', 'pictures']
 const toneOf = ({ question, state }: Line): Tone => (state === 'yes' ? 'good' : state === 'not_tested' ? 'plain' : NEEDED.includes(question) ? 'bad' : 'waiting')
 
 export function TestLines({ test, timeZone }: { test: Test; timeZone: string }) {

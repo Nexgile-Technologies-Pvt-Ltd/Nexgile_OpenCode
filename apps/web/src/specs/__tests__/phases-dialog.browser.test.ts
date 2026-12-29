@@ -30,7 +30,10 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
       await page.keyboard.type('Sprint 3')
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => (window as unknown as PhasesPage).changes.length > 1)
-      expect(await changes(page)).toEqual([{ startDate: '2027-01-11' }, { name: 'Sprint 3' }])
+      expect(await changes(page)).toEqual([
+        { startDate: '2027-01-11', was: { startDate: '2027-01-10' } },
+        { name: 'Sprint 3', was: { name: 'Sprint 2' } },
+      ])
       await isUnlocked(page)
       expect([await start.inputValue(), await name.inputValue()]).toEqual(['2027-01-11', 'Sprint 3'])
     })
@@ -49,7 +52,7 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
       await page.locator('[data-phase-start="three"]').fill('2027-02-01')
       await press('[data-phase-up="three"]')
       await page.waitForFunction(() => (window as unknown as PhasesPage).changes.length > 1, undefined, { timeout: 5_000 })
-      expect(await changes(page)).toEqual([{ startDate: '2027-02-01' }, { position: 1 }])
+      expect(await changes(page)).toEqual([{ startDate: '2027-02-01', was: { startDate: null } }, { position: 1 }])
       await isUnlocked(page)
       await page.locator('[data-phase-target="two"]').fill('2027-01-24')
       await press('[data-phase-delete="two"]')
@@ -75,12 +78,89 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
       await page.evaluate(() => {
         const it = window as unknown as PhasesPage
         it.slowReads = [700, 20]
-        it.colleague('one', 'Old')
-        it.colleague('one', 'New')
+        it.colleague('one', { name: 'Old' })
+        it.colleague('one', { name: 'New' })
       })
       await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[data-phase-name="one"]')!.value === 'New')
       await page.waitForTimeout(1_000)
       expect(await name.inputValue()).toBe('New')
+    })
+  }, 60_000)
+
+  test('two changes of one field, one right after the other, are of the same person: nobody is asked', async () => {
+    await fixture.open(async (page) => {
+      const name = page.locator('[data-phase-name="two"]')
+      await name.fill('Till')
+      await name.press('Enter')
+      await name.fill('Tills')
+      await name.press('Enter')
+      await page.waitForFunction(() => (window as unknown as PhasesPage).changes.length > 1)
+      await isUnlocked(page)
+      expect(await changes(page)).toEqual([
+        { name: 'Till', was: { name: 'Sprint 2' } },
+        { name: 'Tills', was: { name: 'Till' } },
+      ])
+      expect(await name.inputValue()).toBe('Tills')
+      expect(await page.locator('[data-saved-meanwhile]').count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('a name that a colleague changed first is said, and Enter puts the typed one in its place; a day too', async () => {
+    await fixture.open(async (page) => {
+      const told = page.locator('[data-phase-row="two"] [data-saved-meanwhile]')
+      for (const [field, theirs, mine, says] of [
+        ['name', 'Payment', 'Till', 'Payment'],
+        ['start', '2027-01-12', '2027-01-15', 'Jan 12, 2027'],
+      ] as const) {
+        const input = page.locator(`[data-phase-${field}="two"]`)
+        await input.fill(mine)
+        await page.evaluate(([at, to]) => (window as unknown as PhasesPage).colleague('two', at === 'name' ? { name: to } : { startDate: to }, false), [field, theirs])
+        await input.press('Enter')
+        await told.waitFor()
+        expect(await told.innerText()).toContain(says)
+        expect(await input.inputValue()).toBe(mine)
+        await isUnlocked(page)
+        await input.press('Enter')
+        await told.waitFor({ state: 'detached' })
+      }
+      await isUnlocked(page)
+      expect(await page.evaluate(() => (window as unknown as PhasesPage).stored()[1])).toMatchObject({ name: 'Till', startDate: '2027-01-15' })
+    })
+  }, 60_000)
+
+  test('a note keeps the lines of both, also when the page has not heard of the other one', async () => {
+    for (const isHeard of [true, false]) {
+      await fixture.open(async (page) => {
+        const note = page.locator('[data-phase-note="two"]')
+        await note.fill('The bank first\nThen the till')
+        await page.evaluate((heard) => (window as unknown as PhasesPage).colleague('two', { note: 'The bank first\nNot before February' }, heard), isHeard)
+        await page.waitForTimeout(500)
+        expect(await note.inputValue()).toBe('The bank first\nThen the till')
+        await note.blur()
+        await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('[data-phase-note="two"]')!.value.includes('February'))
+        expect(await note.inputValue()).toBe('The bank first\nNot before February\nThen the till')
+        expect(await page.evaluate(() => (window as unknown as PhasesPage).stored()[1]!.note)).toBe('The bank first\nNot before February\nThen the till')
+        expect(await page.locator('[role="alert"]').count()).toBe(0)
+      })
+    }
+  }, 60_000)
+
+  test('the words of a note whose phase a colleague deletes are there to copy; a note that is stored is not lost', async () => {
+    await fixture.open(async (page) => {
+      const note = page.locator('[data-phase-note="three"]')
+      await note.fill('Ask the bank')
+      await note.blur()
+      await page.waitForFunction(() => (window as unknown as PhasesPage).changes.length > 0)
+      await isUnlocked(page)
+      await page.locator('[data-phase-note="two"]').fill('The bank first, and then the shops')
+      await page.evaluate(() => {
+        ;(window as unknown as PhasesPage).colleague('three', null)
+        ;(window as unknown as PhasesPage).colleague('two', null)
+      })
+      await page.locator('[data-phase-lost="two"]').waitFor()
+      expect(await page.locator('[data-phase-lost]').count()).toBe(1)
+      expect(await page.locator('[data-phase-lost="two"]').innerText()).toContain('Sprint 2')
+      expect(await page.locator('[data-phase-lost="two"] [data-kept-words]').innerText()).toBe('The bank first, and then the shops')
     })
   }, 60_000)
 })

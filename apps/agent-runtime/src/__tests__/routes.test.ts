@@ -95,8 +95,8 @@ describe('the description of the API', () => {
     const statuses = (method: string, path: string) => Object.keys(paths[path]![method]!.responses)
     expect(statuses('get', '/sign-in')).toEqual(['302', '400', '403', '500', '503'])
     expect(statuses('get', '/connect')).toEqual(['200', '302', '400', '404', '500', '503'])
-    // 202 alone: the event is written down, and its work begins later
-    expect(statuses('post', '/api/v1/events/{address}').filter((status) => status.startsWith('2'))).toEqual(['202'])
+    // the event is written down, and its work begins later. 200 for a system that counts everything else as a failure
+    expect(statuses('post', '/api/v1/events/{address}').filter((status) => status.startsWith('2'))).toEqual(['200', '202'])
     expect(statuses('get', '/api/v1/areas/{area}/approvals/{approval}/now')).toContain('409')
   })
 

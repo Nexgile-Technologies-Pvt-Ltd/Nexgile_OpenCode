@@ -32,23 +32,37 @@ export async function startSystems(): Promise<TrialSystems> {
   let worlds: Array<{ close(): void }> = []
   const worldWith = <T extends { close(): void }>(world: T): T => (worlds.push(world), world)
 
-  const ofBusiness = (system: 'ledgerly' | 'servicely', begins: WantedSystem['begins']): { url: string; test: object } => {
-    const url = worldWith(business.openWorld(begins === null ? {} : { [system]: begins })).urls[system]
-    return { url, test: { worlds: `${business.url}/_dev/worlds`, system } }
+  /**
+   * A system with the data that the examples of a package bring. Somebody wrote those for a test, where nobody asks whether this system could hold them: it may lack a field that they have.
+   * Then it begins with its own data, because a release is worth trying without them too.
+   */
+  const beginWith = <T extends { close(): void }>(open: (start: Record<string, unknown>) => T, system: string, begins: WantedSystem['begins']): { world: T; ownData: boolean } => {
+    if (begins !== null) {
+      try {
+        return { world: worldWith(open({ [system]: begins })), ownData: false }
+      } catch {
+        // what is wrong with it says the test of the package, and nothing was opened
+      }
+    }
+    return { world: worldWith(open({})), ownData: begins !== null }
   }
-  const one = async ({ name, system, begins }: WantedSystem): Promise<{ name: string; connection: object; secret: string }> => {
+  const ofBusiness = (system: 'ledgerly' | 'servicely', begins: WantedSystem['begins']): { url: string; test: object; ownData: boolean } => {
+    const { world, ownData } = beginWith((start) => business.openWorld(start), system, begins)
+    return { url: world.urls[system], test: { worlds: `${business.url}/_dev/worlds`, system }, ownData }
+  }
+  const one = async ({ name, system, begins }: WantedSystem): Promise<{ name: string; connection: object; secret: string; ownData: boolean }> => {
     if (system === 'ledgerly') {
-      const { url, test } = ofBusiness('ledgerly', begins)
-      return { name, connection: { kind: 'http', settings: { url, sign_in: { header: 'X-Api-Key' } }, test }, secret: DEV_LEDGERLY.apiKeys.clerk }
+      const { url, test, ownData } = ofBusiness('ledgerly', begins)
+      return { name, connection: { kind: 'http', settings: { url, sign_in: { header: 'X-Api-Key' } }, test }, secret: DEV_LEDGERLY.apiKeys.clerk, ownData }
     }
     if (system === 'servicenow') {
-      const { url, test } = ofBusiness('servicely', begins)
-      return { name, connection: { kind: 'servicenow', settings: { url, sign_in: { basic: { user: DESK_USER } } }, test }, secret: DEV_SERVICELY.users[DESK_USER].password }
+      const { url, test, ownData } = ofBusiness('servicely', begins)
+      return { name, connection: { kind: 'servicenow', settings: { url, sign_in: { basic: { user: DESK_USER } } }, test }, secret: DEV_SERVICELY.users[DESK_USER].password, ownData }
     }
-    apps ??= await startFakeApps({ port: 0 })
+    const all = (apps ??= await startFakeApps({ port: 0 }))
     const { settings, secret } = APPS[system]
-    const { url } = worldWith(apps.openWorld(begins === null ? {} : { [system]: begins }))
-    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: url }, test: true }, secret }
+    const { world, ownData } = beginWith((start) => all.openWorld(start), system, begins)
+    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: world.url }, test: true }, secret, ownData }
   }
   return {
     async connect(wanted) {

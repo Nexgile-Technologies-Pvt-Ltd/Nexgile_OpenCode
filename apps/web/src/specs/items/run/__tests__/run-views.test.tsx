@@ -106,13 +106,21 @@ describe('the box in the item', () => {
     expect(box(cloudRun({ errorCode: 'a_code_of_next_year' }))).not.toContain('data-run-tries-again')
   })
 
+  test('Try now is there for who may, while it waits; not with a server that does not know it', () => {
+    for (const errorCode of ['ai_limit', 'ai_failed']) {
+      for (const shown of [box, page].map((view) => view(cloudRun({ errorCode, mayTryNow: true })))) expect(shown).toMatch(/<button[^>]*data-run-try-now[^>]*>Try now<\/button>/)
+      for (const mayTryNow of [false, undefined]) expect(box(cloudRun({ errorCode, mayTryNow }))).not.toContain('data-run-try-now')
+    }
+    expect(box(cloudRun({ mayTryNow: true }))).not.toContain('data-run-try-now')
+  })
+
   test('a model that does not answer: who looks after the connection of the organisation finds it from here', () => {
     const isSetOn = flagsStore.isSetOn
     try {
       const as = (role: string, run: CloudRun) => {
         const snapshot = { status: 'signedIn', session: { currentOrgId: 'org', memberships: [{ orgId: 'org', slug: 'acme-dev', name: 'Acme', role }] } }
         const store = { snapshot: () => snapshot, subscribe: () => () => undefined, ensureLoaded: async () => undefined } as unknown as SessionStore
-        return render(<OrgRoute slug="acme-dev" store={store}><RunNotes orgSlug="acme-dev" projectKey="SHOP" run={run} now={NOW} /></OrgRoute>)
+        return render(<OrgRoute slug="acme-dev" store={store}><RunNotes client={client} orgId="o" orgSlug="acme-dev" projectKey="SHOP" run={run} now={NOW} /></OrgRoute>)
       }
       const asAdmin = (run: CloudRun) => as('admin', run)
       flagsStore.isSetOn = () => true
@@ -289,7 +297,7 @@ describe('the page of a run', () => {
     expect(viewer).not.toContain('data-run-ask-change')
     expect(viewer).not.toContain('data-run-stop')
     expect(viewer).not.toContain('$')
-    expect(text(viewer)).toContain('What is left: read the pull request, and merge it if it is right.')
+    expect(text(viewer)).toContain('What is left: somebody who may merge reads the pull request, and merges it if it is right.')
   })
   test('what is left says where: on the Git host, and in the thread for who may open it', () => {
     const where = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*data-run-merge-(?:host|thread)="[^>]*>([^<]*)</g)].map((m) => m[2])
@@ -308,6 +316,7 @@ describe('the page of a run', () => {
       ['https://bitbucket.acme.test/projects/SHOP/repos/web/pull-requests/3/overview', 'Bitbucket'],
     ] as const) expect(pullRequestHost(url)).toBe(host)
     // nothing to merge: a merged one, a closed one, and a run that still works
+    for (const html of [page(finishedRun()), page(finishedRun(), { links: [{ id: 'x', kind: 'pull_request', ref: { url: PR_URL, state: 'closed' } }] })]) expect(html).not.toContain('data-run-in-code')
     for (const state of ['merged', 'closed']) expect(page(finishedRun(), { links: [{ id: 'x', kind: 'pull_request', ref: { url: PR_URL, state } }] })).not.toContain('data-run-merge')
   })
   test('a merged pull request is not ready for anybody', () => {
@@ -315,6 +324,8 @@ describe('the page of a run', () => {
     expect(text(html)).not.toContain('Ready for you')
     expect(html).toContain('data-run-stage="merged"')
     expect(html).not.toContain('data-run-left')
+    // whoever does not work with code knows from it whether customers have it (QAL-1)
+    expect(text(html)).toContain('The change is in the code now. Customers have it once a new version goes live, which Nexgile does not see.')
   })
   test('the address of a pull request that has no number still opens it', () => {
     expect(text(page(finishedRun({ prUrl: 'https://git.example.test/a/b/changes/9' })))).toContain('Read the pull request')

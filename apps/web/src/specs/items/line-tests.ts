@@ -36,10 +36,11 @@ const TONES: Readonly<Record<LineTestState, LineTone>> = { none: 'missing', draf
 /** Cowork used the running application, and the line held (CWK-4). That is no test, but nobody has to be warned that nothing checked it. */
 const held = ({ tried }: Pick<LineTests, 'tried'>): boolean => tried?.result === 'holds'
 
-/** The chip: "1 test", "2 tests, 1 failed", "No test". */
+/** The chip: "1 test", "2 tests, 1 failed", "No test"; "Tried in the app" for a line without a test that a run tried. */
 export function lineChip({ state, counts, tried }: Pick<LineTests, 'state' | 'counts' | 'tried'>, t: T, locale: string): { tone: LineTone; words: string } {
   const tone = state === 'none' && held({ tried }) ? 'plain' : TONES[state]
-  if (state === 'none') return { tone, words: t('specs.tests.criterion.none') }
+  // "No test" beside "Held when Cowork tried it", and beside a run whose tests in the code pass, reads like a contradiction
+  if (state === 'none') return { tone, words: t(tried ? 'specs.workItems.lines.tried' : 'specs.tests.criterion.none') }
   if (state === 'draft') return { tone, words: t('specs.workItems.lines.drafts', { count: counts.drafts }) }
   const tests = t('specs.tests.criterion.count', { count: counts.active })
   const said = { failed: ['specs.workItems.lines.failed', counts.failed], blocked: ['specs.workItems.lines.blocked', counts.blocked], to_check: ['specs.tests.criterion.toCheck', counts.toCheck], not_run: ['specs.workItems.lines.notRun', counts.notRun] } as const

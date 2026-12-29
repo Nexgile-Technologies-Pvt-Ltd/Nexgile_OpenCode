@@ -26,6 +26,8 @@ export interface AskForStart extends AppStartWanted {
   areaId: string
   since: Date
   until: Date
+  /** The system has said that it stops telling what is new, so it is asked to go on with it now, and not only when the time for it comes. */
+  renew?: true
 }
 
 export type AskedForStart =
@@ -54,13 +56,16 @@ export interface WaitingStart extends AppStartWanted {
 }
 
 /** Why nobody knows who sent an event. The operators hear it, and the sender does not. */
-export type NotProvenEvent = 'no_events' | 'no_secret' | 'short_secret' | 'wrong_signature' | 'no_sender' | 'wrong_token' | 'old_time'
+export type NotProvenEvent = 'no_events' | 'no_secret' | 'short_secret' | 'wrong_signature' | 'wrong_secret' | 'no_sender' | 'wrong_token' | 'old_time'
 
 export type EventFound =
   /** `reason: null`: there is no such connection, and nobody has to hear about it. */
   | { kind: 'not_proven'; reason: NotProvenEvent | null }
   | { kind: 'not_json' }
-  /** What it means for each start that it is about. `entry: null`: it says only that something is new, so the system has to be asked now. */
-  | { kind: 'proven'; found: Array<{ trigger: string; entry: AppEntry | null }> }
+  /**
+   * What it means for each start that it is about. `entry: null`: it says only that something is new, so the system has to be asked now. `renew`: and it
+   * stops telling it, or has stopped, if nobody asks it to go on.
+   */
+  | { kind: 'proven'; found: Array<{ trigger: string; entry: AppEntry | null; renew?: true }> }
   /** Whose account a connection has cannot be said now, so nobody knows whether the event is its own. */
   | { kind: 'wait' }

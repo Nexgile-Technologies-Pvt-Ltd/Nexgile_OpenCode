@@ -15,6 +15,7 @@ export const HTTP_ERRORS = {
   gone: 410,
   too_large: 413,
   wrong_type: 415,
+  unprocessable: 422,
   too_many: 429,
   internal: 500,
   unavailable: 503,

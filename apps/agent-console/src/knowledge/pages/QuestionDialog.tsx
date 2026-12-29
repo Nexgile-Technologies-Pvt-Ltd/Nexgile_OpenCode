@@ -138,7 +138,7 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
 /** What the question is by now, before somebody puts their own in its place. */
 function Changed({ question: { question, marks } }: { question: KnownQuestion }) {
   const { t, language } = useTexts()
-  const names = [...new Set(marks.filter(({ isRight }) => isRight).map(({ title }) => visible(title)))]
+  const names = [...new Set(marks.filter(({ isRight, title }) => isRight && title !== '').map(({ title }) => visible(title)))]
   return (
     <Notice kind="bad" title={t('bases.known.changed')}>
       <p dir="auto" className="wrap-anywhere">

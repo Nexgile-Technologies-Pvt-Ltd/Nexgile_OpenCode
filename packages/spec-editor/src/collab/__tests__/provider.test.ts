@@ -3,7 +3,7 @@
  * server's tests are in apps/platform-api/src/specs/collab/__tests__). IndexedDB is fake-indexeddb.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { PREFERRED_TRIM_SIZE } from 'y-indexeddb'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
@@ -457,6 +457,82 @@ describe('offline copy', () => {
       events.off('unhandledRejection', heard)
     }
     expect(errors).toEqual([])
+  })
+
+  describe('a browser that does not keep the copy', () => {
+    const offline = { storage: 'indexeddb', userId: USER } as const
+    const answers = {
+      'says no at once': () => { throw new Error('SecurityError') },
+      'cannot open its storage': () => {
+        const request = { error: new Error('Internal error opening backing store') } as { error: Error; onerror?: (event: unknown) => void }
+        setTimeout(() => request.onerror?.({ target: request }), 1)
+        return request
+      },
+      'never answers': () => ({}),
+    }
+    afterEach(() => void (g['indexedDB'] = new IDBFactory()))
+
+    for (const [what, open] of Object.entries(answers))
+      it(`${what}: the document opens, what is typed is sent, and the page knows that nothing is kept`, async () => {
+        g['indexedDB'] = { open, deleteDatabase: open }
+        const server = new FakeServer()
+        const { provider } = start(server, { offline, copyOpensWithinMs: 30 })
+        await until(() => provider.status() === 'synced', 'synced')
+        await provider.whenLoaded()
+        expect(provider.keepsCopy()).toBe(false)
+        append(provider.doc(), 'Typed without a copy.')
+        await until(() => md(server.doc).includes('Typed without a copy.'), 'the server has it')
+      })
+
+    it('has no room left: the page hears of it, and typing goes on', async () => {
+      const server = new FakeServer()
+      const { provider, statuses } = start(server, { offline, documentId: '4b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f' })
+      await until(() => provider.status() === 'synced', 'synced')
+      expect(provider.keepsCopy()).toBe(true)
+      const { put, add } = IDBObjectStore.prototype
+      const said = statuses.length
+      const refuse = function (this: InstanceType<typeof IDBObjectStore>) {
+        const request = this.count()
+        request.addEventListener('success', () => this.transaction.abort())
+        return request
+      }
+      Object.assign(IDBObjectStore.prototype, { put: refuse, add: refuse })
+      try {
+        append(provider.doc(), 'Typed on a full disk.')
+        await until(() => !provider.keepsCopy(), 'the copy is lost')
+      } finally {
+        Object.assign(IDBObjectStore.prototype, { put, add })
+      }
+      expect(statuses.length).toBe(said + 1)
+      append(provider.doc(), 'And after it.')
+      await until(() => md(server.doc).includes('And after it.'), 'the server has it')
+      expect(md(server.doc)).toContain('Typed on a full disk.')
+    })
+
+    it('a copy that another tab deleted is no longer promised', async () => {
+      const server = new FakeServer()
+      const documentId = '5b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'
+      const { provider } = start(server, { offline, documentId })
+      await until(() => provider.status() === 'synced', 'synced')
+      await clearOfflineCopies(USER)
+      await until(() => !provider.keepsCopy(), 'the copy is gone')
+      append(provider.doc(), 'Typed afterwards.')
+      await until(() => md(server.doc).includes('Typed afterwards.'), 'the server has it')
+    })
+
+    it('a slow browser is waited for', async () => {
+      const factory = new IDBFactory()
+      g['indexedDB'] = {
+        open(name: string) {
+          const asked: Partial<Record<'onupgradeneeded' | 'onsuccess' | 'onerror', (event: unknown) => void>> = {}
+          setTimeout(() => void Object.assign(factory.open(name), asked), 25)
+          return asked
+        },
+      }
+      const { provider } = start(new FakeServer(), { offline, documentId: '6b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f' })
+      await until(() => provider.status() === 'synced', 'synced')
+      expect(provider.keepsCopy()).toBe(true)
+    })
   })
 
   it('clearOfflineCopies deletes that person’s copies only', async () => {

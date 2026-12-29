@@ -54,8 +54,8 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
 
   await expect(by(page, 'Agent')).toBeChecked()
   await expect(row(page, 'Books refunds')).toContainText('bookings')
-  await expect(row(page, 'Books refunds').getByRole('link')).toHaveAttribute('href', /\/areas\/florin\/agents\/bookings\/refund-booker$/)
-  await expect(row(page, 'gone-since').getByRole('link')).toHaveCount(0)
+  await expect(row(page, 'Books refunds').getByRole('link', { name: 'Books refunds', exact: true })).toHaveAttribute('href', /\/areas\/florin\/agents\/bookings\/refund-booker$/)
+  await expect(row(page, 'gone-since').getByRole('link', { name: 'gone-since', exact: true })).toHaveCount(0)
   await expect(main(page).getByText('A run that asked two of them stands in the line of each, and once in the total.')).toBeVisible()
   const { costUsd } = await bench.tell('spentSince', { area, since: `${thisMonth()}-01T00:00:00+09:00` })
   expect(costUsd).toBeGreaterThan(1.7801)
@@ -66,7 +66,15 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
     await expect(row(page, 'All together')).toContainText(`${shortMonth(monthsAgo(1))}: 2.90`)
     expect(await sumOf(page)).toBeCloseTo(costUsd, 3)
     await expectAccessible(page)
+    // each number of runs opens the runs that it counts, and "back" leads to the numbers
+    for (const line of [table(page).getByRole('row').nth(1), row(page, 'All together')]) {
+      await line.getByRole('link', { name: /^1 run, .+: show these runs$/ }).click()
+      await expect(main(page).getByText('1 run', { exact: true })).toBeVisible()
+      await expect(main(page).locator(`a[href*="${runId}"]`).first()).toBeVisible()
+      await page.goBack()
+    }
   }
+  await expect(main(page).getByText('The number of runs opens their list.')).toBeVisible()
   await expect(page.getByRole('status').first()).toContainText(`${longMonth(thisMonth())}, Cost centre: USD`)
 
   // with the keyboard, which stays in the row of choices
@@ -100,6 +108,11 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
   // day by day is as it was, and leads back
   await main(page).getByRole('link', { name: 'The cost day by day' }).click()
   await expect(main(page).getByRole('region', { name: 'By day' })).toBeVisible()
+  const byModel = main(page).getByRole('region', { name: 'By model' })
+  await byModel.getByRole('listitem').filter({ hasText: 'another' }).getByRole('link', { name: '1 run, another: show these runs' }).click()
+  await expect(main(page).getByText('1 run', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/model=own%2Fanother/)
+  await page.goBack()
   await main(page).getByRole('link', { name: 'The cost by the month, also for whom' }).click()
   await expect(table(page)).toBeVisible()
 })
@@ -111,6 +124,8 @@ test('who builds agents sees no person, also not by the address; an auditor sees
   const as = async (role: string, asked = '') => (await open(bench, await browser.newContext(), area, { roles: [role], name: role, asked })).page
   const page = await as('builder')
   await expect(row(page, 'All together')).toContainText('3.50')
+  // this area has no page to open them
+  await expect(main(page).getByRole('link', { name: /show these runs/ })).toHaveCount(0)
   await expect(by(page, 'Person')).toHaveCount(0)
   await expect(by(page, 'Cost centre')).toBeVisible()
   await expect(main(page).getByRole('link', { name: 'Make such a key' })).toHaveCount(0)

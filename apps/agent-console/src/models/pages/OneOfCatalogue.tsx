@@ -9,7 +9,7 @@ import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, dayIn } from '../../ui/time.ts'
 import { byPlace, CAN, type Catalogue, type ModelOfCatalogue, type Numbers, pricesOf, type ResultOfModel, whyNot } from '../catalogue.ts'
-import { endText, knownText, labelsIn, pairOf, rightIn, worksIn } from '../catalogue-words.ts'
+import { endText, knownText, labelsIn, pairOf, perPictureText, rightIn, worksIn } from '../catalogue-words.ts'
 import { namesIn, numberIn, priceText, secondsIn } from '../words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
 import { Marks, Quiet, ToAll, whereIs, whyNotText } from './CatalogueRows.tsx'
@@ -61,7 +61,7 @@ function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
     ...(one.profile !== null ? [[t('models.choose.of.region'), t('models.choose.of.region.is', { profile: visible(one.profile) })] as [string, ReactNode]] : []),
     [
       t('models.choose.of.price'),
-      <>
+      one.perPicture !== null ? perPictureText(texts, one.perPicture) : <>
         {pricesOf(one).map(({ price, roles }) => (
           <p key={roles.join() + JSON.stringify(price)}>
             {price ? priceText(texts, price, day, timeZone) : t('models.choose.noPrice')}

@@ -1,29 +1,34 @@
 /**
- * The deleted specs of a project, under its specs (SPC-01): each can be restored for 30 days by those who may delete one
- * (`spec.delete`: Admins and Owners), the only people who see the section. Nothing shows while there is none, or when
- * the list cannot be read: it is no reason to keep someone from the project's specs.
+ * The deleted specs and documents of a project, under its specs (SPC-01): each can be restored for 30 days by those who may delete one
+ * (`spec.delete`: Admins and Owners), the only people who see the section. A document is a feature, a product, steering or system design
+ * document, a skill, or an API contract of a spec. Nothing shows while there is none, or when the lists cannot be read: it is no reason to keep someone from the
+ * project's specs.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from 'lucide-react'
-import type { DeletedSpec } from '@nexgile/platform-client'
+import type { DeletedDocument, DeletedSpec } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
+import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { PROJECT_DOC_KIND_KEYS } from '../product-docs/project-doc'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
 import { SpecsProblemNotice } from './parts'
 import { SPECS_PANEL } from './SpecsScreen'
 
+export type DeletedThing = ({ of: 'spec' } & DeletedSpec) | ({ of: 'document' } & DeletedDocument)
+
 export interface DeletedSpecsViewProps {
-  items: readonly DeletedSpec[]
+  items: readonly DeletedThing[]
   /** The server has more than are read. */
   more: boolean
   restoringId: string | null
   problem: { id: string; problem: SpecsProblem } | null
   /** What the last restore did. */
   notice: string | null
-  onRestore(spec: DeletedSpec): void
+  onRestore(thing: DeletedThing): void
 }
 
 export function DeletedSpecsView({ items, more, restoringId, problem, notice, onRestore }: DeletedSpecsViewProps) {
@@ -38,19 +43,22 @@ export function DeletedSpecsView({ items, more, restoringId, problem, notice, on
       </div>
       {items.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
-          {items.map((spec) => (
-            <li key={spec.id} className="flex flex-col gap-2 px-4 py-3 sm:px-5" data-deleted-spec={spec.slug}>
+          {items.map((thing) => (
+            <li key={thing.id} className="flex flex-col gap-2 px-4 py-3 sm:px-5" {...(thing.of === 'spec' ? { 'data-deleted-spec': thing.slug } : { 'data-deleted-document': thing.name })}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <span className="min-w-0 flex-1 basis-40 text-label font-medium [overflow-wrap:anywhere]" {...nameProps(spec.title, 200)} />
-                <time dateTime={spec.purgeAfter} className="text-label-sm text-muted-foreground">
-                  {t('specs.project.archived.deletesOn', { date: formatDate(spec.purgeAfter, i18n.language || 'en') ?? spec.purgeAfter })}
+                <span className="flex min-w-0 flex-1 basis-40 flex-col">
+                  <span className="text-label font-medium [overflow-wrap:anywhere]" {...nameProps(thing.title, 200)} />
+                  <span className="text-label-sm text-muted-foreground">{thing.of === 'spec' ? t('specs.deletedSpecs.spec') : thing.kind === 'contract' ? t('specs.deletedSpecs.contract', { spec: thing.specTitle }) : t(PROJECT_DOC_KIND_KEYS[thing.kind])}</span>
+                </span>
+                <time dateTime={thing.purgeAfter} className="text-label-sm text-muted-foreground">
+                  {t('specs.project.archived.deletesOn', { date: formatDate(thing.purgeAfter, i18n.language || 'en') ?? thing.purgeAfter })}
                 </time>
-                <SecondaryButton onClick={() => onRestore(spec)} disabled={restoringId !== null} aria-disabled={restoringId !== null} aria-label={t('specs.project.archived.restoreOf', { name: spec.title })} className="gap-2">
+                <SecondaryButton onClick={() => onRestore(thing)} disabled={restoringId !== null} aria-disabled={restoringId !== null} aria-label={t('specs.project.archived.restoreOf', { name: thing.title })} className="gap-2">
                   <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
-                  {t(restoringId === spec.id ? 'specs.project.archived.restoring' : 'specs.project.archived.restore')}
+                  {t(restoringId === thing.id ? 'specs.project.archived.restoring' : 'specs.project.archived.restore')}
                 </SecondaryButton>
               </div>
-              <SpecsProblemNotice problem={problem?.id === spec.id ? problem.problem : null} />
+              <SpecsProblemNotice problem={problem?.id === thing.id ? problem.problem : null} />
             </li>
           ))}
         </ul>
@@ -60,10 +68,20 @@ export function DeletedSpecsView({ items, more, restoringId, problem, notice, on
   )
 }
 
+/** What keeps a deleted spec or document from coming back, said about it: the general words are about a new one. */
+export function restoreProblem(thing: DeletedThing, error: unknown, found: SpecsProblem = specsProblem(error)): SpecsProblem {
+  if (thing.of === 'spec' || thing.kind !== 'contract') return found.field === 'name' ? { key: 'specs.deletedSpecs.nameTaken' } : found
+  const code = codeOf(error)
+  if (code === 'name_taken') return { key: 'specs.deletedSpecs.contractNameTaken' }
+  if (code === 'document_locked') return { key: 'specs.deletedSpecs.contractLocked' }
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'contracts_per_spec') return { key: 'specs.contracts.errors.tooMany', values: { max: detailNumber(error, 'max') ?? 0 } }
+  return found
+}
+
 /** `refreshKey` changes when the project does: the list is read again. */
 export function DeletedSpecs({ client, orgId, projectId, refreshKey, onRestored }: { client: SpecsClient; orgId: string; projectId: string; refreshKey: number; onRestored(): void }) {
   const { t } = useTranslation()
-  const [list, setList] = useState<{ items: readonly DeletedSpec[]; more: boolean }>({ items: [], more: false })
+  const [list, setList] = useState<{ items: readonly DeletedThing[]; more: boolean }>({ items: [], more: false })
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [problem, setProblem] = useState<{ id: string; problem: SpecsProblem } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -72,8 +90,11 @@ export function DeletedSpecs({ client, orgId, projectId, refreshKey, onRestored 
   const load = useCallback(async () => {
     const mine = ++round.current
     try {
-      const page = await client.call('specs.specs.listDeleted', { params: { orgId, projectId }, query: { limit: 100 } })
-      if (mine === round.current) setList({ items: page.items, more: page.nextCursor !== null })
+      const of = { params: { orgId, projectId }, query: { limit: 100 } }
+      const [specs, documents] = await Promise.all([client.call('specs.specs.listDeleted', of), client.call('specs.projectDocs.listDeleted', of)])
+      if (mine !== round.current) return
+      const items = [...specs.items.map((s) => ({ of: 'spec' as const, ...s })), ...documents.items.map((d) => ({ of: 'document' as const, ...d }))]
+      setList({ items: items.sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1)), more: specs.nextCursor !== null || documents.nextCursor !== null })
     } catch {
       // what is shown stays; the project's next change reads it again
     }
@@ -82,25 +103,27 @@ export function DeletedSpecs({ client, orgId, projectId, refreshKey, onRestored 
     void load()
   }, [load, refreshKey])
 
-  async function restore(spec: DeletedSpec) {
+  async function restore(thing: DeletedThing) {
     if (restoringId) return
-    setRestoringId(spec.id)
+    setRestoringId(thing.id)
     setProblem(null)
     setNotice(null)
     try {
-      await client.call('specs.specs.restore', { params: { orgId, specId: spec.id } })
-      setNotice(t('specs.deletedSpecs.restored', { title: spec.title }))
+      let count = 0
+      if (thing.of === 'spec') await client.call('specs.specs.restore', { params: { orgId, specId: thing.id } })
+      else count = (await client.call('specs.projectDocs.restore', { params: { orgId, projectId, documentId: thing.id } })).subFeatures
+      setNotice(count > 0 ? t('specs.deletedSpecs.restoredWithFeatures', { title: thing.title, count }) : t('specs.deletedSpecs.restored', { title: thing.title }))
       onRestored()
     } catch (error) {
       const found = specsProblem(error)
       // `not_deleted`: restored meanwhile by someone else, which the new list shows
-      if (found.key === SPECS_CONFLICT_KEYS.not_deleted) setNotice(t('specs.deletedSpecs.restored', { title: spec.title }))
-      else setProblem({ id: spec.id, problem: found.field === 'name' ? { key: 'specs.deletedSpecs.nameTaken' } : found })
+      if (found.key === SPECS_CONFLICT_KEYS.not_deleted) setNotice(t('specs.deletedSpecs.restored', { title: thing.title }))
+      else setProblem({ id: thing.id, problem: restoreProblem(thing, error, found) })
     } finally {
       setRestoringId(null)
       void load()
     }
   }
 
-  return <DeletedSpecsView {...list} restoringId={restoringId} problem={problem} notice={notice} onRestore={(spec) => void restore(spec)} />
+  return <DeletedSpecsView {...list} restoringId={restoringId} problem={problem} notice={notice} onRestore={(thing) => void restore(thing)} />
 }

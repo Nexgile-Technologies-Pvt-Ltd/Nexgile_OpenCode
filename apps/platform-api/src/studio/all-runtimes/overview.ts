@@ -82,20 +82,46 @@ function budgetsOf(lines: readonly StudioAreaLine[]): StudioAllRuntimesSums['bud
   })
 }
 
+/** An agent of a package that Studio did not release, with the places where it works: a Runtime tells them. */
+type AgentOutside = Pick<StudioAgentOfNobody, 'id' | 'package'> & { places: StudioAgentOfNobody['places'] }
+function agentsOutside(runtimes: readonly RuntimeRow[], heard: ReadonlyMap<string, readonly HeardRow[]>, releasedAt: ReadonlyMap<string, number>, isOwned: (packageName: string, agent: string) => boolean): AgentOutside[] {
+  const found = new Map<string, AgentOutside>()
+  for (const row of runtimes) {
+    if (row.takenBackAt || !('areas' in row.said)) continue
+    for (const { id: area, isTest, active } of row.said.areas) {
+      const outside = new Set(active.filter(({ digest }) => !releasedAt.has(digest)).map((one) => one.package))
+      for (const told of isTest ? [] : heard.get(areaKey(row.id, area)) ?? []) {
+        if (!outside.has(told.package) || isOwned(told.package, told.agent)) continue
+        const key = `${told.package} ${told.agent}`
+        const one = found.get(key) ?? { id: told.agent, package: told.package, places: [] }
+        one.places.push({ runtime: { id: row.id, name: row.name }, area })
+        found.set(key, one)
+      }
+    }
+  }
+  return [...found.values()]
+}
+
+const placesFirst = (places: StudioAgentOfNobody['places']): Pick<StudioAgentOfNobody, 'places' | 'morePlaces'> => {
+  const all = places.toSorted((a, b) => byName.compare(a.runtime.name, b.runtime.name) || byName.compare(a.area, b.area))
+  return { places: all.slice(0, L.places), morePlaces: Math.max(0, all.length - L.places) }
+}
+
 /** Agents with real work for which nobody answers. */
-function agentsOfNobody(agents: readonly AgentFound[], owned: ReadonlySet<string>, releases: readonly db.NewestRelease[]): StudioAgentOfNobody[] {
+function agentsOfNobody(agents: readonly AgentFound[], outside: readonly AgentOutside[], owned: ReadonlySet<string>, releases: readonly db.NewestRelease[]): StudioAgentOfNobody[] {
   const last = new Map(releases.map((release) => [release.projectId, release]))
-  return agents.filter(({ item }) => item.stage === 'works' && !owned.has(`${item.project.id} ${item.id}`))
-    .sort((a, b) => byName.compare(a.item.title ?? a.item.id, b.item.title ?? b.item.id) || byName.compare(a.item.project.title, b.item.project.title))
-    .map(({ item, at }) => {
-      const places = at.filter(({ isTest }) => !isTest).sort((a, b) => byName.compare(a.runtime.name, b.runtime.name) || byName.compare(a.area, b.area))
+  const ofProjects = agents.filter(({ item }) => item.stage === 'works' && !owned.has(`${item.project.id} ${item.id}`))
+    .map(({ item, at }): StudioAgentOfNobody => {
+      const places = at.filter(({ isTest }) => !isTest)
       const release = last.get(item.project.id)
       return {
-        project: { id: item.project.id, title: item.project.title }, id: item.id, title: item.title,
-        places: places.slice(0, L.places).map(({ runtime, area }) => ({ runtime, area })), morePlaces: Math.max(0, places.length - L.places),
+        project: { id: item.project.id, title: item.project.title }, package: places[0]?.package ?? release?.package ?? item.id, id: item.id, title: item.title,
+        ...placesFirst(places.map(({ runtime, area }) => ({ runtime, area }))),
         lastRelease: release ? { version: release.version, at: release.at.toISOString(), by: release.by === null ? null : { id: release.by, name: release.byName?.slice(0, 200) ?? null }, hasLeft: release.hasLeft } : null,
       }
     })
+  return [...ofProjects, ...outside.map(({ places, ...one }): StudioAgentOfNobody => ({ project: null, ...one, title: null, ...placesFirst(places), lastRelease: null }))]
+    .sort((a, b) => byName.compare(a.title ?? a.id, b.title ?? b.id) || byName.compare(a.project?.title ?? a.package, b.project?.title ?? b.package))
 }
 
 /** Packages of which an area runs an older release than the newest one for real work. Areas for tests are left out: they try what comes. */
@@ -134,7 +160,7 @@ export async function readAllRuntimes(tx: OrgTx, hidden: Hidden, { days, now }: 
   const runtimes = await listRuntimes(tx)
   const ids = runtimes.map(({ id }) => id)
   const did = await db.areasBetween(tx, ids, from, to, hidden)
-  const [didIn, nowIn, keptBack] = [new Map(did.map((row) => [areaKey(row.runtimeId, row.area), row])), new Map((await db.areasNow(tx)).map((row) => [areaKey(row.runtimeId, row.area), row])), await db.keptBack(tx)]
+  const [didIn, nowIn, ofThemselves] = [new Map(did.map((row) => [areaKey(row.runtimeId, row.area), row])), new Map((await db.areasNow(tx)).map((row) => [areaKey(row.runtimeId, row.area), row])), await db.saidOfThemselves(tx)]
   const { agents, waiting: reading } = await findAgents(tx, runtimes)
   const releases = await db.newestReleases(tx)
   const releasedAt = await db.releasedAt(tx, [...new Set(runtimes.flatMap(({ said }) => ('areas' in said ? said.areas.flatMap(({ active }) => active.map(({ digest }) => digest)) : [])))])
@@ -154,7 +180,7 @@ export async function readAllRuntimes(tx: OrgTx, hidden: Hidden, { days, now }: 
 
   const lines = placesOf(runtimes, did).map(({ row, area, isTest, isGone }): StudioAreaLine => {
     const state = stateOf(row, now)
-    const kept = keptBack.get(row.id) ?? null
+    const { keepsBack: kept, console } = ofThemselves.get(row.id) ?? { keepsBack: null, console: null }
     const key = areaKey(row.id, area ?? '')
     const [use, here] = [didIn.get(key), nowIn.get(key)]
     const isConnected = state === 'connected' || state === 'silent'
@@ -163,7 +189,7 @@ export async function readAllRuntimes(tx: OrgTx, hidden: Hidden, { days, now }: 
     const judged = use?.judged ?? null
     const quality: StudioTold<string> = area === null ? NOT_KNOWN : use?.noQuality || kept?.has('quality') ? KEPT_BACK : judged === null ? (kept === null ? NOT_KNOWN : NONE) : judged === 0 ? NONE : known(meanOf(use!.scoreSum!, judged))
     return {
-      runtime: { id: row.id, name: row.name, state }, heardAt: row.lastSeenAt?.toISOString() ?? null, isClockWrong: row.clockWrongAt !== null, unit: unitOfThing(row).unit ?? null, area, isTest, isGone,
+      runtime: { id: row.id, name: row.name, state, console: isConnected ? console : null }, heardAt: row.lastSeenAt?.toISOString() ?? null, isClockWrong: row.clockWrongAt !== null, unit: unitOfThing(row).unit ?? null, area, isTest, isGone,
       ...agentsIn({ area, isGone, row, there: standing.get(key), told: heard.get(key), kept, releasedAt, hidden, projectOf, owners, since: Date.parse(from) }),
       runs: number('runs', use?.noRuns, use?.runs ?? 0), failed: number('failed', use?.noFailed, use?.failed ?? 0), costUsd: number('cost', use?.noCost, use?.costUsd ?? '0'),
       quality: { ...quality, judged: quality.value === null ? 0 : judged! },
@@ -172,7 +198,8 @@ export async function readAllRuntimes(tx: OrgTx, hidden: Hidden, { days, now }: 
     }
   })
 
-  const nobody = agentsOfNobody(agents, new Set(owners.keys()), releases)
+  const outside = agentsOutside(runtimes, heard, releasedAt, (name, agent) => owners.has(`${projectOf.get(name)} ${agent}`))
+  const nobody = agentsOfNobody(agents, outside, new Set(owners.keys()), releases)
   const behind = packagesBehind(runtimes, releases, releasedAt)
   const states = runtimes.map((row) => stateOf(row, now))
   return {

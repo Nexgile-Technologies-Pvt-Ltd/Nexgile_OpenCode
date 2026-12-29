@@ -12,7 +12,7 @@ import { useSendOf } from '../hooks/use-send'
 import { budgetFault, budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, usd } from '../recovery/model'
-import { autoFault, nameFault, oldSystemProblem } from './model'
+import { autoFault, nameFault, oldSystemProblem, wholeWords } from './model'
 import type { ProjectParams } from './useOldSystem'
 
 /** Names a system and says which repositories it is in: a new one, or `system`, which then is changed. */
@@ -156,12 +156,13 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
 export function AutoDialog({ client, params, system, onClose, onStale, onSaved }: {
   client: SpecsClient
   params: ProjectParams
-  system: Pick<OldSystem, 'id' | 'auto' | 'next'>
+  system: Pick<OldSystem, 'id' | 'auto' | 'next' | 'steps'>
   onClose(): void
   onStale(): void
   onSaved(view: OldSystemView): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const whole = wholeWords(system, t, i18n.language || 'en')
   const id = useId()
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const { auto } = system
@@ -177,6 +178,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
         <>
           <p>{t('specs.oldSystem.auto.text')}</p>
           {auto && <p>{t('specs.oldSystem.auto.again', { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}</p>}
+          {whole !== '' && <p data-old-system-auto-whole="">{whole}</p>}
         </>
       }
       busy={busy}

@@ -1,8 +1,12 @@
 /** Why a page stands where it does in the report of a source, and why a reading came to no good end, in a sentence for people. Programs go by the code. */
 import { whyNotRead } from '../knowledge-bases/keeper.ts'
+import type { ClosedReason } from '@nexgile/document-systems/readers'
+import type { SystemProblemCode } from './document-system.ts'
+import type { NO_ANSWER } from './rights.ts'
 import type { SiteWhy } from './site.ts'
+import { isNameThere, isSystem } from './there.ts'
 
-type OwnWhy = 'scripts' | 'pictures' | 'empty' | 'unreadable' | 'settings' | 'person' | 'most' | 'refused' | 'of_others' | 'leads_out' | 'next_time'
+type OwnWhy = 'elsewhere' | 'blocked' | 'not_published' | 'being_edited' | 'too_many_rows' | 'export_too_large' | 'unsupported_type' | 'empty_file' | 'scripts' | 'pictures' | 'empty' | 'unreadable' | 'settings' | 'person' | 'most' | 'refused' | 'of_others' | 'leads_out' | 'next_time'
 
 const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   robots: 'The site asks programs in its robots.txt not to read this page.',
@@ -11,6 +15,14 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   sign_in: 'The page is behind a sign-in.',
   forbidden: 'The site does not show this page to everybody.',
   not_found: 'There is no such page.',
+  elsewhere: 'It is somewhere else now, and not among what this source reads.',
+  blocked: 'The system does not give it away now, because somebody has locked it, or because the account of the connection may not read it.',
+  not_published: 'Nobody has published it yet.',
+  being_edited: 'Somebody is writing it anew. The system gives only the draft of what was published.',
+  too_many_rows: 'It is a table with more rows than one document may have.',
+  export_too_large: 'The system makes no file of it, because it is too large.',
+  unsupported_type: 'The Runtime reads no files of this kind.',
+  empty_file: 'It is empty.',
   status: 'The site answers with an error.',
   other_site: 'The page leads to another site, which this source does not read.',
   loop: 'The page leads back to itself.',
@@ -37,10 +49,22 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
 }
 /** The words that a program may meet in a report, beside those of a file that cannot be read. */
 export const PAGE_WHYS: readonly string[] = Object.keys(OF_PAGE)
-/** Null: there is nothing to say. */
-export const whyOfPage = (why: string | null): string | null => (why === null ? null : Object.hasOwn(OF_PAGE, why) ? OF_PAGE[why as keyof typeof OF_PAGE] : whyNotRead(why))
+/** Where a file of a document system has another sentence than a page of a website. */
+const OF_FILE: Partial<typeof OF_PAGE> = {
+  status: 'The document system answers with an error for this one, for example because somebody has locked it.',
+  connection: 'The line to the document system broke.',
+  not_found: 'It is not there any more, or the account of the connection may not see it.',
+  too_large: 'It is larger than a file may be.',
+  type: 'It is no file with a text.',
+  scripts: 'There is no text in it.',
+  pictures: 'There are only pictures in it.',
+  most: 'There are more files than the source may take.',
+}
+/** `address`: its address in the report. Null: there is nothing to say. */
+export const whyOfPage = (why: string | null, address = ''): string | null =>
+  why === null ? null : ((isNameThere(address) ? OF_FILE[why as keyof typeof OF_PAGE] : undefined) ?? (Object.hasOwn(OF_PAGE, why) ? OF_PAGE[why as keyof typeof OF_PAGE] : whyNotRead(why)))
 
-export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused'
+export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused' | 'refused' | 'place_gone'
 const OF_READING: Record<WhyEnded, string> = {
   no_answer: 'The site gave no good answer.',
   busy: 'The site asked again and again for a pause.',
@@ -49,11 +73,57 @@ const OF_READING: Record<WhyEnded, string> = {
   no_room: 'The area has no room for more files.',
   changed: 'Somebody has changed the settings of the source.',
   paused: 'Somebody has paused the source.',
+  refused: 'The system does not let the account of the connection in. Its test says what is wrong.',
+  place_gone: 'What this source reads is not there any more, or the account of the connection may not see it.',
 }
 export const READING_WHYS: readonly string[] = Object.keys(OF_READING)
-export function whyOfReading({ why, aboutWhy }: { why: string | null; aboutWhy: string | null }): string | null {
+const OF_SYSTEM: Partial<typeof OF_READING> = {
+  no_answer: 'The document system gave no good answer.',
+  busy: 'The document system asked again and again for a pause.',
+  connection: 'The connection with which it is read is not there, or its secret cannot be used.',
+}
+const OF_PROBLEM: Record<SystemProblemCode, string> = {
+  unreachable: 'It does not answer.',
+  address_unknown: 'Nobody knows its address.',
+  address_invalid: 'Nothing that the Runtime can read stands at its address.',
+  not_trusted: 'Its certificate cannot be trusted.',
+  too_many_requests: 'It was asked too often.',
+  credential_refused: 'It does not take the secret.',
+  rights_missing: 'The account does not have the right to read there.',
+  policy_blocked: 'A rule of the company there keeps the account out.',
+  api_disabled: 'The way in for programs is switched off there.',
+  not_confluence: 'There is no Confluence at the address.',
+  version_too_old: 'Its version is too old.',
+  personal_token: 'The token is the one of a person, and not of the company.',
+  places_closed: 'Nothing that was chosen can be read with the account.',
+  no_secret: 'The connection has no secret yet.',
+  held: 'A person holds the connection back, so nothing leaves over it.',
+}
+/** The words that a program may meet beside `refused` and `no_answer`, when a document system was read. */
+export const PROBLEM_WHYS: readonly string[] = Object.keys(OF_PROBLEM)
+export function whyOfReading({ kind = 'website', why, aboutWhy }: { kind?: string; why: string | null; aboutWhy: string | null }): string | null {
   if (why === null) return null
-  const said = Object.hasOwn(OF_READING, why) ? OF_READING[why as WhyEnded] : 'It could not be read to its end.'
-  if (why !== 'no_answer' || aboutWhy === null) return said
+  const said = (isSystem(kind) ? OF_SYSTEM[why as WhyEnded] : undefined) ?? (Object.hasOwn(OF_READING, why) ? OF_READING[why as WhyEnded] : 'It could not be read to its end.')
+  if (aboutWhy === null) return said
+  if (Object.hasOwn(OF_PROBLEM, aboutWhy)) return `${said} ${OF_PROBLEM[aboutWhy as SystemProblemCode]}`
+  if (why !== 'no_answer') return said
   return /^\d+$/.test(aboutWhy) ? `${said} It says ${aboutWhy}.` : `${said} ${whyOfPage(aboutWhy)}`
 }
+
+/** Why nobody may read a document for now, for whoever looks after the source. Each one is closed until its system says who may. */
+const OF_RIGHTS: Record<ClosedReason | typeof NO_ANSWER, string> = {
+  no_answer: 'The system answers for others, and gives no good answer to who may read these. They are asked for with every reading.',
+  no_right: 'The account of the connection may not see who may read them.',
+  not_found: 'They are not there any more, or the account of the connection may not see them.',
+  above_unknown: 'Nobody can say who may open the pages above them.',
+  own_permissions: 'They have rights of their own that the account of the connection may not see.',
+  unknown_kind: 'They are shared in a way that the Runtime does not know.',
+  group_too_large: 'A group with too many members may read them.',
+  group_levels: 'Too many groups are in one another.',
+  only_anyone_link: 'They are open only to whoever has a link. Nobody is named.',
+  groups_unread: 'Only groups may read them, and the account of the connection may not see who is in a group.',
+  company_unread: 'The whole company may read them, and the account of the connection may not see who belongs to it.',
+  nobody_named: 'Nobody whom the Runtime could know may read them there.',
+}
+export const CLOSED_WHYS: readonly string[] = Object.keys(OF_RIGHTS)
+export const whyClosed = (why: string): string => (Object.hasOwn(OF_RIGHTS, why) ? OF_RIGHTS[why as keyof typeof OF_RIGHTS] : 'The system does not say who may read them.')

@@ -2042,6 +2042,15 @@ The base tables:
   their words, at most 200 characters. Null for every set before it, and when nobody said anything. Expand only: a new column.
 - `0530_studio_release_offers.sql` (FLW-5, [other packages](../agents/other-packages.md#in-studio)) adds `offers` to `studio_releases`: which
   flows and agents a signed release lets other packages use, with the shape of what they take and give. Null for a release that offers nothing.
+- `0531_studio_map_examples.sql` (DAT-6, [../agents/questions.md](../agents/questions.md#examples-of-right-answers)) lets the business map hold examples of right answers.
+- `0532_projects_left.sql` (QAL-2, [notifications.md](notifications.md#the-in-app-api)) adds the function `spec_projects_shut_to`: the private projects
+  that a person has no role on, so that their inbox leaves out what they cannot open. Expand only: a new function.
+- `0533_feature_rule_read_text.sql` (QAL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#when-a-rule-was-changed-and-the-code-was-not)) adds
+  `read_text` to `feature_rules`: what a rule said when its lines of code were named, once it says something else. Expand only.
+- `0534_recovery_run_area_max.sql` (QAL-2, [../specs/old-systems.md](../specs/old-systems.md#starting-the-steps)) adds `area_max_usd` to `recovery_runs`: the
+  most that one area may cost, when somebody said what all steps of an old system may cost together. Expand only.
+- `0535_studio_runtime_console.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md#from-a-number-to-its-runs)) adds `console_address` to
+  `studio_runtimes`: where the Console of a Runtime is, when its settings let Studio know it. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

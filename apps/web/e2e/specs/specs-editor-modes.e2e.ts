@@ -18,6 +18,9 @@
  *   own Yjs document while it is offline, so the server never gets it) is kept, editing pauses, and the status line
  *   says to reload.
  *
+ * - SHL-6: Ctrl+S says that all is saved, from the text and from beside it, and the browser does not offer to store the web page; for a
+ *   Viewer, who has nothing to save, the browser does what it does.
+ *
  * Suggesting is SPC-04's (its own suite, `specs-suggestions.e2e.ts`, covers what a suggestion does); here it is one of
  * the modes offered.
  */
@@ -373,4 +376,38 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   expect(await mode(viewer)).toBe('viewing')
   await expect(editorContent(viewer).locator('[data-task-box]').first()).toHaveAttribute('aria-disabled', 'true')
   await expectNoSeriousViolations(viewer)
+})
+
+test('Ctrl+S says that what was written is saved, and stores no web page; for a Viewer the key is the browser\'s', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const target = await editorSpec(team, { [VIEWER]: 'viewer' })
+  const documentId = target.documents.requirements!
+  const owner = team.owner.page
+  const viewer = team.people[VIEWER]!.page
+  const said = (page: Page) => page.getByText(en('specs.editor.status.savesItself'))
+  /** Whether the page took the key. What it leaves stays without an effect here: the browser of a test has no such dialog. */
+  const press = async (page: Page) => {
+    const taken = page.evaluate(() => new Promise<boolean>((resolve) => window.addEventListener('keydown', (event) => event.key === 's' && setTimeout(() => resolve(event.defaultPrevented)), true)))
+    await page.evaluate(() => null)
+    await page.keyboard.press('ControlOrMeta+s')
+    return taken
+  }
+
+  await seedDocument(team, documentId, '# Requirements\n\nThe basket is kept.\n')
+  await openDocument(owner, team, target, 'requirements')
+  await caretAtEndOf(owner, 'The basket is kept.')
+  await owner.keyboard.type(' Nobody presses a button.')
+  await untilStored(team, documentId, (markdown) => markdown.includes('Nobody presses a button.'), 'what was written')
+  await expect(collabStatus(owner)).toHaveAttribute('data-collab-status', 'synced')
+  expect(await press(owner)).toBe(true)
+  await expect(said(owner)).toHaveCount(1)
+  // again, from a button beside the text: one notice, not two
+  await owner.locator('main button').first().focus()
+  expect(await press(owner)).toBe(true)
+  await expect(said(owner)).toHaveCount(1)
+  expect(await documentText(owner)).not.toContain('button.s')
+
+  await openDocument(viewer, team, target, 'requirements')
+  expect(await press(viewer)).toBe(false)
+  await expect(said(viewer)).toHaveCount(0)
 })

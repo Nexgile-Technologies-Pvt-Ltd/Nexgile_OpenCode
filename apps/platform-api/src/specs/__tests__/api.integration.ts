@@ -25,7 +25,7 @@ import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createContract } from '../contracts/store.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { useCatalogueForTests } from '../builtin-skills.ts'
 import { addLibrarySkill } from '../library-skills.ts'
 import { publishVersion, type LibraryEnv } from '../../skills-library/service.ts'
@@ -203,7 +203,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean | 'deleted'; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -226,6 +226,7 @@ async function scene(
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      if (projectDoc && opts.projectDoc === 'deleted') await deleteProjectDoc(tx, sctx, owner, projectDoc.id)
       const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design', description: 'Use when wording API errors.' }) : null
       const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
       const feature = opts.feature || opts.ruleChange || opts.overlap ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
@@ -528,7 +529,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy' | 'project.keep'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean | 'deleted'; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -741,6 +742,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
   'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
   'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  'specs.projectDocs.listDeleted': { action: 'spec.delete', ok: 200, fresh: { projectDoc: 'deleted' }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/deleted-documents`) },
+  'specs.projectDocs.restore': { action: 'spec.delete', ok: 200, fresh: { projectDoc: 'deleted' }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/deleted-documents/${s.projectDocId}/restore`) },
   // SSK-1 project skills: an Editor deletes one (the rest of their cases: src/specs/__tests__/project-skills.integration.ts)
   'specs.skills.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills`) },
   'specs.skills.delete': { action: 'document.edit', ok: 204, fresh: { skill: true }, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}`) },
@@ -1260,6 +1263,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.cloudRuns.filmPicture': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/pictures/0`) },
   // the scene's run still waits in the queue, which takes no change yet
   'specs.cloudRuns.askForChange': { action: 'workItem.write', ok: 409, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/changes`, { text: 'Say which file is broken.' }) },
+  // it does not wait for its AI model: it is answered as it is, and nothing is told
+  'specs.cloudRuns.tryNow': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/try-now`) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
   // SAG-08 status proposals (the rest of their cases: src/specs/agent-jobs/__tests__/checks.integration.ts): a finished
   // check of the scene's spec with one open done proposal on its first item; each allowed caller decides a fresh one
@@ -1974,7 +1979,7 @@ describe('the permission matrix over HTTP', () => {
     const listed = async (projectId: string) => {
       const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
       expect(list.status).toBe(200)
-      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; lastActivityAt: string; updatedAt: string }
+      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; featuresCount: number; lastActivityAt: string; updatedAt: string }
     }
     const newest = async (projectId: string) =>
       ((await w.t.admin`select max(at) as at from spec_activity where org_id = ${A} and project_id = ${projectId}`)[0] as { at: Date }).at.toISOString()
@@ -1996,6 +2001,17 @@ describe('the permission matrix over HTTP', () => {
     expect((await api(P.owner, 'POST', `${org()}/spec-projects/${other.projectId}/specs`, { name: 'Other spec', type: 'feature' })).status).toBe(201)
     expect((await listed(s.projectId)).lastActivityAt).toBe(after.lastActivityAt)
     expect((await listed(other.projectId)).specsCount).toBe(2)
+    // features count on their own, without those that are retired or deleted
+    const features = await listed(s.projectId)
+    const made: string[] = []
+    for (const name of ['billing', 'refunds', 'letters', 'archive']) {
+      const res = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'feature', name, title: name })
+      expect(res.status).toBe(201)
+      made.push(res.body.id)
+    }
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${made[2]!}`
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${made[3]!}`
+    expect(await listed(s.projectId)).toMatchObject({ specsCount: 2, featuresCount: features.featuresCount + 2 })
     // A project without activity rows (a seed that wrote none) reads its updatedAt
     await w.t.admin`delete from spec_activity where org_id = ${A} and project_id = ${other.projectId}`
     const bare = await listed(other.projectId)
@@ -2140,6 +2156,29 @@ describe('the last owner', () => {
     expect((await api(P.owner, 'PUT', member(P.orgViewer.userId), { role: 'viewer' })).status).toBe(200)
     expect((await api(P.owner, 'PUT', member(P.editor.userId), { role: 'owner' })).status).toBe(200)
     expect((await api(P.owner, 'DELETE', member(P.owner.userId))).status).toBe(204)
+  })
+
+  test('a role chosen on an old page lets nobody in again, and takes nothing from who was given another one meanwhile', async () => {
+    const s = await scene()
+    const member = `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`
+    const put = async (body: Record<string, unknown>) => {
+      const res = await api(P.owner, 'PUT', member, body)
+      return [res.status, res.body.error?.code ?? res.body.role, res.body.error?.details ?? null]
+    }
+    const roleNow = async () => ((await w.t.admin`select role from spec_project_members where project_id = ${s.projectId} and user_id = ${P.editor.userId}`) as Array<{ role: string }>)[0]?.role ?? null
+    expect(await put({ role: 'commenter', was: 'editor' })).toEqual([200, 'commenter', null])
+    // the page of the other owner still shows an editor, and that of a third one nobody
+    expect(await put({ role: 'viewer', was: 'editor' })).toEqual([409, 'version_conflict', { role: 'commenter' }])
+    expect(await put({ role: 'viewer', was: null })).toEqual([409, 'version_conflict', { role: 'commenter' }])
+    expect(await roleNow()).toBe('commenter')
+    // both wanted the same: there is nothing to say
+    expect(await put({ role: 'commenter', was: 'editor' })).toEqual([200, 'commenter', null])
+    expect((await api(P.admin, 'DELETE', member)).status).toBe(204)
+    expect(await put({ role: 'viewer', was: 'commenter' })).toEqual([409, 'version_conflict', { role: null }])
+    expect(await roleNow()).toBeNull()
+    // whoever knows that they are not there adds them, and so does a program that says nothing of what it knows
+    expect(await put({ role: 'viewer', was: null })).toEqual([200, 'viewer', null])
+    expect(await put({ role: 'editor' })).toEqual([200, 'editor', null])
   })
 
   test('the list says what a role counts for: an editor who may only view in the organisation counts as a Viewer', async () => {

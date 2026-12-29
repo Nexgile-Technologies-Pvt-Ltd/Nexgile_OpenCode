@@ -4,8 +4,8 @@
  * on the page where they were typed.
  *
  * - Only fields that the person typed in count, and only while the words stand in them: a form that was sent is empty or gone.
- * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box, a comment, the box of a new change), and one
- *   whose words are stored already with `data-is-stored`.
+ * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box; `page`: a comment or the box of a new change,
+ *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
  * - Only on the pages where people write to each other (`PAGES`), so not in the settings, where keys are entered, and never a password, a
  *   code or a search (`isForKeeping`). Studio keeps its words itself (`studio/unsent.ts`).
  * - Short words alone (a name to confirm, a number) are typed again sooner than read.
@@ -49,9 +49,10 @@ const draftsOf = (userId: string) => `${KEPT_TYPING_PREFIX}${userId}.comments`
 
 const isField = (one: unknown): one is Field => one instanceof HTMLTextAreaElement || (one instanceof HTMLInputElement && (one.type === 'text' || one.type === 'url'))
 
-/** Whether the words of this field may be kept, whoever typed them. */
-export function isForKeeping(field: Field): boolean {
-  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-keeps-itself], [data-is-stored]') || field.closest('[role="search"]')) return false
+/** Whether the words of this field may be kept, whoever typed them. `isGone`: see `typedNow`. */
+export function isForKeeping(field: Field, isGone = false): boolean {
+  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-stored]') || field.closest('[role="search"]')) return false
+  if (field.matches(isGone ? '[data-keeps-itself=""]' : '[data-keeps-itself]')) return false
   return !/one-time-code|password|cc-/.test(field.autocomplete)
 }
 
@@ -82,10 +83,13 @@ export function watchTyping(where: Document = document): () => void {
   }
 }
 
-/** What stands unsent on the page now, in the order of the page. */
-export function typedNow(): KeptField[] {
+/**
+ * What stands unsent on the page now, in the order of the page. `isGone`: the page itself is gone (`NotFoundPage`), so a field that keeps
+ * its words for the next visit of the page counts too, because there is none.
+ */
+export function typedNow(isGone = false): KeptField[] {
   const fields = [...typed]
-    .filter((field) => field.isConnected && !field.closest('[data-app-covered]') && isForKeeping(field) && field.value.trim() !== '')
+    .filter((field) => field.isConnected && !field.closest('[data-app-covered]') && isForKeeping(field, isGone) && field.value.trim() !== '')
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     .slice(0, FIELDS_MAX)
     .map((field) => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value }))

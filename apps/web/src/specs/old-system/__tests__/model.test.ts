@@ -141,6 +141,9 @@ describe('the words', () => {
     expect(en(reasonWords(review, uid(99))!.key, reasonWords(review, uid(99))!.values)).toBe('2 documents wait for Olivia Owner to review and create them.')
     expect(en(reasonWords(review, OLIVIA.id)!.key, reasonWords(review, OLIVIA.id)!.values)).toBe('2 documents wait for somebody to review and create them.')
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
+    // the same reason, said of the handbook
+    const newer = (left: number) => said(step('compare', 'needs_you', { rules: { all: 5_120, looked: 5_120 - left, left } }, 'rules_left'))
+    expect([newer(1), newer(1_200)]).toEqual(['1 rule was not looked for in the handbook yet.', '1,200 rules were not looked for in the handbook yet.'])
     expect(said(step('check', 'needs_you', checked({ left: 1_200 }), 'rules_left'))).toBe('1,200 rules were not checked yet, as they are now and with their code of now.')
     expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
     expect(said(step('experts', 'needs_you', {}, 'below_goal'))).toBe('Fewer rules are right than the team wants. Look at what was not right, then have the rules checked again.')
@@ -167,7 +170,7 @@ describe('the words', () => {
 })
 
 describe('where the page begins', () => {
-  const next = (over: object) => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: null, ...over }) as never
+  const next = (over: object) => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: null, whole: null, ...over }) as never
   test('with the step to go on with, else with what waits for a person, goes on, or was done last', () => {
     expect(stepInFocus(system({ next: next({}) }))).toBe('sort')
     expect(stepInFocus(system({ next: next({ action: 'plan' }) }))).toBe('read')

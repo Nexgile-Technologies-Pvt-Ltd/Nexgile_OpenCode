@@ -8,7 +8,9 @@ import { URGENT_FIX_LIMITS, type UpdateUrgentFixBody, type UrgentFix } from '@ne
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
-import { pullRequestFixed, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
+import { BothChanged, ChangedSince } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
+import { dayWords, pullRequestFixed, STATE_KEYS, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
 import { FIELD, Labelled, TEXT_AREA } from './parts'
 
 export interface EditValues {
@@ -59,11 +61,10 @@ function useRun(): { busy: boolean; problem: UrgentFixProblem | null; run(action
 }
 
 export function EditUrgentFixDialog({ fix, owners, today, onSave, onClose }: { fix: UrgentFix; owners: readonly OwnerChoice[]; today: string; onSave(change: Omit<UpdateUrgentFixBody, 'version'>): Promise<void>; onClose(): void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState(() => valuesOf(fix))
+  const { values, set, theirs } = useLiveForm(fix, valuesOf)
   const { busy, problem, run } = useRun()
-  const set = (change: Partial<EditValues>) => setValues(v => ({ ...v, ...change }))
   const changes = values.text.trim() ? changesOf(fix, values) : null
   // the owner may have left the project since
   const known = owners.some(o => o.userId === values.ownerId)
@@ -105,13 +106,21 @@ export function EditUrgentFixDialog({ fix, owners, today, onSave, onClose }: { f
       <Labelled id={`${id}-due`} label={t('specs.urgentFixes.field.dueOn')} hint={fix.allowed.includes('date') ? undefined : t('specs.urgentFixes.edit.dateFixed')}>
         <input id={`${id}-due`} type="date" className={FIELD} value={values.dueOn} min={today} disabled={!fix.allowed.includes('date')} aria-describedby={fix.allowed.includes('date') ? undefined : `${id}-due-hint`} onChange={event => set({ dueOn: event.target.value })} data-urgent-due-on="" />
       </Labelled>
+      <BothChanged
+        fields={[
+          theirs.text !== undefined && [t('specs.urgentFixes.field.text'), theirs.text],
+          theirs.pullRequestUrl !== undefined && [t('specs.urgentFixes.field.pullRequestOptional'), theirs.pullRequestUrl],
+          theirs.ownerId !== undefined && [t('specs.urgentFixes.field.owner'), fix.owner?.displayName ?? t('specs.members.unnamed')],
+          theirs.dueOn !== undefined && [t('specs.urgentFixes.field.dueOn'), dayWords(theirs.dueOn, i18n.language)],
+        ]}
+      />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
 }
 
-export function WithdrawUrgentFixDialog({ onWithdraw, onClose }: { onWithdraw(note: string): Promise<void>; onClose(): void }) {
-  const { t } = useTranslation()
+export function WithdrawUrgentFixDialog({ fix, onWithdraw, onClose }: { fix: UrgentFix; onWithdraw(note: string): Promise<void>; onClose(): void }) {
+  const { t, i18n } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
   const { busy, problem, run } = useRun()
@@ -131,6 +140,16 @@ export function WithdrawUrgentFixDialog({ onWithdraw, onClose }: { onWithdraw(no
         </>
       }
     >
+      <ChangedSince
+        row={fix}
+        fields={(f) => [
+          [t('specs.urgentFixes.field.state'), t(STATE_KEYS[f.state])],
+          [t('specs.urgentFixes.field.text'), f.text],
+          [t('specs.urgentFixes.field.pullRequestOptional'), f.pullRequest?.url ?? ''],
+          [t('specs.urgentFixes.field.owner'), f.owner?.displayName ?? t('specs.members.unnamed')],
+          [t('specs.urgentFixes.field.dueOn'), dayWords(f.dueOn, i18n.language)],
+        ]}
+      />
       <Labelled id={`${id}-note`} label={t('specs.urgentFixes.withdraw.why')}>
         <textarea id={`${id}-note`} className={TEXT_AREA} rows={3} maxLength={URGENT_FIX_LIMITS.reasonChars} value={note} onChange={event => setNote(event.target.value)} data-urgent-withdraw-note="" />
       </Labelled>

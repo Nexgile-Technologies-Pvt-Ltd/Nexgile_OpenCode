@@ -105,7 +105,7 @@ export function ReleaseCard({ look: { trial, release, may }, orgId, orgSlug, hea
       </section>
     )
   }
-  const steps = wayOf(t, release, trial.state)
+  const steps = wayOf(t, release, trial.state, may.use)
   const ways = waysOf(release)
   const isReady = steps.at(-1)!.how === 'yours' && may.use && trial.state !== 'ending'
   const { leftOut } = systemsOf(release.plan)
@@ -116,7 +116,7 @@ export function ReleaseCard({ look: { trial, release, may }, orgId, orgSlug, hea
         <ShellLink href={studioProjectPath(orgSlug, release.projectId, 'releases', queryOf({ release: release.releaseId }))} className={LINK}><span dir="auto" className="wrap-anywhere">{release.projectTitle}</span></ShellLink>
       </div>
       <ol role="list" aria-label={t('studio.trial.way.title')} className="flex min-w-0 flex-col">{steps.map((one, i) => <Step key={one.step} {...one} number={i + 1} />)}</ol>
-      <SaidHere>{release.state !== 'waiting' && <span className="sr-only">{t(steps.at(-1)!.how === 'yours' ? 'studio.trial.way.said.ready' : 'studio.trial.way.said.stopped')}</span>}</SaidHere>
+      <SaidHere>{release.state !== 'waiting' && <span className="sr-only">{t(steps.at(-1)!.how !== 'next' ? 'studio.trial.way.said.ready' : 'studio.trial.way.said.stopped')}</span>}</SaidHere>
       {release.isTakenBack && <Notice><span data-way-taken-back="">{t('studio.trial.way.takenBack')}</span></Notice>}
       {release.isReplaced && <Notice tone="info"><span data-way-replaced="">{t('studio.trial.way.replaced')}</span></Notice>}
       {isReady && leftOut.length > 0 && <p className="text-label-sm text-secondary" data-way-left-out="">{t('studio.trial.try.leftOut.then', { count: leftOut.length })}</p>}

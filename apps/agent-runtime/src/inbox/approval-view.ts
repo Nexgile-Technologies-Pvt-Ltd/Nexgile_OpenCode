@@ -16,6 +16,7 @@ import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts
 import { packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
 import { FileBehind, filesBehind } from './begun-with.ts'
+import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOf, inOrder, readable } from './fields.ts'
@@ -69,7 +70,7 @@ export const ApprovalView = z.object({
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
   /** The answers of agents that the action takes: whether each of their sentences has a source. Only where the package wants that. */
   sentences: z.array(SentencesView),
-  /** The files with which the run began and those that were written in it: the last version of each, and the one that the action gets. Whoever reads the values here can open them (`files.content`). */
+  /** The files with which the run began and those that were written in it: the last version of each, and the one that the action gets. Whoever reads the values here can open them (`files.content`), but for those that rest on the data of another person. */
   files: z.array(FileBehind),
   /** It rests on so many more answers. The record of the run has all of them. */
   seenLeftOut: z.int(),
@@ -209,7 +210,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
-    files: request ? filesShown(found.files, request.input) : [],
+    files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,

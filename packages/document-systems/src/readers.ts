@@ -108,11 +108,15 @@ export interface ReadersFound {
   unknownKinds?: ReadonlySet<string>
   /** Why some originals are missing from `files`; null when none is. */
   stopped: ConnectorError | null
+  /** Of those that are missing, the ones that were asked about and got no good answer. The others were not asked about any more. */
+  broken?: ReadonlySet<string>
 }
 
 /** Originals asked about at the same time, and the groups of one. */
 const AT_ONCE = 8
 const GROUPS_AT_ONCE = 6
+/** One original can be broken at the source while all the others are fine. After so many in a row, it is the source. */
+const BROKEN_IN_A_ROW = 5
 
 /** One thing that several originals ask for: read once, and again only after it failed. */
 export class Once<T> {
@@ -159,18 +163,22 @@ export async function readGroups(tops: readonly SourceGroup[], known: ReadersKno
 }
 
 /**
- * Asks about each original, some at a time. One that the source closes or has no more gets its reason; anything else that
- * goes wrong is about the source, so no further one is asked about.
+ * Asks about each original, some at a time. One that the source closes or has no more gets its reason. One without a good
+ * answer is `broken`, and the others are asked about all the same, until several in a row got none; anything else that goes
+ * wrong is about the source, so no further one is asked about.
  */
 export async function readersOfEach(items: readonly ReadersAsked[], signal: AbortSignal, read: (item: ReadersAsked, groups: Map<string, GroupRead>) => Promise<FileReaders>): Promise<ReadersFound> {
   const files = new Map<string, FileReaders>()
   const groups = new Map<string, GroupRead>()
   const unknownKinds = new Set<string>()
+  const broken = new Set<string>()
   let stopped: ConnectorError | null = null
+  let isOver = false
+  let inARow = 0
   let next = 0
   await Promise.all(
     Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
-      while (next < items.length && !stopped) {
+      while (next < items.length && !isOver) {
         const item = items[next++]!
         // groups count once the whole of the original was read: one that stopped halfway leaves nothing behind
         const its = new Map<string, GroupRead>()
@@ -181,16 +189,25 @@ export async function readersOfEach(items: readonly ReadersAsked[], signal: Abor
             groups.set(id, group)
             if (group.word) unknownKinds.add(group.word)
           }
+          inARow = 0
         } catch (err) {
           if (err instanceof UnknownKind) {
             files.set(item.externalId, { reason: 'unknown_kind' })
             unknownKinds.add(err.word)
           } else if (err instanceof ConnectorError && err.code === 'not_found') files.set(item.externalId, { reason: 'not_found' })
           else if (err instanceof ConnectorError && err.code === 'blocked') files.set(item.externalId, { reason: 'no_right' })
-          else stopped ??= err instanceof ConnectorError ? err : new ConnectorError('unavailable')
+          else {
+            const problem = err instanceof ConnectorError ? err : new ConnectorError('unavailable')
+            const isOfOne = problem.code === 'unavailable' && !signal.aborted
+            if (isOfOne) broken.add(item.externalId)
+            if (isOver) continue
+            isOver = !isOfOne || ++inARow >= BROKEN_IN_A_ROW
+            // what ended it says more than one that was broken before
+            stopped = isOver ? problem : (stopped ?? problem)
+          }
         }
       }
     }),
   )
-  return { files, groups, unknownKinds, stopped }
+  return { files, groups, unknownKinds, stopped, broken }
 }

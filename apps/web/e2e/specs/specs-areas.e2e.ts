@@ -146,6 +146,12 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
     await page.goto(`${base}/${path}`)
     await expect(notFound(page)).toBeVisible()
   }
+  // a page of the whole project is closed to them, and the way back is the project that they know
+  await page.goto(`${base}/open-points`)
+  await expect(notFound(page)).toBeVisible()
+  await page.locator('[data-page-home]').click()
+  await expect(page).toHaveURL(new RegExp(`${base}$`))
+  await expect(page.locator('[data-page-home]')).toHaveCount(0)
 
   // What can this person see?
   await member.locator('[data-part-sees]').click()

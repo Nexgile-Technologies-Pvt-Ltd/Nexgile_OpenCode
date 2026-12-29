@@ -16,7 +16,7 @@ Everything here was tried with made-up programs on one machine, among them one w
 | Hear of one run alone, at an address that only this start knows | [A webhook in the start](#an-address-in-the-start-of-a-run) |
 | Follow a task that your agent has given to one of ours over A2A | [The ways of that protocol](asked-by-others.md#waiting-for-the-end) |
 
-All of them say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
+There is a [library for Python, TypeScript, Java and C#](program-libraries.md) that does all of this. The page **For programs** shows it with the names of your area, to copy. All of these ways say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
 
 ## Follow one run
 
@@ -112,7 +112,7 @@ It is called for `run.done`, `run.failed`, `run.waits` and `approval.decided`, w
 
 ### What your program does
 
-1. **Check the signature** over the bytes as they came. The form is [Standard Webhooks](https://www.standardwebhooks.com), for which there are libraries in many languages. It is the same as for [an event that starts a run](starts.md#with-a-signature).
+1. **Check the signature** over the bytes as they came. The form is [Standard Webhooks](https://www.standardwebhooks.com). [Our libraries](program-libraries.md#a-call-of-the-runtime) check it, and there are others for many languages. It is the same as for [an event that starts a run](starts.md#with-a-signature).
 2. **Refuse a call that is older than five minutes** (`webhook-timestamp`).
 3. **Look at `webhook-id`.** The same call can come twice, such as when your answer got lost on its way. It has the same id then. Keep the ids for a day, and do nothing a second time.
 4. **Answer with any number from 200 to 299 within 20 seconds**, and do the work afterwards.

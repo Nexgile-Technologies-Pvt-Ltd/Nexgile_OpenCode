@@ -7,15 +7,18 @@
  *   refused by the Git host, without a pull request, merged; light and dark, with axe.
  * - Answers that take seconds, that refuse and that never come; the same words sent twice are one request; a late answer
  *   does not bring a stopped run back.
+ * - A run that ended because the AI did not answer: an owner connects a provider there or reads what the provider said, an editor reads who can.
+ * - A run that waits to ask its AI model again: **Try now**, what is said until the run answers, a workspace that does not answer, and who has no button.
  * - A story of five items, the runs before, a run from before there were steps, and the screens of before.
  * - 1440 to 320 pixels, the zoom of 200 %, a finger, the keyboard alone, less motion.
  */
-import type { Page } from '@playwright/test'
-import type { CloudRun } from '@nexgile/platform-client'
+import type { Locator, Page } from '@playwright/test'
+import type { AgentReadiness, CloudRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, checkedStep, cloudRunAnswer, leftOver, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withCheck, withTry, type RunPlace } from './support/cloud-run-answers.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
 const box = (page: Page) => page.locator('section.run-box')
@@ -59,7 +62,7 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
     },
     {
       what: 'ready', run: readyRun(at), title: 'Cowork built this', chip: 'Ready for you', inBox: ['22 minutes, $2.90 of $5', 'See what was done'],
-      onPage: ['What the agents did', '22 of 22 pass, 5 of them new', 'What is left: read the pull request. Then merge it, or ask for a change.', 'Merge it on GitHub', 'Merge it in its thread', 'Read pull request 219', 'Ask for a change'],
+      onPage: ['What the agents did', '22 of 22 pass, 5 of them new', en('specs.cloudRun.page.leftOrChange'), 'Merge it on GitHub', 'Merge it in its thread', 'Read pull request 219', 'Ask for a change'],
     },
     {
       what: 'tried out in the running application', run: readyRun(at, { steps: withTry(), tries: [triedOut()] }), title: 'Cowork built this', chip: 'Ready for you', inBox: ['29 minutes, $2.90 of $5'],
@@ -192,6 +195,96 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
   // whoever reads the page finds the way back
   await page.locator('[data-run-item]').click()
   await expect(page).toHaveURL(new RegExp(`${item}$`))
+})
+
+test('a run that ended because the AI did not answer: the owner repairs the connection from there, an editor reads who can', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const EDITOR = 'editor@acme.test'
+  const answering = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const { team, at, item, pageOf } = await anItem(browser, async (engine) => specsTeam(engine, [{ email: EDITOR, orgRole: 'editor' }]), page)
+  await addProjectMember(team, at.projectId, EDITOR, 'editor')
+  const editor = team.people[EDITOR]!.page
+  const refused = 'Its turn failed before it reported. Invalid Credentials: Your API key or OAuth token is missing or invalid.'
+  const waits = (['tests', 'pull_request'] as const).map((name) => runStep(name, 'waits'))
+  const failed = cloudRunAnswer(at, { status: 'failed', threadState: 'failed', errorCode: 'thread_failed', errorMessage: refused, finishedAt: ago(3), spentUsd: 0, steps: [runStep('plan', 'failed'), runStep('build', 'waits'), ...waits] })
+  const inTheMiddle = { ...failed, steps: [PLANNED, runStep('build', 'failed'), ...waits] }
+  const trouble = (of: Page) => of.locator('[data-run-ai-trouble]')
+  const answers = await answerCloudRuns(page, [failed])
+  const theirs = await answerCloudRuns(editor, [failed])
+  const places: ReadonlyArray<[string, (of: Page) => Locator]> = [[item, box], [pageOf(failed), did]]
+
+  await test.step('an editor reads who can connect one, in the item and on the page of the run', async () => {
+    for (const [url, there] of places) {
+      await openShown(editor, team, url, there(editor))
+      await expect(there(editor)).toContainText(refused)
+      await expect(trouble(editor)).toHaveText(en('specs.agent.errors.agentNotReady'))
+      await expect(trouble(editor).getByRole('button')).toHaveCount(0)
+      await expectNoSeriousViolations(editor)
+    }
+  })
+
+  await test.step('a run whose first steps were done had answers, from a key of its own workspace: nothing is said of the organisation', async () => {
+    answers.runs = [inTheMiddle]
+    await openShown(page, team, item, box(page))
+    await expect(box(page)).toContainText(refused)
+    await holds(() => trouble(page).count(), 0, 1000, 'what is missing')
+    answers.runs = [failed]
+  })
+
+  await test.step('the owner connects one there, from 1440 to 320 pixels; the words that say so have the focus, and stay', async () => {
+    for (const [url, there] of places) {
+      await openShown(page, team, url, there(page))
+      await expect(trouble(page)).toContainText(en('specs.agent.missing.none'))
+      for (const width of [320, 390, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await fits(page, `${url} at ${width} px`)
+        await expectNoSeriousViolations(page)
+      }
+    }
+    await openShown(page, team, item, box(page))
+    await trouble(page).locator('[data-ai-connect]').click()
+    const form = page.locator('[data-settings-dialog="add-ai-connection"]')
+    const of = (name: string) => form.locator(`[data-ai-field="${name}"]`)
+    await of('preset').selectOption('custom')
+    await of('apiKey').fill('e2e-fake-model-key')
+    await of('baseUrl').fill(answering.baseUrl)
+    await of('models').fill(answering.model)
+    await of('models').press('Tab')
+    await form.locator('[data-ai-connection-save]').click()
+    const done = trouble(page).locator('[data-ai-missing="done"]')
+    await expect(done).toBeFocused({ timeout: 30_000 })
+    await holds(() => done.count(), 1, 1000, 'the words that a provider is connected')
+    // whoever opens the item next has nothing to repair
+    for (const [of, state] of [[page, answers], [editor, theirs]] as const) {
+      expect(state.runs).toHaveLength(1)
+      await openShown(of, team, item, box(of))
+      await expect(box(of)).toContainText(refused)
+      await holds(() => trouble(of).count(), 0, 1000, 'what is missing')
+    }
+  })
+
+  await test.step('the provider refused the key, or is out of credit: what it said, also in the middle of the work', async () => {
+    const say = async (readiness: AgentReadiness) => {
+      for (const of of [page, editor]) {
+        await of.unroute(/\/agent-readiness$/)
+        await of.route(/\/agent-readiness$/, (route) => route.fulfill({ json: { ...readiness, canFix: of === page } }))
+      }
+    }
+    answers.runs = theirs.runs = [inTheMiddle]
+    await say({ ready: false, reason: 'connection_failing', canFix: true, connection: { name: 'Our Claude', lastError: { code: 'invalid_api_key', at: ago(4) } } })
+    await openShown(page, team, item, box(page))
+    await expect(trouble(page)).toContainText(en('specs.agent.missing.failing'))
+    await expect(trouble(page).locator('[data-ai-settings]')).toHaveAttribute('href', `/o/${team.orgSlug}/settings/ai`)
+    await openShown(editor, team, item, box(editor))
+    await expect(trouble(editor)).toHaveText(en('specs.agent.errors.agentConnectionFailing'))
+
+    await say({ ready: true, reason: null, canFix: true, connection: { name: 'Our Claude', lastError: { code: 'billing_error', at: ago(4) } } })
+    await openShown(page, team, pageOf(failed), did(page))
+    await expect(page.locator('[data-connection-trouble]')).toContainText(en('web.settings.ai.lastErrorBilling'))
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-connection-trouble-settings]').click()
+    await expect(page).toHaveURL((url) => url.pathname === `/o/${team.orgSlug}/settings/ai`)
+  })
 })
 
 test('answers that take seconds, that refuse and that never come', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -431,4 +524,85 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   } finally {
     await phone.close()
   }
+})
+
+test('a run waits because its AI model did not answer: Try now has it asked at once', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
+  const waits = cloudRunAnswer(at, { errorCode: 'ai_failed', errorMessage: '402 Payment Required: add credit to go on.', mayTryNow: true })
+  const works = { ...waits, errorCode: null, errorMessage: null, mayTryNow: false, updatedAt: ago(0) }
+  const answers = await answerCloudRuns(page, [waits])
+  const button = page.locator('[data-run-try-now]')
+  const said = page.locator('[data-run-tries-again] [role="status"]')
+
+  for (const [url, there] of [[item, box(page)], [pageOf(waits), did(page)]] as const) {
+    await test.step(`${url}: it says that the model is asked, once for two presses, until the run goes on`, async () => {
+      answers.runs = [waits]
+      answers.asked = []
+      await openShown(page, team, url, there)
+      await expect(there).toContainText('402 Payment Required')
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await fits(page, `${url} at ${width} px`)
+      }
+      await expectNoSeriousViolations(page)
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await expect(said).toHaveText(en('specs.cloudRun.waits.askedNow'))
+      await expect(button).toBeDisabled()
+      await page.keyboard.press('Enter')
+      await expectNoSeriousViolations(page)
+      // the same run read again is no answer to it
+      await holds(() => said.textContent(), en('specs.cloudRun.waits.askedNow'), 3000, 'what is said')
+      expect(answers.asked).toEqual([{ what: 'try' }])
+
+      // the model refused again: it waits again, and can be asked again
+      answers.runs = [{ ...waits, updatedAt: ago(0) }]
+      await expect(button).toBeEnabled()
+      await expect(said).toHaveText('')
+      await button.click()
+      await expect(said).toHaveText(en('specs.cloudRun.waits.askedNow'))
+      answers.runs = [works]
+      await expect(there.locator('[data-run-now]')).toBeVisible()
+      await expect(page.locator('[data-run-tries-again]')).toHaveCount(0)
+      // whoever pressed it stays at the run
+      await expect.poll(() => there.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      expect(answers.asked).toHaveLength(2)
+    })
+  }
+
+  await test.step('a workspace that does not answer, and a right that is gone: said in words, and the button stays', async () => {
+    answers.runs = [waits]
+    consoleGuard.allow(/status of (503|403)/)
+    await openShown(page, team, item, box(page))
+    for (const [status, code, words] of [[503, 'unavailable', en('specs.cloudRun.waits.notReached')], [403, 'forbidden', en('specs.project.errors.forbidden')]] as const) {
+      answers.instead = async (route, what) => {
+        if (what !== 'try') return false
+        await route.fulfill({ status, json: { error: { code, message: 'No.' } } })
+        return true
+      }
+      await button.click()
+      await expect(said).toHaveText(words)
+      await expect(button).toBeEnabled()
+    }
+    answers.instead = undefined
+  })
+
+  await test.step('no button for who may not, and at a limit for who may', async () => {
+    answers.runs = [{ ...waits, mayTryNow: false }]
+    await openShown(page, team, item, box(page))
+    await expect(box(page)).toContainText(en('specs.cloudRun.waits.aiFailed'))
+    await expect(button).toHaveCount(0)
+    answers.runs = [{ ...waits, errorCode: 'ai_limit' }]
+    await openShown(page, team, item, box(page))
+    await expect(button).toBeVisible()
+  })
+
+  await test.step('it asked often enough and failed: a new run is one press away', async () => {
+    answers.runs = [{ ...waits, status: 'failed', threadState: 'failed', errorCode: 'thread_failed', finishedAt: ago(0), mayTryNow: false }]
+    await openShown(page, team, pageOf(waits), did(page))
+    await expect(button).toHaveCount(0)
+    await page.locator('[data-run-try-again]').click()
+    await expect(page.locator('dialog[data-settings-dialog="run-in-cloud"]')).toBeVisible({ timeout: 30_000 })
+  })
 })

@@ -172,9 +172,9 @@ describe('the cloud', () => {
     expect(storyRunsBody([story('3', [])], { ...choice, model: 'strong' }, false)).toMatchObject({ model: 'strong' })
   })
 
-  test('a model without a price: no sum is promised, and it is said that the limit stops nothing', () => {
+  test('a model without a price: no limit is offered and no sum promised, but it is said that there is none', () => {
     const fields = (withoutPrice: StoryRunOptions['withoutPrice'], model?: 'strong') => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options({ withoutPrice }) }} choice={{ ...choice, ...(model ? { model } : {}) }} stories={[story('2', [item(3)]), story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} />)
-    const says = (text: string) => [text.includes('data-build-no-price'), text.includes('data-build-total')]
+    const says = (text: string) => [text.includes('data-run-no-limit') && !text.includes('data-build-limit'), text.includes('data-build-total')]
     expect(says(fields(['recommended', 'strong', 'quick']))).toEqual([true, false])
     // each task has its own word: some of them have a price, so nothing is said for all
     expect(says(fields(['strong']))).toEqual([false, true])
@@ -233,6 +233,9 @@ describe('the other choices', () => {
     const page = html(<BuilderChoice value="agent" onChange={() => {}} disabled={false} labelledBy="h" />)
     expect(page.match(/type="radio"/g)).toHaveLength(4)
     expect(page).toMatch(/checked="" data-builder="agent"|data-builder="agent"[^>]*checked=""/)
+    // in a personal space there is no colleague
+    const alone = html(<BuilderChoice alone value="cloud" onChange={() => {}} disabled={false} labelledBy="h" />)
+    expect([...alone.matchAll(/data-builder="(\w+)"/g)].map(found => found[1])).toEqual(['cloud', 'computer', 'agent'])
   })
 
   test('a colleague: who has tasks of the spec stands there; nobody to ask says what to do', () => {

@@ -1,7 +1,7 @@
 /**
  * What HTTP alone cannot say: a file that is made first and filled afterwards, a number that has to be looked up, a question in a language of
  * the system. A description names such a function in `code` or `prepare`, and it lies in `./<system>.ts`. Whoever calls it gives it a way to ask
- * the system: the function never sees the secret, and cannot ask anybody else.
+ * the system: the function never sees the secret of the account, and cannot ask anybody else.
  *
  * A change that takes several requests can stop between any two of them. With `repeat: key` the same function runs again with the same key, so it
  * has to do the work once all the same. It writes down what it needs for that (`writeDown`) before the request that nobody may do twice, and finds
@@ -26,6 +26,7 @@ import * as linear from './linear.ts'
 import * as microsoft from './microsoft-365.ts'
 import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
+import * as sap from './sap.ts'
 import * as slack from './slack.ts'
 import * as telegram from './telegram.ts'
 import * as trello from './trello.ts'
@@ -34,7 +35,7 @@ import * as zendesk from './zendesk.ts'
 export { fieldNameOf } from '../names.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
+export { BadInput, ChangedThere, NotAllowed, NotDone } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
 
 /** A file of the case that the input names. */
@@ -115,6 +116,8 @@ export interface FunctionParts {
   keep(file: FileThere): string
   /** What whoever reads the answer has to know: "The account may not see the field …". Never a value. */
   note(words: string): void
+  /** For a function in `event.renew`, and for no other: where the system has to send its events, and the secret that each of them has to bring. */
+  told?: { address: string; secret: string }
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /** For a change: stays until the action has its end. A later one takes the place of the one before. */
@@ -146,6 +149,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, slack: slack.RUN, trello: trello.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, slack: slack.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, zendesk: zendesk.FIELDS }
+export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, zendesk: zendesk.FIELDS }

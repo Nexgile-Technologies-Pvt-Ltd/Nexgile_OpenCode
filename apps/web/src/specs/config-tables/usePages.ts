@@ -2,7 +2,7 @@
  * The list of a configuration table that is shown in views and pages: the flags of a list (DBR-5), the jobs of a plan
  * (DBR-6). The first page is read again whenever the project changes; the ones after it come on a press.
  */
-import { useCallback, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
 import type { SpecsProblem } from '../specs-errors'
 
@@ -18,7 +18,9 @@ export interface PagesInput<Q extends object, T, P extends PageOf<T>> {
   projectId: string
   /** The import that is shown. */
   version: number
-  first: Q
+  /** What is shown, and how it is changed: the page keeps it in its address. */
+  query: Q
+  onQuery(next: Q): void
   readPage(query: Q & { offset?: number }): Promise<P>
   keyOf(item: T): string
   problemOf(error: unknown): SpecsProblem
@@ -41,10 +43,10 @@ export interface Pages<Q extends object, T, P extends PageOf<T>> {
   reload(): void
 }
 
-export function usePages<Q extends object, T, P extends PageOf<T>>({ orgId, projectId, version, first, readPage, keyOf, problemOf, onNewer }: PagesInput<Q, T, P>): Pages<Q, T, P> {
-  const [query, setQuery] = useState<Q>(first)
+export function usePages<Q extends object, T, P extends PageOf<T>>({ orgId, projectId, version, query, onQuery, readPage, keyOf, problemOf, onNewer }: PagesInput<Q, T, P>): Pages<Q, T, P> {
   /** The pages after the first one, of this query. */
-  const [more, setMore] = useState<readonly T[]>([])
+  const [after, setAfter] = useState<{ of: Q; items: readonly T[] }>({ of: query, items: [] })
+  const more = after.of === query ? after.items : []
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const round = useRef(0)
@@ -60,12 +62,14 @@ export function usePages<Q extends object, T, P extends PageOf<T>>({ orgId, proj
   const items = found ? [...found.items, ...more.filter((item) => !here.has(keyOf(item)))] : []
 
   function show(next: Partial<Q>) {
+    onQuery({ ...query, ...next })
+  }
+  // also when somebody goes back to another query
+  useEffect(() => {
     round.current++
-    setMore([])
     setProblem(null)
     setBusy(false)
-    setQuery({ ...query, ...next })
-  }
+  }, [query])
   async function loadMore() {
     if (!found) return
     const mine = ++round.current
@@ -75,7 +79,7 @@ export function usePages<Q extends object, T, P extends PageOf<T>>({ orgId, proj
       const page = await readPage({ ...query, offset: items.length })
       if (mine !== round.current) return
       if (page.version !== version) return onNewer()
-      setMore([...more, ...page.items])
+      setAfter({ of: query, items: [...more, ...page.items] })
       // the button of the last page is gone: the focus goes to the line that counts them
       if (items.length + page.items.length >= found.total) count.current?.focus()
     } catch (error) {

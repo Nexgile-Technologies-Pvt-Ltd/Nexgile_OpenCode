@@ -2,6 +2,7 @@
 import { Calls } from '../programs/pages/Calls.tsx'
 import { Follow } from '../programs/pages/Follow.tsx'
 import { HookCard } from '../programs/pages/Hooks.tsx'
+import { Libraries } from '../programs/pages/Libraries.tsx'
 import { OneHook } from '../programs/pages/OneHook.tsx'
 import { useAnswer, usePlace, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -22,7 +23,10 @@ function All({ area }: { area: AreaOfMe }) {
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('programs.what')}</p>
       {hooks && (
         <div className="grid max-w-7xl items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
-          <Follow area={area.id} />
+          <div className="grid min-w-0 gap-6">
+            <Libraries area={area} />
+            <Follow area={area.id} />
+          </div>
           <HookCard key={area.id} area={area.id} hooks={hooks} known={known} mayChange={maySee({ needs: 'webhooks.add' }, area.roles)} mayTest={maySee({ needs: 'webhooks.test' }, area.roles)} />
         </div>
       )}

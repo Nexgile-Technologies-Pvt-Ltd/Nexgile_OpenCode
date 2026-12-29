@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { z } from 'zod'
 import { StudioTrialLook } from '@nexgile/platform-client'
 import { orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
@@ -70,7 +71,7 @@ export interface TrialsWorld {
   /** The releases that machines were sent (HST-2). */
   sent: Array<{ machine: string; digest: string; keys: Array<{ name: string; publicKey: string }>; by: string }>
   /** What they say about the next ones, one after the other; `silent`: nothing that anybody could read. Without a word here they say yes. */
-  says: Array<SendAnswer | 'silent'>
+  says: Array<z.input<typeof SendAnswer> | 'silent'>
   /** Another program that makes trials, on the same database and the same place. */
   another(more?: Partial<TrialEnv>): TrialEnv
   look(who?: Person, org?: string): Promise<StudioTrialLook>

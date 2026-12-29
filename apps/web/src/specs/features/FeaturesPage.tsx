@@ -29,6 +29,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { FeatureDesignsDialog } from '../feature-designs/FeatureDesignsDialog'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
 import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
@@ -184,15 +185,15 @@ export function readTreeQuery(search: string): { view: FeatureView; filter: stri
   return { view: (FEATURE_VIEWS as readonly string[]).includes(view ?? '') ? (view as FeatureView) : 'tree', filter: (params.get('q') ?? '').slice(0, 200) }
 }
 
-/** The address with the view and the filter (the defaults left out). */
-export function treeQueryHref(pathname: string, search: string, view: FeatureView, filter: string): string {
+/** The query of the address with the view and the filter (the defaults left out). */
+export function treeQuerySearch({ view, filter }: { view: FeatureView; filter: string }, search: string): string {
   const params = new URLSearchParams(search)
   if (view === 'tree') params.delete('view')
   else params.set('view', view)
   if (filter === '') params.delete('q')
   else params.set('q', filter)
   const query = params.toString()
-  return `${pathname}${query ? `?${query}` : ''}`
+  return query ? `?${query}` : ''
 }
 
 function focusAfterDelete(): void {
@@ -229,7 +230,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
   const compareOn = useFlag('specs.compare_systems', org.orgId)
   const forksOn = useFlag('specs.product_forks', org.orgId)
-  const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
+  const [query, setQuery] = useInAddress(readTreeQuery, treeQuerySearch)
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
   const [dialog, setDialog] = useState<{ kind: 'new' | 'designs' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
@@ -245,12 +246,6 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     focusAfterDelete()
   }, [state])
 
-  // the view and filter in the address, replaced as they change so that Back leaves the page
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const href = treeQueryHref(window.location.pathname, window.location.search, query.view, query.filter)
-    if (href !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', href)
-  }, [query])
   // the selected feature as the tree has it now (renamed, moved or deleted by someone)
   const nodes = state.status === 'ready' ? state.nodes : null
   useEffect(() => {

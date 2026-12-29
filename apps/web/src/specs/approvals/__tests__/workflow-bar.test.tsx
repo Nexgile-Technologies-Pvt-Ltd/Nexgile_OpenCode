@@ -12,7 +12,7 @@ import { DOCUMENT_NAME_KEYS } from '../../phase'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, documentStateWords, headerPhaseWords, historyOf, isMyTurn, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
+import { approvalProblem, approveRevision, documentStateWords, headerPhaseWords, historyOf, isMyTurn, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords, withNobodyElse } from '../model'
 import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { PlainSteps } from '../SpecSteps'
 import { WorkflowBar } from '../WorkflowBar'
@@ -98,6 +98,9 @@ describe('the workflow bar', () => {
     const actions = [...html.matchAll(/aria-label="([^"]+)"[^>]*data-step-action="(\w+)"/g)].map((m) => `${m[2]}:${m[1]}`)
     expect(actions).toEqual(['reopen:Reopen requirements.md', 'approve:Approve design.md', 'requestReview:Request review of design.md'])
     expect(html).toContain('data-approval-policy-open')
+    // in a personal space nobody else is there to ask, nor to send it back to
+    const mine = bar(withNobodyElse({ ...value, phases: value.phases.map((p) => ({ ...p, maySendBack: p.state === 'current' })) }))
+    expect([...mine.matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['reopen', 'approve'])
   })
 
   test('a document that still holds its template does not press for Approve and has nothing to review; nor does one with suggestions press for Approve', () => {

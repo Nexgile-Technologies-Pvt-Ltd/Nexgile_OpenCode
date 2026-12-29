@@ -137,10 +137,10 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
           </select>
         </div>
       )}
-      {by !== null && <KindOfRecord system={system} title={action.input.properties[by]?.title} kinds={kinds} kind={choice.kind} disabled={isGoing} onKind={setKind} />}
+      {by !== null && <KindOfRecord system={system} title={action.input.properties[by]?.title} kinds={kinds} kind={choice.kind} isAddress={own.byName === true} disabled={isGoing} onKind={setKind} />}
       {place && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {by !== null && kinds === null && <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('kinds')} data-own-look="kinds">{t('studio.ready.own.kinds')}</SecondaryButton>}
+          {by !== null && kinds === null && !own.byName && <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('kinds')} data-own-look="kinds">{t('studio.ready.own.kinds')}</SecondaryButton>}
           <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('fields')} data-own-look="fields">{t(read ? 'studio.ready.own.readAgain' : 'studio.ready.own.read')}</SecondaryButton>
         </div>
       )}
@@ -185,11 +185,13 @@ interface KindOfRecordProps {
   title: string | undefined
   kinds: CompanyKinds | null
   kind: string
+  /** Nobody can list the kinds: one goes by its address. */
+  isAddress: boolean
   disabled: boolean
   onKind(kind: string): void
 }
 /** An action for any kind of record is made for one of them: its fields belong to no other. */
-function KindOfRecord({ system, title, kinds, kind, disabled, onKind }: KindOfRecordProps) {
+function KindOfRecord({ system, title, kinds, kind, isAddress, disabled, onKind }: KindOfRecordProps) {
   const { t } = useTranslation()
   const id = useId()
   const isListed = kinds !== null && kinds.kinds.some((one) => one.kind === kind)
@@ -214,7 +216,7 @@ function KindOfRecord({ system, title, kinds, kind, disabled, onKind }: KindOfRe
       {byName && (
         <TextField
           id={`${id}-name`} label={kinds ? t('studio.ready.own.kind.name') : label} dir="ltr" value={text} disabled={disabled} maxLength={STUDIO_SYSTEMS_LIMITS.name} autoComplete="off" autoCapitalize="none" spellCheck={false}
-          hint={t('studio.ready.own.kind.nameHint', { system })} onChange={({ target }) => setText(target.value)} onBlur={commit} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} data-own-kind-name=""
+          hint={isAddress ? t('studio.ready.own.kind.hint') : t('studio.ready.own.kind.nameHint', { system })} onChange={({ target }) => setText(target.value)} onBlur={commit} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} data-own-kind-name=""
         />
       )}
     </div>

@@ -9,7 +9,7 @@ import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import type { TestCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { repositoryUrlSql } from '../code-imports/address.ts'
-import { filePage } from '../repo-sync/host-pages.ts'
+import { authorsPage, filePage } from '../repo-sync/host-pages.ts'
 import { NAMED_FOR_EARLIER, WORDS_OF, WORDS_OF_RULES } from '../rule-certainty.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -160,7 +160,9 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
 function nowOf(r: CodeRow): RequirementSourceCode['now'] {
   if (r.nowPath === null || r.nowFrom === null || r.nowTo === null || r.nowCommit === null || r.nowText === null) return null
   const place = { path: r.nowPath, lineFrom: r.nowFrom, lineTo: r.nowTo, commit: r.nowCommit }
-  return { ...place, text: r.nowText, url: codeLinesUrl(r, { ...place, routine: r.routine }) }
+  // of an export's object nobody sees numbered lines
+  const authors = isExportedPlace(place.path, r.routine) ? null : authorsPage(r, { path: place.path, commit: place.commit, from: place.lineFrom, to: place.lineTo })
+  return { ...place, text: r.nowText, url: codeLinesUrl(r, { ...place, routine: r.routine }), ...(authors ? { authorsUrl: authors } : {}) }
 }
 
 /**

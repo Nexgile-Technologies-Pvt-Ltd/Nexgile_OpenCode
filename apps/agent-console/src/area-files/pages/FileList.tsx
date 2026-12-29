@@ -168,7 +168,7 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
 function NameOf({ area, file }: { area: string; file: ListedFile }) {
   const texts = useTexts()
   const { t } = texts
-  const { id, who, kept, personal, sameElsewhere, mayOpen, case: ofCase } = file
+  const { id, who, isDrawn, kept, personal, sameElsewhere, mayOpen, case: ofCase } = file
   const name = <bdi className="font-semibold">{nameOfFile(texts, file)}</bdi>
   const kinds = kindsInWords(texts, personal as Kind[], true)
   return (
@@ -181,7 +181,7 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
         ) : (
           <span className="min-w-0">{name}</span>
         )}
-        {who.kind === 'agent' && <Pill tone="good">{t('areaFiles.byAgent')}</Pill>}
+        {who.kind === 'agent' && <Pill tone="good">{t(isDrawn ? 'areaFiles.byModel' : 'areaFiles.byAgent')}</Pill>}
         {who.kind === 'workflow' && <Pill tone="good">{t('areaFiles.byWorkflow')}</Pill>}
         {kept.why === 'hold' && <Pill tone="info">{t('areaFiles.held')}</Pill>}
         {personal.length > 0 && <Pill tone="bad">{t('areaFiles.personal')}</Pill>}

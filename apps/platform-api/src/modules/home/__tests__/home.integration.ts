@@ -154,6 +154,27 @@ describe('what waits for a person', () => {
     expect(await waiting(P.mia, 'pull_request')).toEqual([])
   })
 
+  test('QAL-1: a pull request is known by its number too, where the repository was renamed since the run ended; its own address goes first', async () => {
+    const p = await project()
+    const ws = await workspace(P.mia)
+    const url = 'https://github.com/home-org/old-shop/pull/12'
+    const done = await run(p.id, 'Keep the basket', { status: 'finished', by: P.mia, workspaceId: ws, url })
+    const link = (repo: string, number: number, state: string) => w.t.admin`
+      insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${done.item}, 'pull_request', ${{ repo, number, url: `https://github.com/${repo}/pull/${number}`, title: 'HP: basket', state, checks: 'failing', review: 'none' }}::jsonb, 'thread', now())`
+    const seen = async () => (await waiting(P.mia, 'pull_request')).filter((entry) => 'runId' in entry && entry.runId === done.id)
+    // another pull request of the item says nothing about this one
+    await link('home-org/shop', 2, 'merged')
+    expect(await seen()).toEqual([expect.objectContaining({ url, checks: null })])
+    await link('home-org/shop', 12, 'open')
+    expect(await seen()).toEqual([expect.objectContaining({ url, checks: 'failing' })])
+    await w.t.admin`update work_item_links set ref = ref || '{"state":"merged"}'::jsonb where item_id = ${done.item}`
+    expect(await seen()).toEqual([])
+    // number 12 of the other repository is merged, the run's own is open
+    await link('home-org/old-shop', 12, 'open')
+    expect(await seen()).toHaveLength(1)
+  })
+
   test('a chat that waits is there once, until the notice is read, and only while the person has the workspace', async () => {
     const ws = await workspace(P.editor)
     const notice = async (thread: string, title: string, back: number) => {

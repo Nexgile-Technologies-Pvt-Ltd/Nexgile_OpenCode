@@ -36,6 +36,7 @@ import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
@@ -336,6 +337,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const connectedTo = !ready || part ? null : documentId ? `document:${documentId}` : `spec:${ready.id}`
   const connections = useConnectionsAction(connectedTo)
 
+  useShownAs(contract?.name ?? (ready && !contractId && (summary || !documentKind) ? ready.title : null))
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />

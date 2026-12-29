@@ -1,0 +1,37 @@
+/**
+ * Can the query of an example still be asked? It is held against the tables, links and numbers of the map as it stands now, and no database is needed for that.
+ * An example that fails here is told to no agent, so its owner writes a new query or takes it out.
+ */
+import { askableOf, checkQuestion, type Askable } from '@nexgile/agent-spec/asked'
+import { ExampleSchema, LinkSchema, NumberSchema, ObjectSchema, type PackageExample } from '@nexgile/agent-spec/schema'
+import type { EntryContent, MapEntry } from '../entry/entry.ts'
+import { failed, passed, whatIsWrong, withoutPapers, type Checked } from './look.ts'
+
+/** What agents may ask about, whoever has approved it. An entry with a mistake is not in it: its own check says what is wrong. */
+export function askableMap(entries: readonly MapEntry[]): Askable {
+  const read = <T>(kind: MapEntry['kind'], parse: (content: object) => { success: true; data: T } | { success: false }): Record<string, T> =>
+    Object.fromEntries(entries.flatMap((entry) => {
+      if (entry.kind !== kind) return []
+      const found = parse(withoutPapers(entry.content))
+      return found.success ? [[entry.content.id, found.data] as const] : []
+    }))
+  const objects = read('object', (content) => ObjectSchema.safeParse(content))
+  const links = read('link', (content) => LinkSchema.safeParse(content))
+  const numbers = read('number', (content) => NumberSchema.safeParse(content))
+  return askableOf({ objects, links, numbers, examples: {} }, Object.keys(objects), () => true)
+}
+
+export function checkExampleEntry(content: EntryContent, askable: Askable, today: string): Checked[] {
+  const example = ExampleSchema.safeParse(withoutPapers(content))
+  if (!example.success) return [failed('query', [], whatIsWrong(example.error.issues))]
+  const problems = problemsIn(example.data, askable, today)
+  return [problems.length === 0 ? passed('query') : failed('query', [], `It cannot be asked. ${problems.map(({ message }) => message).join(' ')}`)]
+}
+
+/** Why nobody can ask the query of this example over these entries. */
+export const exampleProblems = (example: Pick<PackageExample, 'query'>, entries: readonly MapEntry[], today: string) => problemsIn(example, askableMap(entries), today)
+
+function problemsIn({ query }: Pick<PackageExample, 'query'>, askable: Askable, today: string): Array<{ path: string[]; message: string }> {
+  const found = checkQuestion(query, askable, { today, limit: 1 })
+  return found.ok ? [] : found.problems.map(({ message }) => ({ path: ['query'], message }))
+}

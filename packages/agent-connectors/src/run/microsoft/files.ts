@@ -15,8 +15,8 @@ import { isText, squeezed } from '../common.ts'
 import { wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
 
-interface Who { id?: string; displayName?: string; email?: string }
-interface By { user?: Who; application?: Who; group?: Who; siteGroup?: Who; siteUser?: Who }
+export interface Who { id?: string | null; displayName?: string; email?: string }
+export interface By { user?: Who; application?: Who; group?: Who; siteGroup?: Who; siteUser?: Who }
 export interface DriveItem {
   id: string
   name: string
@@ -104,7 +104,7 @@ async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
 // ── How it looks ──────────────────────────────────────────────────────────────────────
 
 const kindOf = ({ file, folder, package: bundle, remoteItem }: DriveItem): string => (remoteItem !== undefined ? 'shortcut' : bundle !== undefined ? 'other' : folder !== undefined ? 'folder' : file !== undefined ? 'file' : 'other')
-const nameOfWho = ({ user, application, group, siteGroup, siteUser }: By = {}): string | null => user?.email ?? siteUser?.email ?? group?.email ?? user?.displayName ?? group?.displayName ?? siteGroup?.displayName ?? siteUser?.displayName ?? application?.displayName ?? null
+export const nameOfWho = ({ user, application, group, siteGroup, siteUser }: By = {}): string | null => user?.email ?? siteUser?.email ?? group?.email ?? user?.displayName ?? group?.displayName ?? siteGroup?.displayName ?? siteUser?.displayName ?? application?.displayName ?? null
 /** `/drives/b!x/root:/Invoices/2026` is "Invoices/2026". Null: Graph does not say it, as in the answer to a search. */
 function pathIn(path: string | undefined): string | null {
   const [, inside] = /\/root:\/?(.*)$/.exec(path ?? '') ?? []
@@ -127,14 +127,18 @@ function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentRe
 // ── Finding ───────────────────────────────────────────────────────────────────────────
 
 const SITE = /^(?:https:\/\/)?([\w-]+(?:\.[\w-]+)+)(?:\/(sites|teams)\/([^/?#]+))?(?:[/?#].*)?$/i
-const findLibraries: AppFunction = async (parts) => {
-  const [, host, kind, name] = SITE.exec(String(parts.input.site).trim()) ?? []
+/** A site by its address. The one of a page in it, a list or a library works too. */
+export async function siteAt(parts: Asks, address: Json | undefined): Promise<{ id: string; displayName?: string }> {
+  const [, host, kind, name] = SITE.exec(String(address).trim()) ?? []
   if (host === undefined || !/\.sharepoint\.(com|us|cn)$/i.test(host)) throw new BadInput('This is no address of a site. It is such as https://acme.sharepoint.com/sites/finance.')
-  const site = (await got(parts, name === undefined ? '/sites/{host}' : `/sites/{host}:/${kind!.toLowerCase()}/{name}`, { values: { host, ...(name !== undefined && { name: decoded(name) }) }, query: { $select: 'id,displayName,webUrl' } })) as unknown as { id: string; displayName?: string }
+  return (await got(parts, name === undefined ? '/sites/{host}' : `/sites/{host}:/${kind!.toLowerCase()}/{name}`, { values: { host, ...(name !== undefined && { name: decoded(name) }) }, query: { $select: 'id,displayName,webUrl' } })) as unknown as { id: string; displayName?: string }
+}
+const findLibraries: AppFunction = async (parts) => {
+  const site = await siteAt(parts, parts.input.site)
   const { all } = await listed<{ id: string; name?: string; webUrl?: string }>(parts, '/sites/{site}/drives', parts.limit + 1, { values: { site: site.id }, query: { $select: 'id,name,webUrl' }, page: null })
   return { libraries: all.map(({ id, name: title, webUrl }) => ({ library: id, name: title ?? '', site: site.displayName ?? '', link: webUrl ?? null })) }
 }
-function decoded(text: string): string {
+export function decoded(text: string): string {
   try {
     return decodeURIComponent(text)
   } catch {
@@ -250,8 +254,9 @@ function another(name: string, count: number): string {
 const MOST_NAMES = 50
 
 /** Whether this account has made or changed it. A program has no number of a person there. */
-async function isOurs(parts: Pick<FunctionParts, 'isProgram' | 'me'>, by: By | undefined): Promise<boolean> {
-  return parts.isProgram ? by?.user?.id === undefined : by?.user?.id === (await parts.me())
+export async function isOurs(parts: Pick<FunctionParts, 'isProgram' | 'me'>, by: By | undefined): Promise<boolean> {
+  const id = by?.user?.id ?? null
+  return parts.isProgram ? id === null : id === (await parts.me())
 }
 /** Where the new thing goes, and what the try before this one has made there. It is written down when nothing has this name yet. */
 async function roomFor(parts: FunctionParts, name: string): Promise<{ folder: string; name: string; made: DriveItem | null }> {

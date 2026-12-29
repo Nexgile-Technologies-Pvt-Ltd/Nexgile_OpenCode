@@ -45,6 +45,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
@@ -927,6 +928,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   // the agent reads the bug first (AGT-1's context)
   useAgentContext(bug ? { context: { kind: 'testBug', bugId: bug.id }, label: `${bug.key} ${bug.displayTitle || bug.key}` } : null)
   const loadProblem = state.status === 'error' ? testsProblem(state.error) : null
+  useShownAs(bug && (bug.displayTitle || bug.key))
   if (state.status === 'notFound') return <NotFoundPage />
   const title = bug ? (
     <span className="flex min-w-0 flex-wrap items-baseline gap-2">

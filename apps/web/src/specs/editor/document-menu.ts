@@ -39,11 +39,15 @@ export interface OwnBar {
   fact: string
   /** The first ones in the bar. What stands there on every document has the room that is left, and is in the menu otherwise. */
   buttons: ReadonlyArray<Exclude<PageBarAction, { href: string }>>
+  /** Which of those that stand on every document comes first there (its id), because the page is made for it (QAL-1): Share of a one-page summary. */
+  ahead?: string
 }
 
 export class DocumentMenu extends PageList<DocumentMenuEntry> {
   /** Says something under the bar, for a window that was opened from the menu and is done (`DocumentPageBar` puts it here). */
   say: (words: string) => void = () => {}
+  /** Runs an entry that another place of the page offers too (**Share**), as if it was chosen in the menu: once at a time, and the bar says what it answered. */
+  run: (id: string, name: string, act: () => unknown) => unknown = () => {}
   readonly ownBar = new PageList<OwnBar>()
 }
 

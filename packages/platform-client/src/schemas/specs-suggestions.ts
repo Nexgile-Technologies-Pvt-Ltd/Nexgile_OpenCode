@@ -240,6 +240,8 @@ export const DecideSuggestionsBody = z
     ids: z.array(Id).min(1).max(SUGGESTION_LIMITS.bulkMax).optional(),
     authorUserId: Id.optional(),
     source: z.enum(SUGGESTION_SOURCES).optional(),
+    /** OLD-1: only the text that this run wrote from the code when somebody created the document (`PendingDocumentsQuery.recovery`). */
+    recovery: Id.optional(),
   })
 export type DecideSuggestionsBody = z.input<typeof DecideSuggestionsBody>
 
@@ -300,6 +302,8 @@ export const PendingDocumentsQuery = z.strictObject({
   drift: Id.optional(),
   /** DFT-6: an agent job, whose changes are gone through like those of a chat. */
   job: Id.optional(),
+  /** OLD-1: a run that wrote documents from the code: the text of its answers in the documents that people created of them. */
+  recovery: Id.optional(),
   after: Id.optional(),
   limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMITS.pendingDocumentsMax).default(SUGGESTION_LIMITS.pendingDocumentsMax),
 })
@@ -327,11 +331,16 @@ export const PendingSuggestionsDocuments = z.strictObject({
   /** Every document with pending suggestions under the filter (`after` left out), also those past `limit`. */
   total: z.number().int().min(0),
   /**
-   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat` or a `job` every document in which it suggested
+   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat`, a `job` or a `recovery` every document in which it suggested
    * something counts, also one where all is decided, so the numbers stay while a person goes through them. Null without `after`, or
    * when that document is none of them.
    */
   place: z.strictObject({ position: z.number().int().min(1), documents: z.number().int().min(1) }).nullable(),
+  /**
+   * What one decision on all of them would take: the pending suggestions under the filter in every document that is not approved, the one
+   * that is open (`after`) and those past `limit` included.
+   */
+  waiting: z.strictObject({ documents: z.number().int().min(0), suggestions: z.number().int().min(0) }),
 })
 export type PendingSuggestionsDocuments = z.infer<typeof PendingSuggestionsDocuments>
 

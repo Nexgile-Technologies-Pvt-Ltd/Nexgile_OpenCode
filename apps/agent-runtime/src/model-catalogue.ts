@@ -6,13 +6,12 @@ import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import {
-  endFor, factsOf, isRoleOfSearch, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
+  endFor, factsOf, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
   type TestedAs, toolsIn,
 } from '@nexgile/agent-runtime/models'
 import { notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, type ReleaseTests } from '@nexgile/agent-runtime/releases'
-import { getArea, listSettingProposals, type ModelTestState } from '@nexgile/agent-runtime/store'
-import type { AskedTestsNow } from '@nexgile/agent-runtime/studio-link'
+import { type EndedTestsRow, getArea, listSettingProposals, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { type ModelInTests, type NumbersOfModel, rolesAtWork } from '@nexgile/agent-spec/test-report'
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
@@ -60,6 +59,8 @@ export interface ModelToChoose {
   /** What it costs in a role that says no price of its own. Null: nobody has said one, or it runs on this machine. */
   price: PriceNow | null
   listed: { input: string; output: string } | null
+  /** What one picture costs at most in US dollars. Null: it makes none. */
+  perPicture: string | null
   reads: number | null
   answers: number | null
   tools: Known | null
@@ -128,7 +129,7 @@ export async function catalogueOf(runtime: Base, area: string) {
     releases.activeReleases(area),
     modelTests.known(area),
     releases.testedModels(area),
-    wantedTests.of(area),
+    wantedTests.reported(area),
     priceDates.of(area),
     modelsBefore.of(area),
     store.inArea(area, async (tx) => ({ timeZone: (await getArea(tx))!.timeZone, proposals: canChange ? await listSettingProposals(tx) : [] }), 'models.catalogue'),
@@ -151,7 +152,7 @@ export async function catalogueOf(runtime: Base, area: string) {
   for (const one of had) entry(one.one.connection, one.one.model).before.push(one)
   for (const [connection, list] of lists) for (const one of list) entry(connection, one.model).listed = one
 
-  const results = resultsByModel(tests, [...asked.values()], active)
+  const results = resultsByModel(tests, asked, active)
   const testsOf = Map.groupBy([...tested.values()].filter(({ test }) => test !== null), idOf)
   const all = [...found.values()].filter(({ connection }) => Object.hasOwn(connections, connection))
   const order = ({ used, facts, before, model }: (typeof all)[number]): number => (used.length > 0 ? 0 : facts ? 1 : before.length > 0 || results.has(model) ? 2 : 3)
@@ -180,8 +181,9 @@ export async function catalogueOf(runtime: Base, area: string) {
     const waiting = own ? proposals.find((proposal) => proposal.name === `modelFacts.${own.key}`) : undefined
     return {
       connection: name, model, knownAs, title: listed?.title ?? null,
-      writes: testedAs(inRoles.find(({ role }) => isRoleOfSearch(role))?.role ?? ''),
+      writes: inRoles.map(({ role, one }) => testedAs(role, one)).find((as) => as !== 'writes') ?? 'writes',
       price: await priceIn(null, alone),
+      perPicture: inRoles.find(({ one }) => one.pictures)?.one.pictures?.price ?? null,
       listed: ofList?.prices ? { input: ofList.prices.input, output: ofList.prices.output } : null,
       reads: said('contextTokens'), answers: said('maxOutputTokens'),
       // what a test of this area has seen comes first: a list can be wrong about a deployment
@@ -218,18 +220,18 @@ function saidBefore(one: ModelChoice, facts: ModelFacts | null): Json {
 }
 
 /** What the tests say, by the exact name of the model, the newest first. A report names the model and not the connection. */
-function resultsByModel(tests: readonly ReleaseTests[], asked: readonly AskedTestsNow[], active: Awaited<ReturnType<Base['releases']['activeReleases']>>): Map<string, ResultOfModel[]> {
+function resultsByModel(tests: readonly ReleaseTests[], asked: readonly EndedTestsRow[], active: Awaited<ReturnType<Base['releases']['activeReleases']>>): Map<string, ResultOfModel[]> {
   const ofReleases = tests.flatMap(({ models, version: releaseVersion, release, package: name, title, isActive }) => models.map(({ name: model, values: _, ...one }) => ({ model, result: { ...one, release, releaseVersion, package: name, title, isActive } satisfies ResultOfModel })))
   // whoever has given a role another model and let the tests run again reads here how they went, before a release has their report
-  const ofPage = asked.flatMap(({ state, package: name, testedDigest, testedVersion, askedAt, endedAt, tests: count, testsRight, models }) => {
-    if ((state !== 'passed' && state !== 'failed') || count === null || testsRight === null || endedAt === null || testedVersion === null) return []
+  const ofPage = asked.flatMap(({ package: name, testedDigest, testedVersion: releaseVersion, askedAt, endedAt, tests: count, testsRight: right, models, byModel }) => {
     const pkg = active.find((one) => one.pkg.manifest.name === name)?.pkg
     const roles = pkg && new Set(rolesAtWork(pkg))
-    return Object.entries((models ?? {}) as Record<string, { name: string; version: string | null }>).flatMap(([role, { name: model, version }]) => {
-      const isKnown = tests.some((one) => one.digest === testedDigest && one.at >= askedAt.toISOString() && one.models.some((there) => there.name === model && there.role === role))
-      if (isKnown || (roles && !roles.has(role))) return []
-      const numbers = { tests: count, right: testsRight, runs: null, costUsd: null, ms: null }
-      return [{ model, result: { version, role, as: 'role', at: endedAt.toISOString(), numbers, agents: [], release: null, releaseVersion: testedVersion, package: name, title: pkg?.manifest.title ?? name, isActive: false } satisfies ResultOfModel }]
+    // those that ended before the numbers of each model were written down have only the ones of all
+    const worked = byModel ?? Object.entries((models ?? {}) as Record<string, { name: string; version: string | null }>).flatMap(([role, { name: model, version }]) =>
+      (roles && !roles.has(role) ? [] : [{ name: model, version, role, as: 'role' as const, at: endedAt.toISOString(), numbers: { tests: count, right, runs: null, costUsd: null, ms: null }, agents: [] }]))
+    return worked.flatMap(({ name: model, version, role, as, at, numbers, agents }) => {
+      const isKnown = tests.some((one) => one.digest === testedDigest && one.at >= askedAt.toISOString() && one.models.some((there) => there.name === model && there.role === role && there.as === as))
+      return isKnown ? [] : [{ model, result: { version, role, as, at, numbers, agents, release: null, releaseVersion, package: name, title: pkg?.manifest.title ?? name, isActive: false } satisfies ResultOfModel }]
     })
   })
   const all = [...ofReleases, ...ofPage].toSorted((a, b) => (a.result.at < b.result.at ? 1 : a.result.at > b.result.at ? -1 : 0))

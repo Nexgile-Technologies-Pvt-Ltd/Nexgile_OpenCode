@@ -49,6 +49,14 @@ describe('specsNotificationLink', () => {
     expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: '../x' })).toBe('/o/acme-dev/specs/TAX/programme/weeks')
   })
 
+  test('a document that somebody shared opens where it is, or on its own page for who sees nothing else of the project (QAL-1)', () => {
+    const documentId = '0195d8a4-6c1e-7a00-8000-0000000000f9'
+    const shared = { projectKey: 'NEX', specSlug: 'checkout', documentKind: 'requirements', documentId, title: 'Checkout: Requirements', actorName: 'Alex' }
+    expect(link('specs.document.shared', { ...shared, role: null })).toBe('/o/acme-dev/specs/NEX/s/checkout/requirements')
+    expect(link('specs.document.shared', { ...shared, specSlug: null, documentKind: 'product', docName: 'on-one-page', role: null })).toBe('/o/acme-dev/specs/NEX/product/on-one-page')
+    expect(link('specs.document.shared', { ...shared, role: 'viewer' })).toBe(`/o/acme-dev/specs/shared/${documentId}`)
+    expect(link('specs.document.shared', { ...shared, documentId: '../x', role: 'viewer' })).toBe('/o/acme-dev/specs')
+  })
   test('a role that somebody gave opens the project (QAL-1)', () => {
     expect(link('specs.member.added', { projectKey: 'NEX', projectName: 'Shop', role: 'editor', actorName: 'Alex' })).toBe('/o/acme-dev/specs/NEX')
     expect(link('specs.member.added', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')

@@ -48,6 +48,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -956,6 +957,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   }
 
   const tc = state.testCase
+  useShownAs(tc?.title)
   if (state.status === 'notFound') return <NotFoundPage />
   const title = tc ? (
     <span className="case-heading flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">

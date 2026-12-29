@@ -2,11 +2,14 @@
  * `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md). The address
  * has the search in it.
  * `starts/<id>`: a person starts one by hand.
- * In an area that looks after its schedules, each way has a page of its own: `starts` by hand, `starts/clock` (`src/schedules`) and `starts/systems`.
+ * In an area that looks after its schedules or its addresses for events, each way has a page of its own: `starts` by hand, `starts/clock` (`src/schedules`) and
+ * `starts/systems` (`src/event-addresses`).
  */
+import type { ReactNode } from 'react'
 import type { Answer } from '../api/client.ts'
+import { withLateTexts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
-import { ByClock } from '../schedules/pages/ByClock.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
@@ -20,6 +23,10 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
+/** Whoever starts something by hand needs neither of them. */
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'schedules', 'sending', 'setting', 'starts.form', 'starts.refused')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'keys', 'schedules', 'sending', 'setting', 'starts.form', 'starts.refused')).BySystems }
+
 type Start = Answer<'starts.list'>['starts'][number]
 
 /** So long a schedule may take to begin, before the page says that something holds it. */
@@ -31,16 +38,22 @@ const FEW = 10
 const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: Start, search: string): boolean =>
   [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
 
-/** What each page has. `all`: the area has one page for them, as before it looked after its schedules. */
-const KINDS = { all: null, hand: ['manual'], systems: ['api', 'app', 'event'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>
+/** What each page has. `all`: the area has one page for them, as before it looked after any of them. */
+const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>
 type Shown = keyof typeof KINDS
 
 export function Starts({ area, me, rest: [id] }: ConsolePageProps) {
-  const hasClock = isHere({ feature: 'schedules' }, area) && seesAllRuns(area.roles)
+  const seesAll = seesAllRuns(area.roles)
+  const hasClock = seesAll && isHere({ feature: 'schedules' }, area)
+  const hasAddresses = seesAll && isHere({ feature: 'event_addresses' }, area)
   // no start has one of these names: that of each has two dots in it
   if (id === undefined || id === 'clock' || id === 'systems') {
-    if (!hasClock) return <StartsList area={area} shown="all" />
-    return id === 'clock' ? <ByClock key={area.id} area={area} me={me} tabs={<StartTabs area={area} shown="clock" />} /> : <StartsList key={id} area={area} shown={id ?? 'hand'} />
+    if (!hasClock && !hasAddresses) return <StartsList area={area} shown="all" />
+    const shown = id ?? 'hand'
+    const own = { area, me, tabs: <StartTabs area={area} shown={shown} /> }
+    if (shown === 'clock' && hasClock) return <OpenPage page={CLOCK} key={area.id} {...own} />
+    if (shown === 'systems' && hasAddresses) return <OpenPage page={SYSTEMS} key={area.id} {...own} others={<OtherWays area={area} />} />
+    return <StartsList key={shown} area={area} shown={shown} />
   }
   return <StartByHand key={id} area={area} id={id} />
 }
@@ -51,7 +64,7 @@ function StartTabs({ area, shown }: { area: AreaOfMe; shown: (typeof TABS)[numbe
   return <Tabs label={t('starts.tabs')} tabs={TABS.map(([id, path]) => ({ to: areaPath(area.id, 'starts', ...path), name: t(`starts.tab.${id}`), isShown: id === shown }))} />
 }
 
-function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: Shown }) {
+function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: Exclude<Shown, 'others'> }) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -62,9 +75,8 @@ function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: S
   const all = known.data?.starts.filter(({ kind }) => kinds?.includes(kind) ?? true) ?? []
   const isLong = useIsLong(search !== '' || all.length > FEW)
   const found = all.filter((start) => hasWords(start, search))
-  const workflows = Map.groupBy(found, (start) => `${start.package}.${start.workflow}`)
   const nothing = t(all.length > 0 ? 'starts.nothing' : shown !== 'all' ? `starts.none.${shown}` : seesAll ? 'starts.none' : 'starts.none.open')
-  const path = shown === 'systems' ? areaPath(area.id, 'starts', shown) : areaPath(area.id, 'starts')
+  const path = shown === 'systems' || shown === 'clock' ? areaPath(area.id, 'starts', shown) : areaPath(area.id, 'starts')
   return (
     <Page title={t('starts.title')}>
       {shown !== 'all' && <StartTabs area={area} shown={shown} />}
@@ -84,31 +96,56 @@ function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: S
           </ListForm>
         )}
         {found.length === 0 && <Notice>{nothing}</Notice>}
-        {[...workflows].map(([id, starts]) => (
-          <section key={id} aria-labelledby={`starts-${id}`} className="mb-6 max-w-3xl">
-            <h2 id={`starts-${id}`} className="mb-2 text-label-lg font-semibold break-words">
-              {t('starts.workflow', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow), package: starts[0]!.package })}
-            </h2>
-            <ul className="divide-y divide-subtle rounded-lg border bg-paper">
-              {starts.map((start) => (
-                <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAll} />
-              ))}
-            </ul>
-          </section>
-        ))}
+        <ByWorkflow area={area} starts={found} />
       </KnownPart>
     </Page>
   )
 }
 
+/** Beside the addresses for events: what other systems start with an access key, or in a ready connection. Nothing where there is none of it. */
+function OtherWays({ area }: Pick<ConsolePageProps, 'area'>): ReactNode {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  usePlace()
+  const search = address.query().get('search')?.trim() ?? ''
+  const { data } = useAnswer('starts.list', { params: { area: area.id } })
+  const found = data?.starts.filter((start) => (KINDS.others as readonly string[]).includes(start.kind) && hasWords(start, search)) ?? []
+  return found.length > 0 && (
+    <section aria-labelledby="other-ways" className="border-t pt-4">
+      <h2 id="other-ways" className="mb-3 text-title">
+        {t('addresses.others')}
+      </h2>
+      <ByWorkflow area={area} starts={found} level={3} />
+    </section>
+  )
+}
+
+function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> & { starts: readonly Start[]; level?: 2 | 3 }) {
+  const { t } = useTexts()
+  const Heading = `h${level}` as const
+  return [...Map.groupBy(starts, (start) => `${start.package}.${start.workflow}`)].map(([id, starts]) => (
+    <section key={id} aria-labelledby={`starts-${id}`} className="mb-6 max-w-3xl">
+      <Heading id={`starts-${id}`} className="mb-2 text-label-lg font-semibold break-words">
+        {t('starts.workflow', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow), package: starts[0]!.package })}
+      </Heading>
+      <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+        {starts.map((start) => (
+          <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAllRuns(area.roles)} level={level} />
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
 /** `form`: the page where this person starts it. */
-function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll }: { start: Start; form: string | null; seesAll: boolean }) {
+function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll, level }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3 }) {
+  const Heading = level === 2 ? 'h3' : 'h4'
   const texts = useTexts()
   const { t, language } = texts
   const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
   return (
     <li className="px-4 py-3">
-      <h3 className="font-medium break-words">{title ?? name}</h3>
+      <Heading className="font-medium break-words">{title ?? name}</Heading>
       <p className="text-label">{t(`starts.kind.${kind}`)}</p>
       {seesAll && openTo.length > 0 && <p className="text-label">{t('starts.openTo', { roles: new Intl.ListFormat(language, { type: 'disjunction' }).format(openTo.map((role) => roleName(texts, role))) })}</p>}
       {schedule && <Times schedule={schedule} />}
@@ -157,17 +194,20 @@ function InApp({ app: { connection, system, start, what, everySeconds, askedAt, 
       )}
       {events && (
         <div className="mt-1">
-          <p>{t('starts.app.events', { system })}</p>
+          <p>{t(events.page === null ? 'starts.app.tells' : 'starts.app.events', { system })}</p>
           <code className="font-mono text-mono-ui break-all">{events.address}</code>
           <p>
-            <a href={events.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-              {t('starts.app.page', { system })}
-            </a>
-            {eventAt !== null && ` · ${t('starts.app.event', { system, at: at(eventAt) })}`}
+            {events.page !== null && (
+              <a href={events.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                {t('starts.app.page', { system })}
+              </a>
+            )}
+            {events.page !== null && eventAt !== null && ' · '}
+            {eventAt !== null && t('starts.app.event', { system, at: at(eventAt) })}
           </p>
           {!events.hasSecret && (
             <div className="mt-2">
-              <Notice>{t('starts.app.noSecret')}</Notice>
+              <Notice>{events.page === null ? t('starts.app.tells.noSecret', { system, connection }) : t('starts.app.noSecret')}</Notice>
             </div>
           )}
         </div>

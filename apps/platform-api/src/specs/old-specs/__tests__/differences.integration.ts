@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
+import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, OpenPointDetail, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
@@ -28,11 +28,13 @@ import { syncFeatureRules } from '../../feature-rules.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { insertRepositories as insertSortRepositories, insertSort, writeFiles as writeSortFiles, writePieces } from '../../code-sorts/store.ts'
 import { findRulesKind } from '../rules-kind.ts'
+import { sweepOldSystems, WRITING_MS } from '../../old-system/go-on.ts'
+import { OLD_SYSTEM_GO_ON_JOB } from '../../old-system/queue.ts'
 import { projectResults } from '../../results/service.ts'
 import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
 import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, refOf, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
-import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
+import { A, add, answered, app, B, change, deps, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
 
 setDefaultTimeout(180_000)
 useOldSpecsWorld()
@@ -203,6 +205,60 @@ describe('the numbers', () => {
     for (const query of ['kind=none', 'state=gone', 'page=2']) expect([query, (await app.call(P.viewer, 'GET', `${at(s, id)}?${query}`)).status]).toEqual([query, 400])
   })
 
+  test('a search finds words of the question, of both sides, of the file and of the code, and never of a file that the reader may not open; and those of one document', async () => {
+    const s = await compared()
+    const all = await differences(s, s.id)
+    const having = async (q: string, who = P.viewer, more = '') => {
+      const answer = await page(s, s.id, `q=${encodeURIComponent(q)}${more}`, who)
+      expect(answer.found).toBe(answer.differences.length)
+      return answer.differences.map(says).toSorted()
+    }
+    // the question; words of the handbook in any order, small or large letters; today's words; the document; the lines of code; the chapter and the file
+    expect(await having('customer borrow')).toEqual([SAYS.loan.text])
+    expect(await having('SURRENDER value')).toEqual([SAYS.loan.text])
+    expect(await having('Fridays printed')).toEqual([SAYS.letters.text])
+    expect(await having('REQ-POL-006')).toEqual([RULES.commission])
+    const ofRules = all.filter((d) => d.today.ruleId !== null)
+    expect(ofRules.length).toBeGreaterThan(5)
+    expect(await having('booking')).toEqual(ofRules.map(says).toSorted())
+    const inFile = ofRules.filter((d) => d.today.places.some((x) => x.path === 'src/lockers.ts'))
+    expect([inFile.length > 0, inFile.length < ofRules.length]).toEqual([true, true])
+    expect(await having('src/lockers.ts')).toEqual(inFile.map(says).toSorted())
+    expect(await having('handbook-2009.pdf loans')).toContain(SAYS.loan.text)
+    // one word on each side: what only the handbook says, and the lines of the rule, which no finding holds
+    const both = all.find((d) => d.handbook?.quote && d.today.places.length > 0 && d.today.ruleId !== null)!
+    expect(await having(`${both.handbook!.quote} ${both.today.places[0]!.path} REQ-`)).toEqual([says(both)])
+    // each word has to be there; nothing in it is a pattern; and without a word it is the list
+    for (const q of ['customer unicorn', 'cust%er', 'cust_mer', '\\', "'", '\u0000 unicorn']) expect([q, await having(q)]).toEqual([q, []])
+    for (const q of ['', '   ', '\u0000']) expect([q, (await having(q)).length]).toEqual([q, all.length])
+    // with a kind
+    expect(await having('customer borrow', P.viewer, '&kind=value')).toEqual([])
+
+    // the documents of today, with how many are about each; one kind has fewer
+    const { documents, found } = await page(s, s.id)
+    expect(found).toBe(all.length)
+    expect(documents).toEqual([
+      { document: { id: s.feature, title: 'Booking', specTitle: null }, count: ofRules.length },
+      { document: { id: s.product, title: expect.any(String), specTitle: null }, count: 1 },
+      { document: null, count: 1 },
+    ])
+    expect((await page(s, s.id, `document=${s.feature}&q=customer%20borrow`)).documents).toEqual(documents)
+    expect((await page(s, s.id, 'kind=only_handbook')).documents).toEqual([{ document: null, count: 1 }])
+    expect((await page(s, s.id, `document=${s.product}`)).differences.map(says)).toEqual([SAYS.letters.text])
+    expect((await page(s, s.id, 'document=none')).differences.map(says)).toEqual([SAYS.bonus.text])
+    expect(await having('customer', P.viewer, `&document=${s.product}`)).toEqual([])
+    for (const query of ['document=booking', `q=${'x'.repeat(201)}`]) expect([query.slice(0, 20), (await app.call(P.viewer, 'GET', `${at(s, s.id)}?${query}`)).status]).toEqual([query.slice(0, 20), 400])
+
+    // of a file for named people only the others find what holds today, and no word of the file
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect(await having('SURRENDER value', P.editor)).toEqual([SAYS.loan.text])
+    for (const q of ['insured', 'handbook-2009.pdf', 'customer borrow?']) expect([q, (await page(s, s.id, `q=${encodeURIComponent(q)}`)).found]).toEqual([q, 0])
+    expect((await page(s, s.id, 'q=printed%20fridays')).differences.map((d) => [d.today.text, d.handbook?.hidden])).toEqual([['Letters are printed on Fridays.', true]])
+    // its document is retired: it is none of today
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.product}`
+    expect((await page(s, s.id)).documents.at(-1)).toEqual({ document: null, count: 2 })
+  })
+
   test('rules about technical code only are not looked for; a rule that is of the business again is', async () => {
     scripted.answer = reader()
     const s = await insurance()
@@ -230,8 +286,38 @@ describe('the numbers', () => {
     // somebody says that it is of the business
     await w.t.admin`update code_sort_pieces set kind = 'mixed' where sort_id = ${sort.id}`
     expect(await read(s, p.id, P.editor)).toMatchObject({ state: 'done', rules: { all: 10, looked: 9, failed: 0 }, estimate: { runs: 1, files: 0, rules: 1 }, allowed: ['start', 'delete'] })
-    await started(s, p.id)
-    await settle()
+
+    // the page of the old system says that a rule is newer than the comparison, and offers to go on; it does so by itself where somebody allowed it
+    const systems = `${org()}/spec-projects/${s.projectId}/old-system`
+    const made = await app.call(P.editor, 'POST', systems, { name: 'Policies', repositoryIds: [s.connectionId] })
+    expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+    expect((await app.call(P.editor, 'PATCH', `${systems}/${made.body.system.id}`, { handbookId: p.id })).status).toBe(200)
+    const compareNow = async () => {
+      const { steps, next } = OldSystemView.parse((await app.call(P.editor, 'GET', systems)).body).system!
+      const { state, reason, numbers } = steps.find((x) => x.step === 'compare') as OldSystemStepOf<'compare'>
+      return { is: `${state} ${reason}`, rules: numbers!.rules, next: next && `${next.step} ${next.action}${next.startsItself ? ' by itself' : ''}`, estimate: next?.money?.estimate?.highUsd ?? null }
+    }
+    // the steps before it are not what this is about
+    for (const flag of ['specs.code_sorts', 'specs.recovery_runs', 'specs.rule_verdicts']) on[flag] = false
+    try {
+      expect(await compareNow()).toEqual({ is: 'needs_you rules_left', rules: { all: 10, looked: 9, left: 1 }, next: 'compare start', estimate: expect.any(Number) })
+      expect((await app.call(P.owner, 'PATCH', `${systems}/${made.body.system.id}`, { auto: { budgetUsd: 5 } })).status).toBe(200)
+      expect(await compareNow()).toMatchObject({ next: 'compare start by itself' })
+      // nothing announced the rule, so the look at all systems is what starts it
+      await w.t.admin`delete from jobs where kind = ${OLD_SYSTEM_GO_ON_JOB}`
+      w.clock.now += WRITING_MS + 1_000
+      await sweepOldSystems(deps)
+      expect(await compareNow()).toMatchObject({ is: 'going null', next: null })
+      await settle()
+      // it is over, and what is left is for people; another look starts nothing
+      expect(await compareNow()).toMatchObject({ is: 'needs_you differences_to_decide', rules: { all: 10, looked: 10, left: 0 }, next: null })
+      const { runs } = await read(s, p.id)
+      await sweepOldSystems(deps)
+      await settle()
+      expect((await read(s, p.id)).runs).toBe(runs)
+    } finally {
+      for (const flag of ['specs.code_sorts', 'specs.recovery_runs', 'specs.rule_verdicts']) delete on[flag]
+    }
     expect(asks(from).at(-1)).toEqual([RULES.log])
     expect(await bars(s, p.id)).toMatchObject({ only_code: '3 0 0' })
   })
@@ -340,6 +426,43 @@ describe('what a person says', () => {
     expect((await app.call(P.editor, 'POST', `${points}/${fee.point!.number}/decisions`, { outcome: 'fix', rule: RULES.fee, right: 'It is 4.00 euros.', reason: 'The board.', updatedAt: again.updatedAt })).status).toBe(200)
     expect(await about(s, s.id, 'fee')).toMatchObject({ state: 'decided', point: { verdict: 'fix' }, decision: null })
     expect(await decided(s, s.id, { outcome: 'code', differences: [fee.id], reason: 'Inflation.' })).toEqual({ decided: [], others: [fee.id] })
+  })
+
+  test('its open point names the difference while it can be decided in the words of the list: not decided, not with other words, and only for who may open the file', async () => {
+    const s = await compared()
+    const numbers = new Map(await Promise.all((['fee', 'letters', 'loan'] as const).map(async (name) => [name, (await about(s, s.id, name)).point!.number] as const)))
+    const of = async (name: 'fee' | 'letters' | 'loan', who = P.editor) => {
+      const number = numbers.get(name)!
+      const res = await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points/${number}`)
+      return OpenPointDetail.parse(res.body)
+    }
+    // about a rule, and about a passage of a document
+    const [fee, letters, loan] = [await about(s, s.id, 'fee'), await about(s, s.id, 'letters'), await about(s, s.id, 'loan')]
+    for (const [name, d, kind] of [['fee', fee, 'behaviour'], ['letters', letters, 'contradiction']] as const) {
+      const seen = await of(name)
+      expect([seen.point.kind, seen.point.state, seen.oldDifference]).toEqual([kind, 'proposed', { planId: s.id, id: d.id }])
+      expect((await of(name, P.viewer)).oldDifference).toEqual({ planId: s.id, id: d.id })
+    }
+    // the answer to what is decided there says so at once; opened again, it is asked again
+    await decided(s, s.id, { outcome: 'handbook', differences: [fee.id], reason: 'The board.' })
+    const after = await of('fee')
+    expect([after.point.state, after.oldDifference]).toEqual(['decided', null])
+    const again = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/${after.point.number}/decisions`, { outcome: 'reopened', reason: 'Not sure.', updatedAt: after.point.updatedAt })
+    expect(OpenPointDetail.parse(again.body).oldDifference).toEqual({ planId: s.id, id: fee.id })
+    // a newer comparison with a file that says the same: there it is decided from now on
+    const other = { ...s, folderId: await folder(s.projectId, 'The archive') }
+    await add(other, 'handbook-2005.docx', handbook('An older handbook', ['fee', 'loan']))
+    const newer = await whole(other)
+    const there = await about(s, newer.id, 'fee')
+    expect(there.point!.number).toBe(after.point.number)
+    expect((await of('fee')).oldDifference).toEqual({ planId: newer.id, id: there.id })
+    // the rule has other words by now
+    await write(s.feature, featureOf({ ...RULES, loan: 'A loan is for at most 50 lockers.' }))
+    expect((await about(s, newer.id, 'loan')).today.changed).toBe(true)
+    expect([loan.today.changed, (await of('loan')).oldDifference]).toEqual([false, null])
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect((await of('letters')).oldDifference).not.toBeNull()
+    expect((await of('letters', P.viewer)).oldDifference).toBeNull()
   })
 })
 
@@ -663,6 +786,8 @@ describe('more than one handbook', () => {
     const three = await differences(s, id, 'open', 'value')
     expect(three.map(says).toSorted()).toEqual([said(60), said(62), said(64)])
     expect(new Set(three.map((d) => d.point!.number)).size).toBe(1)
+    // on the page of the point "the handbook is right" would not say which of the three
+    expect((await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/open-points/${three[0]!.point!.number}`)).body.oldDifference).toBeNull()
     expect((await page(s, id)).same).toBe(1)
     const ids = three.map((d) => d.id)
     expect(answered(await decide(s, id, { outcome: 'handbook', differences: ids.slice(0, 2), reason: 'x' }))).toEqual([409, 'conflict', 'statements_differ'])
@@ -1509,6 +1634,7 @@ describe('many', () => {
       return Math.round(times.toSorted((a, b) => a - b)[2]!)
     }
     const list = await time(() => page(s, s.id))
+    const looked = await time(() => page(s, s.id, `q=${encodeURIComponent('a e i src/ nobody')}`))
     const whole = await time(() => read(s, s.id))
     const results = await time(() => inResults(s))
     expect(results).toBeLessThan(2_000)
@@ -1518,8 +1644,9 @@ describe('many', () => {
     const said = Math.round(performance.now() - from)
     const back = performance.now()
     await decided(s, s.id, { outcome: 'open', differences: ids })
-    console.log(`2,000 rules: a page of differences ${list} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
+    console.log(`2,000 rules: a page of differences ${list} ms, a search ${looked} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
     expect(list).toBeLessThan(1_000)
+    expect(looked).toBeLessThan(1_500)
     expect(whole).toBeLessThan(1_000)
     expect(said).toBeLessThan(10_000)
   })

@@ -2,7 +2,7 @@
 name: detect-code-drift
 description: "Use in the Detect code drift automation, or when the person asks whether a push or the current code still matches the documents: reads what changed and the documents whose code links point at it, and reports each difference between them, which then waits for a person who says which side is right. Changes no document."
 category: design
-version: 7
+version: 8
 ---
 
 # Detect code drift
@@ -56,7 +56,7 @@ Call `report_difference` once for each question, as soon as you have found it:
 - `question`: what a person has to decide, in one line, for somebody who does not read code: "How long is a basket kept?" Two values that changed are two questions.
 - `documents`: every passage you read that answers the question, of all documents: `quote` its sentence exactly as written, and `value` what it comes to ("90 days"). For a rule from `rules`, quote the rule's own line.
 - `code`: `repository`, the whole `commit`, `path`, `line`, `extract` (the deciding lines, copied exactly, without the `+` of a diff) and `value`, in the unit of the documents.
-- `opinion`: which `side` looks right, and the `reason` in one sentence with what you read. It is a help: a person decides.
+- `opinion`: which `side` looks right, and the `reason` in one sentence with what you read. It is a help: a person decides. Code that says something else than a rule is no proof that the rule is wrong: a rule that people decided may not be built yet. When the answer of the tool names people's words that a rule comes from, and they speak for the document, report the same difference once more with the same places and your `opinion` put right.
 
 A refusal says what is wrong: put it right once, else go on with the next. `known` means that it is kept already. Report every difference you find: when the tool says that it takes no more, put the number it names in your summary. Do not comment on these passages (the app marks them) and suggest no text.
 

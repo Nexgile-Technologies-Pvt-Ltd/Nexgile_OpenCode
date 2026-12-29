@@ -67,6 +67,7 @@ import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { folderPath, orderFolders } from './folders-model'
 import { AddedWithoutText, isWithoutText, LeftOutFiles } from './AddedFiles'
 import { useAnnouncement } from './announcements'
@@ -138,10 +139,15 @@ function merged(rows: readonly KnowledgeFile[], changed: readonly KnowledgeFile[
 const FOLDER_PARAM = 'folder'
 
 /** The folder the address names (`?folder=<id>`), or null for All files (and for anything that is not an id). */
-function folderInAddress(): string | null {
-  if (typeof window === 'undefined') return null
-  const id = new URLSearchParams(window.location.search).get(FOLDER_PARAM)
+function folderIn(search: string): string | null {
+  const id = new URLSearchParams(search).get(FOLDER_PARAM)
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
+}
+function searchWithFolder(folderId: string | null, search: string): string {
+  const params = new URLSearchParams(search)
+  if (folderId === null) params.delete(FOLDER_PARAM)
+  else params.set(FOLDER_PARAM, folderId)
+  return params.size > 0 ? `?${params}` : ''
 }
 
 export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, canApprove = false, onErased, onShowRemoved, reread = 0, part = false, guest = false }: KnowledgePanelProps) {
@@ -194,7 +200,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   // file's open Move… form
   const [folders, setFolders] = useState<KnowledgeFolder[] | null>(null)
   // KB-2: the folder shown is in the address (`?folder=<id>`), so a reload, Back and a shared link show it again
-  const [folderId, setFolderId] = useState<string | null>(folderInAddress)
+  const [folderId, setFolderId] = useInAddress(folderIn, searchWithFolder)
   const [moving, setMoving] = useState<{ fileId: string; error: string | null } | null>(null)
   /** KB-2: a folder just made or moved, which the tree opens its parents to show. */
   const [reveal, setReveal] = useState<{ folderId: string } | null>(null)
@@ -247,16 +253,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   // the folder shown was deleted (here or by someone else), or the address named one that is not here: All files
   useEffect(() => {
     if (folderId !== null && folders !== null && !folders.some((f) => f.id === folderId)) setFolderId(null)
-  }, [folders, folderId])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const url = new URL(window.location.href)
-    if (folderId === null) url.searchParams.delete(FOLDER_PARAM)
-    else url.searchParams.set(FOLDER_PARAM, folderId)
-    const next = `${url.pathname}${url.search}${url.hash}`
-    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', next)
-  }, [folderId])
+  }, [folders, folderId, setFolderId])
 
   /** The files as they are now, in the list too; one that is not there any more leaves the list, so it is not asked for again. */
   const rereadFiles = useCallback(

@@ -16,6 +16,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameOf } from '../approvals/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CallerFacts, HandCallerDialog } from './HandCallerDialog'
 import { ImportLogDialog } from './ImportLogDialog'
@@ -26,6 +27,7 @@ import { useCallers } from './useCallers'
 /** Routes, and callers of one route, drawn at once. */
 export const ROUTES_SHOWN = 100
 export const CALLERS_SHOWN = 50
+const ALL_ROUTES = { calls: 'all', route: '' } as const
 
 export interface ApiCallersViewProps {
   client: SpecsClient
@@ -262,8 +264,7 @@ function Logs({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
 function Routes({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
   const { t } = useTranslation()
   const id = useId()
-  const [filter, setFilter] = useState<CallersFilter>('all')
-  const [query, setQuery] = useState('')
+  const [{ calls: filter, route: query }, setShown] = useChoicesInAddress<{ calls: CallersFilter; route: string }>(ALL_ROUTES, { calls: CALLERS_FILTERS })
   const [limit, setLimit] = useState(ROUTES_SHOWN)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const counts = filterCounts(callers.routes)
@@ -281,11 +282,11 @@ function Routes({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('specs.apiCallers.find')}</label>
-          <input id={`${id}-find`} type="search" className={FIELD} value={query} maxLength={200} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setLimit(ROUTES_SHOWN) }} data-api-callers-find="" />
+          <input id={`${id}-find`} type="search" className={FIELD} value={query} maxLength={200} autoComplete="off" spellCheck={false} onChange={(event) => { setShown((now) => ({ ...now, route: event.target.value })); setLimit(ROUTES_SHOWN) }} data-api-callers-find="" />
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.apiCallers.show')}</label>
-          <select id={`${id}-show`} className={FIELD} value={filter} onChange={(event) => { setFilter(CALLERS_FILTERS.find((f) => f === event.target.value) ?? 'all'); setLimit(ROUTES_SHOWN) }} data-api-callers-filter="">
+          <select id={`${id}-show`} className={FIELD} value={filter} onChange={(event) => { setShown((now) => ({ ...now, calls: CALLERS_FILTERS.find((f) => f === event.target.value) ?? 'all' })); setLimit(ROUTES_SHOWN) }} data-api-callers-filter="">
             {CALLERS_FILTERS.map((name) => <option key={name} value={name}>{t('specs.apiCallers.filter.option', { name: t(FILTER_KEYS[name]), routes: formatNumber(counts[name]) })}</option>)}
           </select>
         </div>

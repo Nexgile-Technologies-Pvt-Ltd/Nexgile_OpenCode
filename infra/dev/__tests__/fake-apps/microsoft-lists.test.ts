@@ -34,7 +34,11 @@ describe('a list', () => {
     expect(all.map((l: any) => [l.displayName, l.list.template])).toEqual([['Documents', 'documentLibrary'], ['Contracts', 'documentLibrary'], ['Approvals', 'genericList']])
     const { id, parentReference } = all[2]
     expect((await call(mia, 'GET', `/sites/${parentReference.siteId}/lists/${id}`)).body.name).toBe('Approvals')
-    const columns = (await get('/columns')).body.value
+    const every = (await get('/columns')).body.value
+    // The columns of SharePoint stand behind those of the list. Nothing marks them but their names and what may be written
+    expect(every.slice(6).map((c: any) => c.name)).toContain('LinkTitle')
+    expect(every.slice(6).filter((c: any) => !c.readOnly).map((c: any) => c.name)).toEqual(['ContentType', 'Attachments'])
+    const columns = every.slice(0, 6)
     expect(columns.map((c: any) => [c.name, c.indexed, ['text', 'number', 'choice', 'dateTime', 'boolean'].find(kind => kind in c)])).toEqual([['Title', false, 'text'], ['Invoice', true, 'text'], ['Amount', false, 'number'], ['Status', false, 'choice'], ['Due', false, 'dateTime'], ['Paid', false, 'boolean']])
     expect(columns[3].choice.choices).toEqual(['Open', 'Approved', 'Rejected'])
     expect(await refusal(call(mia, 'GET', `/sites/${parentReference.siteId}/lists/Nothing`))).toEqual([404, 'itemNotFound'])
@@ -80,6 +84,56 @@ describe('a list', () => {
     expect(lines(await get('/items?$orderby=fields/Amount desc&$expand=fields(select=Title)&$top=2', mia, prefer)).map((f: any) => f.Title)).toEqual(['T5', 'T4'])
     const first = await get('/items?$top=2&$expand=fields')
     expect(lines(await call(mia, 'GET', first.body['@odata.nextLink'])).map((f: any) => f.Title)).toEqual(['T3', 'T4'])
+  })
+
+  it('has columns for days, moments, several choices, people and what is calculated', async () => {
+    const made = (await apps.do('microsoft', 'list', { site: 'Finance', name: 'Visits', columns: { 'Visit day': 'dateTime', 'Begins': 'moment', 'Topics': 'choices: Price, Quality, Delivery', 'Host': 'person', 'Notes': 'long', 'Label': 'calculated', 'Place': 'text, indexed, required' } })) as any
+    const at = `/sites/${made.site}/lists/Visits`
+    const columns = (await call(mia, 'GET', `${at}/columns`)).body.value
+    expect(columns.slice(1, 8).map((c: any) => [c.name, c.displayName, c.required, c.readOnly])).toEqual([['Visit_x0020_day', 'Visit day', false, false], ['Begins', 'Begins', false, false], ['Topics', 'Topics', false, false], ['Host', 'Host', false, false], ['Notes', 'Notes', false, false], ['Label', 'Label', false, true], ['Place', 'Place', true, false]])
+    expect([columns[1].dateTime.format, columns[2].dateTime.format, columns[3].choice.displayAs, columns[5].text.allowMultipleLines]).toEqual(['dateOnly', 'dateTime', 'checkBoxes', true])
+    const add = (fields: unknown) => call(mia, 'POST', `${at}/items`, { fields })
+    // "Collections need the @odata.type annotation"
+    expect(await refusal(add({ Title: 'a', Topics: ['Price'] }))).toEqual([400, 'invalidRequest'])
+    expect(await refusal(add({ Title: 'a', Label: 'x' }))).toEqual([400, 'invalidRequest'])
+    expect(await refusal(add({ Title: 'a', Host: 'Mia Member' }))).toEqual([400, 'invalidRequest'])
+    expect(await refusal(add({ Title: 'a', HostLookupId: '999' }))).toEqual([400, 'invalidRequest'])
+    const got = await add({ 'Title': 'a', 'Visit_x0020_day': '2027-01-05T10:00:00Z', 'Topics@odata.type': 'Collection(Edm.String)', 'Topics': ['Price', 'Delivery'], 'HostLookupId': 10, 'Notes': 'x'.repeat(5000) })
+    expect(got.body.fields).toMatchObject({ Topics: ['Price', 'Delivery'], HostLookupId: '10', Label: 'a' })
+    // The name of a person comes only for a column that was asked for by its name
+    expect('Host' in got.body.fields).toBe(false)
+    const one = (await call(mia, 'GET', `${at}/items/1?$expand=fields($select=Host,Author,Title)`)).body.fields
+    expect(one).toMatchObject({ Author: 'Mia Member', Title: 'a' })
+    expect(one.Host).toBeString()
+  })
+
+  it('says what changed since a token, and when the token is too old', async () => {
+    await post({ Title: 'before' })
+    const latest = await get('/items/delta?token=latest')
+    expect(latest.body.value).toEqual([])
+    const since = latest.body['@odata.deltaLink']
+    expect((await call(mia, 'GET', since)).body.value).toEqual([])
+    await post({ Title: 'after' })
+    await post({ Title: 'gone' })
+    await call(mia, 'DELETE', `${LIST}/items/3`)
+    const changed = await call(mia, 'GET', `${since}&$expand=fields`)
+    expect(changed.body.value.map((i: any) => [i.id, i.fields?.Title, i.deleted?.state])).toEqual([['2', 'after', undefined], ['3', undefined, 'deleted']])
+    expect((await call(mia, 'GET', changed.body['@odata.deltaLink'])).body.value).toEqual([])
+    // Without a token everything that is there, and nothing of what is gone
+    expect((await get('/items/delta')).body.value.map((i: any) => i.id)).toEqual(['1', '2'])
+    await apps.do('microsoft', 'list', { forget_changes: true })
+    expect(await refusal(call(mia, 'GET', since))).toEqual([410, 'resyncChangesApplyDifferences'])
+  })
+
+  it('opens for a person with the right for chosen sites only where the administrator said so', async () => {
+    const chosen = await asPerson('mia', 'Sites.Selected')
+    expect(await refusal(get('/items', chosen))).toEqual([403, 'accessDenied'])
+    await apps.do('microsoft', 'site', { site: 'Finance', app: 'read' })
+    expect((await get('/items', chosen)).status).toBe(200)
+    expect(await refusal(post({ Title: 'x' }, chosen))).toEqual([403, 'accessDenied'])
+    await apps.do('microsoft', 'site', { site: 'Finance', app: 'write' })
+    expect((await post({ Title: 'x' }, chosen)).status).toBe(201)
+    expect(await refusal(post({ Title: 'x' }, await asPerson('victor', 'Sites.Selected')))).toEqual([403, 'accessDenied'])
   })
 
   it('opens for the members of the site only, and for an app with a right for sites', async () => {

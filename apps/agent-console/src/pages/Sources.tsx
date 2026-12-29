@@ -17,7 +17,7 @@ import type { ConsolePageProps } from './index.ts'
 
 type Entry = Answer<'sources.get_changes'>
 type Source = Entry['sources'][number]
-const KINDS = ['object', 'link', 'number', 'rule', 'read', 'action'] as const
+const KINDS = ['object', 'link', 'number', 'example', 'rule', 'read', 'action'] as const
 type Kind = (typeof KINDS)[number]
 const isKind = (kind: string | undefined): kind is Kind => KINDS.some((one) => one === kind)
 const keyOf = ({ source: { kind, name } }: Pick<Source, 'source'>): string => `${kind} ${name}`

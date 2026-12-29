@@ -63,8 +63,8 @@ function UnusedView({ org, project, client }: ViewProps) {
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.unusedCode.title')}>
       <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">{t('specs.codeUses.back')}</ShellLink>
       {on ? (
-        <OfRepository org={org} project={project} client={client} repository={search.repository} onChoose={(repository) => go({ repository, view: null })}>
-          {(repository) => <OfCode org={org} project={project} client={client} repository={repository} view={search.view} onView={(view) => go({ repository: search.repository, view })} />}
+        <OfRepository org={org} project={project} client={client} repository={search.repository} onChoose={(repository) => go({ repository, view: null, words: '' })}>
+          {(repository) => <OfCode org={org} project={project} client={client} repository={repository} view={search.view} words={search.words} onShow={go} />}
         </OfRepository>
       ) : (
         <div data-unused-off=""><Notice tone="info">{t('specs.unusedCode.off')}</Notice></div>
@@ -78,11 +78,10 @@ interface Shown {
   view: UnusedCodeView
 }
 
-function OfCode({ org, project, client, repository, view, onView }: ViewProps & { repository: string; view: UnusedCodeView | null; onView(view: UnusedCodeView): void }) {
+function OfCode({ org, project, client, repository, view, words, onShow }: ViewProps & { repository: string; view: UnusedCodeView | null; words: string; onShow(next: Partial<UnusedSearch>): void }) {
   const { t } = useTranslation()
   const params = { orgId: org.orgId, projectId: project.id }
   const graphOn = useFlag('cloud.code_graph', org.orgId)
-  const [words, setWords] = useState('')
   const [offset, setOffset] = useState(0)
   useEffect(() => setOffset(0), [view])
   const read = useCallback(async (): Promise<Shown> => {
@@ -124,9 +123,9 @@ function OfCode({ org, project, client, repository, view, onView }: ViewProps & 
           offset={offset}
           busy={state.status === 'loading'}
           mayKeep={may('keep')}
-          onView={onView}
+          onView={(next) => onShow({ view: next })}
           onSearch={(next) => {
-            setWords(next)
+            onShow({ words: next })
             setOffset(0)
           }}
           onOffset={setOffset}

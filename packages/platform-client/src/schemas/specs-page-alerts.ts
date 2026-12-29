@@ -18,7 +18,7 @@ import { SpecPhaseSchema } from './specs-approvals.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 
 /** In the order of their weight, the heaviest first; the list "Waits for you" of the home has the same order. */
-export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const
+export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const
 export type PageAlertKind = (typeof PAGE_ALERT_KINDS)[number]
 
 export const PAGE_ALERT_LIMITS = {
@@ -32,6 +32,10 @@ export const PAGE_ALERT_LIMITS = {
   causes: 1000,
   /** Criteria that are named. */
   criteria: 3,
+  /** Places with an earlier value that are named. */
+  places: 3,
+  /** Of an earlier value: "14 days". */
+  valueChars: 40,
   /** Sources of a summary that are named. */
   sources: 3,
   /** Rows of `hidden`. */
@@ -64,6 +68,21 @@ export const PageAlert = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('contradiction'), ...Difference }),
   /** Open comments that say what is wrong (RVW-1), those that can be gone through (RVW-5); `threadId`: the first. */
   z.strictObject({ kind: z.literal('flags'), ...Common, threadId: Id, kinds: z.array(z.strictObject({ kind: z.enum(FINDING_KINDS), count: Count })).max(FINDING_KINDS.length) }),
+  /**
+   * QAL-2: a rule here has another value than when its code was read, "21 days" for "14 days", and other places still say the old one: rules
+   * of this and of other features, by their number or the title of their page, and the design of the feature. `rule` is the first of the rules
+   * whose value changed, `others` how many more there are, and `places` those that say what the first said; `count`: the places of all.
+   * `page` is the name of the document in its address.
+   */
+  z.strictObject({
+    kind: z.literal('value_elsewhere'),
+    ...Common,
+    rule: z.string().max(200),
+    was: z.string().max(PAGE_ALERT_LIMITS.valueChars),
+    now: z.string().max(PAGE_ALERT_LIMITS.valueChars).nullable(),
+    others: z.number().int().min(0),
+    places: z.array(z.strictObject({ on: z.enum(['rule', 'design']), name: z.string().max(200), page: z.string().max(200) })).min(1).max(PAGE_ALERT_LIMITS.places),
+  }),
   /** Criteria that no active test case checks, on a page that somebody agreed to, that is being built, or that has tests already. */
   z.strictObject({ kind: z.literal('untested'), ...Common, criteria: z.array(z.string().max(200)).max(PAGE_ALERT_LIMITS.criteria), of: Count }),
   /** What a requirement rests on changed, or does not count any more, and nobody looked at it (TRC-2). */

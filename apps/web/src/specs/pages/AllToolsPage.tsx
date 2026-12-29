@@ -39,10 +39,8 @@ function AllTools({ org, project }: { org: CurrentOrg; project: SpecProjectDetai
   const { places } = useProjectPlaces(project)
   const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
   const pins = usePins({ userId: session?.user.id ?? null, orgId: org.orgId, projectId: project.id }, has)
-  const query = (new URLSearchParams(useShellSearch()).get(FIND) ?? '').slice(0, FIND_MAX)
-  const [text, setText] = useState(query)
+  const text = (new URLSearchParams(useShellSearch()).get(FIND) ?? '').slice(0, FIND_MAX)
   const find = (next: string) => {
-    setText(next)
     navigateShell(`${toolsPath(org.slug, project.key)}${next.trim() ? `?${new URLSearchParams({ [FIND]: next })}` : ''}`, { replace: true })
   }
   const isLooking = text.trim() !== ''

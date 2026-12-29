@@ -31,7 +31,7 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
   const reached = test.steps.find(({ state }) => state === 'no')
   return { test, account: account ?? { ok: false, code: reached?.code ?? 'not_tested', message: reached?.message ?? 'Nobody has asked yet.' } }
 
-  function rightsOf({ granted, without = [] }: Extract<AppAccount, { ok: true }>): Said {
+  function rightsOf({ granted, without = [], withoutRights = [] }: Extract<AppAccount, { ok: true }>): Said {
     const lacks = rightsLackingIn(open, granted)
     const closed = without.map((one) => `"${one}"`).join(', ')
     if (!lacks && closed !== '') {
@@ -39,7 +39,7 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
         code: 'people_missing',
         message: way === 'service_account'
           ? `The service account works, but not in the name of ${closed}. ${app.name} has no such person or mailbox any more, or an administrator took them out.`
-          : `The account works, but it does not get into ${closed}. ${app.name} has no such mailbox any more, or an administrator has not opened it to this account.`,
+          : `The account works, but it does not get into ${closed}${withoutRights.length === 0 ? '' : ` with ${withoutRights.join(' and ')}`}. ${app.name} has no such mailbox any more, or an administrator has not given the right or not opened the mailbox to this account.`,
       })
     }
     if (granted === null) return isProgram(way) && open.acts_for && app.acts_for ? saidYes(`It gets into ${open.acts_for.length === 1 ? 'the mailbox' : `each of the ${open.acts_for.length} mailboxes`} of its settings. ${app.name} does not say what else a program may do.`) : notTested(`${app.name} does not say what the account may do.`, 'not_told')

@@ -71,13 +71,20 @@ export interface PolicyFieldsProps {
   savedStepIds?: readonly string[]
   busy?: boolean
   peopleHint: string
+  /** A personal space: nobody else is there who could approve. */
+  alone?: boolean
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, signatures = false, plans = false, busy = false, peopleHint }: PolicyFieldsProps) {
+/** The person of a personal space, as the Owner of everything there, approves everything with one press. */
+const isUpToOne = ({ rule, phases }: PolicyDraft): boolean => Object.keys(phases).length === 0 && rule.steps === null && rule.required === 1 && rule.approverRoles.includes('owner')
+
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, signatures = false, plans = false, busy = false, peopleHint, alone = false }: PolicyFieldsProps) {
   const { t, i18n } = useTranslation()
   const documentName = useDocumentNames()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
+  // nobody else could be chosen, and nothing else is left to choose
+  const isSettled = alone && isUpToOne(draft)
   const hasOwn = scope !== null && draft.phases[scope] !== undefined
   const rule = scope === null ? draft.rule : draft.phases[scope]
   const file = scope === null ? '' : documentName(scope)
@@ -96,7 +103,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
 
   return (
     <div className="flex min-w-0 flex-col gap-5" data-policy-fields="">
-      {byPhase && phases.length > 1 && (
+      {!isSettled && byPhase && phases.length > 1 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-scope`} className="text-label-sm font-medium">{t('specs.approvals.policy.scope')}</label>
           <select
@@ -123,7 +130,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           )}
         </div>
       )}
-      {rule && (
+      {!isSettled && rule && (
         <RuleFields
           key={scope ?? 'all'}
           rule={rule}
@@ -493,7 +500,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {people.length >= FIND_FROM && (
-        <input type="search" value={find} aria-label={t('specs.approvals.policy.findPerson')} placeholder={t('specs.approvals.policy.findPerson')} aria-controls={`${id}-people`} onChange={(event) => setFind(event.target.value)} className={`${FIELD} w-full border-border`} data-policy-find="" />
+        <input type="search" autoComplete="off" value={find} aria-label={t('specs.approvals.policy.findPerson')} placeholder={t('specs.approvals.policy.findPerson')} aria-controls={`${id}-people`} onChange={(event) => setFind(event.target.value)} className={`${FIELD} w-full border-border`} data-policy-find="" />
       )}
       <div id={`${id}-people`} className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
         {shown.map((person) => {

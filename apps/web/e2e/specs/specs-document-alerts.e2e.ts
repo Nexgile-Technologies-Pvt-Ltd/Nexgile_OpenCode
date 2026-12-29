@@ -49,8 +49,8 @@ const again = async (page: Page, pages: AlertPages) => {
   await answered
 }
 
-/** Those of a page of the specification; that of a one-page summary has its own test (specs-one-page-summary.e2e.ts). */
-type Kind = Exclude<PageAlertKind, 'summary_behind'>
+/** Those of a page of a spec; a one-page summary and the rules of a feature have their own tests (specs-one-page-summary.e2e.ts, specs-old-value-elsewhere.e2e.ts). */
+type Kind = Exclude<PageAlertKind, 'summary_behind' | 'value_elsewhere'>
 /** The words of the card, and the place that its button leads to. */
 const KINDS: Readonly<Record<Kind, { title: string; text: string; button: string; leads(page: Page): Promise<void> }>> = {
   difference: {

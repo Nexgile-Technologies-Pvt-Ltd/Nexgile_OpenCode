@@ -130,8 +130,8 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
   }
 }
 
-/** Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7). */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away'])
+/** Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document system that it reads (KBS-8). */
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away'])
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))

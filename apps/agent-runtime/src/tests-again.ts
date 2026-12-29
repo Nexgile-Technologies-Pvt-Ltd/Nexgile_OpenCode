@@ -22,22 +22,27 @@ export async function studioForTests({ settings, studio }: Pick<Runtime, 'settin
 export const placesFor = ({ settings }: Pick<Runtime, 'settings'>, caller: Caller): Array<{ id: string; name: string }> =>
   settings.areas.filter(({ id, forTests }) => forTests && [...rolesOf(caller, id)].some((role) => role === 'administrator' || role === 'operator')).map(({ id, name }) => ({ id, name }))
 
-/** Why the tests of a release have to run again, for one role. `other`: a reason that has nothing to do with this role, such as that they are too old. */
+/** Why the tests of a release have to run again, for one role. `levels`: they ran without the cheaper model for easy requests, or with another one, so all requests go to the model of the role. `other`: a reason that has nothing to do with this role, such as that they are too old. */
 export interface TestsAgain {
-  why: 'no_report' | 'other_model' | 'other_values' | 'other'
+  why: 'no_report' | 'other_model' | 'other_values' | 'levels' | 'other'
   /** The model with which they ran. */
   was: string | null
   /** For `other`: a sentence for people. */
   message: string | null
 }
 
-export function whyAgain(tests: TestsForModels, role: string): TestsAgain | null {
+/** What new tests can change about the levels of a role: a test that failed with them needs another model, and not another try. */
+const UNTESTED: ReadonlySet<string> = new Set(['not_tested', 'other_model', 'less_sure'])
+
+/** `levels`: why the levels of the role do not work for this release. Null: they work, or the role has none that is on. */
+export function whyAgain(tests: TestsForModels, role: string, levels: string | null = null): TestsAgain | null {
   const no = tests.reasons.find(({ code }) => code === 'no_report')
   if (no) return { why: 'no_report', was: null, message: null }
   const other = tests.others.find((one) => one.role === role)
   if (other) return { why: other.here === other.there ? 'other_values' : 'other_model', was: other.there, message: null }
   const [reason] = tests.reasons
-  return reason ? { why: 'other', was: null, message: reason.message } : null
+  if (reason) return { why: 'other', was: null, message: reason.message }
+  return levels !== null && UNTESTED.has(levels) ? { why: 'levels', was: null, message: null } : null
 }
 
 /** What the last tests that somebody started from here say about this role. `asNow`: they ran with the model that it has now. Null: they are not over. */
@@ -45,9 +50,22 @@ export interface LastTests extends Omit<AskedTestsNow, 'models' | 'package' | 'r
   asNow: boolean | null
   /** They ran with the very files of the release that is active here. Null: they did not run. */
   sameFiles: boolean | null
+  /** They ran with a version before the one that is active here, whose report says nothing about it. Null: they did not run. */
+  older: boolean | null
 }
 
-export function lastTestsOf({ models, package: _, releaseDigest: __, seenAt: ___, ...asked }: AskedTestsNow, { digest }: { digest: string }, role: string, others: (tested: ReportPart['models']) => OtherModel[]): LastTests {
+/** A number that cannot be read is no reason to call the tests old. */
+function isBeforeIt(tested: string, active: string): boolean {
+  try {
+    return Bun.semver.order(tested, active) < 0
+  } catch {
+    return false
+  }
+}
+
+/** `levelsSince`: when somebody last changed a role that has levels. They run with the levels that stand there when they begin, and name only the models of the roles. */
+export function lastTestsOf({ models, package: _, releaseDigest: __, seenAt: ___, ...asked }: AskedTestsNow, { digest, version }: { digest: string; version: string }, role: string, others: (tested: ReportPart['models']) => OtherModel[], levelsSince: Date | null = null): LastTests {
   const isOver = asked.state === 'passed' || asked.state === 'failed'
-  return { ...asked, asNow: isOver ? !others(models as unknown as ReportPart['models']).some((one) => one.role === role) : null, sameFiles: isOver ? asked.testedDigest === digest : null }
+  const isBefore = levelsSince !== null && asked.askedAt < levelsSince
+  return { ...asked, asNow: isOver ? !isBefore && !others(models as unknown as ReportPart['models']).some((one) => one.role === role) : null, sameFiles: isOver ? asked.testedDigest === digest : null, older: isOver ? asked.testedDigest !== digest && asked.testedVersion !== null && isBeforeIt(asked.testedVersion, version) : null }
 }

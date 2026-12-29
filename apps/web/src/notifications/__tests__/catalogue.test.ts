@@ -6,10 +6,10 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDateTime } from '../../format'
-import { descriptionKeyOf, detailOf, isEmailOnly, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 /** The payload that platform-api renders the sample email of each type with. */
@@ -105,6 +105,8 @@ describe('subjectOf', () => {
   })
 })
 
+const WORDS = lineWords((key) => en[key] ?? key, 'en')
+
 describe('referenceOf', () => {
   test('the key of the thing, with its project where the key does not say it', () => {
     expect(referenceOf({ projectKey: 'PAY', itemKey: 'PAY-12', actorName: 'Olivia' })).toBe('PAY-12')
@@ -112,7 +114,13 @@ describe('referenceOf', () => {
     expect(referenceOf({ projectKey: 'PAY', requestKey: 'RQ-1', otherProject: 'Shop' })).toBe('PAY · RQ-1')
   })
 
-  test('the document of a spec; nothing where the payload names none', () => {
+  test('the document of a spec, called what its page is called; nothing where the payload names none', () => {
+    const name = (payload: Record<string, unknown>) => referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', ...payload }, WORDS.document)
+    expect(['requirements', 'bugfix', 'design', 'tasks'].map((documentKind) => name({ documentKind }))).toEqual(['Requirements', 'Bugfix', 'Design', 'Tasks'].map((it) => `PAY · refund-reasons · ${it}`))
+    expect(name({ documentKind: 'tasks', stepName: 'Security' })).toBe('PAY · refund-reasons · Tasks · Security')
+    expect(name({ documentKind: 'contract', fileName: 'orders.yaml' })).toBe('PAY · refund-reasons · orders.yaml')
+    // a kind of a later version, also one that an object of JavaScript knows
+    expect(['risk', 'constructor'].map((documentKind) => name({ documentKind }))).toEqual(['PAY · refund-reasons · risk.md', 'PAY · refund-reasons · constructor.md'])
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'design', fileName: 'design.md' })).toBe('PAY · refund-reasons · design.md')
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons' })).toBe('PAY · refund-reasons')
     // #1138: the items about a phase and a comment carry the kind of the document, not its file's name
@@ -125,14 +133,14 @@ describe('referenceOf', () => {
 
 describe('linesOf', () => {
   const said = (type: string, payload: unknown) => {
-    const { subject, detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
+    const { subject, detail } = linesOf({ type, payload }, WORDS)
     return [subject, detail?.key.replace('web.notifications.', '') ?? null, detail?.values ?? null]
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
     const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
-      const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, { somebody: 'somebody', locale: 'en' })
+      const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, WORDS)
       return !subject && !detail
     })
     expect(silent.sort()).toEqual(alone.sort())
@@ -172,6 +180,7 @@ describe('linesOf', () => {
     expect(said('setup.handover_finished', { step: 'sign_in', personName: 'Kim', hasNote: true })).toEqual([null, 'inbox.stepDone.sign_in', { name: 'Kim' }])
     expect(said('setup.handover_ending', { step: 'git', personName: 'Kim', opened: true, expiresAt: '2027-01-15T10:00:00.000Z' })).toEqual([null, 'inbox.stepEnds.git', { name: 'Kim', date: 'Jan 15, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
+    expect(said('specs.document.shared', { title: 'Returns on one page', role: null, actorName: 'Alex' })).toEqual(['Returns on one page', 'email.specs.document.shared.subject_untitled', { actorName: 'Alex' }])
     const added = { projectId: 'p1', projectKey: 'PAY', projectName: 'Payments', role: 'editor' }
     expect(said('specs.member.added', { ...added, actorName: 'Alex' })).toEqual([null, 'email.specs.member.added.subject', { name: 'Payments', actorName: 'Alex' }])
     expect(said('specs.programme.joined', { projectId: 'p1', projectKey: 'PAY', programmeId: 'g1', programme: 'Tax 2027' })).toEqual(['Tax 2027', 'email.specs.programme.joined.subject', { projectKey: 'PAY' }])
@@ -196,6 +205,18 @@ describe('linesOf', () => {
     expect(said('git.token_invalid', { ...connection, label: 'git.acme.test:8443', host: 'git.acme.test:8443' })).toEqual(['git.acme.test:8443', null, null])
   })
 
+  test('an AI connection that stopped says its name and what the provider said', () => {
+    const connection = { connectionId: 'x', name: 'Our Claude' }
+    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en' })
+    expect(AI_CONNECTION_STOP_REASONS.map((stop) => words(stop).detail?.key)).toEqual(['web.settings.ai.lastErrorInvalidApiKey', 'web.settings.ai.lastErrorBilling', 'web.settings.ai.lastErrorInvalidModel', 'web.settings.ai.lastErrorDataPolicy'])
+    for (const stop of AI_CONNECTION_STOP_REASONS) {
+      expect(words(stop).subject).toBe('Our Claude')
+      expect(Object.hasOwn(en, words(stop).detail!.key)).toBe(true)
+    }
+    // a reason of a newer server
+    expect(words('moon')).toEqual({ subject: 'Our Claude', detail: null })
+  })
+
   test('a payload without its number, or from a newer server, shows the project', () => {
     expect(said('handover.passed_on', { projectKey: 'PAY', kind: 'constructor', count: 2 })).toEqual(['PAY', null, null])
     expect(said('specs.rule_checks.sent', { projectKey: 'PAY' })).toEqual(['PAY', null, null])
@@ -207,7 +228,7 @@ describe('linesOf', () => {
     const payload = { projectKey: 'PAY', projectName: 'Payments', count: 2, documents: 2, guests: 2, fixes: 2, fresh: 2, folders: 2, days: 5, kind: 'passed', endsOn: '2027-01-07', until: '2027-01-07', expiresAt: '2027-01-07T00:00:00.000Z', ruleNumber: '1', guestName: 'Ada', personName: 'Kim', actorName: 'Olivia', inviterName: 'Olivia', memberName: 'Eli' }
     let checked = 0
     for (const { type } of NOTIFICATION_TYPES_PUBLIC) {
-      const { detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
+      const { detail } = linesOf({ type, payload }, WORDS)
       if (!detail || type.startsWith('specs.recovery_run.')) continue
       const texts = [detail.key, `${detail.key}_one`, `${detail.key}_other`].flatMap(key => en[key] ?? [])
       expect(texts.length, detail.key).toBeGreaterThan(0)
@@ -220,7 +241,7 @@ describe('linesOf', () => {
 })
 
 describe('detailOf (SGN-8)', () => {
-  const words = { somebody: 'somebody', locale: 'en' }
+  const words = WORDS
   const said = (type: string, payload: unknown) => detailOf({ type, payload }, words)
 
   test('why a request came: the person is its deputy', () => {
@@ -249,7 +270,7 @@ describe('detailOf (SGN-8)', () => {
 describe("a version of a skill in the organisation's library (#1308)", () => {
   test('the skill, and who did what with which version', () => {
     const said = (type: string, more: object = {}) => {
-      const { subject, detail } = linesOf({ type: `skills.version.${type}`, payload: { skillId: 's', name: 'release-notes', version: 3, actorName: 'Ada', ...more } }, { somebody: 'Somebody', locale: 'en' })
+      const { subject, detail } = linesOf({ type: `skills.version.${type}`, payload: { skillId: 's', name: 'release-notes', version: 3, actorName: 'Ada', ...more } }, { ...WORDS, somebody: 'Somebody' })
       return [subject, detail && (en as Record<string, string>)[detail.key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(detail.values[name]))]
     }
     expect(said('waits')).toEqual(['release-notes', 'Ada published version 3. It waits for a review.'])
@@ -263,7 +284,7 @@ describe("a version of a skill in the organisation's library (#1308)", () => {
 
 describe('somebody who let themselves into a project (ORG-1)', () => {
   test('the project, and who may do what in it now', () => {
-    const lines = (more: object = {}) => linesOf({ type: 'studio.access.let_in', payload: { projectId: 'p', name: 'Refunds', actorName: 'Ada', may: 'look', ...more } }, { somebody: 'Somebody', locale: 'en' })
+    const lines = (more: object = {}) => linesOf({ type: 'studio.access.let_in', payload: { projectId: 'p', name: 'Refunds', actorName: 'Ada', may: 'look', ...more } }, { ...WORDS, somebody: 'Somebody' })
     const said = (more: object = {}) => {
       const { key, values } = lines(more).detail!
       return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
@@ -281,7 +302,7 @@ describe('somebody who let themselves into a project (ORG-1)', () => {
 describe('a release of Studio (#1580)', () => {
   test('the project, and who did what with which version', () => {
     const payload = { projectId: 'p', releaseId: 'r', name: 'Refunds', version: '1.4.0', actorName: 'Ada' }
-    const lines = (type: string, more: object = {}) => linesOf({ type: `studio.release.${type}`, payload: { ...payload, ...more } }, { somebody: 'Somebody', locale: 'en' })
+    const lines = (type: string, more: object = {}) => linesOf({ type: `studio.release.${type}`, payload: { ...payload, ...more } }, { ...WORDS, somebody: 'Somebody' })
     expect(lines('waits')).toEqual({ subject: 'Refunds', detail: { key: 'web.notifications.inbox.studioRelease.waits', values: { version: '1.4.0', actorName: 'Ada' } } })
     const said = (what: string, more: object = {}) => {
       const { key, values } = lines('decided', { what, ...more }).detail!
@@ -324,7 +345,7 @@ describe('detailOf (RPO-7.3)', () => {
 
 describe('a project that is locked, or was unlocked (ORG-4)', () => {
   test('the project, who, and which part of it', () => {
-    const lines = (type: string, more: object = {}) => linesOf({ type, payload: { projectId: 'p', name: 'Refunds', actorName: 'Eddie', part: 'project', ...more } }, { somebody: 'Somebody', locale: 'en' })
+    const lines = (type: string, more: object = {}) => linesOf({ type, payload: { projectId: 'p', name: 'Refunds', actorName: 'Eddie', part: 'project', ...more } }, { ...WORDS, somebody: 'Somebody' })
     const said = (type: string, more: object = {}) => {
       const { key, values } = lines(type, more).detail!
       return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))

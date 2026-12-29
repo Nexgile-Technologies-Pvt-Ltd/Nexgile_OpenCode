@@ -14,12 +14,27 @@ import type { Span } from '../text-blocks'
 /** The kill switch: without it nothing on the page speaks of what a meeting decided. */
 export const MEETING_POINTS_FLAG = 'specs.meeting_points'
 
-type SaidFile = Pick<KnowledgeFile, 'kind' | 'contentType' | 'status'> & Partial<Pick<KnowledgeFile, 'recording'>>
+type SaidFile = Pick<KnowledgeFile, 'kind' | 'contentType' | 'status'> & Partial<Pick<KnowledgeFile, 'recording' | 'name'>>
 
 /** A recording that was written down, or a transcript: its text has the times. */
 export const isTranscript = (file: SaidFile): boolean => (file.recording ?? null) !== null || (KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES as readonly string[]).includes(file.contentType ?? '')
-/** What may come from a meeting: a recording, a transcript, typed notes, the picture of a whiteboard. For every other file the person asks. */
-export const mayBeMeeting = (file: SaidFile): boolean => isTranscript(file) || file.kind === 'note' || (file.contentType ?? '').startsWith('image/')
+/**
+ * How people call the notes of a meeting. Words that also name a thing of software stand with what makes them a meeting: "protocol",
+ * "session" (Sitzung), "minutes". Languages without spaces between words, and those that join them, are looked at without a border.
+ */
+const MEETING_NAME = new RegExp(
+  [
+    'meeting|besprechung|sitzungs(?:protokoll|notiz)|vergadering|notulen|会議|議事録|打ち合わせ|打合せ|会议|會議|회의',
+    '(?:^|[^\\p{L}\\p{N}])(?:minutes of|workshop|kick-?off|stand-?up|retrospective|compte[ -]rendu|r[ée]union(?:es|s)?|reuni[óo]n|minuta|verbale|riunion[ei]|reuni(?:ão|ões)|m[öø]te(?:s\\p{L}*)?|spotkani[ea])(?!\\p{L})',
+    '(?:^|[-–—:,(]\\s*)minutes(?!\\p{L})',
+  ].join('|'),
+  'iu',
+)
+
+/** One for sure: what was said is its text, or its name says so. The way to what was decided stands above its text then, not in the menu alone. */
+export const isMeeting = (file: SaidFile): boolean => isTranscript(file) || MEETING_NAME.test((file.name ?? '').normalize('NFC').replaceAll('_', ' '))
+/** What may come from a meeting: also typed notes and the picture of a whiteboard. For every other file the person asks. */
+export const mayBeMeeting = (file: SaidFile): boolean => isMeeting(file) || file.kind === 'note' || (file.contentType ?? '').startsWith('image/')
 
 // ── what was found ──────────────────────────────────────────────────────────
 

@@ -31,6 +31,8 @@ export interface RenderContext {
   orgSlug: string
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
+  /** The name that emails come from (`PLATFORM_EMAIL_FROM`). */
+  product?: string
   /** The organisation's `notifications.emailDetail`: `minimal` leaves thread titles out. */
   detail: EmailDetail
   /** The person is a guest of the organisation (SGN-2): the links are those of their own page. */
@@ -60,12 +62,16 @@ export interface EmailBody {
   reason: Msg
   /** What the footer's stop link says, where it does something else than turn a kind of email off. */
   stop?: Msg
+  /** Who writes, where the reader knows an organisation and not this product: the sender's name, and the line at the top. */
+  from?: Msg
 }
 
 export interface RenderedEmail {
   subject: string
   text: string
   html: string
+  /** Another name before the sender's address. */
+  from?: string
 }
 
 const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
@@ -143,7 +149,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
 <body style="${STYLE.body}">
 <div style="${STYLE.card}">
-<p style="${STYLE.brand}">${htmlOf(ctx, BRAND)}</p>
+<p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>
 <h1 style="${STYLE.heading}">${htmlOf(ctx, body.heading)}</h1>
 ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`)}${
     body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
@@ -173,5 +179,5 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '',
   ].join('\n')
 
-  return { subject, text, html: page.value }
+  return { subject, text, html: page.value, ...(body.from ? { from: textOf(ctx, body.from) } : {}) }
 }

@@ -202,6 +202,32 @@ exports[`every event has a sentence in every language en 1`] = `
     Template: claim.docx"
 ,
   
+"file.written: “Read the letter” had a picture made by a model, and it is marked as such: 80 kB, version 1. ClamAV found no virus in it.
+    (good)
+    File: Way of Ada Example.png
+    What the model was told to draw: The way of the parcel of Ada Example
+    Model: atelier-1"
+,
+  
+"file.written: “Read the letter” had a picture made by a model, and it is marked as such: 80 kB, version 2. Nobody looked for viruses in it.
+    (good)
+    File: Way of Ada Example.png
+    What the model was told to draw: The way of the parcel of Ada Example
+    Model: atelier-1"
+,
+  
+"file.written: “Read the letter” wrote the file again, and nothing in it changed. Version 2 stays the newest.
+    (good)
+    File: Way of Ada Example.png
+    What the model was told to draw: The way of the parcel of Ada Example
+    Model: atelier-1"
+,
+  
+"file.written: “Read the letter” wrote a file: Text file, 900 B, version 1. Nobody looked for viruses in it.
+    (good)
+    File: Letter to Ada Example.txt"
+,
+  
 "answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
     (plain)
     Answer: letter Dear Ada Example
@@ -2315,6 +2341,32 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Datei: Letter to Ada Example.docx
     Vorlage: claim.docx"
+,
+  
+"file.written: „Read the letter“ hat ein Bild von einem Modell erstellen lassen, und es ist so gekennzeichnet: 80 kB, Version 1. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Way of Ada Example.png
+    Was das Modell zeichnen sollte: The way of the parcel of Ada Example
+    Modell: atelier-1"
+,
+  
+"file.written: „Read the letter“ hat ein Bild von einem Modell erstellen lassen, und es ist so gekennzeichnet: 80 kB, Version 2. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Way of Ada Example.png
+    Was das Modell zeichnen sollte: The way of the parcel of Ada Example
+    Modell: atelier-1"
+,
+  
+"file.written: „Read the letter“ hat die Datei noch einmal geschrieben, und nichts darin ist anders. Version 2 bleibt die neueste.
+    (good)
+    Datei: Way of Ada Example.png
+    Was das Modell zeichnen sollte: The way of the parcel of Ada Example
+    Modell: atelier-1"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Textdatei, 900 B, Version 1. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Letter to Ada Example.txt"
 ,
   
 "answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.

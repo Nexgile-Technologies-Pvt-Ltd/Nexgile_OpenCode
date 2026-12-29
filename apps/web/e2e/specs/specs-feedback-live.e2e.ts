@@ -8,7 +8,7 @@
  *   Of two people who press at the same moment the second reads that it was sent.
  * - A report of an older version is "fixed by updating"; one of a newer version brings the question back, with both versions, a
  *   notice to the person who looks after the theme, and the history of what was decided before.
- * - "It is live now" by hand, with a day and a version that must be right; taken back again; nobody to tell.
+ * - "Mark as live" by hand, with a day and a version that must be right; taken back again; nobody to tell.
  * - The link in the email, signed out: the address goes, and the page says so. An Editor deletes the name and address of a
  *   message; a Viewer cannot. "Send it by itself" can be allowed after a person sent one.
  * - Another organisation is told nothing. Without the new screens the pages of before are there, and say that the theme is live.
@@ -35,6 +35,7 @@ const VIEWER = 'viewer@acme.test'
 /** Somebody of another organisation (globex-dev). */
 const OUTSIDER = 'member@globex.test'
 const MARKUP = '<img src=x onerror="window.__fbHit=1">'
+const SHOP_NAME = 'Rain & Lamps'
 const SHOP = 'https://shop.example'
 
 const box = (page: Page) => page.locator('[data-desk-live]')
@@ -142,6 +143,8 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
   const viewer = team.people[VIEWER]!.page
   const [ann, ben, cleo] = [s.address('ann'), s.address('ben'), s.address('cleo')]
   try {
+    // the name of a shop, as people know it; that of the tests holds eight characters by chance, which can be all digits: a number to call
+    await clientOf(team).call('orgs.update', { params: { orgId: team.org.id }, body: { name: SHOP_NAME } })
     const theme = await s.theme('The basket is empty', 'bug')
     await s.report(theme, 'My basket is empty.', { email: ann, name: 'Ann', version: '4.11' })
     await s.report(theme, 'It is empty again.', { email: ann.toUpperCase(), version: '4.11' })
@@ -244,6 +247,9 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
         expect(mail.Text).not.toMatch(/4711|30 days|LIV-|THM-|FB-\d/)
         expect(mail.Text.match(/\/unsubscribe#/g)).toHaveLength(1)
         expect(await mailTo(address)).toHaveLength(1)
+        // it comes from those they wrote to, whom they know
+        expect(mail.From.Name).toBe(`${SHOP_NAME} via Nexgile`)
+        expect(mail.HTML).toContain('>Rain &amp; Lamps via Nexgile</p>')
       }
       // the page follows them until the last one is out
       await expect(page.locator('[data-desk-delivery]')).toHaveCount(0, { timeout: 30_000 })
@@ -293,7 +299,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
   }
 })
 
-test('FDB-3: "It is live now" by hand, a wrong day and a wrong version, taken back; nobody to tell; every width, both themes, the keyboard', async ({ browser, specsTeam }) => {
+test('FDB-3: "Mark as live" by hand, a wrong day and a wrong version, taken back; nobody to tell; every width, both themes, the keyboard', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const s = await shop(team, 'LIH', { [EDITOR]: 'editor' })

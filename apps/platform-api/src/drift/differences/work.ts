@@ -3,6 +3,7 @@
  *
  * - **The code is wrong**: a bug with everything in it (bug.ts), for the author of the pull request when they are of the project, and
  *   the draft of a test for the criterion that is right. The bug of an earlier answer is taken up again as long as nobody finished it.
+ *   A bug changes no document: where another text of the difference says the old thing too, the agent suggests its change as below.
  * - **A text is wrong**: an agent job that suggests what the documents have to say (changes.ts). Where none can be started, the
  *   answer stays, the difference says why, and its page lists the documents for a person.
  *
@@ -243,7 +244,7 @@ const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>
 async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
   const known = await knownOf(tx, row)
   const { right } = known
-  if (!right) return noWork(tx, row, 'no_right_side')
+  if (!right) return noWork(tx, row, NO_BUG.side)
   const criterion = await criterionOf(tx, known)
   const bug = await bugOf(tx, env, known, right, criterion)
   const words = { title: bugTitle(bug), description: { purpose: bugPurpose(bug), acceptance: bugAcceptance(bug) } }
@@ -307,6 +308,10 @@ export async function askSomebodyToStart(tx: OrgTx, env: DifferenceWorkEnv, acto
 
 // ---- a text is wrong ----
 
+/** Why an answer that the code is wrong led to no bug. Any other code of such an answer is about the documents beside it. */
+export const NO_BUG = { side: 'no_right_side', left: 'decider_left' } as const
+export const hasNoBug = (row: Pick<DifferenceRow, 'workItemId' | 'changesProblem'>): boolean => row.workItemId === null && (Object.values(NO_BUG) as string[]).includes(row.changesProblem ?? '')
+
 /** The answer stays, and its page says why nothing follows by itself. */
 export async function noWork(tx: OrgTx, row: Pick<DifferenceRow, 'id'>, problem: string): Promise<void> {
   await tx.named('drift.differences.no_work')`
@@ -328,16 +333,20 @@ export async function startChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: Spe
   return job.id
 }
 
-/** The same for the answer of one: when the agent cannot be asked the answer is kept, and a person changes the documents or tries again. */
-export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
-  if (!(await isOfWholeProject(tx, actor.userId, row.projectId))) return noWork(tx, row, 'not_for_part')
+/** The same where the answer is kept when the agent cannot be asked: a person changes the documents, or tries again. The job's id. */
+export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: ReadonlyArray<Pick<DifferenceRow, 'id' | 'projectId'>>, opts: { together: boolean }): Promise<string | null> {
+  const without = async (problem: string) => {
+    for (const row of rows) await noWork(tx, row, problem)
+    return null
+  }
+  if (!(await isOfWholeProject(tx, actor.userId, rows[0]!.projectId))) return without('not_for_part')
   try {
-    await startChanges(tx, env, actor, [row], { together: false })
+    return await startChanges(tx, env, actor, rows, opts)
   } catch (err) {
     // refused before anything was written
     if (!(err instanceof ApiError) || err.status >= 500) throw err
     const reason = (err.details as { reason?: unknown } | undefined)?.reason
-    await noWork(tx, row, typeof reason === 'string' ? reason : err.code)
+    return without(typeof reason === 'string' ? reason : err.code)
   }
 }
 
@@ -347,8 +356,29 @@ export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: S
 export async function startWork(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, differenceNumber: { projectId: string; number: number }): Promise<void> {
   const row = await readDifference(tx, differenceNumber.projectId, differenceNumber.number)
   if (!row || row.beforeMerge) return
-  if (row.state === 'code_wrong') await makeBug(tx, env, actor, row)
-  else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, row)
+  if (row.state === 'code_wrong') {
+    if (!row.workItemId) await makeBug(tx, env, actor, row)
+    if (await hasOtherTexts(tx, row)) await suggestChanges(tx, env, actor, [row], { together: false })
+    else if (row.workItemId && row.changesProblem) await tx.named('drift.differences.no_problem')`update drift_differences set changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
+  } else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, [row], { together: false })
+}
+
+/** The same for several that the code is wrong about: a bug for each, and one agent job for the documents that say the old thing too. */
+export async function startBugs(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: readonly DifferenceRow[]): Promise<string | null> {
+  const others: DifferenceRow[] = []
+  for (const { projectId, number } of rows) {
+    const row = await readDifference(tx, projectId, number)
+    if (!row || row.beforeMerge || row.state !== 'code_wrong') continue
+    if (!row.workItemId) await makeBug(tx, env, actor, row)
+    if (await hasOtherTexts(tx, row)) others.push(row)
+  }
+  return others.length === 0 ? null : suggestChanges(tx, env, actor, others, { together: true })
+}
+
+/** Whether a text besides the right one says the old thing: a bug for the code changes no document. */
+async function hasOtherTexts(tx: OrgTx, row: DifferenceRow): Promise<boolean> {
+  const { right, places, documents } = await knownOf(tx, row)
+  return right !== null && otherPlacesOf(right, places, 'text').some((p) => p.documentId !== null && documents.has(p.documentId))
 }
 
 /** Nobody started on the item: no work in it, no words of somebody else, nothing linked to it but its own test. */

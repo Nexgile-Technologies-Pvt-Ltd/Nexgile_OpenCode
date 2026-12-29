@@ -24,7 +24,7 @@ export interface PageOf<T> {
 }
 
 /** Keyset paging: `limit + 1` rows tell whether another page follows. */
-function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r: R) => string, map: (r: R) => T): PageOf<T> {
+export function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r: R) => string, map: (r: R) => T): PageOf<T> {
   const more = rows.length > limit
   const items = rows.slice(0, limit)
   const last = items[items.length - 1]
@@ -38,21 +38,25 @@ export interface ProjectListItem {
   myRole: SpecsRole
   /** Live (not deleted) specs of the project. */
   specsCount: number
+  featuresCount: number
   /** The newest activity row of the project (SPC-16's home sorts by it); the project's `updatedAt` when it has none. */
   lastActivityAt: Date
   /** RPL-9: its system was switched off, so everybody only reads it. */
   switchedOff?: SwitchedOff
 }
 
+/** How many features the project `p` has, without those that are retired; uses spec_documents_project_kind_name_key. */
+const featuresOf = (tx: OrgTx) => tx.fragment`(select count(*)::int from spec_documents d where d.org_id = p.org_id and d.project_id = p.id and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null)`
+
 /** The live projects the caller can view (effective role not null), newest first; with `programmes` those too (SGN-4). */
 export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, opts: { programmes?: boolean } = {}): Promise<PageOf<ProjectListItem>> {
   const after: Cursor | null = decodeCursor(page.cursor)
   // The two sub-selects use specs (org_id, project_id) and spec_activity_org_id_project_id_idx (newest id first)
-  const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; lastActivityAt: Date }>`
+  const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; featuresCount: number; lastActivityAt: Date }>`
     select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.speaker_names as "speakerNames", p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole",
-           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount",
+           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount", ${featuresOf(tx)} as "featuresCount",
            coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) as "lastActivityAt"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
@@ -67,9 +71,9 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
   // SGN-10: a guest has the role they were given, whoever else sees the project
   const guest = tx.areasOf === userId ? await guestProjects(tx, userId) : []
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
-    const { us: _us, projectRole, specsCount, lastActivityAt, ...project } = r
+    const { us: _us, projectRole, specsCount, featuresCount, lastActivityAt, ...project } = r
     const switchedOff = off.get(project.id)
-    const shown = { specsCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
+    const shown = { specsCount, featuresCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
     const given = guest.find((g) => g.projectId === project.id)
     if (given) return { project, myRole: given.role, ...shown }
     const role = combineRoles(orgRole, projectRole, project.visibility)
@@ -82,6 +86,7 @@ export interface ArchivedProjectItem {
   project: SpecProjectRow & { archivedAt: Date }
   /** Live (not deleted) specs of the project. */
   specsCount: number
+  featuresCount: number
 }
 
 /**
@@ -94,11 +99,11 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   const after: Cursor | null = decodeCursor(page.cursor)
   const all = orgRole === 'owner' || orgRole === 'admin'
   const cutoff = new Date(nowMs - retentionMs)
-  const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number }>`
+  const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number; featuresCount: number }>`
     select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.speaker_names as "speakerNames", p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.archived_at) * 1000000)::bigint::text as us,
-           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount"
+           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount", ${featuresOf(tx)} as "featuresCount"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where p.org_id = ${tx.orgId} and p.archived_at is not null and p.archived_at > ${cutoff}
@@ -108,8 +113,8 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
     order by p.archived_at desc, p.id desc
     limit ${page.limit + 1}`
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
-    const { us: _us, specsCount, ...project } = r
-    return { project: project as SpecProjectRow & { archivedAt: Date }, specsCount }
+    const { us: _us, specsCount, featuresCount, ...project } = r
+    return { project: project as SpecProjectRow & { archivedAt: Date }, specsCount, featuresCount }
   })
 }
 

@@ -34,6 +34,7 @@ import {
   type OldSystemNumbers,
   type OldSystemStepName,
   type OldSystemStepOf,
+  type PendingSuggestionsDocuments,
   type SecondLookPair,
   type UpdateOldSystemBody,
 } from '@nexgile/platform-client'
@@ -52,7 +53,7 @@ import { said as sortSaid } from '../../code-sorts/events.ts'
 import { readSort, repositoriesOf, writeRepository, writeSort, type SortRow } from '../../code-sorts/store.ts'
 import { said as planSaid } from '../../old-specs/events.ts'
 import { insertFindings, readFiles, readPlan, writeFiles, writePlan } from '../../old-specs/store.ts'
-import { endRun } from '../../recovery/service.ts'
+import { endRun, said as runSaid } from '../../recovery/service.ts'
 import { insertAreas, readActiveRun, readAreas, readRun, writeArea, writePlanned, writeRun, type RunRow } from '../../recovery/store.ts'
 import { claimDocument, recoveryDocumentCreated } from '../../recovery/work-store.ts'
 import { projectRuleCounts, wordingKey } from '../../rule-certainty.ts'
@@ -252,6 +253,13 @@ async function plannedRun(s: Scene, repo: string, places: string[]): Promise<Run
     return next
   })
 }
+/** The run as it stands after its areas worked, told like the service does. */
+const runIs = (id: string, next: Partial<RunRow>) =>
+  inOrg(async (tx) => {
+    const run = (await readRun(tx, id))!
+    await writeRun(tx, { ...run, ...next }, new Date(w.clock.now))
+    await runSaid(tx, sctx, null, run, 'paused')
+  })
 /** The run ends as its last area does; `failed`: how many of its areas could not be described. */
 async function runEnds(s: Scene, id: string, o: { spentUsd: number; failed?: number; documents?: string[] }): Promise<void> {
   await inOrg(async (tx) => {
@@ -474,12 +482,12 @@ describe('one page with the seven steps', () => {
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
     const sum = (is: (p: SecondLookPair) => boolean) => looks.reduce((n, l) => n + (l?.filter(is).length ?? 0), 0)
     // no line of code is named for these rules (rule-verdicts.integration.ts has the step with some)
-    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
+    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5, reworded: 0, rewordedFirst: [] }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
     const found = OldSpecDifferences.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/differences`)).body)
-    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0 }, kinds: found.kinds, same: found.same })
+    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0, left: 0 }, kinds: found.kinds, same: found.same })
     expect(numbers(now, 'compare')).toMatchObject({ files: 3, same: 0 })
     expect(found.kinds.filter((k) => k.open + k.asked + k.decided > 0)).toEqual([{ kind: 'value', open: 6, asked: 0, decided: 0 }, { kind: 'only_handbook', open: 1, asked: 0, decided: 0 }])
 
@@ -542,6 +550,36 @@ describe('one page with the seven steps', () => {
     expect((await sortOf(sortId))!.spentUsd).toBe(0)
   })
 
+  test('before the first step starts: what all that are left cost together, with the check of rules that nobody wrote yet, and a chosen handbook', async () => {
+    const s = await scene('alpha')
+    await sorted(s, 'alpha', { 'a.cbl': { 'A-1': null, 'A-2': null } })
+    const system = await create(s)
+    // nothing has a price but the sorting, whose own says it: the areas of the code are not read yet
+    const first = (await get(s)).system!.next!
+    expect([first.step, first.action, first.whole]).toEqual(['sort', 'start', null])
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    const run = (await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${numbers(system, 'write').runId}`)).body as { estimate: { lowUsd: number; highUsd: number } }
+    const next = (await get(s)).system!.next!
+    const sort = next.money!.estimate!
+    const cents = (usd: number) => Math.round(usd * 100) / 100
+    expect(next.whole).toEqual({ steps: ['sort', 'write', 'check'], lowUsd: cents(sort.lowUsd + run.estimate.lowUsd * 1.4), highUsd: cents(sort.highUsd + run.estimate.highUsd * 2.2) })
+    expect(next.whole!.lowUsd).toBeGreaterThan(sort.lowUsd)
+
+    const planId = await handbook(s)
+    await change(s, system.id, { handbookId: planId })
+    const plan = OldSpecPlan.parse((await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
+    const all = (await get(s)).system!.next!
+    expect(all.whole).toEqual({ steps: ['sort', 'write', 'check', 'compare'], lowUsd: cents(next.whole!.lowUsd + plan.estimate!.lowUsd), highUsd: cents(next.whole!.highUsd + plan.estimate!.highUsd) })
+    expect(all.money).toEqual(next.money)
+    // switched off, the rules are not read beside their code
+    on['specs.rule_verdicts'] = false
+    try {
+      expect((await get(s)).system!.next!.whole!.steps).toEqual(['sort', 'write', 'compare'])
+    } finally {
+      delete on['specs.rule_verdicts']
+    }
+  })
+
   test('a created document counts once its text is accepted: until then the page says that it waits, and which is the first', async () => {
     const s = await scene('alpha')
     const system = await create(s)
@@ -580,6 +618,71 @@ describe('one page with the seven steps', () => {
     const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
     expect((await suggestSections(suggestionsEnv(deps), later, A, one, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
     expect(await stands()).toEqual(['done', 4, 0, 0, null, 0])
+  })
+
+  test('one way through all documents of a run: they keep their places when they are decided, and one decision on each takes the text of the run and nothing else', async () => {
+    const s = await scene('alpha')
+    const system = await create(s)
+    const { runId } = numbers(system, 'write')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two', 'three', 'four'] })
+    // created in another order than the one in which the page and the bar go through them
+    const two = await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1)])
+    const one = await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)])
+    const three = await createdAsSuggested(s, runId!, 'three', [rule('THREE', 1)])
+    // another answer of the agent suggests something in one of them, and in a document that is not of the run
+    const other = await feature(s, 'elsewhere', [rule('ELSE', 1)])
+    const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
+    for (const id of [one, other]) expect((await suggestSections(suggestionsEnv(deps), later, A, id, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
+
+    const ofRun = async (query = '', by = P.viewer) => {
+      const res = await app.call(by, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions?source=agent&recovery=${runId}${query}`)
+      expect(res.status).toBe(200)
+      return res.body as PendingSuggestionsDocuments
+    }
+    const names = async (query = '') => (await ofRun(query)).documents.map((d) => `${d.name} ${d.pending}`)
+    const place = async (after: string) => (await ofRun(`&after=${after}`)).place
+    expect(numbers((await get(s, system.id)).system, 'write').firstToAccept?.name).toBe('one')
+    expect(await names()).toEqual(['one 2', 'three 2', 'two 2'])
+    expect((await ofRun()).waiting).toEqual({ documents: 3, suggestions: 6 })
+    expect([await place(one), await place(three), await place(two)]).toEqual([1, 2, 3].map((position) => ({ position, documents: 3 })))
+    // a document that is not of the run has no place in it, and the way begins at the first
+    expect([await place(other), await names(`&after=${other}&limit=1`)]).toEqual([null, ['one 2']])
+
+    // the numbers stay while somebody goes through them: "Document 3 of 3" is the last one, not the start of a second round
+    await decide(one, { decision: 'accept', source: 'agent', recovery: runId! })
+    expect(await waitingIn(one)).toHaveLength(1)
+    expect([await place(one), await place(three), await place(two)]).toEqual([1, 2, 3].map((position) => ({ position, documents: 3 })))
+    expect([await names(`&after=${one}`), await names(`&after=${two}`)]).toEqual([['three 2', 'two 2'], ['three 2']])
+
+    // an approved one is listed, and what one decision would take leaves it out
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${three}`
+    expect((await ofRun()).documents.map((d) => [d.name, d.locked])).toEqual([['three', true], ['two', false]])
+    expect((await ofRun('&limit=1')).waiting).toEqual({ documents: 1, suggestions: 2 })
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${three}`
+
+    // a retired one waits for nobody, as the page says
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${three}`
+    expect([await names(), await place(two)]).toEqual([['two 2'], { position: 2, documents: 2 }])
+    await w.t.admin`update spec_documents set retired_at = null where id = ${three}`
+
+    await decide(two, { decision: 'reject', recovery: runId! })
+    await decide(three, { decision: 'accept', recovery: runId!.toUpperCase() })
+    expect([await names(), (await ofRun()).waiting, await place(two)]).toEqual([[], { documents: 0, suggestions: 0 }, { position: 3, documents: 3 }])
+    // the fourth is still a proposal: nobody created it
+    expect(numbers((await get(s, system.id)).system, 'write')).toMatchObject({ toReview: 1, toAccept: 0, firstToAccept: null })
+    // what the other answer wrote was never touched
+    expect([(await waitingIn(one)).length, (await waitingIn(other)).length]).toEqual([1, 1])
+    // nothing of the run is left: a decision takes nothing, also not what others wrote
+    const again = await app.call(P.editor, 'POST', `${org()}/documents/${one}/suggestions/decide`, { decision: 'accept', recovery: runId })
+    expect([again.status, again.body]).toEqual([200, { decided: [], skipped: [] }])
+
+    // a run that nobody knows, and the run of one project asked for in another
+    const else_ = await scene('alpha')
+    const at = (projectId: string, run: string) => app.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/pending-suggestions?recovery=${run}`)
+    for (const res of [await at(s.projectId, crypto.randomUUID()), await at(else_.projectId, runId!)]) expect([res.status, res.body]).toEqual([200, { documents: [], total: 0, place: null, waiting: { documents: 0, suggestions: 0 } }])
+    expect((await at(s.projectId, 'x')).status).toBe(400)
+    expect((await app.call(P.viewer, 'POST', `${org()}/documents/${one}/suggestions/decide`, { decision: 'accept', recovery: runId })).status).toBe(403)
   })
 
   test('a document that is deleted before its text is accepted waits for nobody', async () => {
@@ -940,7 +1043,7 @@ describe('who may', () => {
     expect(full.system).toMatchObject({ spentUsd: 0, auto: { budgetUsd: 20, spentUsd: 0, by: { id: P.admin.userId, name: 'admin' }, error: null } })
     expect(full.system!.next!.money).not.toBeNull()
     const seen = await get(s, undefined, P.viewer)
-    expect(seen).toEqual({ ...full, allowed: [], system: { ...full.system!, spentUsd: null, auto: null, next: { ...full.system!.next!, money: null } } })
+    expect(seen).toEqual({ ...full, allowed: [], system: { ...full.system!, spentUsd: null, auto: null, next: { ...full.system!.next!, money: null, whole: null } } })
 
     expect(answered(await post(s, { name: 'Mine' }, P.viewer)).slice(0, 2)).toEqual([403, 'forbidden'])
     expect(answered(await patch(s, system.id, { name: 'Mine' }, P.viewer)).slice(0, 2)).toEqual([403, 'forbidden'])
@@ -1025,6 +1128,28 @@ describe('"go on by yourself up to $…"', () => {
     await settle()
     expect(await sortOf(sortId)).toMatchObject({ state: 'running', budgetUsd: 15.9, startedBy: P.owner.userId })
     expect((await now()).auto).toMatchObject({ budgetUsd: 5, spentUsd: 0, error: null, by: { id: P.owner.userId } })
+  })
+
+  test('a small amount writes documents too: the run gets half of it, no area costs more than the other half, and less than 50 cents starts nothing', async () => {
+    const { s, id, sortId, runId, now } = await ready({ budgetUsd: 2.5 })
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 0.08 }, 'done')
+    await settle()
+    expect((await now()).auto).toMatchObject({ budgetUsd: 2.5, spentUsd: 0.08, error: null })
+    const { budgetUsd, areaMaxUsd, state } = (await runOf(runId))!
+    expect({ budgetUsd, areaMaxUsd, state }).toEqual({ budgetUsd: 1.21, areaMaxUsd: 1.21, state: 'running' })
+    // it pauses with its half spent, and goes on with half of what is left
+    await runIs(runId, { state: 'paused', pause: 'budget', spentUsd: 1.3 })
+    await settle()
+    expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 1.86, areaMaxUsd: 0.56 })
+    await runIs(runId, { state: 'paused', pause: 'budget', spentUsd: 1.95 })
+    await settle()
+    expect((await runOf(runId))!.state).toBe('paused')
+    expect((await now()).auto).toMatchObject({ spentUsd: 2.03, error: 'budget' })
+    // whoever sets a budget by hand sets nothing for one area
+    await change(s, id, { auto: null })
+    expect((await app.call(P.admin, 'PUT', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}/budget`, { budgetUsd: 9 })).status).toBe(200)
+    expect(await runOf(runId)).toMatchObject({ budgetUsd: 9, areaMaxUsd: null })
   })
 
   test('the comparison waits until the text of every created document is accepted, or was declined, taken back or written over', async () => {
@@ -1191,9 +1316,14 @@ describe('"go on by yourself up to $…"', () => {
     await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', spentUsd: 43.5 }, new Date(w.clock.now)))
     await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
     await settle()
-    // 50 less 2, less 43.50, less 5: nothing is left
+    // 50 less 2, less 43.50 are 4.50: half of it for the run, half for its last area, which may not cost the usual 5 now
+    expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 45.75, areaMaxUsd: 2.25 })
+    await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', spentUsd: 47.51 }, new Date(w.clock.now)))
+    await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
+    await settle()
+    // 49 cents are left: less than the least a step starts with
     expect((await runOf(runId))!.state).toBe('paused')
-    expect((await get(s)).system!.auto).toMatchObject({ spentUsd: 45.5, error: 'budget' })
+    expect((await get(s)).system!.auto).toMatchObject({ spentUsd: 49.51, error: 'budget' })
   })
 
   test('who allowed it may not any more: nothing starts, and the page says why', async () => {

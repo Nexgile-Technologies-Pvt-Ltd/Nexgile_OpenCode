@@ -53,6 +53,10 @@ const Rule = z.strictObject({
     .array(z.strictObject({ by: PersonName.nullable(), at: At, right: z.string().nullable().describe('What is right in their words.'), codeWrong: z.boolean().describe('The rule is what the code does, and the code does it wrong.') }))
     .describe('Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more.'),
   code: z.array(Code),
+  codeRead: z
+    .strictObject({ text: z.string().nullable().describe('What the rule said then. Null: that was not kept.'), code: z.array(Code) })
+    .nullable()
+    .describe('What the rule said when its code was read, and the lines of that code, while it says something else now and none are named for these words: the code may still do what it said then. Null: `code` is for the words it has, or it never had any.'),
   handbook: Handbook.nullable().describe('Where the old handbook says the same.'),
   handbookLeftOut: z.boolean().describe('The handbook says the same in a file that whoever published this may not open.'),
   differences: z.array(z.int().min(1)).describe('`differences[].number`'),

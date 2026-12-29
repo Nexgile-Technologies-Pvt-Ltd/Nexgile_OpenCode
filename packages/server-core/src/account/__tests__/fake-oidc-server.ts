@@ -56,6 +56,11 @@ export interface FakeOidcOptions {
   deny?: boolean
   /** Clock for the ID token's `auth_time` (milliseconds; tests with a fake clock). */
   now?: () => number
+  /**
+   * Programs that sign in for themselves (`grant_type=client_credentials`): the id and the secret of each, and what their tokens are made for.
+   * With `person=<email>` in the form the token is in the name of that person. A real service has the exchange "on behalf of" for it.
+   */
+  programs?: { audience: string; clients: Record<string, string> }
 }
 
 /** Changes the claims of the ID tokens issued from now on (tests of ID token checks). */
@@ -194,6 +199,18 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
     return !!basic && basic[0] === clientId && sameSecret(basic[1], options.clientSecret)
   }
 
+  /** The program that a token request is from, when its secret is right. */
+  const programOf = (req: IncomingMessage, params: URLSearchParams): string | null => {
+    const [id, secret] = basicCredentials(req.headers.authorization) ?? [params.get('client_id') ?? '', params.get('client_secret') ?? '']
+    const own = options.programs && Object.hasOwn(options.programs.clients, id) ? options.programs.clients[id]! : null
+    return own !== null && sameSecret(secret, own) ? id : null
+  }
+  const programToken = (program: string, person: string | null, scope: string | null): Promise<string> => {
+    const iat = Math.floor(Date.now() / 1000)
+    const who = person === null ? { sub: program, client_id: program } : { sub: personFor(person).sub, azp: program, sid: token() }
+    return new SignJWT({ iss: issuer, aud: options.programs!.audience, iat, exp: iat + ttl, jti: token(), ...who, ...(scope && { scope }) }).setProtectedHeader({ alg: 'RS256', typ: 'at+jwt', kid: jwk.kid! }).sign(privateKey)
+  }
+
   const server: Server = createServer(async (req, res) => {
     // Bun can hand over a request that was waiting on the port before the code after `listen` sets the issuer:
     // answer "not ready" instead of throwing outside the try, which ended the process (and `cloud:dev` with it).
@@ -265,6 +282,13 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
         const params = new URLSearchParams(await readBody(req))
         state.tokenRequests.push(params)
         state.tokenAuthorizations.push(req.headers.authorization)
+        if (options.programs && params.get('grant_type') === 'client_credentials') {
+          const program = programOf(req, params)
+          if (program === null) return json(res, 401, { error: 'invalid_client' })
+          const person = params.get('person')
+          if (person !== null && !EMAIL.test(person)) return json(res, 400, { error: 'invalid_request', error_description: 'person is an email address' })
+          return json(res, 200, { access_token: await programToken(program, person, params.get('scope')), token_type: 'Bearer', expires_in: ttl })
+        }
         if (!clientOk(req, params)) return json(res, 401, { error: 'invalid_client' })
         let nonce: string | undefined
         let who = user

@@ -60,6 +60,12 @@ not drawn. `besideTabs` of `ProjectFrame` puts the line beside the lists of a pr
 **For tests:** `[data-filters-open]` is the button, with the number of the filters that are set; `[data-filter-fields]` holds the folded
 ones. `apps/web/e2e/specs/support/own-bar.ts` opens the menu or the filters where a test needs what is in there, on both kinds of screens.
 
+**What is chosen in that line is in the address.** `useInAddress(read, write)` (`hooks/useInAddress.ts`) is a `useState` whose value the
+address holds: `read` makes it from a query, `write` makes the query. A reload, a copied address and Back from a row show the same list. It
+goes the other way round too: whoever moves to another address of the same page, such as with the page's own entry in the menu, sees what
+that address says. The address changes in place, so Back leaves the page and does not undo each choice. `e2e/specs/specs-addresses.e2e.ts`
+does this with every list; a new one gets a line in its `LISTS`.
+
 ## Cards, chips, counters, empty pages and tips
 
 All are in `apps/web/src/specs/components`. A title has at most 60 characters and a sentence 160: a longer one is cut with "…" for

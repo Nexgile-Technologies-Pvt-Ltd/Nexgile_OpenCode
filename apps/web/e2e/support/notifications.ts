@@ -69,6 +69,7 @@ export interface MailSummary {
 
 export interface MailMessage {
   ID: string
+  From: { Name: string; Address: string }
   Subject: string
   Text: string
   HTML: string

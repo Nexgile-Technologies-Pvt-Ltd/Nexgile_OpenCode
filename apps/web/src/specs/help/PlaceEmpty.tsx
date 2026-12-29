@@ -8,6 +8,7 @@
 import { useContext, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyWays, type OtherWays } from '../components/EmptyWays'
+import { useOnlyReadWords } from '../components/only-read'
 import type { PieceAction } from '../components/piece-actions'
 import { WordTip } from '../components/WordTip'
 import { PlaceWordContext } from './place-word'
@@ -50,6 +51,7 @@ export interface PlaceEmptyProps {
 
 export function PlaceEmpty({ place, ways, mayMake, heading: ownHeading, sentence, note }: PlaceEmptyProps) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const { icon, heading, sentence: usual, word } = EMPTY_PLACES[place]
   const [main, ...others] = ways.filter(isWay)
   const may = mayMake ?? main !== undefined
@@ -57,7 +59,7 @@ export function PlaceEmpty({ place, ways, mayMake, heading: ownHeading, sentence
   return (
     <div className="min-w-0" data-place-empty={place}>
       <BesideWord mayMake={may}>
-        <EmptyWays icon={icon} heading={ownHeading ?? t(heading)} sentence={sentence ?? t(usual)} note={may ? undefined : note ?? t('specs.help.empty.who')} main={main ?? example} others={others.slice(0, 3) as unknown as OtherWays} />
+        <EmptyWays icon={icon} heading={ownHeading ?? t(heading)} sentence={sentence ?? t(usual)} note={onlyRead ?? (may ? undefined : note ?? t('specs.help.empty.who'))} main={main ?? example} others={others.slice(0, 3) as unknown as OtherWays} />
       </BesideWord>
     </div>
   )

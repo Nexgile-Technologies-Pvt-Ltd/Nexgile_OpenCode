@@ -21,16 +21,18 @@ export interface HandbookOptions {
   limit?: number | null
   /** What the workflow does with what it finds. */
   use?: 'explain' | 'decide'
+  /** `person`: it searches for the person who asks, so that they find in a base what is only for them. */
+  access?: 'itself' | 'person'
   /** Another package beside `handbook`. Its workflow is `ask-<name>`. */
   name?: string
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', where, limit = 3 }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3 }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
-    'connections.yaml': `connections:\n  papers: { kind: ${base === undefined ? 'documents' : `knowledge, base: ${base}`}, title: The handbook, access: itself }\n`,
+    'connections.yaml': `connections:\n  papers: { kind: ${base === undefined ? 'documents' : `knowledge, base: ${base}`}, title: The handbook, access: ${access} }\n`,
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
@@ -66,7 +68,7 @@ output:
   found: \${steps.look.output}
 `,
     'tests/somebody-asks.yaml': `id: somebody-asks\ntitle: Somebody asks\nworkflow: ${workflow}\ninput: { number: t-1, question: How many days of vacation? }\nmust: true\nexpect: { state: done }\n`,
-    'policies/handbook.cedar': `@id("ask-looks-up")\npermit (principal == Workflow::"${workflow}", action == Action::"look-up", resource);\n`,
+    'policies/handbook.cedar': `@id("ask-looks-up")\npermit (principal == Workflow::"${workflow}", action == Action::"look-up", resource);\n${access === 'person' ? 'permit (principal is Person, action == Action::"look-up", resource);\n' : ''}`,
     ...Object.fromEntries(Object.entries(documents).map(([id, text]) => [`documents/${id}.md`, text])),
   }
   return new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))

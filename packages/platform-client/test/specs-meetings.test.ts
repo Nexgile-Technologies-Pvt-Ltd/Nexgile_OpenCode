@@ -66,8 +66,10 @@ describe('KNW-4: what a meeting decided', () => {
   })
 
   test('nobody had it read yet: no reading and no points, and why it cannot be read', () => {
-    const none = { fileId: id(9), reading: null, points: [], notReadable: 'no_text', mayTake: false, isRestricted: false }
+    const none = { fileId: id(9), reading: null, points: [], notReadable: 'no_text', mayTake: false, isRestricted: false, price: null }
     expect(MeetingPoints.parse(none)).toEqual(none as never)
     expect(MeetingPoints.safeParse({ ...none, notReadable: 'secret' }).success).toBe(false)
+    // what the press costs is said before it, as a range
+    expect([{ lowUsd: 0.02, highUsd: 0.2 }, { lowUsd: -1, highUsd: 1 }, { highUsd: 1 }].map((price) => MeetingPoints.safeParse({ ...none, price }).success)).toEqual([true, false, false])
   })
 })

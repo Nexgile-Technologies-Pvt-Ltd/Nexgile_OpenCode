@@ -10,7 +10,13 @@
  * first `<font>` there, nothing of the browser is changed.
  *
  * The editors of documents and code ask translators to leave them alone (`translate="no"`), so nobody's text is changed.
+ * Code that the page only shows (`CODE`) gets that attribute here, when it is drawn: a command, a path or a line of a
+ * program in other words is wrong, and somebody copies it.
  */
+
+/** Code. A `<pre>` with somebody's words is none: it has the direction of those words (`dir="auto"`) or no look of code. */
+const CODE = ':is(code, pre[dir="ltr"], [dir="ltr"] > pre, pre.font-mono:not([dir="auto"])):not([translate])'
+
 export function installTranslatedPage(doc: Document = document): () => void {
   const view = doc.defaultView
   if (!view || typeof view.MutationObserver !== 'function') return () => {}
@@ -55,7 +61,12 @@ export function installTranslatedPage(doc: Document = document): () => void {
 
   const page = new MutationObserver((records) => {
     for (const { target, addedNodes, removedNodes, previousSibling, nextSibling } of records) {
-      if (removedNodes.length === 0 || (target as Element).closest?.('[translate="no"]')) continue
+      if ((target as Element).closest?.('[translate="no"]')) continue
+      for (const node of addedNodes) {
+        if (node.nodeType !== prototype.ELEMENT_NODE) continue
+        if ((node as Element).matches(CODE)) (node as Element).setAttribute('translate', 'no')
+        else for (const code of (node as Element).querySelectorAll(CODE)) code.setAttribute('translate', 'no')
+      }
       for (const text of removedNodes) {
         if (text.nodeType !== prototype.TEXT_NODE || text.parentNode) continue
         const standIn = [...addedNodes, previousSibling, nextSibling].find((node) => node?.nodeName === 'FONT' && node.parentNode)

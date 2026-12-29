@@ -177,7 +177,7 @@ describe('a meeting that was read', () => {
     const shop = await newShop()
     const before = await written(shop)
     const file = await addMeeting(shop, WEEKLY_MEETING)
-    expect(await seen(P.eddie, shop, file)).toEqual({ fileId: file, reading: null, points: [], notReadable: null, mayTake: true, isRestricted: false })
+    expect(await seen(P.eddie, shop, file)).toEqual({ fileId: file, reading: null, points: [], notReadable: null, mayTake: true, isRestricted: false, price: { lowUsd: expect.any(Number), highUsd: expect.any(Number) } })
 
     agent.script = answers(WEEKLY_MEETING)
     const started = good(await press(P.eddie, shop, file))
@@ -539,7 +539,7 @@ describe('who may', () => {
     const area = await w.call(P.eddie, 'POST', `/api/v1/orgs/${A}/spec-projects/${shop.id}/private-area`)
     expect(area.status).toBe(200)
     const own = await addMeeting(area.body.area, { ...WEEKLY_MEETING, file: 'only-me.vtt' })
-    expect(await seen(P.eddie, shop, own)).toEqual({ fileId: own, reading: null, points: [], notReadable: 'private', mayTake: false, isRestricted: false })
+    expect(await seen(P.eddie, shop, own)).toEqual({ fileId: own, reading: null, points: [], notReadable: 'private', mayTake: false, isRestricted: false, price: null })
     expect(refused(await press(P.eddie, shop, own))).toEqual([409, 'conflict', 'private'])
     expect((await w.call(P.owner, 'GET', at(shop, own))).status).toBe(404)
   })

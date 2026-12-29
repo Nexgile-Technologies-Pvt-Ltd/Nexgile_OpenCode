@@ -41,6 +41,11 @@ export interface RuleWithCode {
   text: string
   textKey: string
   evidence: EvidenceLines[]
+  /**
+   * While none are named for the words it has now: what it said when its code was read (null: not kept), and the lines of that code, until
+   * somebody says that they still fit.
+   */
+  earlier: { text: string | null; evidence: EvidenceLines[] } | null
 }
 
 interface SourceRow {
@@ -65,8 +70,8 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   if (documents.length === 0) return []
   const ids = uuidArray(documents.map((d) => d.id))
   const titles = new Map(documents.map((d) => [d.id, d.title]))
-  const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence'>>`
-    select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
+  const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence' | 'earlier'> & { readText: string | null }>`
+    select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey", r.read_text as "readText" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
     order by r.document_id, r.position, r.id`
   const sources = await tx.named('specs.rule_verdicts.sources')<SourceRow>`
     select id, document_id as "documentId", anchor, wording_key as key from requirement_sources
@@ -80,12 +85,14 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   const linesOf = Map.groupBy(lines, (l) => l.sourceId)
   const at = (documentId: string, anchor: string | null) => `${documentId} ${anchor}`
   const sourcesOf = Map.groupBy(sources, (s) => at(s.documentId, s.anchor))
-  return rules.map((r) => ({
-    ...r,
-    title: titles.get(r.documentId)!,
-    textKey: r.textKey || wordingKey(r.text),
-    evidence: (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => s.key === null || s.key === r.textKey).flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => line)),
-  }))
+  const linesIn = (own: readonly SourceRow[]) => own.flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => line))
+  return rules.map(({ readText, ...r }) => {
+    const named = (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => linesOf.has(s.id))
+    const evidence = linesIn(named.filter((s) => s.key === null || s.key === r.textKey))
+    // of several earlier wordings the last one: `read_text` is what that said
+    const earlier = evidence.length > 0 || named.length === 0 ? null : { text: readText, evidence: linesIn(named.filter((s) => s.key === named.at(-1)!.key)) }
+    return { ...r, title: titles.get(r.documentId)!, textKey: r.textKey || wordingKey(r.text), evidence, earlier }
+  })
 }
 
 /** What was said last of a rule with these words and this code; `isSame`: also its lines are the ones that were read. */

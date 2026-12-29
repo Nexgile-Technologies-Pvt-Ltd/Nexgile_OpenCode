@@ -97,6 +97,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
 | `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
+| `ontology/examples/<id>.yaml` | [One question that was answered right](#examples), with its query: the pattern for later questions like it |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
 | `scripts/<id>.py` | [One script in Python](#scripts): a short program for a step, in a sealed box |
 | `scripts/<id>.js` | [One script in JavaScript](#scripts) |
@@ -273,7 +274,7 @@ timeout: 5m
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
@@ -1035,7 +1036,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules, actions and numbers are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -1755,6 +1756,39 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
 worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
 [Questions about data](questions.md#a-number-with-one-meaning).
+
+### Examples
+
+A question whose answer was right, with the query that gave it. An agent that is asked something like it gets the query as a pattern. An example whose query cannot be asked
+any more is told to no agent, and the check of the package says so. More in [Questions about data](questions.md#examples-of-right-answers).
+
+<!-- example: sales/ontology/examples/turnover-by-region.yaml -->
+
+```yaml
+id: turnover-by-region
+title: Turnover by region
+description: The regions with the most turnover come first.
+question: Which countries brought us the most turnover last quarter?
+also: [Where did we sell the most in the last three months?]
+query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+state: approved
+source: { kind: person, ref: Olivia Owner, quote: This answer was right. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: examples -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | text | What a person asked: "How did turnover in DACH change by month this year?" |
+| `also` |  | list: text | The same question in other words. Each of them helps to find the example. |
+| `query` | yes | text | The query that gave the right answer, over the names of the business map: SELECT turnover FROM order WHERE … |
+
+<!-- end -->
 
 ## Connections and models
 
@@ -2578,7 +2612,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules, actions and numbers, each | 1,000 |
+| Objects, links, reads, rules, actions, numbers and examples, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |

@@ -34,6 +34,8 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       { title: t('specs.oldSystemFiles.file.column.reason'), width: 36 },
       { title: t('specs.oldSystemFiles.file.column.code'), width: 48 },
       { title: t('specs.oldSystemFiles.file.column.commit'), width: 16 },
+      { title: t('specs.oldSystemFiles.file.column.readText'), width: 50 },
+      { title: t('specs.oldSystemFiles.file.column.readCode'), width: 48 },
       { title: t('specs.oldSystemFiles.file.column.checked'), width: 26 },
       { title: t('specs.oldSystemFiles.file.column.handbook'), width: 40 },
       { title: t('specs.oldSystemFiles.file.column.quote'), width: 50 },
@@ -55,6 +57,8 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       r.reason,
       places(r.code),
       [...new Set(r.code.flatMap((l) => (l.commit === null ? [] : [shortCommit(l.commit)])))].join('\n'),
+      r.codeRead?.text ?? null,
+      places(r.codeRead?.code ?? []),
       w.checked(r.checked),
       w.handbook(r),
       r.handbook?.quote ?? null,
@@ -110,7 +114,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
             d.rule === null ? null : (rules.get(d.rule)?.ref ?? null),
             area(d.area),
             d.today.text,
-            d.today.changed ? t('specs.oldSystemFiles.file.reworded') : null,
+            w.since(d, d.rule === null ? undefined : rules.get(d.rule)) || null,
             places(d.today.code),
             d.leftOut ? t('specs.oldSystemFiles.file.leftOut') : (d.handbook[0]?.quote ?? null),
             d.handbook.map((h) => w.passage(h)).join('\n'),
@@ -155,9 +159,10 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       { title: t('specs.oldSystemFiles.file.column.commit'), width: 44 },
       { title: t('specs.oldSystemFiles.file.column.isTest'), width: 8 },
       { title: t('specs.oldSystemFiles.file.column.address'), width: 80 },
+      { title: t('specs.oldSystemFiles.file.column.readText'), width: 60 },
       { title: t('specs.oldSystemFiles.file.column.ruleKey'), width: 38 },
     ],
-    rows: data.rules.flatMap((r) => r.code.map((l): Cell[] => [ruleName(r), l.repository, l.path, l.from, l.to, l.commit, w.yes(l.test), l.url, r.id])),
+    rows: data.rules.flatMap((r) => [...r.code.map((l) => ({ l, then: null })), ...(r.codeRead?.code ?? []).map((l) => ({ l, then: r.codeRead!.text }))].map(({ l, then }): Cell[] => [ruleName(r), l.repository, l.path, l.from, l.to, l.commit, w.yes(l.test), l.url, then, r.id])),
   }
   return { title: titleOf(data, t), at: new Date(data.madeAt), sheets: [overview, ruleSheet, areas, differences, sample, evidence], goesOn: t('specs.oldSystemFiles.file.goesOn') }
 }

@@ -21,6 +21,7 @@ const NOT_HERE = new Set(['id', 'owner', 'title', 'description', 'valid'])
 const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
   number: ['object', 'formula', 'where', 'unit', 'day', 'known', 'also'],
+  example: ['question', 'query', 'also'],
   link: ['from', 'to', 'many', 'when'],
   read: ['object', 'use'],
   rule: ['expressions', 'table', 'decided_by'],

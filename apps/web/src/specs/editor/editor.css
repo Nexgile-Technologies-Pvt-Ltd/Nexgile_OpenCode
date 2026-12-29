@@ -127,6 +127,8 @@
   color: var(--text-secondary);
 }
 .spec-editor .spec-editor-content .spec-text-block[data-comment="true"] code { font-family: inherit; }
+/* `<!--` and `-->`, while the caret is elsewhere (comment-marks.ts) */
+.spec-editor .spec-editor-content .spec-comment-mark { display: none; }
 /* The note of an empty plan has done its work once a task is there (start-note.ts) */
 .spec-editor .spec-editor-content .spec-text-block.spec-start-note-done { display: none; }
 
@@ -811,6 +813,24 @@
 .spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
 .spec-editor .spec-mermaid-message:empty { display: none; }
 .spec-editor .spec-mermaid-preview .spec-diagram-button { margin-top: 0.5rem; }
+/* Who does not write it reads the drawing; the source is there for a screen reader, and for everybody with "Show code". */
+.spec-editor .spec-mermaid-code { margin-inline-start: 0.5rem; }
+.spec-editor:not([data-editor-reads]) .spec-mermaid-code { display: none; }
+.spec-editor[data-editor-reads] .spec-mermaid:is(:not([data-mermaid-state]), [data-mermaid-state="drawn"]):not([data-mermaid-code], :has(.spec-comment-range)) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+
+  & .spec-mermaid-source {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.spec-editor[data-editor-reads] .spec-mermaid:is([data-mermaid-state]:not([data-mermaid-state="drawn"]), :has(.spec-comment-range)) .spec-mermaid-code { display: none; }
 
 /*
  * DOC-3: a ```component or ```model fence. The card (`design-docs/DesignBlockView.ts`, not editable) says what the

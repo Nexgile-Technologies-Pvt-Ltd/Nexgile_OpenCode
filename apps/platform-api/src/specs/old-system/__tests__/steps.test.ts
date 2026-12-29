@@ -174,7 +174,7 @@ describe('write', () => {
 type Rules = NonNullable<CheckFacts['rules']>
 const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
 const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
-  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [], ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
 
 describe('check, compare, experts, publish', () => {
   const none = NO_LOOKS
@@ -227,7 +227,7 @@ describe('check, compare, experts, publish', () => {
   })
 
   test('compare: with the old handbook', () => {
-    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null, open = 0): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(open), same: 7 })
+    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null, open = 0): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, rules: { all: 30, looked: 20, left: 0 }, kinds: kinds(open), same: 7 })
     const compare = (p: CompareFacts['plan'], isOn = true) => says(compareStep({ isOn, plan: p }))
     expect(compare(null)).toBe('not_begun: no_handbook')
     expect(compare(null, false)).toBe('not_begun: switched_off')
@@ -238,7 +238,11 @@ describe('check, compare, experts, publish', () => {
     expect(compare(plan('done'))).toBe('done')
     expect(compare(plan('paused', 'daily_limit'))).toBe('going: daily_limit')
     for (const pause of ['points', 'budget', 'failures', 'agent_unavailable'] as const) expect(compare(plan('paused', pause))).toBe(`needs_you: ${pause}`)
-    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(0), same: 7 })
+    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, rules: { all: 30, looked: 20, left: 0 }, kinds: kinds(0), same: 7 })
+    // rules that are newer than the comparison come before what people decide; while it goes on, or was stopped, they are its own business
+    const newer = (state: OldSpecPlanState, open: number, left = 3) => compare({ ...plan(state, null, open)!, rules: { all: 30, looked: 27, left } })
+    expect([newer('done', 0), newer('done', 1), newer('running', 0), newer('stopped', 0), newer('draft', 0)]).toEqual(['needs_you: rules_left', 'needs_you: rules_left', 'going', 'needs_you: stopped', 'not_begun'])
+    expect(newer('done', 0, 0)).toBe('done')
     // one that nobody decided is enough; those that experts are asked about, or that are decided, are nobody's work
     expect(compare(plan('done', null, 1))).toBe('needs_you: differences_to_decide')
     expect(compare(plan('running', null, 1))).toBe('going')
@@ -322,6 +326,9 @@ describe('what is next', () => {
     // nothing to compare without a rule
     expect(next({ write: write(run('done')), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     expect(next({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done' } }) })).toBeNull()
+    // rules were written since: they are looked for too, but not after somebody stopped it
+    const newer = (state: OldSpecPlanState) => next({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state, rules: { all: 9, looked: 7, left: 2 } } }) })
+    expect([newer('done'), newer('stopped'), newer('running')]).toEqual(['compare start by itself', 'compare start', null])
   })
 
   test('a repository that was added is read, also when a sorting is there', () => {

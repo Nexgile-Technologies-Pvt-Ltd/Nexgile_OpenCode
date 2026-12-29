@@ -285,6 +285,8 @@ export const SpecsSearchResult = z.strictObject({
   /** A product, steering or system design document's name (its address). */
   documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).optional(),
   specSlug: z.string().max(64).optional(),
+  /** What people call the spec that the document belongs to: most specs have a document "Requirements". */
+  specTitle: z.string().max(200).optional(),
   /** The document's title (a comment's document), or the work item's title. */
   title: z.string().max(300),
   /** Documents: the headings above the chunk, such as "Requirement 2 > Acceptance Criteria". */

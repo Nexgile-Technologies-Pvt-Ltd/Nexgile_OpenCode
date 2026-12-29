@@ -84,26 +84,28 @@ function whereWords(t: (key: string, values?: Record<string, unknown>) => string
 }
 
 /** The names of a folder: without `folder` it is a new one in `parentId`. */
-export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; save(name: string): Promise<void>; onClose(): void }) {
+export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; /** `into`: the name of the folder that it goes in. */ save(name: string, into: string | undefined): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
+  // that folder may be deleted while the name is typed
+  const [path] = useState(() => folderPath(folders, parentId))
   return (
     <NameDialog
       name="knowledge-folder"
       title={folder ? t('specs.knowledge.folders.renameOf', { name: folder.name }) : t('specs.knowledge.folders.new')}
       label={t('specs.knowledge.folders.name')}
-      hint={folder ? undefined : whereWords(t, folderPath(folders, parentId), isPrivate ? 'specs.knowledge.private.folderOnlyForYou' : null)}
+      hint={folder ? undefined : whereWords(t, path, isPrivate ? 'specs.knowledge.private.folderOnlyForYou' : null)}
       initial={folder?.name ?? ''}
       saveLabel={t(folder ? 'specs.knowledge.folders.save' : 'specs.knowledge.folders.create')}
       check={(typed) => (folderNameKey(typed.trim()) === null ? typed.trim() : null)}
       invalid={(typed) => t(folderNameKey(typed.trim()) ?? '', { max: KNOWLEDGE_FOLDER_NAME_MAX_CHARS })}
-      save={save}
+      save={(name) => save(name, path.at(-1))}
       onClose={onClose}
     />
   )
 }
 
 /** The name of a new page. `path`: what it goes below, from the top. */
-export function PageDialog({ path, isPrivate = false, save, onClose }: { path: readonly string[]; isPrivate?: boolean; save(name: string): Promise<void>; onClose(): void }) {
+export function PageDialog({ path, isPrivate = false, save, onClose }: { path: readonly string[]; isPrivate?: boolean; save(name: string): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
   return (
     <NameDialog
@@ -120,7 +122,7 @@ export function PageDialog({ path, isPrivate = false, save, onClose }: { path: r
   )
 }
 
-export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string): Promise<void>; onClose(): void }) {
+export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
   const { stem, ending } = nameParts(file)
   return (

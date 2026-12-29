@@ -42,7 +42,7 @@ import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
 import { specsProblem } from '../specs-errors'
-import { countsWords, markedCounts, notConfirmed } from './certainty'
+import { countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
@@ -115,6 +115,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
+  const ofTheCode = filter === 'today' ? wordsOfTheCode(rule) : null
   const mayAsk = why !== null && hasWhy(rule)
   const asked = useRuleWhy(mayAsk ? why : null, rule.id)
   const whyId = useWhyPanelId()
@@ -129,8 +130,14 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
     >
       <p className="min-w-0 break-words">
         {rule.ref && <span className="font-medium">{rule.ref} </span>}
-        <span data-rule-text="">{rule.text}</span>
+        <span data-rule-text="">{ofTheCode ?? rule.text}</span>
       </p>
+      {ofTheCode !== null && (
+        <div className="flex min-w-0 flex-col gap-1 border-l-2 border-border pl-2" data-rule-says-now="">
+          <p className="text-foreground/70">{t('specs.rules.rule.changedSince')}</p>
+          <p className="min-w-0 break-words">{rule.text}</p>
+        </div>
+      )}
       {plans && (
         <>
           <p className="text-foreground/70">{t(rule.inText ? 'specs.rules.rule.today' : 'specs.rules.rule.goneChanging')}</p>
@@ -139,7 +146,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           ))}
         </>
       )}
-      {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
+      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
@@ -147,7 +154,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
-          {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} />}
+          {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} price={why?.price} />}
           {decisions && <RuleDecisionAction rule={rule} decisions={decisions} />}
           {/* only a rule with a mark in the text has a place to go to */}
           {(plans || rule.decision || (marked && rule.certainty)) && (
@@ -158,7 +165,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
         </div>
       )}
       {confirm && <ConfirmProblem rule={rule} state={confirm.state} />}
-      {mayAsk && <WhyAnswer rule={rule} controls={asked} date={date} panelId={whyId} />}
+      {mayAsk && <WhyAnswer rule={rule} controls={asked} projectId={why?.ctx.projectId} date={date} panelId={whyId} />}
       {rule.state !== 'retired' && rule.liveSince && (
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-foreground/70" data-rule-live-since="">
           <span>{t('specs.rules.rule.liveSince', { date: date(rule.liveSince) })}</span>
@@ -351,7 +358,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         confirm={mayConfirm ? { state: confirm.state, onPress: press } : null}
         decisions={decisions}
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
-        why={whyOn && ctx.shared !== true ? { client, ctx } : null}
+        why={whyOn && ctx.shared !== true ? { client, ctx, price: state.status === 'ready' ? state.value.whyPrice : undefined } : null}
         handbook={isNew && ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}

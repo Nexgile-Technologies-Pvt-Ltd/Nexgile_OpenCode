@@ -587,6 +587,22 @@ describe('saved views (AC3, AC15)', () => {
 })
 
 describe('phases', () => {
+  test('a change made from an old page changes nothing, and says what stands there now; without `was` the last one counts', async () => {
+    const p = await aProject()
+    const { id } = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Build', startDate: '2027-01-04', note: 'The bank first' })).body
+    const change = (body: object) => api(P.editor, 'PATCH', `${org()}/phases/${id}`, body)
+    expect((await change({ note: 'The bank first\nNot before February', was: { note: 'The bank first' } })).status).toBe(200)
+    const late = await change({ note: 'The bank first, then the till', was: { note: 'The bank first' } })
+    expect([late.status, late.body.error.code]).toEqual([409, 'version_conflict'])
+    expect(late.body.error.details).toEqual({ name: 'Build', startDate: '2027-01-04', targetDate: null, note: 'The bank first\nNot before February' })
+    // only the fields that `was` names count: the note is not in the way of a day
+    expect((await change({ startDate: '2027-01-11', was: { startDate: '2027-01-04' } })).body).toMatchObject({ startDate: '2027-01-11', note: 'The bank first\nNot before February' })
+    expect((await change({ targetDate: '2027-02-01', was: { targetDate: '2027-01-30' } })).status).toBe(409)
+    expect((await change({ targetDate: '2027-02-01', was: { targetDate: null } })).status).toBe(200)
+    expect((await change({ was: { name: 'Build' } })).status).toBe(400)
+    expect((await change({ name: 'Make' })).body).toMatchObject({ name: 'Make', targetDate: '2027-02-01' })
+  })
+
   test('create, rename, reorder (the others shift), names unique ignoring case; deleting one moves its items to No phase with history', async () => {
     const p = await aProject()
     const phases = `${org()}/spec-projects/${p.id}/phases`

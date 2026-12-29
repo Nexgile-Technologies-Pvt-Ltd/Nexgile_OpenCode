@@ -1,15 +1,18 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
-import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { MARK_OF_SECRET, openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
+import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
+import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY } from '../http/body.ts'
+import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, Time } from '../http/fields.ts'
@@ -80,12 +83,64 @@ function openFor(caller: Caller, area: string): readonly string[] | null {
 /** One answer for everything that does not prove who sent it. Whether there is such a start is no matter of a stranger. */
 const notProven = (): HttpError => new HttpError('not_signed_in', 'This address is not known, or the event does not show who sent it: look at the address, the secret, the time and the way of the proof.')
 
-/** `finance.refunds.refund.order-returned`: the area, and the name of the start in it. */
-const ADDRESS = /^([a-z0-9-]{1,63})\.([a-z0-9-]{1,100}(?:\.[a-z0-9-]{1,100}){2})$/
+/** `finance.refunds.refund.order-returned`: the area, and the name of the start in it. One that the area has made begins with a line: `finance.refunds.refund._k3f9a2xy`. */
+const ADDRESS = /^([a-z0-9-]{1,63})\.([a-z0-9-]{1,100}\.[a-z0-9-]{1,100}\._?[a-z0-9-]{1,100})$/
 function placeOfEvent(address: string): { areaId: string; trigger: string } {
   const [, areaId, trigger] = ADDRESS.exec(address) ?? []
   if (areaId === undefined || trigger === undefined) throw notProven()
   return { areaId, trigger }
+}
+
+const areaIn = (address: string): string => address.split('.')[0]!
+
+const TakenEvent = z.object({
+  /** Null: this event begins none. The address takes other events, or it was only a question. */
+  runId: Id.nullable(),
+  /** False: the event was here before, or its case had this run already. */
+  isNew: z.boolean(),
+  waitsFor: BudgetStop.optional(),
+  /** Of a message with several events: what became of each, in their order. */
+  events: z.array(z.object({ runId: Id.nullable(), isNew: z.boolean() })).optional(),
+})
+const eventLater = (): HttpError => new HttpError('unavailable', 'The event cannot be checked at the moment. Send it again.', { headers: { 'retry-after': '30' } })
+const BY_STATUS: Record<number, HttpErrorCode> = { 400: 'bad_request', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 415: 'wrong_type', 422: 'unprocessable', 429: 'too_many', 503: 'unavailable' }
+/** What Salesforce waits for. Without it, it sends the message again for a day. */
+const ACK = '<?xml version="1.0" encoding="UTF-8"?>\n<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><notificationsResponse xmlns="http://soap.sforce.com/2005/09/outbound"><Ack>true</Ack></notificationsResponse></soapenv:Body></soapenv:Envelope>'
+
+/** At an address that people of the area look after (FLW-2). What the other system is told says nothing about what it does not know already. */
+async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query, body }: { areaId: string; trigger: string; headers: Headers; query: Record<string, string | undefined>; body: Uint8Array }): Promise<Response> {
+  const { clientCertificateHeader } = runtime.settings
+  const certificate = clientCertificateHeader === null ? null : headers.get(clientCertificateHeader)
+  const answer = await runtime.addressDoor.take({
+    areaId, trigger,
+    message: { headerOf: (name) => headers.get(name), query: Object.fromEntries(Object.entries(query).filter((one): one is [string, string] => one[1] !== undefined)), bytes: body, certificate },
+    headers: [...headers].filter(([name]) => name !== clientCertificateHeader),
+    async accessKey() {
+      const key = await keyCaller(runtime, headers.get('authorization'))
+      if (!key) return null
+      if (key.area !== areaId) throw notProven()
+      if (!MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
+      const id = headers.get('webhook-id')
+      if (id !== null && (id === '' || id.length > 255)) throw new HttpError('bad_request', 'A webhook-id has between 1 and 255 characters.')
+      return { id: key.id }
+    },
+  }).catch((err: unknown) => {
+    if (err instanceof SecretUnreadable) throw eventLater()
+    throw err
+  })
+  if (answer === null || answer.kind === 'not_proven') throw notProven()
+  if (answer.kind === 'too_many') throw new HttpError('too_many', 'More events came to this address than it takes in a minute. Send this one again later.', { headers: { 'retry-after': String(answer.seconds) } })
+  if (answer.kind === 'question') return new Response(answer.text, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+  const { status, form, events } = answer
+  if (status >= 300) {
+    const { refused, message } = events.find((one) => one.status === status)!
+    const { more } = refused ? refusedStart(refused) : new HttpError('unprocessable', '')
+    throw new HttpError(BY_STATUS[status] ?? 'unprocessable', message ?? 'This event starts nothing.', { ...more, ...(status === 503 && { headers: { 'retry-after': '10' } }) })
+  }
+  if (form === 'slack') return new Response(null, { status })
+  if (form === 'salesforce') return new Response(ACK, { status, headers: { 'content-type': 'text/xml; charset=utf-8' } })
+  const said = events.map(({ runId, outcome, waitsFor }) => ({ runId, isNew: outcome === 'started', ...(waitsFor && { waitsFor }) }))
+  return Response.json(TakenEvent.parse({ ...said[0], ...(said.length > 1 && { events: said }) }), { status })
 }
 
 type StartContext = Pick<RouteContext<{ workflow: string }>, 'runtime' | 'request' | 'caller' | 'area' | 'params'>
@@ -130,8 +185,6 @@ async function calledFor(runtime: Runtime, area: string, { address, events }: z.
   }
 }
 
-/** Of the body of an event with a file in it, as base64, and its other fields. */
-const MOST_OF_AN_EVENT = Math.ceil((MOST_AS_BASE64 * 4) / 3) + MAX_BODY
 /** Of a form with files. More comes in parts, with files.begin. The server itself takes no larger request. */
 const MOST_OF_A_FORM = 120 * 1024 * 1024
 /** Parts of a form that are no files. */
@@ -204,7 +257,7 @@ const Start = z.object({
   /** Null: no run waits, or the caller sees only the runs in their own name. */
   line: z.object({ waiting: z.int(), since: Time }).nullable(),
   /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
-  event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean() }).nullable(),
+  event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean(), /** How the other system signs, where the area can say it. Null: as Standard Webhooks has it, or with an access key. */ form: z.enum(SIGN_FORMS).nullable() }).nullable(),
   /** `nextAt` is over while a stop holds the schedule. */
   schedule: z.object({
     /** One line for each time, when the area has given it several. */
@@ -232,7 +285,7 @@ const Start = z.object({
     /** Why nobody can ask now. */
     problem: z.object({ code: z.string(), message: z.string() }).nullable(),
     /** Where the system can send what happens, so that a run begins at once. `page`: where somebody writes it down over there. Null: the system sends none, or this area does not allow it. Only for operators, builders and administrators. */
-    events: z.object({ address: z.string(), page: z.string(), hasSecret: z.boolean() }).nullable(),
+    events: z.object({ address: z.string(), /** Where somebody writes the address down. Null: the Runtime tells it to the system itself, as soon as the connection has a secret for events. */ page: z.string().nullable(), hasSecret: z.boolean() }).nullable(),
   }).nullable(),
 })
 
@@ -262,13 +315,12 @@ const Form = z.object({
 async function appsToSee(runtime: Runtime, area: string, starts: readonly StartToSee[]) {
   const [rows, secrets] = starts.some(({ app }) => app) ? await runtime.store.inArea(area, async (tx) => [await listConnections(tx), await listSecrets(tx)] as const, 'starts.connections') : [[], []]
   const kept = new Set(secrets.map(({ name }) => name))
-  const { origin, path } = runtime.settings.address
   return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
     const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
     const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
     const start = system && startIn(system, app, row ? openApp(row.settings)?.fields : undefined)
     const hasSecret = row ? runtime.appEvents.hasSecret(area, row, kept) : null
-    const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
+    const events = start?.event && hasSecret !== null ? { address: addressOfEvents(runtime.settings, area, app.connection), page: start.event.page ?? null, hasSecret } : null
     return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }
   }
 }
@@ -292,9 +344,11 @@ export const startRoutes = [
       const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
       const titleOf = await workflowTitles(runtime, area)
       const appOf = await appsToSee(runtime, area, starts)
+      const isSetUpHere = hasFeature(runtime.settings, area, 'event_addresses') && starts.some(({ kind }) => kind === 'event')
+      const addresses = new Map((isSetUpHere ? await runtime.eventAddresses.list(area) : []).map((one) => [one.id, one]))
       return {
         starts: starts.map(({ proof, line, app, ...start }) => ({
-          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, app, ...start }), line: seesAll ? line : null, app: app && appOf(app), event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
+          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, app, ...start }), line: seesAll ? line : null, app: app && appOf(app), event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || (isSetUpHere ? addresses.get(start.id)?.state !== 'no_secret' : runtime.eventDoor.hasSecret(area, start.id)), form: addresses.get(start.id)?.value?.sign.form ?? null },
         })),
       }
     },
@@ -387,14 +441,21 @@ export const startRoutes = [
     method: 'POST',
     path: '/api/v1/events/:address',
     who: { kind: 'anyone', why: 'the event proves who sent it, with a signature or an access key, before anything in it is read' },
-    summary: 'Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key.',
+    summary: 'Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. Where the area has the part "event_addresses", the event comes as the page of the address says: signed by one of 13 ways, as JSON, as a form or as XML.',
     params: z.object({ address: z.string() }),
+    query: z.object({ /** Microsoft Graph asks with it whether somebody is there. */ validationToken: z.string().max(4_000).optional(), /** Of an outbound message of Salesforce: the secret of its address. */ key: z.string().max(1_000).optional() }),
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
-    file: { type: 'application/json', max: MOST_OF_AN_EVENT, maxHere: ({ files }, { address = '' }) => (files.isOn(address.split('.')[0]!) ? MOST_OF_AN_EVENT : MAX_BODY) },
-    answer: { own: '202: the run is written down, and its work begins. The same event again gives the same run.', json: { 202: Started } },
-    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'too_many'],
-    async handle({ runtime, request: { headers }, params, file: body }) {
+    file: {
+      type: 'application/json', max: MOST_OF_AN_EVENT,
+      maxHere: ({ files, settings }, { address = '' }) => (hasFeature(settings, areaIn(address), 'event_addresses') ? MOST_OF_AN_EVENT : mostOfAnEvent(files.isOn(areaIn(address)))),
+      anyTypeHere: ({ settings }, { address = '' }) => hasFeature(settings, areaIn(address), 'event_addresses'),
+    },
+    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', json: { 200: TakenEvent, 202: TakenEvent } },
+    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'unprocessable', 'too_many'],
+    async handle({ runtime, request, params, query, file: body }) {
+      const { headers } = request
       const { areaId, trigger } = placeOfEvent(params.address)
+      if (hasFeature(runtime.settings, areaId, 'event_addresses')) return takeAtAddress(runtime, { areaId, trigger, headers, query, body })
       const key = await keyCaller(runtime, headers.get('authorization'))
       if (key && key.area !== areaId) throw notProven()
       if (key && !MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
@@ -419,23 +480,29 @@ export const startRoutes = [
     who: { kind: 'anyone', why: 'the system signs the event with a secret of the connection, and that is checked before anything in it is read' },
     summary: 'Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run.',
     params: z.object({ address: z.string() }),
+    query: z.object({ /** Microsoft Graph asks with it whether somebody is there, and wants it back as a text. */ validationToken: z.string().max(4_000).optional(), /** The Runtime has put it there when it told the system this address. It says which secret goes with it. */ [MARK_OF_SECRET]: z.string().max(100).optional() }),
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
-    file: { type: 'application/json', max: MAX_BODY },
-    answer: z.object({ /** How many runs there are for it. */ runs: z.int() }),
+    // the question whether somebody is there comes as an empty text
+    file: { type: ['application/json', 'text/plain'], max: MAX_BODY },
+    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
     errors: ['not_signed_in', 'unavailable'],
-    async handle({ runtime, request: { headers }, params, file: body }) {
+    async handle({ runtime, request: { headers }, params, query, file: body }) {
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
       if (area === undefined || connection === undefined || !hasFeature(runtime.settings, area, 'connections')) throw notProven()
       const later = () => new HttpError('unavailable', 'This event cannot be taken at the moment. Send it again.', { headers: { 'retry-after': '30' } })
-      const { origin, path } = runtime.settings.address
-      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: `${origin}${path}/api/v1/connection-events/${params.address}`, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
-        if (err instanceof SecretUnreadable) throw later()
-        throw err
-      })
+      const unread = (err: unknown): never => {
+        throw err instanceof SecretUnreadable ? later() : err
+      }
+      if (Object.entries(query).some(([name, value]) => name !== MARK_OF_SECRET && value !== undefined)) {
+        const answer = await runtime.appEventDoor.answerTo(area, connection, query).catch(unread)
+        if (answer === null) throw notProven()
+        return new Response(answer, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+      }
+      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: addressOfEvents(runtime.settings, area, connection), headerOf: (name) => headers.get(name) }).catch(unread)
       if (result.kind === 'not_proven') throw notProven()
       if (result.kind === 'not_json') throw new HttpError('bad_request', 'The body of the event is not JSON in UTF-8.')
       if (result.kind === 'later') throw later()
-      return { runs: result.runs.length }
+      return Response.json({ runs: result.runs.length })
     },
   }),
   route({
