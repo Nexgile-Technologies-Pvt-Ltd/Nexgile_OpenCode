@@ -167,10 +167,13 @@ function forget(): void {
 async function measureAll(browser: Browser, shop: BigProject, names: readonly string[]): Promise<Measured[]> {
   const storageState = { cookies: (await shop.team.owner.page.context().storageState()).cookies, origins: [] }
   const measured: Measured[] = []
+  // "Yesterday" is a day of the calendar: where it is after ten in the evening, 26 hours from now is the day after tomorrow, and "2 days ago" takes
+  // a line more on a phone. So the person is where the day is not that late, whatever the clock of the machine says
+  const timezoneId = new Date().getUTCHours() < 18 ? 'UTC' : 'America/Los_Angeles'
   // Those with the agent's panel last: no page after them has to close it again
   const left = [false, true].flatMap(agent => (Object.keys(SIZES) as Size[]).flatMap(size => names.filter(name => PAGES[name]!.today[size] && (PAGES[name]!.agent === true) === agent).map(name => ({ name, size }))))
   await Promise.all(Array.from({ length: LANES }, async () => {
-    const context = await browser.newContext({ storageState })
+    const context = await browser.newContext({ storageState, timezoneId })
     await context.addInitScript(tomorrow)
     await context.addInitScript(forget)
     try {
