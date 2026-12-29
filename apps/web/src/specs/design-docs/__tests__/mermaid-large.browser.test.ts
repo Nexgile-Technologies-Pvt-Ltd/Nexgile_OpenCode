@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
 const WIDTH = 2_800
-const TEXTS = { 'common.close': 'Close', 'specs.designDocs.mermaid.errorUnknown': 'This diagram could not be drawn.', 'specs.designDocs.mermaid.preview': 'Diagram preview', 'specs.designDocs.mermaid.showLarge': 'Show large' }
+const TEXTS = { 'common.close': 'Close', 'specs.designDocs.mermaid.errorUnknown': 'This diagram could not be drawn.', 'specs.designDocs.mermaid.preview': 'Diagram preview', 'specs.designDocs.mermaid.showLarge': 'Show large', 'specs.designDocs.mermaid.showCode': 'Show code', 'specs.designDocs.mermaid.hideCode': 'Hide code' }
 
 /** The node view with a drawing of 2,800 by 700 pixels; `window.show(text)` shows another source, `window.type(text)` changes it, and `window.missing` is how often the code does not arrive. */
 const ENTRY = `
@@ -85,7 +85,14 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
       await page.evaluate('window.show("flowchart LR\\n A --> B")')
       const large = page.getByRole('button', { name: 'Show large' })
       await large.waitFor()
+      // the drawing has the whole line of 710 px; with its code beside it, half of it
+      const alone = await width(page, '.spec-mermaid-drawing svg')
+      expect(alone).toBeGreaterThan(600)
+      expect(alone).toBeLessThanOrEqual(710)
+      await page.getByRole('button', { name: 'Show code' }).click()
       expect(await width(page, '.spec-mermaid-drawing svg')).toBeLessThan(400)
+      await page.getByRole('button', { name: 'Hide code' }).click()
+      expect(await width(page, '.spec-mermaid-drawing svg')).toBe(alone)
 
       await large.click()
       const dialog = page.getByRole('dialog', { name: 'Diagram preview' })

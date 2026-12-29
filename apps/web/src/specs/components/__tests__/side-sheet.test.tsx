@@ -152,7 +152,8 @@ describe('the steps in the history', () => {
   test('a link inside of the sheet is a further step, and closing goes back over both', async () => {
     openSheet(item(2))
     openSheet(item(9), { isInside: true })
-    expect(page.entries.map(({ state }) => state)).toEqual([null, { sheetSteps: 1 }, { sheetSteps: 2 }])
+    // each entry also has the address it was opened from (`navigateShell`), which is how a deleted page finds the way back
+    expect(page.entries.map(({ state }) => state)).toEqual([null, { sheetSteps: 1, cameFrom: LIST }, { sheetSteps: 2, cameFrom: `${LIST}&sheet=item:SHOP-2` }])
     page.history.go(-1)
     await arrived()
     expect(sheetOf(page.location.search)).toEqual(item(2))
