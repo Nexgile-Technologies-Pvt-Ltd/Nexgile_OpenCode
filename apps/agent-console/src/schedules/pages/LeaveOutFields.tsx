@@ -104,7 +104,8 @@ function OwnDays({ isOn, days, timeZone, error, set }: { isOn: boolean; days: re
                     add()
                   }
                 }}
-                className={SMALL}
+                // an empty one is narrower in Safari, and the button beside it would move away under the press that empties it
+                className={`${SMALL} w-40`}
               />
             </label>
             <Button onClick={add}>{t('schedules.form.ownDays.add')}</Button>
