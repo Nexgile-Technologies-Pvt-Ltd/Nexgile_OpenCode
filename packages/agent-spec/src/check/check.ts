@@ -30,6 +30,7 @@ import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
 import { checkAnswerSources } from './answer-sources.ts'
 import { WrittenFiles } from './written-files.ts'
+import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
@@ -150,6 +151,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkDocuments(known, add)
   checkWeb(known, add)
   checkRecorded(known, add)
+  checkLookBack(known, add)
   between()
   checkScripts(known, add)
   checkCalculations(known, add)

@@ -775,7 +775,7 @@ A prompt of an MCP server is used in a way that does not fit: a read that gives 
  model: main
 ```
 
-- **The check says:** The prompt "house-style" needs a value for ""language"", and there is none.
+- **The check says:** The prompt "house-style" needs a value for "language", and there is none.
 - **Repair:** Write in line 8 of agents/answers.yaml: with: { language: "${input.language}" }.
 
 <!-- end -->
@@ -804,6 +804,22 @@ field that is only a part of the key, or that the check afterwards compares.
 
 - **The check says:** The call never sends "amount". The limit and the approval look at it, and the system can do something else than what is allowed.
 - **Repair:** Write "${input.amount}" into "body" of "call" in ontology/actions/book-refund.yaml, or take "amount" out of "input".
+
+### CHECK_ASKS_NOTHING
+
+**A warning.** The read that looks whether an action has happened needs a field that the action does not have, and "check" has no "with". The answer to a payment gets lost. The Runtime cannot look whether it was made, so the run stops, and a person has to find out.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ key_sent_as: { header: Idempotency-Key }
+-check: { read: get-refund, expect: "${output.status} == 'booked'" }
++check: { read: get-refund, with: { invoice: "${input.invoiceId}" }, expect: "${output.status} == 'booked'" }
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+```
+
+- **The check says:** The read "get-refund" needs "invoice", and the action has no field of this name. So nobody can look whether it has happened.
+- **Repair:** Write "with" into "check" of ontology/actions/book-refund.yaml, such as invoice: "${input.invoiceId}".
 
 <!-- end -->
 
@@ -1142,7 +1158,7 @@ A read for a decision searches in the documents of the package, or on the web. F
    title: Branches in Hamburg
 ```
 
-- **The check says:** The connection "the-web" allows only ""customs.example.test"", ""\*.post.example.test"" and ""post.example.test"", so nothing in this test reaches the page on "posts.example.test".
+- **The check says:** The connection "the-web" allows only "customs.example.test", "\*.post.example.test" and "post.example.test", so nothing in this test reaches the page on "posts.example.test".
 - **Repair:** Add "posts.example.test" to "sites" in connections.yaml, or leave the page here to test that it stays out of reach.
 
 ### FACTS_WITHOUT_DOCUMENT
@@ -1718,7 +1734,7 @@ A workflow needs a field to begin, and the wish does not give it. No case would 
 +input: { complaintId: K-1, customerId: C-1 }
 ```
 
-- **The check says:** The workflow "complaint" does not begin without ""customerId"", and the wish does not give it.
+- **The check says:** The workflow "complaint" does not begin without "customerId", and the wish does not give it.
 - **Repair:** Write it into "input" in line 5 of wishes/an-answer.yaml.
 
 <!-- end -->

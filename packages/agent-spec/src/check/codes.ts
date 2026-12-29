@@ -308,6 +308,12 @@ export const CODES = codes({
     why: 'A person approves 50 euros, the system hears of no amount, and pays the whole invoice back. Or a read is asked for one customer, and gives the invoices of all of them.',
   },
 
+  CHECK_ASKS_NOTHING: {
+    group: 'calls', severity: 'warning',
+    says: 'The read that looks whether an action has happened needs a field that the action does not have, and "check" has no "with".',
+    why: 'The answer to a payment gets lost. The Runtime cannot look whether it was made, so the run stops, and a person has to find out.',
+  },
+
   NOT_FILLED_IN: {
     group: 'texts', severity: 'warning',
     says: 'A title, a description, or what an agent is told holds a reference, and nothing is filled in there.',

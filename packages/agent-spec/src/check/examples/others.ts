@@ -212,6 +212,15 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     code: 'INPUT_NOT_SENT', name: 'the-invoices-of-everybody', base: 'complaints', at: { file: 'ontology/reads/find-invoices.yaml', path: 'input.properties.customerId' },
     changes: [swap('ontology/reads/find-invoices.yaml', '"/customers/{customerId}/invoices" }', '/invoices, query: { sort: number } }')],
   },
+  {
+    code: 'CHECK_ASKS_NOTHING', name: 'the-read-has-another-name-for-it', base: 'refund', at: { file: 'ontology/actions/book-refund.yaml', path: 'check' },
+    changes: [
+      swap('ontology/reads/get-refund.yaml', 'invoiceId: {', 'invoice: {'),
+      swap('ontology/reads/get-refund.yaml', 'required: [invoiceId]', 'required: [invoice]'),
+      swap('tests/small-refund.yaml', 'with: { invoiceId: INV-1 }', 'with: { invoice: INV-1 }'),
+    ],
+    repair: [swap('ontology/actions/book-refund.yaml', 'check: { read: get-refund,', 'check: { read: get-refund, with: { invoice: "${input.invoiceId}" },')],
+  },
   // --- texts with values ---
   {
     code: 'NOT_FILLED_IN', name: 'an-amount-in-a-title', base: 'refund', at: { file: 'ontology/actions/book-refund.yaml', path: 'title' },

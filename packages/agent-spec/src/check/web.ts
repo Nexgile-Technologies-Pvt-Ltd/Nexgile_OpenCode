@@ -24,7 +24,7 @@ export function checkWeb(known: Known, add: Add): void {
         if (host === null || isOfSites(host, connection.sites)) continue
         add({
           code: 'PAGE_NOT_ALLOWED', file: filePath('tests', id), path: ['start', name, index, 'address'],
-          message: `The connection "${name}" allows only ${listed(connection.sites.map((site) => `"${site}"`))}, so nothing in this test reaches the page on "${host}".`,
+          message: `The connection "${name}" allows only ${listed(connection.sites)}, so nothing in this test reaches the page on "${host}".`,
           fix: `Add "${host}" to "sites" in ${filePath('connections')}, or leave the page here to test that it stays out of reach.`,
         })
       }

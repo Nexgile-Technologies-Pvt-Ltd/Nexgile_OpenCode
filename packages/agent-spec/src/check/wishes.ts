@@ -40,7 +40,7 @@ function checkLetter(known: Known, { id, input = {} }: Wish, { workflow: name, l
   if (missing.length > 0) {
     add({
       code: 'WISH_WITHOUT_INPUT', file, path: ['input'],
-      message: `The workflow "${name}" does not begin without ${listed(missing.map((one) => `"${one}"`), 5)}, and the wish does not give ${missing.length === 1 ? 'it' : 'them'}.`,
+      message: `The workflow "${name}" does not begin without ${listed(missing, 5)}, and the wish does not give ${missing.length === 1 ? 'it' : 'them'}.`,
       fix: `Write ${missing.length === 1 ? 'it' : 'them'} into "input" ${HERE}.`,
     })
   }
