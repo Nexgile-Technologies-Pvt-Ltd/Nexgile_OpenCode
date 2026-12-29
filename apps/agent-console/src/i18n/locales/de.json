@@ -4797,7 +4797,7 @@
   "connect.app.file": "Oder in der Einstellungsdatei der Runtime",
   "connect.app.here": "Hier verbinden",
   "connect.app.here.more": "Geben Sie den Schlüssel oder die Nummer des Programms auf einer Seite an. Dafür muss niemand an den Server.",
-  "connect.app.here.of": "{{system}} hier verbinden",
+  "connect.app.here.of": "Hier verbinden: {{system}}",
   "connect.app.madeUp.test": "Sie führt zu einer erfundenen Kopie. Setzen Sie hier ein Häkchen, damit niemand sie für das echte System hält.",
   "connect.app.none": "Keine ankreuzen",
   "connect.app.only": "„{{action}}“: nur diese für „{{field}}“",

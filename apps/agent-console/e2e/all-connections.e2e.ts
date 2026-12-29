@@ -145,7 +145,7 @@ const KINDS: Record<string, Kind> = {
   },
   'a ready system': {
     name: 'to-dos',
-    press: [['link', 'A ready system'], ['button', /^Todoist/], ['link', 'Connect Todoist here']],
+    press: [['link', 'A ready system'], ['button', /^Todoist/], ['link', 'Connect it here: Todoist']],
     form: 'New connection: Todoist',
     async fill(page, { todoist }) {
       await main(page).getByRole('radio', { name: 'Key', exact: true }).check()
@@ -733,7 +733,7 @@ test('with the keyboard alone: add, test, a new secret, the old one ends, and re
 })
 
 /** One of each kind stands in the settings file of this area, and each kind has its form. */
-const PLACES = ['connections', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce', 'app&app=google-workspace'].map((kind) => `connections/new-connection?kind=${kind}`)]
+const PLACES = ['connections', 'connections?list=ready&system=todoist', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce', 'app&app=google-workspace'].map((kind) => `connections/new-connection?kind=${kind}`)]
 for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'], [1280, 800, 'dark', 'en-US'], [640, 450, 'light', 'en-US'], [390, 844, 'dark', 'de-DE'], [320, 568, 'light', 'de-DE']] as const) {
   test(`${width} pixels wide, ${colorScheme}, ${locale}: every kind and every form, and nothing is cut`, async ({ browser, bench }) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, locale, ...(width < 500 && { hasTouch: true, isMobile: true }) })

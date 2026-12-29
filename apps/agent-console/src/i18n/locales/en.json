@@ -4797,7 +4797,7 @@
   "connect.app.file": "Or in the settings file of the Runtime",
   "connect.app.here": "Connect it here",
   "connect.app.here.more": "Give the key, or the number of the program, on a page. Nobody has to touch the server for that.",
-  "connect.app.here.of": "Connect {{system}} here",
+  "connect.app.here.of": "Connect it here: {{system}}",
   "connect.app.madeUp.test": "It leads to a made-up copy, so tick this. Then nobody takes it for the real system.",
   "connect.app.none": "Tick none",
   "connect.app.only": "“{{action}}”: only these for “{{field}}”",
