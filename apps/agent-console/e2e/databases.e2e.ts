@@ -118,6 +118,9 @@ test('SQL Server without a password, and MongoDB: each way asks for what it need
     const { system: _, host, port, database, ...others } = settings
     return [others, parts]
   }
+  // the databases of this Runtime, and no search index and no system with documents, which have pages of their own
+  await expect.poll(() => main(page).getByRole('group', { name: 'Which database?' }).getByRole('radio').evaluateAll((cards) => cards.map((one) => (one as HTMLInputElement).value)))
+    .toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb'])
   await expect(main(page).getByRole('group', { name: 'How it signs in' }).getByRole('radio')).toHaveCount(5)
   await field(page, 'Address').fill('127.0.0.1')
   await field(page, 'Database').fill('shop')
