@@ -7,6 +7,7 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
+import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
@@ -19,11 +20,11 @@ import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
-import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
+import { type AnswerProblem, type PlayedPerson, PLAYED_WITH_NAME, playedPerson, type PostgresQuestions, TESTERS, whoOf } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { problemsInArchive, sayProblem } from '../releases/index.ts'
 import { openByDigest } from '../releases/releases.ts'
-import { addRun, addTryCase, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
+import { addRun, addTryCase, forgetHiddenValues, forgetPlayedPeople, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
 import { aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
@@ -244,13 +245,14 @@ export class Tries {
       // the run has them already when the program stopped just after it was written down
       const { value: whole, ofRun } = there ? { value: (await store.load(areaId, there.input)) as JsonObject, ofRun: [] } : await bring(shape, first.input, order.files)
       const files = [...ofRun, ...(ofStep?.ofRun ?? [])]
+      const person = starterOf(pkg, workflow)
       const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
-        await this.write(begun, { draft, earlierCase: goesOn?.caseId, input: kept, files, at })
+        await this.write(begun, { draft, person, earlierCase: goesOn?.caseId, input: kept, files, at })
       } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
       const input: RunStart = {
-        ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
+        ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
       }
       await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
       return begun
@@ -279,12 +281,12 @@ export class Tries {
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, earlierCase, input, files, at }: { draft: Draft; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
+  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, person, earlierCase, input, files, at }: { draft: Draft; person: PlayedPerson | null; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
     const { budgets } = this.options
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const name = pkg.manifest.name
     const other = await budgets?.othersOf(areaId, pkg, workflow)
-    await writeWithDraft(this.options, { areaId, runId, draft, at }, async (tx, releaseId) => {
+    await writeWithDraft(this.options, { areaId, runId, draft, people: person ? [person] : [], at }, async (tx, releaseId) => {
       // two programs that got the same order: the run is there already, and it is the same
       if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
       if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
@@ -388,8 +390,24 @@ export class Tries {
         }
       }
     }
+    // and the names under which somebody talked with a draft
+    await store.asAdministrator((tx) => forgetPlayedPeople(tx, PLAYED_WITH_NAME, before), 'tries.old')
     return count
   }
+}
+
+/**
+ * For whom a try of a workflow, or of one of its steps alone, works: nobody, unless something in it says who the person is. Then it is somebody
+ * made up who may start it by hand. One that only comes from an event or by the clock has nobody, as in the area.
+ */
+function starterOf(pkg: AgentPackage, workflow: string): PlayedPerson | null {
+  const { triggers } = pkg.workflows[workflow]!
+  const byHand = triggers.flatMap((one) => (one.kind === 'manual' ? [one] : []))
+  if (triggers.length > 0 && byHand.length === 0) return null
+  if (!checkedWorkflow(pkg, workflow).namesPerson && !personNeedOf(pkg, workflow)?.named) return null
+  const roles = byHand.flatMap(({ open_to: to = [] }) => to.map(whoOf)).filter((role) => !role.includes(':'))
+  // a start that says nobody is for the operators of the area
+  return playedPerson(roles.length > 0 ? [...new Set(roles)] : ['operator'])
 }
 
 /**

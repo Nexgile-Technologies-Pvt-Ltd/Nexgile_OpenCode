@@ -630,6 +630,20 @@ def test_people_roles_and_attempts() -> None:
 # --- Files --------------------------------------------------------------------------------------------------------------------------------
 
 
+def test_a_field_of_an_action_that_is_the_person_for_whom_the_run_works() -> None:
+    fields = data.object({"askedBy": data.from_person("email", title="For", max=100), "name": data.from_person("name", optional=True)})
+    assert fields.value == {
+        "type": "object",
+        "properties": {
+            "askedBy": {"type": "string", "title": "For", "from_person": "email", "maxLength": 100},
+            "name": {"type": "string", "from_person": "name"},
+        },
+        "required": ["askedBy"],
+    }
+    mia = testing.person("mia.member", name="Mia Member", email="mia.member@example.test")
+    assert mia.value == {"account": "mia.member", "name": "Mia Member", "email": "mia.member@example.test"}
+
+
 def test_a_text_beside_the_code_in_a_folder_with_an_umlaut(tmp_path: Path) -> None:
     folder = tmp_path / "Prüfung für Köln 指示"
     folder.mkdir()

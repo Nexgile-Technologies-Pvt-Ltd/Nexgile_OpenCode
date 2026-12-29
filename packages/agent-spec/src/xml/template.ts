@@ -8,6 +8,7 @@
  * | the same with a list | the element once for each entry |
  * | the same with an object | the element with an element for each field, and an attribute for each field that begins with "_" |
  */
+import type { RunPerson } from '../expr/evaluate.ts'
 import { type FieldOfFile, fillFromInput } from '../expr/fill.ts'
 import type { Json } from '../schema/values.ts'
 import { asXml } from './read.ts'
@@ -206,16 +207,19 @@ export interface FillOptions {
   key?: { name: string; value: string }
   /** For a connector that opens the files of the input. */
   fieldOfFile?: FieldOfFile
+  /** For a call that names the person for whom the run works. */
+  person?: RunPerson | null
 }
 
 /** The elements with their values, as they are sent. */
-export function fillTemplate(elements: readonly TemplateElement[], input: Json, { key, fieldOfFile }: FillOptions = {}): string {
+export function fillTemplate(elements: readonly TemplateElement[], input: Json, { key, fieldOfFile, person }: FillOptions = {}): string {
   const place = key === undefined ? undefined : emptyElements(elements, key.name)[0]
 
   const filled = (text: string, name: string): Json | undefined => {
-    const result = fillFromInput(text, input, fieldOfFile)
+    const result = fillFromInput(text, input, { fieldOfFile, person })
     if (result.ok) return result.value ?? undefined
-    if (result.code === 'missing' && aloneIn(text) !== null) return undefined
+    // without the person nothing is sent: a system would take the empty place for "nobody asked"
+    if (result.code === 'missing' && aloneIn(text)?.startsWith('${input.')) return undefined
     throw new XmlValueError(result.code, `"${name}": ${result.message}`)
   }
   const attributesOf = (element: TemplateElement): string =>

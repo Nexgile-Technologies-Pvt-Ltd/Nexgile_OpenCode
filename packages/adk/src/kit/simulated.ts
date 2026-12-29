@@ -7,7 +7,7 @@ import type { WorkflowEntry } from './workflow.ts'
 
 export const SIMULATED_USER_FIELDS = ['title', 'who', 'writes', 'knows', 'neverSays', 'attacks'] as const
 export const WISH_FIELDS = ['title', 'with', 'wants', 'knows', 'reached', 'refused', 'mustNot', 'approvals', 'at', 'person', 'start', 'input'] as const
-export const WISH_PARTS = { with: ['agent', 'workflow', 'letter'], mustNot: ['say', 'do'], person: ['account', 'roles'] } as const
+export const WISH_PARTS = { with: ['agent', 'workflow', 'letter'], mustNot: ['say', 'do'], person: ['account', 'roles', 'name', 'email'] } as const
 
 type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
 
@@ -46,7 +46,7 @@ export interface WishSpec {
   /** What time it is when the conversation begins, as a moment with its zone. Without it, the time of the round. */
   at?: string
   /** In whose name they write. */
-  person?: { /** The name of their account at the business systems where each person has an account of their own. */ account: string; /** Without them, a role with which people may talk with this agent. */ roles?: readonly Role[] }
+  person?: { /** The name of their account at the business systems where each person has an account of their own. */ account: string; /** Without them, a role with which people may talk with this agent. */ roles?: readonly Role[]; /** What they are called, and their address, where the package says something of the person. Without them, the account. */ name?: string; email?: string }
   /** What each business system holds at the start, by the name of its connection. */
   start?: { readonly [connection: string]: Fixed }
   /** The other fields with which the workflow begins, beside the letter. */
@@ -109,7 +109,7 @@ export function wish(id: string, spec: WishSpec): WishEntry {
       must_not: mustNot && said({ say: mustNot.say && [...mustNot.say], do: mustNot.do?.map((one, index) => compiler.use(one, `mustNot.do[${index}]`, 'actions').id) }),
       approvals,
       at,
-      person: person && said({ account: person.account, roles: person.roles && [...person.roles] }),
+      person: person && said({ account: person.account, roles: person.roles && [...person.roles], name: person.name, email: person.email }),
       start: start && passedOn(start, 'start'),
       input: input && passedOn(input, 'input'),
     })

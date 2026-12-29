@@ -12,10 +12,11 @@ import { approval, area, question, result, step } from '../../__tests__/made-up'
 import type { TryArea } from '../../start'
 import { Column } from '../Column'
 import { Composer } from '../Composer'
+import { PlayedFields } from '../Played'
 import { Choice, Compare, TwoWays } from '../Setup'
 import { Instructions } from '../Told'
 import { AGENT, answer, asked, MODEL, OF_RULES, RULES, source, talk, tool } from './made-up'
-import type { SeenAnswer, TurnOfModel } from '../talk'
+import { asPlayed, type SeenAnswer, type TurnOfModel } from '../talk'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -199,5 +200,18 @@ describe('what the model was told', () => {
     const page = show({ ...one, seen: { ...one.seen!, steps: [told, ...one.seen!.steps] } })
     expect(page).toContain('data-chat-instructions="told"')
     expect(words(page)).toContain('Look <b>things</b> up.')
+  })
+})
+
+describe('what the person of the try is called (FIN-7)', () => {
+  const show = (played: ComponentProps<typeof PlayedFields>['played']) => whole(html(<PlayedFields played={played} disabled={false} onChange={nothing} />))
+  test('two fields that can stay empty, and what is no address is said below it', () => {
+    expect(words(show({}))).toContain('Their name (optional) Their email address (optional)')
+    expect(show({})).not.toContain('aria-invalid')
+    expect(show({ name: 'Mia', email: 'mia.member@example.test ' })).not.toContain('aria-invalid')
+    expect(words(show({ email: 'mia' }))).toContain('This is not an email address.')
+  })
+  test('what is empty is not sent', () => {
+    expect([asPlayed({}), asPlayed({ name: ' ', email: '' }), asPlayed({ name: ' Mia ', email: ' mia@example.test' })]).toEqual([{}, {}, { name: 'Mia', email: 'mia@example.test' }])
   })
 })

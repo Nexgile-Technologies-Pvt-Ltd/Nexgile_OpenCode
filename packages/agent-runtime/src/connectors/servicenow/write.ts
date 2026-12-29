@@ -57,11 +57,11 @@ export function writeOperationOf(given: JsonObject): WriteOperation {
   return operation
 }
 
-export function wantedOf({ table, record, values, key_sent_as = 'none' }: WriteOperation, { input }: Pick<ToolCall, 'input'>): Wanted {
+export function wantedOf({ table, record, values, key_sent_as = 'none' }: WriteOperation, { input, person }: Pick<ToolCall, 'input' | 'person'>): Wanted {
   // the gateway would send a call again whose answer is lost, and trust that the system knows the key
   if (key_sent_as !== 'none') throw refused('bad_operation', 'ServiceNow does not look at a key against repeats, so a second call would make a second record. Write "key_sent_as: none". A record whose answer is lost is found by the number of its attempt.')
   const fill = (value: Json, what: string): Json => {
-    const filled = fillFromInput(value as SpecJson, input as SpecJson)
+    const filled = fillFromInput(value as SpecJson, input as SpecJson, { person })
     if (!filled.ok) throw refused('bad_input', `${what} cannot be made: ${filled.message}`)
     return filled.value as Json
   }

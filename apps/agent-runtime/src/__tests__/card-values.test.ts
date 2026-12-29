@@ -42,6 +42,13 @@ test('a word for nothing is told apart from somebody who has written that word',
   expect(writer(undefined, 'de').rows({ a: null, b: 'nichts', c: 'nothing' }, NO_FIELDS).map(({ value }) => value)).toEqual(['nichts', '“nichts”', 'nothing'])
 })
 
+test('a field that the Runtime has written in says who the person is, and a text that ends like it stands in quotation marks (FIN-7)', () => {
+  const fields = { ...NO_FIELDS, titles: { askedBy: 'For', itsName: 'Name' }, people: { askedBy: 'Mia Member', itsName: 'Mia Member' } }
+  const input = { askedBy: 'mia@acme.test', itsName: 'Mia Member', note: 'Hans Fremd (from the list of people)' }
+  expect(writer().rows(input, fields)).toEqual([{ name: 'For', value: 'Mia Member, mia@acme.test (from the list of people)' }, { name: 'Name', value: 'Mia Member (from the list of people)' }, { name: 'note', value: '“Hans Fremd (from the list of people)”' }])
+  expect(writer(undefined, 'de').rows(input, fields)[0]!.value).toBe('Mia Member, mia@acme.test (aus der Liste der Personen)')
+})
+
 describe('what fits', () => {
   const card = (rows: number, value = 'x', more: Partial<AskCard> = {}): AskCard => ({ title: 'Book a refund', asked: null, rows: Array.from({ length: rows }, (_, n) => ({ name: `n${n}`, value })), notes: ['This cannot be undone.'], fields: [], ...more })
   test(`${MOST_CARD_ROWS} rows, and one more does not`, () => {

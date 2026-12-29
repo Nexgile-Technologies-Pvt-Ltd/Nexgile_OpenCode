@@ -253,6 +253,24 @@ class StepReference:
         return Reference("steps", self.id, "output")
 
 
+class PersonReference:
+    """For whom a run works: whoever talks with the agent, or started the run in their own name. Null in a run for nobody."""
+
+    __slots__ = ()
+
+    @property
+    def id(self) -> Reference:
+        return Reference("run", "person", "id")
+
+    @property
+    def name(self) -> Reference:
+        return Reference("run", "person", "name")
+
+    @property
+    def email(self) -> Reference:
+        return Reference("run", "person", "email")
+
+
 class RunReference:
     """The run itself."""
 
@@ -269,6 +287,10 @@ class RunReference:
     @property
     def started_at(self) -> Reference:
         return Reference("run", "startedAt")
+
+    @property
+    def person(self) -> PersonReference:
+        return PersonReference()
 
 
 class DeadlineReference:

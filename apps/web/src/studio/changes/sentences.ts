@@ -122,6 +122,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.database', { as: v.word('database') }),
   ...all('data.format', { as: v.word('format') }),
   ...all('data.sent_as', { as: v.word('sentAs') }),
+  ...all('data.from_person', { as: v.word('ofPerson') }),
+  ...all('agent.chat.knows', { as: v.word('chatKnows') }),
   ...all('entry.state', { as: v.word('state') }),
   ...all('fact.state', { as: v.word('fact') }),
   ...all('link.many', { as: v.word('many') }),

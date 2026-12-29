@@ -22,6 +22,7 @@ chat:
   time_zone: Europe/Berlin
   keep: 30d
   max_turns: 100
+  knows: [name, email]
   budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
   history: { last: 8, older: summary, model: main }
   examples:

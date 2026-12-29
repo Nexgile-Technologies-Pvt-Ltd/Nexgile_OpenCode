@@ -62,6 +62,8 @@ export interface ApprovalRequest {
   digest: string
   actionId: string
   input: JsonObject
+  /** The fields of the input that the Runtime has written itself, because they are the person for whom the run works, and what that person is called. */
+  person?: { name: string; fields: string[] }
   /** What will happen, in one sentence for the approver. */
   title: string
   amount: { value: Decimal; currency: string } | null

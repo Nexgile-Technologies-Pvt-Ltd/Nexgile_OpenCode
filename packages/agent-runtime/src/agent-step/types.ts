@@ -1,6 +1,7 @@
 /** What an agent step gets and gives back (RTM-4). */
 
 import type { Askable } from '@nexgile/agent-spec/asked'
+import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
@@ -76,7 +77,7 @@ export interface StepTool {
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
 export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
-  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter } | { by: 'agent'; text: string }>
   sources: readonly Source[]
   /** What the earlier answers have shown of their sources (SAF-5). */
   shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>
@@ -85,7 +86,10 @@ export interface ChatMessage {
   /** What the person says now. */
   text: string
   sentAt: string
+  /** Who has written it, as the area knows them. Left out: the package does not ask for it, or nothing is known. */
+  from?: MessageWriter
 }
+export type MessageWriter = { name?: string; email?: string }
 
 /** The older messages of a long conversation (CHT-5), of which the model hears no word that was said, but a summary. */
 export interface OlderMessages {
@@ -191,6 +195,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   decides?: true
   /** The person in whose name the agent acts, or null. */
   forPerson: string | null
+  /** Who the person of the run is, for its rules. Left out: nobody, or none of them speaks of the person. */
+  person?: RunPerson
   /** The approved entries of the business map that the agent needs. */
   knowledge: readonly KnowledgeEntry[]
   /** Entries that the agent's file names and that are not in use on this day. */

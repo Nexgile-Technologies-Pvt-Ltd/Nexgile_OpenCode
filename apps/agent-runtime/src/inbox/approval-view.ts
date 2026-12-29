@@ -20,7 +20,7 @@ import { FileBehind, filesBehind } from './begun-with.ts'
 import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
-import { Fields, fieldsOf, inOrder, readable } from './fields.ts'
+import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
 import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
@@ -213,7 +213,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,

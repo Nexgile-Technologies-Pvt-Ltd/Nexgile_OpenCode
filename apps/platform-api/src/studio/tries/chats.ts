@@ -46,8 +46,8 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const before = chat.after === undefined ? [] : await holdChat(tx, projectId, chat.after)
   const last = before.at(-1)
   if (last) checkGoesOn(before, last, body, chat.after!)
-  const roles = last ? (await readTry(env, tx, last.id))?.chat?.as.roles : chat.as?.roles
-  if (!roles) throw new ApiError('not_found', 'There is no such conversation.')
+  const played = last ? (await readTry(env, tx, last.id))?.chat?.as : chat.as
+  if (!played) throw new ApiError('not_found', 'There is no such conversation.')
 
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
@@ -64,7 +64,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
     const after = before.findLast((row) => row.model === model && row.changes > 0)?.id
     const { orderId } = await makeOrder(env, tx, actor, {
       do: 'try', runtimeId, area, projectId, version, start: { agent: start.id }, input: {}, ...(model !== null && { model }),
-      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: { roles } },
+      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: played },
     })
     ids.push(orderId)
     const isFirst = ids.length === 1
@@ -177,7 +177,7 @@ export async function readChat(env: TryEnv, tx: OrgTx, projectId: string, chatId
   }
   const groups = Map.groupBy(rows, ({ groupId }) => groupId)
   return {
-    id: chatId, agent: first!.startId, runtime: { id: rows.at(-1)!.runtimeId, name: rows.at(-1)!.runtimeName }, area: first!.area, models: [...new Set(rows.map(({ model }) => model))], as: { roles: last.as.roles },
+    id: chatId, agent: first!.startId, runtime: { id: rows.at(-1)!.runtimeId, name: rows.at(-1)!.runtimeName }, area: first!.area, models: [...new Set(rows.map(({ model }) => model))], as: last.as,
     turns: await Promise.all([...groups].map(async ([group, tries]) => {
       const { text, files } = (await readTry(env, tx, tries[0]!.id))!.chat!
       return { group, turn: tries[0]!.chatTurn!, text, files: filesOfMessage(files), tries: await Promise.all(tries.map(async (row) => ({ try: tryJson(row), look: await lookOf(row) }))) }

@@ -19,6 +19,7 @@ Values stand inside `${ }`. Everything else stands around them.
 | `${output.<field>}` | The answer of the business system. Only where a result is checked: `check` and `is_error` of an action, and the expectations of a test |
 | `${item}`, `${item.<field>}`, `${index}` | Inside `each`: the item, and its place in the list from 0 |
 | `${run.id}`, `${run.caseId}`, `${run.startedAt}` | The run, its case, and when it started |
+| `${run.person.email}`, `${run.person.name}`, `${run.person.id}` | The person for whom the run works: whoever writes in a conversation, or has started the run in their own name. The Runtime takes them from its own list of people, never from what somebody writes. Empty (`is_missing`) in a run that the clock, an event or a program has started, and for a name or an address that the list does not have. Also in the call of a read or an action, where it [says who asks](package-format.md#the-person-in-an-action) |
 
 A field of an object in an object is written with another point: `${input.customer.group}`. A list has no fields: `where`, `pick` and `sum` take the name of a field in quotes ([Lists](#lists)), and `each` goes through the items one by one. A reference inside quotes is an error, because it would stay as it is written.
 

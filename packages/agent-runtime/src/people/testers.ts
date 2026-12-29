@@ -3,6 +3,7 @@
  * inbox and nobody gets an email. The testers have this role and no other, so they decide nothing else. Two of them, because an action can
  * need the yes of two people.
  */
+import { sha256 } from '../store/objects.ts'
 import { getPersonInArea, type AreaTx, type PersonInArea } from '../store/index.ts'
 
 /** No role of an area has a colon in its name. */
@@ -12,11 +13,27 @@ export const TESTERS = ['try:1', 'try:2'] as const
 
 /**
  * Whoever talks with an agent of a draft does it as a made-up person who has the roles that they choose (`../tries/talk.ts`). The roles stand in
- * the id and nowhere else, so this person is in no list of people of the area, and what they see is what the area shows to these roles.
+ * the id and nowhere else, so this person is in no list of people of the area, and what they see is what the area shows to these roles. One with a
+ * name or an address of their own is somebody else than one without: a digest of both stands behind the roles.
  */
 const PLAYED = 'try:as:'
-export const playedPerson = (roles: readonly string[]): string => `${PLAYED}${[...new Set(roles)].toSorted().join('+')}`
-const rolesOf = (personId: string): string[] | null => ((TESTERS as readonly string[]).includes(personId) ? [TESTER_ROLE] : personId.startsWith(PLAYED) ? personId.slice(PLAYED.length).split('+') : null)
+/** The people with something in it that somebody typed, for `forgetPlayedPeople`. */
+export const PLAYED_WITH_NAME = `${PLAYED}%:%`
+export interface PlayedPerson {
+  id: string
+  name: string
+  email: string
+}
+export function playedPerson(roles: readonly string[], { name, email }: { name?: string | undefined; email?: string | undefined } = {}): PlayedPerson {
+  const own = name === undefined && email === undefined ? '' : `:${sha256(JSON.stringify([name ?? null, email ?? null])).slice(0, 16)}`
+  return {
+    id: `${PLAYED}${[...new Set(roles)].toSorted().join('+')}${own}`,
+    name: name ?? `Somebody with the role ${roles.join(', ')}`,
+    email: email ?? 'somebody@example.test',
+  }
+}
+const rolesPlayed = (told: string): string[] => told.split(':')[0]!.split('+')
+const rolesOf = (personId: string): string[] | null => ((TESTERS as readonly string[]).includes(personId) ? [TESTER_ROLE] : personId.startsWith(PLAYED) ? rolesPlayed(personId.slice(PLAYED.length)) : null)
 
 /** `getPersonInArea`, also for the made-up people of a try. */
 export async function personIn(tx: AreaTx, personId: string): Promise<PersonInArea | null> {

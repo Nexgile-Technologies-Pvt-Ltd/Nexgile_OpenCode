@@ -118174,6 +118174,16 @@
                               "maxLength": 100,
                               "pattern": "^[a-z0-9][a-z0-9-]*$"
                             }
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "email": {
+                            "type": "string",
+                            "maxLength": 254,
+                            "pattern": "^[^\\s@]{1,64}@[^\\s@.]+(\\.[^\\s@.]+)+$"
                           }
                         },
                         "required": [
@@ -119854,6 +119864,12 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
                         }
                       },
                       "required": [

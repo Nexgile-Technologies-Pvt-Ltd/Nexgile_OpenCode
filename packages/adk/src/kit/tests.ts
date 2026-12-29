@@ -1,7 +1,7 @@
 /** The tests of a package in code: one case, what people answer, what goes wrong on purpose, and what has to be true at the end. */
 import type { AgentEntry } from './agent.ts'
 import { alikeIn, type AlikeSpec } from './alike.ts'
-import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
+import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
 import { checkOf, judgedText, type JudgeCheckSpec, type Judged, type JudgeEntry } from './judges.ts'
@@ -12,7 +12,7 @@ import type { Step, WorkflowEntry } from './workflow.ts'
 
 export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'others', 'expect'] as const
 export const TEST_PARTS = {
-  person: ['account', 'roles'],
+  person: ['account', 'roles', 'name', 'email'],
   memory: ['agent', 'about', 'text'],
   kept: ['name', 'workflow', 'key', 'is', 'has'],
   keptAtEnd: ['name', 'workflow', 'key', 'is', 'has', 'hasNot'],
@@ -42,8 +42,8 @@ export interface GivenFile {
 /** A fixed value for a field of this kind. A workflow, a rule or an action only hands a file on, so any number of one is enough for them. */
 type GivenOf<What> = What extends { file: true } ? GivenFile | string : What extends { kind: 'list'; of: infer Item extends FieldSpec } ? readonly GivenOf<HoldsOf<Item>>[] : FixedOf<What>
 
-/** The input of a test: a fixed value for each needed field. */
-export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: GivenOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: GivenOf<HoldsOf<I[Name]>> }
+/** The input of a test: a fixed value for each needed field. Whoever the run works for stands in `person`. */
+export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I> | PersonNames<I>>]: GivenOf<HoldsOf<I[Name]>> } & { readonly [Name in Exclude<OptionalNames<I>, PersonNames<I>>]?: GivenOf<HoldsOf<I[Name]>> }
 
 /** One message of a person to an agent, and what its answer has to hold. Without `answer`, any answer will do. */
 export interface SaidSpec {
@@ -96,6 +96,10 @@ interface TestBase<I extends Shape> {
     account: string
     /** Their roles, when a policy asks for them. */
     roles?: readonly Role[]
+    /** What they are called, where the package says something of the person: `run.person.name`, `fromPerson` and `knows` of a chat. Without it, the account. */
+    name?: string
+    /** Their email address, where the package says something of the person. Without it, the account. */
+    email?: string
   }
   /** What each business system holds at the start, by the name of its connection. For a database: the rows of each business object that agents may ask about, `{ warehouse: { order: [{ order_no: 'O-1', net: '100.50' }] } }`. */
   start?: { readonly [connection: string]: Fixed }
@@ -248,7 +252,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       made_from: spec.madeFrom && { entry: `${kind}:${tested.id}`, digest: spec.madeFrom.digest, test: spec.madeFrom.test },
       must: spec.must,
       at: spec.at,
-      person: spec.person && said({ account: spec.person.account, roles: spec.person.roles && [...spec.person.roles] }),
+      person: spec.person && said({ account: spec.person.account, roles: spec.person.roles && [...spec.person.roles], name: spec.person.name, email: spec.person.email }),
       start: spec.start === undefined ? undefined : passedOn(spec.start, 'start'),
       memory: spec.memory?.map((one, index) => {
         only(one, `memory[${index}]`, TEST_PARTS.memory)

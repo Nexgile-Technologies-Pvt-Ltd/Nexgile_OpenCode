@@ -9,6 +9,8 @@ export const HANDBOOK: Readonly<Record<string, string>> = {
 }
 
 export interface HandbookOptions {
+  /** What the read searches for, in place of the question. */
+  search?: string
   /** How the read compares a question. Null: the field is not there, as in every package from before. */
   by?: SearchWay | null
   /** Instead of `HANDBOOK`, by their ids. */
@@ -28,7 +30,7 @@ export interface HandbookOptions {
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3 }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}' }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
@@ -36,7 +38,7 @@ export function handbookFiles({ by = 'both', base, documents = base === undefine
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
-call: { search: "\${input.question}"${by === null ? '' : `, by: ${by}`}${limit === null ? '' : `, limit: ${limit}`}${where ? `, where: ${JSON.stringify(where)}` : ''} }
+call: { search: ${JSON.stringify(search)}${by === null ? '' : `, by: ${by}`}${limit === null ? '' : `, limit: ${limit}`}${where ? `, where: ${JSON.stringify(where)}` : ''} }
 use: ${use}
 input: { type: object, properties: { question: { type: string, maxLength: 1000 }${where ? ', country: { type: string, maxLength: 80 }' : ''} }, required: [question] }
 output:

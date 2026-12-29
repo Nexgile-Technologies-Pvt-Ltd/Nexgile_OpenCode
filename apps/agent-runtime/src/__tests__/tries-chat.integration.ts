@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { getRun, listConversations, listInbox } from '@nexgile/agent-runtime/store'
+import { playedPerson } from '@nexgile/agent-runtime/people'
+import { getPerson, getRun, listConversations, listInbox } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { type StudioLinkAnswer, TRY_TOLD, type TryChat, TryProgress, TryResult, type TrySaid, type TryStep, TryToldInput } from '@nexgile/agent-spec/studio-link'
@@ -210,6 +211,22 @@ describe('a message to the agent of a draft', () => {
     expect(told(id)).toMatchObject({ call: 3, messages: [{ by: 'person' }, { by: 'agent', tools: [{ name: 'get-invoice', input: { invoiceId: 'INV-1' } }] }, { by: 'tool' }, { by: 'agent' }, { by: 'tool' }] })
   })
 
+  test('somebody plays a person with a name and an address: the agent hears it, the action books it, and without them somebody is made up (FIN-7)', async () => {
+    const archive = draft([AGENT, 'chat:\n', 'chat:\n  knows: [name]\n'], ['ontology/actions/book-refund.yaml', '  required: [invoiceId, amount]', '    askedBy: { type: string, from_person: email }\n  required: [invoiceId, amount, askedBy]'])
+    world.script = ({ answers }) => ([{ tool: 'get-invoice', input: { invoiceId: 'INV-1' } }, { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '120.00' } }] satisfies Says[] as Says[])[answers.length] ?? 'It is booked.'
+    for (const [as, name, email] of [[{ name: 'Mia Member', email: 'mia.member@example.test' }, 'Mia Member', 'mia.member@example.test'], [{}, 'Somebody with the role employee', 'somebody@example.test']] as const) {
+      world.refunds.length = 0
+      const id = say('Please pay INV-1 back.', { as: { roles: ['employee'], ...as } }, {}, archive)
+      await until('it asks', () => openAsk(id) !== undefined)
+      expect(openAsk(id)).toMatchObject({ about: { action: 'book-refund', input: { value: { amount: '120.00', askedBy: email } } } })
+      expect(await tell(id, { do: 'decide', ask: openAsk(id)!.id, answer: 'yes', reason: null })).toBeNull()
+      expect(await resultOf(id)).toMatchObject({ state: 'done' })
+      expect(world.refunds).toMatchObject([{ invoiceId: 'INV-1', askedBy: email }])
+      expect(told(id)!.messages[0]).toMatchObject({ by: 'person', text: expect.stringContaining(`{"name":"${name}"}`) })
+      expect(JSON.stringify(told(id))).not.toContain(email)
+    }
+  })
+
   test('a source of the answer names the tool that has read it, and where the document stands', async () => {
     world.script = ({ answers }) => (answers.length === 0 ? { tool: 'find-rules', input: { question: 'sends something back' } } : `Within 30 days. ${/\[source \d+\]/.exec(answers[0]!)![0]}`)
     const id = say('What are the rules when a customer sends something back?')
@@ -385,6 +402,9 @@ describe('what is left of it', () => {
   test('after 30 days its words are gone, and nobody goes on with it', async () => {
     const id = say('Hello')
     await resultOf(id)
+    const named = playedPerson(['employee'], { name: 'Kim Kept' })
+    await resultOf(say('Hello', { as: { roles: ['employee'], name: 'Kim Kept' } }))
+    expect(await program.runtime.store.asAdministrator((tx) => getPerson(tx, named.id))).toMatchObject({ name: 'Kim Kept' })
     ahead += 31 * DAY_MS
     try {
       await until('it is deleted', async () => {
@@ -392,6 +412,8 @@ describe('what is left of it', () => {
         const [left] = await program.runtime.store.inArea('finance', (tx) => listConversations(tx, { personId: 'try:as:employee' }))
         return row === null || left === undefined
       }, 30_000)
+      await until('the name that somebody typed is deleted', async () => (await program.runtime.store.asAdministrator((tx) => getPerson(tx, named.id)))?.email === null)
+      expect(await program.runtime.store.asAdministrator((tx) => getPerson(tx, named.id))).toMatchObject({ name: '', email: null })
       expect(await refusal(say('Hello again', { after: id }))).toBe('The messages before this one are not kept here any more. Start a new chat.')
     } finally {
       ahead = 0

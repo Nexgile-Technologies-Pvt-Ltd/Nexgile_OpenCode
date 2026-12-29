@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -214,6 +214,11 @@ export const fieldExamples = [
   {
     // @example data.ts file
     input: { invoice: file({ title: 'Invoice', types: ['application/pdf', 'image/*'], maxBytes: 10_000_000 }) },
+    // @end
+  },
+  {
+    // @example data.ts fromPerson
+    input: { deviceId: 'text', askedBy: fromPerson('email', { title: 'For' }) },
     // @end
   },
   {

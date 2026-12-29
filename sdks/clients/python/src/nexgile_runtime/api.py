@@ -384,8 +384,16 @@ class StartFormNeedsPersonQuestions(TypedDict):
     title: str
 
 
+class StartFormNeedsPersonNamed(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
 class _StartFormNeedsPerson(TypedDict, total=False):
     questions: list[StartFormNeedsPersonQuestions]
+    named: list[StartFormNeedsPersonNamed]
 
 
 class StartFormNeedsPerson(_StartFormNeedsPerson):

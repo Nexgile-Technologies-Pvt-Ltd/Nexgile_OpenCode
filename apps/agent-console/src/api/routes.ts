@@ -12487,6 +12487,10 @@ export interface ApiRoutes {
           id: string
           title: string
         }>
+        named?: Array<{
+          id: string
+          title: string
+        }>
       } | null
       isInYourName: boolean
       files: {
@@ -14468,6 +14472,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       data: unknown
       fields: {
@@ -14477,6 +14482,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       documents: Array<{
         title: string
@@ -16641,6 +16647,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       output: unknown
       outputFields: {
@@ -16650,6 +16657,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       undo: {
         action: string
@@ -16661,6 +16669,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
       } | null
       why: {
@@ -16760,6 +16769,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         output: unknown
         outputFields: {
@@ -16769,6 +16779,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         undo: {
           action: string
@@ -16780,6 +16791,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         } | null
         why: {
@@ -16965,6 +16977,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       seen: Array<{
         receipt: string
@@ -16985,6 +16998,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         fields: {
           titles: Record<string, string>
@@ -16993,6 +17007,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
       }>
       sentences: Array<{
@@ -17346,6 +17361,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -17366,6 +17382,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -17374,6 +17391,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -17702,6 +17720,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -17722,6 +17741,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -17730,6 +17750,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -18056,6 +18077,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -18076,6 +18098,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -18084,6 +18107,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -18417,6 +18441,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         files: Array<{
           id: string
@@ -18861,6 +18886,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       key: Array<string>
       sentKey: string | null
@@ -18977,6 +19003,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         key: Array<string>
         sentKey: string | null
@@ -19090,6 +19117,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         key: Array<string>
         sentKey: string | null

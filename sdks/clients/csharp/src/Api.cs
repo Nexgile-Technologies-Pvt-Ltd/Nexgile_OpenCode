@@ -389,11 +389,19 @@ public sealed record StartFormNeedsPersonQuestions
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPersonNamed
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormNeedsPerson
 {
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormNeedsPersonConnections> Connections { get; init; } = null!;
     [JsonPropertyName("limits")] public IReadOnlyList<StartFormNeedsPersonLimits> Limits { get; init; } = null!;
     [JsonPropertyName("questions")] public IReadOnlyList<StartFormNeedsPersonQuestions>? Questions { get; init; }
+    [JsonPropertyName("named")] public IReadOnlyList<StartFormNeedsPersonNamed>? Named { get; init; }
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>

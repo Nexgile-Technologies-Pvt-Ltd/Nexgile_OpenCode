@@ -6,6 +6,7 @@ export { Gateway, type GatewayOptions, type LookedAgain, type NoUndo, type UndoL
 export { type ActivePackages, holdsByActive } from './later-days.ts'
 export { limitNames } from './limit-names.ts'
 export type { Accounts, AroundCalls, ConnectorSource, GatewayFacts, GatewayLog, GatewayParts, NamedEntry, PackageSource, AsksBack, ConnectionUses, PeopleAccess, PersonFacts, RefusedSignIns, Repairs, RunFacts, TrySystems } from './parts.ts'
+export { peopleOfRuns } from './of-person.ts'
 export { operationFor } from './release.ts'
 export { type RulesInUseParts, StoredRulesInUse } from './rules.ts'
 export { SaidAmounts, type SaidAmountsParts } from './said-amounts.ts'

@@ -127,7 +127,7 @@ describe('a value in XML', () => {
 
   test('a form offers it, also while the text is not finished', () => {
     const files = good('freight')
-    for (const path of [['call', 'soap', 'body'], ['call', 'soap', 'header']]) expect(referencesFor(files, 'ontology/actions/move-delivery.yaml', path).map(({ text }) => text)).toEqual(['${input.number}', '${input.day}', '${input}'])
+    for (const path of [['call', 'soap', 'body'], ['call', 'soap', 'header']]) expect(referencesFor(files, 'ontology/actions/move-delivery.yaml', path).map(({ text }) => text)).toEqual(['${input.number}', '${input.day}', '${run.person.email}', '${run.person.name}', '${run.person.id}', '${input}'])
   })
 })
 

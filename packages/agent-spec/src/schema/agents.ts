@@ -189,6 +189,9 @@ export const WriteFilesSchema = z
   })
 export type WriteFiles = z.infer<typeof WriteFilesSchema>
 
+/** What the model of a chat can be told of the person who writes. */
+export const CHAT_KNOWS = ['name', 'email'] as const
+
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
  * that it has in a workflow too. It answers in words there, so `output` counts only in a workflow, and nobody gives it an `input`.
@@ -211,6 +214,13 @@ export const ChatSchema = z.strictObject({
       model: IdSchema.describe('The role of the model that writes the summary, such as "small". Without it, the model of the agent does.').optional(),
     })
     .describe('What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones.')
+    .optional(),
+  knows: z
+    .array(z.enum(CHAT_KNOWS))
+    .min(1)
+    .max(CHAT_KNOWS.length)
+    .superRefine(noneTwice)
+    .describe('What the model is told of the person who writes: [name, email]. It stands as data of the case beside their message, from the list of people of this Runtime. Without it, the model does not hear who writes. Its actions can use the person in both cases: "from_person" in a field of an action.')
     .optional(),
   examples: z
     .array(text({ max: PACKAGE_LIMITS.chatExample, lines: 'one' }))

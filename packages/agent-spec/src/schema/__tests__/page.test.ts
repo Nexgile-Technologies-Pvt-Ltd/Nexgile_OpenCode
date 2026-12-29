@@ -9,7 +9,7 @@ import { readPage, writtenPage } from '../../../scripts/format-page.ts'
 import { jsonSchemaFiles } from '../../../scripts/json-schema.ts'
 import { readPackage } from '../../files/index.ts'
 import { parseExpression } from '../../expr/index.ts'
-import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, TestDocumentsSchema, TestFileSchema, partOfPath, readPart } from '../index.ts'
+import { ActionInputSchema, ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, TestDocumentsSchema, TestFileSchema, partOfPath, readPart } from '../index.ts'
 import { fixture, fixtureNames } from './fixtures.ts'
 import { valid } from './helpers.ts'
 
@@ -30,6 +30,7 @@ function* expressionsIn(value: unknown, field = ''): Generator<string> {
 /** What a block without a file shows is said by its first line. */
 const kinds: Record<string, { schema: z.ZodType; whole?: (value: unknown) => unknown }> = {
   'a shape': { schema: DataSchemaSchema },
+  'the input of an action': { schema: ActionInputSchema },
   'a limit': { schema: LimitSchema },
   'an approval': { schema: ApprovalSchema },
   steps: { schema: StepsSchema },

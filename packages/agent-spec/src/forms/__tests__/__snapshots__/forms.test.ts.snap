@@ -81,6 +81,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "actions input.properties.buyer.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "actions input.properties.tags.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "actions key_sent_as": [
     "none",
     "connection",

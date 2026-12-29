@@ -149,6 +149,18 @@
                 "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
               },
               "description": "Their roles. Without them, a role with which people may talk with this agent."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What they are called, where the package says something of the person (\"${run.person.name}\", \"from_person\", \"knows\" of a chat). Without it, the account."
+            },
+            "email": {
+              "type": "string",
+              "maxLength": 254,
+              "pattern": "^[^\\s@]{1,64}@[^\\s@.]+(\\.[^\\s@.]+)+$",
+              "description": "Their email address, where the package says something of the person. Without it, the account."
             }
           },
           "required": [

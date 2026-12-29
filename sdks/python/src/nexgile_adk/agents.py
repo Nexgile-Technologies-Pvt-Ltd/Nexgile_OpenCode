@@ -267,6 +267,7 @@ def chat(
     budget: Money,
     budget_tokens: int | None = None,
     history: History | None = None,
+    knows: Sequence[Literal["name", "email"]] | None = None,
     examples: Sequence[str] | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
@@ -274,13 +275,14 @@ def chat(
     Each message is one step of the agent, with the tools, the policies, the limits and the approvals that it has in a workflow too. Each person sees
     their own conversations and no others. A conversation is kept for ``keep`` after its last message, has at most ``max_turns`` messages of the
     person, and may cost ``budget`` from its first message to its last. ``history`` says what the agent hears of what was said before; without it,
-    that is the last 8 messages word for word and a summary of the older ones. ``examples`` are at most three questions with which people can begin,
-    such as ``"How do I send a chair back?"``: the page for employees offers them.
+    that is the last 8 messages word for word and a summary of the older ones. ``knows`` is what the model is told of the person who writes, ``["name", "email"]``;
+    without it, it does not hear who writes. ``examples`` are at most three questions with which people can begin, such as
+    ``"How do I send a chair back?"``: the page for employees offers them.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, examples=examples,
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples,
         ),
         history.uses if history else (),
     )  # fmt: skip

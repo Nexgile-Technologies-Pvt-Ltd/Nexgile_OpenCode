@@ -2,7 +2,7 @@
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { BrowseReadCallSchema, PageReadCallSchema, SearchReadCallSchema, SiteSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 
 const sites = z.array(SiteSchema).optional()
@@ -15,16 +15,18 @@ export function webOperationOf(operation: JsonObject): WebOperation {
   return result.data
 }
 
+type Values = Pick<ToolCall, 'input' | 'person'>
+
 /** What a place of the call holds with this input. Undefined: the input leaves it out. `what`: for the sentence of a failure. */
-export function filledOf(what: string, template: string, input: JsonObject): Json | undefined {
-  const filled = fillFromInput(template, input)
+export function filledOf(what: string, template: string, { input, person }: Values): Json | undefined {
+  const filled = fillFromInput(template, input, { person })
   if (filled.ok) return filled.value ?? undefined
-  if (filled.code === 'missing' && filled.path.length === 0 && /^\$\{[^}]*\}$/.test(template)) return undefined
+  if (filled.code === 'missing' && filled.path.length === 0 && /^\$\{input\.[^}]*\}$/.test(template)) return undefined
   throw new CallFailure('refused', 'bad_input', `${what} cannot be made from this input: ${filled.message}`)
 }
 
-export function textOf(what: string, template: string, input: JsonObject): string {
-  const value = filledOf(what, template, input)
+export function textOf(what: string, template: string, values: Values): string {
+  const value = filledOf(what, template, values)
   if (value === undefined || value === '') throw new CallFailure('refused', 'bad_input', `${what} is missing.`)
   return typeof value === 'string' ? value : JSON.stringify(value)
 }

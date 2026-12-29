@@ -122,5 +122,5 @@ test('a key that is a field of what is sent needs fields there', () => {
 
 test('a value that is offered while somebody types in "query" is one that can stand there', () => {
   const { all, path } = files('reads', '{ method: GET, path: /invoices, query: { ids: "" } }', { ids: '{ type: array, items: { type: string } }', open: '{ type: boolean }', group: '{ type: object, properties: { a: { type: string } } }' }, [])
-  expect(Object.fromEntries(referencesFor(all, path, ['call', 'query', 'ids']).map(({ name, fits }) => [name, fits]))).toEqual({ input: false, 'input.ids': true, 'input.open': true, 'input.group.a': true, 'input.group': false })
+  expect(Object.fromEntries(referencesFor(all, path, ['call', 'query', 'ids']).map(({ name, fits }) => [name, fits]))).toEqual({ input: false, 'input.ids': true, 'input.open': true, 'input.group.a': true, 'input.group': false, 'run.person.email': true, 'run.person.name': true, 'run.person.id': true })
 })

@@ -4,7 +4,7 @@
  * itself. Whoever checks hands in the catalogue, and without it no ready connection is known, so nothing slips through unchecked.
  */
 import { appOf, inputFrom, ownIn, sharedFields, startOf, valuesFor, withOwn, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
-import { checkValue, typeOfData } from '../expr/index.ts'
+import { checkValue, INSIDE_CALL, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import { closest } from '../expr/problem.ts'
 import type { PackageExprProblem, PlacePath } from '../places/index.ts'
@@ -82,7 +82,7 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
 
   /** What goes in. */
   function sent(file: string, one: Read | Action, call: AppCall, facts: AppActionFacts, app: AppFacts): void {
-    const types = { input: typeOfData(one.input), hasNoRun: true }
+    const types = { input: typeOfData(one.input), ...INSIDE_CALL }
     // a reference that leads nowhere is found with all other places
     if (checkValue(call.values ?? {}, types).errors.length > 0) return
     const at = (path: ExprPath): PlacePath => {

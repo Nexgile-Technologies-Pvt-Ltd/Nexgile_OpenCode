@@ -21,7 +21,7 @@ import { untilContinued } from '../stops/index.ts'
 import { agentRequest, askedOfAnswers, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
-import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
+import { type ChatBefore, type ChatHistory, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
@@ -41,7 +41,7 @@ import {
   type Work,
 } from './work.ts'
 import { lookedAtEvent } from './told-event.ts'
-import { placeInLoops, type WorkflowRun } from './workflow-run.ts'
+import { placeInLoops, type WorkflowRun, writeNote } from './workflow-run.ts'
 
 /** The longest time of one attempt when the package names none. */
 const ATTEMPT_MS = 600_000
@@ -386,7 +386,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   const history = historyOf(chat)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
   const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null; sourcesRule: SentencesRule | null }> => {
-    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn, history), ...(await askedOfAnswers(run)) }
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await withWriter(run, turn, history), ...(await askedOfAnswers(run)) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
@@ -448,6 +448,16 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
   }
+}
+
+/** What was said before, and who writes when the agent may know that. An area that lets no name through leaves it out, and the answer goes on. */
+async function withWriter(run: WorkflowRun, turn: ChatTurn, history: ChatHistory): Promise<ChatBefore> {
+  const { services: { content }, scope } = run
+  const { writer, ...before } = await chatsOf(run).before(scope, turn, history)
+  if (!writer) return before
+  const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: writer })
+  await writeNote(run.start, run.services, run.actor, null, 'from_outside', note)
+  return note.verdict === 'refuse' ? before : { ...before, writer: value as typeof writer }
 }
 
 /** The answer that the area has written, for whoever sent a text that can hurt somebody or got one (SAF-4). No model has seen the message then. */
@@ -560,9 +570,8 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
   const done = await run.first(work, input, async () => {
     await mayDecide()
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
-    const { id, caseId, startedAt } = run.run
-    const known = await knownValues(run.services.content, run.scope, value)
-    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone }, known.hides)
+    const known = await run.forRule(value)
+    const result = evaluateRule(checked, known.value, known.run, known.hides)
     if (!result.ok) throw new StepProblem(result.code, result.message)
     const output = known.hide(result.output)
     await ruleDecided(run, work, ruleDecidedBy(checked, { step: work.name.key, rule: step.rule }, value, result, known.hide))

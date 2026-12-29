@@ -105,9 +105,8 @@ async function scoreByRule(run: WorkflowRun, { step, name, frame }: Work<Improve
     if (why !== null) return { code: 'rule_not_in_use', message: `The rule "${rule}" cannot be used. ${why}` }
     if (given && !given.ok) return { code: 'expression', message: notReadable(['score', 'with', ...given.problem.path], given.problem).says }
     const input = (given?.value ?? {}) as JsonObject
-    const { id, caseId, startedAt } = run.run
-    const known = await knownValues(run.services.content, run.scope, input)
-    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone }, known.hides)
+    const known = await run.forRule(input)
+    const result = evaluateRule(checked, known.value, known.run, known.hides)
     if (!result.ok) return { code: result.code, message: result.message }
     const says = known.hide(result.output)
     await run.services.record.append({

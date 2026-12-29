@@ -17,7 +17,7 @@ import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
-import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { type PackageSource, peopleOfRuns, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -192,7 +192,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, computers: this.computers, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      content, harm: this.harm, computers: this.computers, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

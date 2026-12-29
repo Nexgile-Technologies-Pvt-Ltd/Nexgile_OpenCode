@@ -25,7 +25,7 @@ The person for whom a run works is whoever has started it in their own name:
 | --- | --- |
 | On the page **Starts** of the [Console](console.md#starts) | The person who presses the button, when the workflow comes to such a connection or to an action with a limit for each person: in a step, through an agent, a helper or another workflow, when it looks what became of an action, or when somebody takes one back. The page says so before. Every other run works for nobody |
 | Over the [API](starts.md#a-person-or-a-program-over-the-api), by a person who is signed in | This person, with `inMyName: true`. Without it, for nobody |
-| By a question in a [channel](channels.md) that others read too | Nobody. When the agent needs the person, the same question is asked once more for them alone, and the answer comes to their own chat |
+| By a question in a [channel](channels.md) that others read too | Nobody. When the agent needs the person, the same question is asked once more for them alone, and the answer comes to their own chat. An action that only [says who asks](package-format.md#the-person-in-an-action) needs no such second question: it names whoever wrote |
 | By an access key, an event or a schedule | Nobody. The first call for a person is refused with `no_person`. The check of a package warns about such a start ([START_WITHOUT_PERSON](checks.md#start_without_person)) |
 
 ## Settings

@@ -35,6 +35,12 @@ test('the text that is kept with a decision', () => {
   )
 })
 
+test('a field that is the person for whom it is done says so with the name, and a text that says the same does not look like it (FIN-7)', () => {
+  const lines = shownText({ ...request, input: { askedBy: 'mia@acme.test', note: 'x (from the list of people: Hans Fremd)' }, person: { name: 'Mia\nMember', fields: ['askedBy'] } }).split('\n')
+  expect(lines).toContain('  askedBy: mia@acme.test (from the list of people: Mia\\nMember)')
+  expect(lines).toContain('  note: x (from the list of people: Hans Fremd)')
+})
+
 test('the limits with what is left of them, and why it asks', () => {
   const use = { counter: 'refund-per-day/agent:reader', amount: '800.00', currency: 'EUR', max: '5000.00', per: 'day', timeZone: 'Europe/Berlin' } as const
   const text = shownText({ ...request, because: 'decimal(${input.amount}) > 500' }, [], [{ use, left: '1200', until: new Date(0) }, { use: { ...use, counter: 'x\nAmount: 1/area:finance', currency: null, max: '3', per: 'case' }, left: '0', until: null }])

@@ -187,6 +187,12 @@ def test_references() -> None:
         "${run.caseId}",
         "${run.startedAt}",
     ]
+    person = expr.RunReference().person
+    assert [str(value) for value in (person.id, person.name, person.email)] == [
+        "${run.person.id}",
+        "${run.person.name}",
+        "${run.person.email}",
+    ]
     assert (
         f"Refund of {step.output.amount} for {input.invoiceId}." == "Refund of ${steps.read-letter.output.amount} for ${input.invoiceId}."
     )

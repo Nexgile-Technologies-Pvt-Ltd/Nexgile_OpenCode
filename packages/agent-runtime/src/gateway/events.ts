@@ -14,6 +14,8 @@ export type AttemptNote = {
   /** The agents above `by.calledBy`, when a team has several levels: a stop of each of them holds what is left to do. */
   askedBy?: string[]
   forPerson: string | null
+  /** The person of the run, when the action speaks of them and `forPerson` is somebody else: in a channel, and of what an operator takes back. */
+  worksFor?: string
   allowedBy: string[]
   /** The version that the record must still have. */
   version: string | null

@@ -56,18 +56,18 @@ export function createWebConnector({ reader = createDocumentReader(), readsEvery
         if (allowed.sites?.length === 0) throw noSite()
         const at = now()
         if ('search' in operation) searched = settings.search === undefined ? null : NAME_OF_SEARCH[settings.search]
-        if ('search' in operation) return search(system, textOf('What is searched', operation.search, call.input), { ...(operation.limit !== undefined && { limit: operation.limit }), allowed, schema, at })
+        if ('search' in operation) return search(system, textOf('What is searched', operation.search, call), { ...(operation.limit !== undefined && { limit: operation.limit }), allowed, schema, at })
         if ('page' in operation) {
-          const about = operation.about === undefined ? undefined : filledOf('What of the page is wanted', operation.about, call.input)
+          const about = operation.about === undefined ? undefined : filledOf('What of the page is wanted', operation.about, call)
           return pages.read({
-            address: textOf('The address of the page', operation.page, call.input), about: typeof about === 'string' && about.trim() !== '' ? about : null, limit: operation.limit,
+            address: textOf('The address of the page', operation.page, call), about: typeof about === 'string' && about.trim() !== '' ? about : null, limit: operation.limit,
             allowed, inside: settings.inside ?? [], schema, everyKind: readsEveryKind(call.areaId), of: call, at, system: system.name,
           }, signal, Math.max(0, call.timeoutMs / 2 - (performance.now() - begun)))
         }
         const browser = settings.browser ? browserFor?.(call.areaId, call.connection) : { why: 'An administrator of the area has not switched on the browser for this connection. A page can still be read by its address.' }
         if (!browser || 'why' in browser) throw new CallFailure('not_sent', 'no_browser', browser?.why ?? 'There is no browser here. A page can still be read by its address.')
         return browse(browser, {
-          address: textOf('The address of the page', operation.browse, call.input), steps: operation.steps === undefined ? undefined : filledOf('What the browser does', operation.steps, call.input),
+          address: textOf('The address of the page', operation.browse, call), steps: operation.steps === undefined ? undefined : filledOf('What the browser does', operation.steps, call),
           allowed, forms: settings.forms ?? [], inside: settings.inside ?? [], language: settings.language ?? null, of: { areaId: call.areaId, connection: call.connection, ...(call.from && { from: call.from }) }, schema, at, system: system.name, withinMs: call.timeoutMs - (performance.now() - begun),
         }, signal)
       }, outer)

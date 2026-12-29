@@ -73,7 +73,7 @@ function samplesFor({ input, output, steps, item }: ExprTypes, now: Date, timeZo
   return {
     ...(input && { input: sampleOf(input, 'input', now) }), ...(output && { output: sampleOf(output, 'output', now) }), ...(item && { item: sampleOf(item, 'item', now), index: 0 }),
     steps: Object.fromEntries(Object.entries(steps ?? {}).map(([id, { type }]) => [id, { output: sampleOf(type, id, now) }])),
-    run: { id: 'run-1', caseId: 'case-1', startedAt: now.toISOString(), timeZone },
+    run: { id: 'run-1', caseId: 'case-1', startedAt: now.toISOString(), timeZone, person: { id: 'person-1', name: '[name of the person]', email: '[email address of the person]' } },
   }
 }
 

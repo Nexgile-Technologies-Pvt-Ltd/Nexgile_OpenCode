@@ -209,7 +209,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     try {
       over.signal.throwIfAborted()
       const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
-      const written = operation && questionOf(operation, { input: call.input, forPerson })
+      const written = operation && questionOf(operation, { input: call.input, forPerson, person: call.person })
       const person = written ? written.person : personOf(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       secrets = found.secrets

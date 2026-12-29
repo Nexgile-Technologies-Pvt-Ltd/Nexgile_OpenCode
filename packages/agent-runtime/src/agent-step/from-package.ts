@@ -14,6 +14,9 @@ import {
   filePath,
   type Helper,
   jsonSchemaOf,
+  personFieldsOf,
+  personIn,
+  withoutPerson,
   kindOfTemplate,
   modelLabelsOf,
   type Memory,
@@ -27,7 +30,7 @@ import {
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
 import { sourcesRuleOf, underSourcesRule } from '@nexgile/agent-spec/content-rules'
-import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput } from '@nexgile/agent-spec/expr'
+import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput, type RunPerson } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
@@ -75,6 +78,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** The person for whom the run works, when a rule or a template of the package speaks of them. */
+  person?: RunPerson
   /** `run.id` for a rule, when the run repeats another one. */
   origin?: string
   /** The role of a model in place of the one in the file, for this agent and its helpers: somebody tries another one. */
@@ -129,6 +134,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     workflowId,
     packageName: pkg.manifest.name,
     forPerson: input.forPerson,
+    ...(input.person && { person: input.person }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -160,7 +166,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
         writes: {
           kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),
           ...(agent.write_files.kinds?.includes(PICTURE_KIND) && { pictures: true }),
-          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone } })),
+          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone, ...(input.person && { person: input.person }) } })),
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
@@ -374,6 +380,9 @@ export function toolNames(refs: readonly string[]): Map<string, string> {
   return names
 }
 
+/** Else it asks the person who they are, and that is what it cannot use. */
+const TELLS_PERSON = 'It is done for the person for whom you work. The system hears by itself who that is, so never ask for it.'
+
 function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, string>, day: string): { tools: StepTool[]; rules: StepRule[] } {
   const tools: StepTool[] = []
   const rules: StepRule[] = []
@@ -388,11 +397,12 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
-    const input = jsonSchemaOf(entry.input)
+    const input = jsonSchemaOf(withoutPerson(entry.input))
+    const isForPerson = personFieldsOf(entry.input).length > 0 || personIn(entry.call).length > 0
     const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }

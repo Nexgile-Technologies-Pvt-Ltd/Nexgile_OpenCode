@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
-import { ID_PATTERN } from '../schema/text.ts'
+import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
 
 /** So many rows of a table are named that decided together. */
 export const MOST_ROWS_SAID = 20
@@ -143,8 +143,11 @@ export const TryChat = z.object({
   files: z.array(StudioLinkFile.omit({ path: true })).max(PACKAGE_LIMITS.chatFiles).optional(),
   /** The order of the message before this one, of the same chat and the same model. Left out: this is the first one. */
   after: z.uuid().optional(),
-  /** Who writes: a made-up person with these roles. One of them has to stand in `open_to` of the agent. */
-  as: z.object({ roles: z.array(Id).min(1).max(L.roles) }),
+  /**
+   * Who writes: a made-up person with these roles. One of them has to stand in `open_to` of the agent. What they are called and their address
+   * are for a package that says something of the person. Left out: the Runtime makes them up.
+   */
+  as: z.object({ roles: z.array(Id).min(1).max(L.roles), name: Name.optional(), email: EmailSchema.optional() }),
 })
 export type TryChat = z.infer<typeof TryChat>
 

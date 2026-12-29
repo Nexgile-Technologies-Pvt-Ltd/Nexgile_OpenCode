@@ -1,5 +1,5 @@
 /** What an expression can refer to at a place: `${steps.look.output.amount}`, with its type. It follows the one list of places (`../places`). */
-import { FIELDS_OF_FILE, FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
+import { FIELDS_OF_FILE, FUNCTION_NAMES, functionOf, INSIDE_CALL, RUN_PERSON_FIELDS, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
 import { placesOfAction, placesOfAgent, placesOfJudge, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
 import type { Action } from '../schema/actions.ts'
 import type { DataSchema } from '../schema/data.ts'
@@ -30,7 +30,7 @@ export interface Around {
 const DEEPEST = 3
 const MOST = 2_000
 
-function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline, opensFiles }: ExprTypes): Referred[] {
+function referencesOf({ input, output, steps, kept, item, hasNoRun, hasRunPerson, hasDeadline, opensFiles }: ExprTypes): Referred[] {
   const found: Referred[] = []
   const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
     if (found.length >= MOST) return
@@ -49,6 +49,8 @@ function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline,
   // The input as a whole is a way to hand everything on, and is seldom meant
   if (input) add('input', { type: input })
   if (!hasNoRun) for (const [name, kind] of [['run.id', 'text'], ['run.caseId', 'text'], ['run.startedAt', 'time']] as const) add(name, { type: { kind } })
+  // a run that a clock or an event starts has nobody
+  if (hasRunPerson ?? !hasNoRun) for (const field of RUN_PERSON_FIELDS) add(`run.person.${field}`, { type: { kind: 'text' }, optional: !hasRunPerson })
   if (hasDeadline) for (const name of ['deadline.day', 'deadline.time']) add(name, { type: { kind: 'text' } })
   return found
 }
@@ -115,7 +117,7 @@ export function around(here: Here, path: ProblemPath): Around | null {
   const place = placeFor(here, path)
   if (!place) {
     // A condition in a cell of a decision table
-    if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null, kinds: null }
+    if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), ...INSIDE_CALL }), into: null, kinds: null }
     return null
   }
   return { form: place.form, references: referencesOf(place.offers ?? place.types), into: wantedAt(here, place, path), kinds: kindsFor(place) }

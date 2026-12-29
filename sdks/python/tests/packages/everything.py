@@ -302,7 +302,28 @@ by_tool = action(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_function = action(
-    "by-function", title="By a function", object=order, connection=own, call=call.function("closeOrder", "3"), input=AMOUNT, effect="final",
+    "by-function", title="By a function", object=order, connection=own, call=call.function("closeOrder", "3"),
+    input=data.object(
+        {
+            **AMOUNT,
+            "askedBy": data.from_person("email", optional=True),
+            # one of two words that also has a length: only `Shape` itself can say it
+            "word": data.Shape(
+                {"type": "string", "title": "Word", "description": "The word.", "nullable": False, "enum": ["a", "b"], "minLength": 1, "maxLength": 20}, optional=True
+            ),
+            "price": data.decimal("EUR", minimum="0.00", maximum="9.99", sent_as_number=True, optional=True),
+            "other": data.decimal(currency_field="currency", optional=True),
+            "currency": data.text(optional=True),
+            "line": data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False, optional=True),
+            "open": data.boolean(title="Open", description="Still open.", nullable=False, optional=True),
+            "asked": data.sql("postgres", optional=True),
+            "tags": data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True, optional=True),
+            "scan": data.file(types=["application/pdf"], max_bytes=5_000_000, optional=True),
+            "buyer": data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True, optional=True),
+        },
+        title="Order", description="Which one.", nullable=False,
+    ),
+    effect="final",
     key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"), approval=approval.never("Nobody has to."),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
@@ -605,7 +626,7 @@ package = agent_package(
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
-            person=testing.person("mia.member", roles=[LEAD]), input={"orderId": "a"},
+            person=testing.person("mia.member", roles=[LEAD], name="Mia Member", email="mia.member@example.test"), input={"orderId": "a"},
             start={"finance": {"orders": []}, "desk": {"incident": [{"state": 1}]}},
             answers=[
                 testing.answer("close", "none", by=LEAD, reason="On holiday.", after="2h"),

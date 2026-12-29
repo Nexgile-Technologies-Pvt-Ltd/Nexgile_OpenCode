@@ -358,10 +358,17 @@ export interface StartFormNeedsPersonQuestions {
 }
 
 /** Of `starts.form`. */
+export interface StartFormNeedsPersonNamed {
+  id: string
+  title: string
+}
+
+/** Of `starts.form`. */
 export interface StartFormNeedsPerson {
   connections: Array<StartFormNeedsPersonConnections>
   limits: Array<StartFormNeedsPersonLimits>
   questions?: Array<StartFormNeedsPersonQuestions>
+  named?: Array<StartFormNeedsPersonNamed>
 }
 
 /** Of `starts.form`. */

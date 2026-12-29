@@ -1,6 +1,6 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { KeptValues } from '../kept-values/index.ts'
-import type { StepResult } from '@nexgile/agent-spec/expr'
+import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -399,6 +399,8 @@ export interface InterpreterServices {
   plans?: PlanTalk
   /** Left out: nobody can talk with an agent here. */
   chats?: ChatTurns
+  /** Who the person is for whom a run works, now. Left out: nobody is known here. */
+  people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>
   clock: Clock
   /** Hears of what went wrong beside the work of an agent. The work goes on. */

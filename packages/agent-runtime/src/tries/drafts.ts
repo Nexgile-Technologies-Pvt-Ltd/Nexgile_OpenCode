@@ -1,14 +1,14 @@
 /** Writes down what begins with the files of a draft: a release that nobody signed, the made-up people, and in the same transaction the case and its run. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
-import { TESTERS } from '../people/index.ts'
+import { type PlayedPerson, TESTERS } from '../people/index.ts'
 import { connectionsOf } from '../releases/index.ts'
 import { folderOf } from '../releases/releases.ts'
 import { addRelease, type AreaTx, findReleaseByDigest, putPerson, sha256, type Store } from '../store/index.ts'
 import { OrderFailed } from '../studio-link/orders.ts'
 
 /** Who answers what a try asks. */
-const TESTER_PEOPLE = TESTERS.map((id, index) => ({ id, name: `Tester ${index + 1}` }))
+const TESTER_PEOPLE = TESTERS.map((id, index) => ({ id, name: `Tester ${index + 1}`, email: null }))
 
 export interface Draft {
   pkg: AgentPackage
@@ -27,13 +27,13 @@ export interface DraftWrites {
 
 /** `work` gets the number of the release. When it finds that a budget is used up (`OverBudget`), nothing of the try stays. */
 export async function writeWithDraft(
-  { store, budgets }: DraftWrites, { areaId, runId, draft, people = [], at }: { areaId: string; runId: string; draft: Draft; /** Beside the testers. */ people?: ReadonlyArray<{ id: string; name: string }>; at: Date }, work: (tx: AreaTx, releaseId: string) => Promise<void>,
+  { store, budgets }: DraftWrites, { areaId, runId, draft, people = [], at }: { areaId: string; runId: string; draft: Draft; /** Beside the testers. */ people?: readonly PlayedPerson[]; at: Date }, work: (tx: AreaTx, releaseId: string) => Promise<void>,
 ): Promise<void> {
   const { pkg, archive, digest, version, format } = draft
   const there = await budgets?.ready(areaId)
   const sum = sha256(archive)
   await store.asAdministrator(async (tx) => {
-    for (const { id, name } of [...TESTER_PEOPLE, ...people]) await putPerson(tx, { id, issuer: 'nexgile', subject: id, email: null, name, at })
+    for (const { id, name, email } of [...TESTER_PEOPLE, ...people]) await putPerson(tx, { id, issuer: 'nexgile', subject: id, email, name, at })
   }, 'tries.testers')
   const known = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'tries.draft')
   const releaseId = known?.id ?? Bun.randomUUIDv7()

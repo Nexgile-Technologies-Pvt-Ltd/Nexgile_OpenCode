@@ -301,8 +301,8 @@ const Form = z.object({
   description: z.string().nullable(),
   /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
   input: z.record(z.string(), z.unknown()),
-  /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, its actions with a limit for each person, and its reads that answer a question with the rows that a person may see. Null: it needs nobody. */
-  needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
+  /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, its actions with a limit for each person, its reads that answer a question with the rows that a person may see, and (`named`) what tells its system who the person is. Null: it needs nobody. */
+  needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional(), named: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
   isInYourName: z.boolean(),
   /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */

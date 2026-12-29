@@ -5,9 +5,10 @@
  * field: text, whole number, decimal, true or false, day, moment, list, object. So there is no `number` (it loses digits), no `$ref`
  * and no `oneOf`. An object is always closed: a field that is not named is refused in an input and left out of an output.
  *
- * Five words are ours: `nullable`, `currency`, `currency_field`, `sent_as` and `database`. `jsonSchemaOf` in data-check.ts gives plain JSON Schema.
+ * Six words are ours: `nullable`, `currency`, `currency_field`, `sent_as`, `database`, and `from_person` in the input of an action. `jsonSchemaOf` in data-check.ts gives plain JSON Schema.
  */
 import { z } from 'zod'
+import type { RunPersonField } from '../expr/tree.ts'
 import { SQL_DATABASES, type SqlDatabase } from '../sql/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
@@ -49,6 +50,8 @@ export interface TextData extends DataBase {
   max_bytes?: number
   /** For SQL: whose words it has. */
   database?: SqlDatabase
+  /** Only for a field right in the input of an action: the Runtime writes this of the person for whom the run works into it, and nobody else can. */
+  from_person?: RunPersonField
 }
 
 export interface IntegerData extends DataBase {
@@ -144,6 +147,10 @@ export const ObjectDataSchema: z.ZodType<ObjectData> = z
     objectProblems(value, ctx)
   })
   .meta({ id: 'ObjectData' })
+
+/** An object whose fields can say more than a value of another place can. What lies deeper in them is as everywhere. */
+export const objectDataWith = (field: z.ZodType<DataSchema>): z.ZodType<ObjectData> =>
+  z.strictObject({ ...objectData, properties: z.record(FieldNameSchema, field).describe('The fields by name.') }).superRefine((value, ctx) => objectProblems(value, ctx))
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: (string | number)[] }): void }
 

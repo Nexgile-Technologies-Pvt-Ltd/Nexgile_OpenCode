@@ -75,7 +75,8 @@ function fieldsOf(shape: unknown): Name[] {
 }
 /** The fields of a business object. */
 const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)), shape: value }))
-const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input))
+/** What a step, a test or a person gives to it. A field that is the person (`from_person`) nobody gives. */
+const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input).filter(({ shape }) => part !== 'actions' || !isFields(shape) || shape.from_person === undefined))
 
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
 const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))

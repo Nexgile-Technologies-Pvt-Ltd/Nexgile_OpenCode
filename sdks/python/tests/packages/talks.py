@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from helpdesk import EMPLOYEE, HEAD, POLICY, book_large_refund, book_refund, find_rules, main, refunds, returns
+from helpdesk import EMPLOYEE, HEAD, POLICY, book_large_refund, book_refund, find_rules, main, refunds_with, returns
 
 from nexgile_adk import Steps, Value, agent, agent_package, data, form, money, policy, simulated_user, start, testing, wish, workflow
+
+# Its agent hears who writes to it.
+refunds = refunds_with(["name", "email"])
 
 letters = agent(
     "letters",
@@ -111,7 +114,7 @@ permit (
             title="to know whether an invoice is paid",
             wants='They want to know whether a customer has paid. They have it when the answer says "paid" or "open" for the invoice they mean.',
             knows=["The number of the invoice is INV-1."],
-            person=MIA,
+            person=testing.person("mia", roles=[EMPLOYEE], name="Mia Member", email="mia.member@example.test"),
             start=invoices(PAID, OPEN),
         ),
         wish(

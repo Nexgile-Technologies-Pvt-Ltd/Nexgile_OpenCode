@@ -98,8 +98,25 @@ export function Values({ value, fields, times, behind }: ValuesProps) {
 const WORDS = { nothing: 'runs.none', text: 'inbox.values.empty.text', list: 'inbox.values.empty.list', group: 'inbox.values.empty.group' } as const
 
 /** What stands in a row. `most`: so many characters of a text, and nothing to click, for a line that holds several of them. */
-export function One({ row: { name, value, empty, as }, times, most }: { row: Row; times: Times; most?: number }) {
+export function One({ row: { name, value, empty, as, person }, times, most }: { row: Row; times: Times; most?: number }) {
   const { t, language } = useTexts()
+  if (person !== undefined && typeof value === 'string')
+    return (
+      <span className="break-words">
+        <bdi className="font-medium">
+          <OutsideText text={person} />
+        </bdi>
+        {person !== value && (
+          <>
+            {' '}
+            <bdi>
+              (<OutsideText text={value} />)
+            </bdi>
+          </>
+        )}
+        {most === undefined && <span className="block text-secondary">{t('inbox.values.person')}</span>}
+      </span>
+    )
   if (value === null || value === '') return <span className="text-secondary">{t(WORDS[empty ?? (value === '' ? 'text' : 'nothing')])}</span>
   if (typeof value === 'boolean') return t(value ? 'runs.yes' : 'runs.no')
   if (typeof value === 'number') return new Intl.NumberFormat(language, { maximumFractionDigits: 20, useGrouping: false }).format(value)

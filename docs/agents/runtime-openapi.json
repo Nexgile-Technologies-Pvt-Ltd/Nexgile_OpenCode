@@ -98879,6 +98879,25 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "named": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -115463,6 +115482,15 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -115518,6 +115546,15 @@
                               "currencyField"
                             ],
                             "additionalProperties": false
+                          }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
                           }
                         }
                       },
@@ -132207,6 +132244,15 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -132262,6 +132308,15 @@
                               "currencyField"
                             ],
                             "additionalProperties": false
+                          }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
                           }
                         }
                       },
@@ -132332,6 +132387,15 @@
                                       "currencyField"
                                     ],
                                     "additionalProperties": false
+                                  }
+                                },
+                                "people": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string"
                                   }
                                 }
                               },
@@ -133023,6 +133087,15 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -133078,6 +133151,15 @@
                                   "currencyField"
                                 ],
                                 "additionalProperties": false
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
                               }
                             }
                           },
@@ -133148,6 +133230,15 @@
                                           "currencyField"
                                         ],
                                         "additionalProperties": false
+                                      }
+                                    },
+                                    "people": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
                                       }
                                     }
                                   },
@@ -134597,6 +134688,15 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -134718,6 +134818,15 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "people": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -134772,6 +134881,15 @@
                                     "currencyField"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "people": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
                                 }
                               }
                             },
@@ -137228,6 +137346,15 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -137349,6 +137476,15 @@
                                       ],
                                       "additionalProperties": false
                                     }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -137403,6 +137539,15 @@
                                         "currencyField"
                                       ],
                                       "additionalProperties": false
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -139658,6 +139803,15 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -139779,6 +139933,15 @@
                                       ],
                                       "additionalProperties": false
                                     }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -139833,6 +139996,15 @@
                                         "currencyField"
                                       ],
                                       "additionalProperties": false
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -142069,6 +142241,15 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -142190,6 +142371,15 @@
                                       ],
                                       "additionalProperties": false
                                     }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -142244,6 +142434,15 @@
                                         "currencyField"
                                       ],
                                       "additionalProperties": false
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -144494,6 +144693,15 @@
                                     "currencyField"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "people": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
                                 }
                               }
                             },
@@ -147879,6 +148087,15 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "people": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -148650,6 +148867,15 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -149410,6 +149636,15 @@
                                   "currencyField"
                                 ],
                                 "additionalProperties": false
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
                               }
                             }
                           },

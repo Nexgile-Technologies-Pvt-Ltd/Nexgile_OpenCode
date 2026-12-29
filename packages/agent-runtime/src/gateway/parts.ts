@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
@@ -42,6 +42,7 @@ export interface PersonFacts {
   /** Has an account and at least one role in the area now. */
   isHere: boolean
   roles: string[]
+  name: string
   /** Only when the sign-in service says that it is verified. */
   email: string | null
 }
@@ -59,6 +60,8 @@ export interface GatewayFacts {
   /** Null: there is no such run in this area. */
   run(areaId: string, runId: string): Promise<RunFacts | null>
   person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
+  talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
   accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
   /** Whether the settings of the area mark this connection of it as one for tests. */
@@ -67,8 +70,8 @@ export interface GatewayFacts {
   notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
-  /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`. */
-  documentReadsOf(scope: ActionRequest['scope'], ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentReads>
+  /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`, `namesPerson` as in `Observations.compare`. */
+  documentReadsOf(scope: ActionRequest['scope'], ids: readonly string[], seenBy: ActionRequest['seenBy'], namesPerson?: (tool: SeenThrough) => boolean): Promise<DocumentReads>
 }
 
 /** A read of documents on which an action rests (KDL-5). */
@@ -78,6 +81,8 @@ export interface DocumentRead {
   tool: ToolRef
   input: JsonObject
   forPerson: string | null
+  /** `Observation.worksFor` */
+  worksFor?: string
   pages: SeenPage[]
   /** The answer of an agent was held to what these pages say. */
   isDecided: boolean

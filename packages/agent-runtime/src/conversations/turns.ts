@@ -4,9 +4,10 @@ import {
 } from '../agent-step/index.ts'
 import type { Clock, Json, RunScope } from '../contracts/index.ts'
 import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
+import { personIn } from '../people/testers.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import {
-  addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getSummary, getTurn, type Kept, letEngineForget, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
+  addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getConversation, getSummary, getTurn, type Kept, letEngineForget, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
   type NewSummary, restsOfRun, sha256, type Store, StoreError, type SummaryRow, type TurnRow,
 } from '../store/index.ts'
 import { openIn, stateOfAct, statesNow, withStates } from './acts.ts'
@@ -40,6 +41,16 @@ const withBefore = ({ text, before = [] }: SaidText): string =>
 const heardLater = ({ files = [], ...said }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
   answer?.by === 'area' ? { text: LEFT_OUT } : { text: withBefore(said), ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
 
+/** The name of an account can be as long as somebody likes. */
+const LONGEST_NAME = 200
+/** The person of a conversation, as far as its agent may know them. Undefined: nothing of it is known. */
+async function writerIn(tx: AreaTx, knows: NonNullable<ChatHistory['knows']>, conversation: string): Promise<ChatBefore['writer']> {
+  const row = await getConversation(tx, conversation)
+  const person = row && (await personIn(tx, row.personId))
+  const is = Object.fromEntries(knows.flatMap((field) => { const value = person?.[field]?.trim(); return value ? [[field, field === 'name' ? [...value].slice(0, LONGEST_NAME).join('') : value]] : [] }))
+  return Object.keys(is).length === 0 ? undefined : is
+}
+
 type Heard = PastTurn & { row: TurnRow; end: HeardTurn['end'] }
 
 export interface StoredChatTurnsOptions {
@@ -59,7 +70,7 @@ export class StoredChatTurns implements ChatTurns {
     this.texts = new TalkTexts(options.store.objects)
   }
 
-  async before(scope: RunScope, { conversation, turn }: ChatTurn, { last, older: becomes }: ChatHistory): Promise<ChatBefore> {
+  async before(scope: RunScope, { conversation, turn }: ChatTurn, { last, older: becomes, knows }: ChatHistory): Promise<ChatBefore> {
     const { store, keys } = this.options
     const { areaId } = scope
     const isSummed = becomes === 'summary'
@@ -94,6 +105,7 @@ export class StoredChatTurns implements ChatTurns {
     const summed = isSummed ? older : []
     const open = summary ? await this.openActs(areaId, key, summary) : []
     return store.inArea(areaId, async (tx) => {
+      const writer = knows && (await writerIn(tx, knows, conversation))
       const rests: Array<readonly string[]> = summary ? [summary.rests] : []
       for (const { row, end } of [...summed, ...near]) {
         if (end === 'answered') rests.push(await restsOfRun(tx, row.runId))
@@ -104,6 +116,7 @@ export class StoredChatTurns implements ChatTurns {
       return {
         turns: near.map(({ number, end }) => ({ number, end })), isCut: false,
         observationIds: await listKeptObservations(tx, [...new Set(rests.flat())]),
+        ...(writer && { writer }),
         ...((summary || older.length > 0) && {
           older: {
             isForAll, summary: summary?.number ?? null, states: await statesNow(tx, open),
@@ -124,7 +137,8 @@ export class StoredChatTurns implements ChatTurns {
   async words(scope: RunScope, { conversation, turn }: ChatTurn, before: ChatBefore, { history: { model }, key: name }: { history: ChatHistory; key: string }): Promise<{ message: ChatMessage; files: InputFile[] } | null> {
     const { store, keys } = this.options
     const { areaId } = scope
-    const { turns, isCut, older } = before
+    const { turns, isCut, older, writer } = before
+    const from = writer && { from: writer }
     const { key, rows, summary } = await store.inArea(areaId, async (tx) => ({
       key: await readCaseKey(keys, tx, scope), rows: await listTurnsNumbered(tx, conversation, [...(older?.turns ?? []), ...turns, { number: turn }].map(({ number }) => number)),
       summary: older?.summary ? await getSummary(tx, conversation, older.summary) : null,
@@ -157,12 +171,12 @@ export class StoredChatTurns implements ChatTurns {
       // the newest first: there may be no room for all of them
       else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
       if (isNow) {
-        now = { text: withBefore(said), sentAt, history, sources: [] }
+        now = { text: withBefore(said), sentAt, ...from, history, sources: [] }
         continue
       }
       const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
       if (end === 'answered' && answer!.held) shown.push(answer!.held)
-      near.push([{ by: 'person', text, sentAt }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
+      near.push([{ by: 'person', text, sentAt, ...from }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
     }
     if (now === null) return null
     const rooms = roomFor(near.map(([one, other]) => [one.text, other.text]))

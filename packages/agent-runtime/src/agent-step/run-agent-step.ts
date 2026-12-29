@@ -302,8 +302,8 @@ class AgentStep {
     const seen = pictures.length > 0 && { pictures }
     const { folder = null } = parts
     if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
-    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files, folder }), ...seen }]
+    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone, from: one.from }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder }), ...seen }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -347,8 +347,8 @@ class AgentStep {
     if (chat) {
       const when = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
       const [first, last] = [chat.history.length, chat.sentAt]
-      for (const [at, one] of [...chat.history, { by: 'person' as const, text: chat.text, sentAt: last }].entries()) {
-        if (one.by === 'person') this.things.push(ofPerson(`${one.text}\n\n[Sent on ${when.format(new Date(one.sentAt))}]`, at === first ? '' : 'an earlier message'))
+      for (const [at, one] of [...chat.history, { by: 'person' as const, text: chat.text, sentAt: last, ...(chat.from && { from: chat.from }) }].entries()) {
+        if (one.by === 'person') this.things.push(ofPerson(`${one.text}${one.from ? `\n\n[Written by ${Object.values(one.from).join(', ')}]` : ''}\n\n[Sent on ${when.format(new Date(one.sentAt))}]`, at === first ? '' : 'an earlier message'))
       }
       if (older !== '') this.things.push({ kind: 'earlier', title: 'What was said before in this conversation, in short', tool: null, receipt: null, parts: partsOf(older) })
       for (const { passages, sources } of chat.shown ?? [])
@@ -896,7 +896,7 @@ class AgentStep {
       input,
       title: rule.title,
       gives: 'rule',
-      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
+      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, person: this.request.person ?? null, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
     }
   }
 

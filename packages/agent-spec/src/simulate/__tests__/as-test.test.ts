@@ -31,7 +31,7 @@ describe('a conversation as a test', () => {
   test('says the same messages again, with the same beginning, and asks what the round has asked', () => {
     const test = made(talk('is-it-paid'))
     expect(test).toEqual({
-      ...NAME, agent: 'refunds', person: { account: 'mia', roles: ['role:employee'] }, start: pkg.wishes['is-it-paid']!.start!, input: {}, talk: ['paid?', 'INV-1'],
+      ...NAME, agent: 'refunds', person: { account: 'mia', roles: ['role:employee'], name: 'Mia Member', email: 'mia.member@example.test' }, start: pkg.wishes['is-it-paid']!.start!, input: {}, talk: ['paid?', 'INV-1'],
       expect: { state: 'done', judge: ['Do they have it?'] },
     })
     expect(checked(test)).toEqual([])

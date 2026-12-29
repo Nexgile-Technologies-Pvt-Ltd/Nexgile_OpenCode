@@ -11,7 +11,7 @@ import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
 import type { StepSkill } from './skills.ts'
-import type { Draft, StepPart } from './types.ts'
+import type { Draft, MessageWriter, StepPart } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -176,13 +176,17 @@ function draftWords({ number, most, best }: Draft): string {
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
-export function chatMessage(text: string, { sentAt, timeZone, files = [], folder = null }: { sentAt: string; timeZone: string; files?: readonly SourceText[]; folder?: string | null }): string {
+export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
   for (const file of files) blocks.push(markAsData(file.source, file.text))
   if (folder) blocks.push(folder)
+  if (from) blocks.push(writerOf(from))
   const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
   return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
 }
+
+/** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
+export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))
 
 const hasValues = (values: Json): boolean => typeof values === 'object' && values !== null && Object.keys(values).length > 0
 const valuesOf = (id: string): string => `values for ${id}`

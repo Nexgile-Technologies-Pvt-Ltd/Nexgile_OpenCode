@@ -94,7 +94,8 @@ export class CardWriter {
     return rows.length === 0 ? this.say('nothing') : rows.map(({ name, value: one }) => (name === '' ? one : `${name}: ${one}`)).join(', ')
   }
 
-  private value({ value, empty, as }: Row): string {
+  private value({ value, empty, as, person }: Row): string {
+    if (person !== undefined && typeof value === 'string') return this.say('person_known', { person: this.text(person === value ? person : `${person}, ${value}`) })
     if (empty) return this.say(EMPTY[empty])
     if (value === null) return this.say('nothing')
     if (value === '') return this.say('empty_text')
@@ -103,9 +104,10 @@ export class CardWriter {
     if (as?.format === 'decimal') return as.currency === null ? this.text(decimalIn(this.language, value)) : this.money({ value, currency: as.currency })
     // the original stands beside it: it can have seconds, and it is what the system gets
     if (as?.format === 'date-time' && !Number.isNaN(Date.parse(value))) return `${this.moment(value)} (${written(value)})`
-    // somebody can have written the very words that stand here for nothing
+    // somebody can have written the very words that stand here for nothing, or behind the name of the person
     const words = (['nothing', 'empty_text', 'empty_list', 'empty_group'] as const).map((word) => this.say(word))
-    return words.includes(value.trim().toLowerCase()) ? `“${this.text(value)}”` : this.text(value)
+    const isLikeOurs = words.includes(value.trim().toLowerCase()) || value.trim().endsWith(this.say('person_known', { person: '' }).trim())
+    return isLikeOurs ? `“${this.text(value)}”` : this.text(value)
   }
 }
 

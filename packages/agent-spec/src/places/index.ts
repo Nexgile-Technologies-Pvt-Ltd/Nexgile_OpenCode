@@ -9,8 +9,8 @@
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
 import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
-import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
-import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
+import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, INSIDE_CALL, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
+import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
 import type { Agent } from '../schema/agents.ts'
@@ -21,6 +21,7 @@ import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
+import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
 import type { AgentPackage, PartName } from '../schema/package.ts'
 import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
@@ -72,10 +73,14 @@ export type Place = PlaceBase &
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
-    | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']>; mayLack?: true }
+    /** `byRuntime`: the fields of an action that are not in `into`, because the Runtime writes the person into them. */
+    | { form: 'value'; value: Json; into?: DataSchema; byRuntime?: PersonFields; kinds?: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** A text in XML: an element that is one reference takes every value, and is left out without one. */
     | { form: 'xml'; text: string }
   )
+
+type PersonFields = ReturnType<typeof personFieldsOf>
+const saidByRuntime = (field: string, of: RunPersonField): string => `The Runtime writes "${field}" by itself: it is the ${of === 'email' ? 'email address' : of} of the person for whom the run works ("from_person").`
 
 const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
@@ -162,12 +167,13 @@ class WorkflowPlaces {
 
   head(): void {
     const { case: { key }, triggers, kept = {} } = this.workflow
-    const types = { input: this.input }
+    // all of this is made before the run is there
+    const types: ExprTypes = { input: this.input, hasRunPerson: false }
     this.places.push({ form: 'expression', path: ['case', 'key'], text: key, types, result: ONE_VALUE })
     for (const [name, one] of Object.entries(kept)) if (one.key !== undefined) this.places.push({ form: 'expression', path: ['kept', name, 'key'], text: one.key, types, result: ONE_VALUE })
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })
-      if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: {}, into: this.workflow.input })
+      if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: { hasRunPerson: false }, into: this.workflow.input })
       if (trigger.kind === 'app') this.appStart(trigger, index)
     })
   }
@@ -236,8 +242,8 @@ class WorkflowPlaces {
     condition(step.when, ['when'], this.types(outside))
     const around = this.when(step.when, 'whenTrue', outside)
     const types = this.types(around)
-    const input = (value: Readonly<Record<string, Json>> | undefined, into: ObjectData | undefined) => {
-      if (value !== undefined || into?.required?.length) this.places.push({ form: 'value', path: [...path, 'with'], value: value ?? {}, types, ...(into && { into }) })
+    const input = (value: Readonly<Record<string, Json>> | undefined, into: ObjectData | undefined, byRuntime?: PersonFields) => {
+      if (value !== undefined || into?.required?.length) this.places.push({ form: 'value', path: [...path, 'with'], value: value ?? {}, types, ...(into && { into }), ...(byRuntime?.length && { byRuntime }) })
     }
     if (step.kind !== 'end' && typeof step.on_failure === 'object') this.list(step.on_failure.steps, [...path, 'on_failure', 'steps'], around)
 
@@ -262,7 +268,7 @@ class WorkflowPlaces {
       }
       case 'action': {
         const action = own(this.known.actions, step.action)
-        input(step.with, action?.input)
+        input(step.with, action && withoutPerson(action.input), action && personFieldsOf(action.input))
         this.outputs.set(step.id, action?.output ? fieldOfData(action.output, true) : surely(UNKNOWN))
         return
       }
@@ -603,9 +609,11 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const input = typeOfData(action.input)
   const types: ExprTypes = { input }
   const read = own(known.reads, check.read)
-  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types, result: ONE_VALUE }))
+  // without the person that it names, an action is refused before its key and its limit are looked at (`personNeededBy`)
+  const needed: ExprTypes = { input, hasRunPerson: true }
+  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: ONE_VALUE }))
   limitsOf(action).forEach((limit, index) => {
-    if ('sum_of' in limit) places.push({ form: 'expression', path: Array.isArray(action.limit) ? ['limit', index, 'sum_of'] : ['limit', 'sum_of'], text: limit.sum_of, types, result: AMOUNT, currency: limit.currency })
+    if ('sum_of' in limit) places.push({ form: 'expression', path: Array.isArray(action.limit) ? ['limit', index, 'sum_of'] : ['limit', 'sum_of'], text: limit.sum_of, types: needed, result: AMOUNT, currency: limit.currency })
   })
   if (approval.when !== 'always' && approval.when !== 'never') places.push({ form: 'expression', path: ['approval', 'when'], text: approval.when, types, result: CONDITION })
   if (needsApproval(approval)) places.push(...placesOfMail(approval, ['approval'], types))
@@ -613,7 +621,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const seen: ExprTypes = { input, ...asOutput(outputOf(read)) }
   places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: seen, result: CONDITION })
   if (check.times !== undefined) places.push({ form: 'expression', path: ['check', 'times'], text: check.times, types: seen, result: HOW_OFTEN })
-  const inCall = { ...types, hasNoRun: true }
+  const inCall: ExprTypes = { ...types, ...INSIDE_CALL }
   if ('method' in call) places.push(...placesOfHttp(call, inCall, action.output))
   if ('change' in call) {
     if (call.record !== undefined) places.push({ form: 'template', path: ['call', 'record'], text: call.record, types: inCall, result: ONE_VALUE })
@@ -669,7 +677,7 @@ export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => (
 
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
-  const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
+  const types: ExprTypes = { input: typeOfData(read.input), ...INSIDE_CALL }
   if (isFileCall(call)) return placesOfFileCall(call, types, ONE_VALUE)
   if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
@@ -706,10 +714,13 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
     }
     case 'agent': return { schema: own(known.agents, id)?.input, output: typeOf(own(known.agents, id)?.output) }
     // it is tested with a wrong input too, and then the step has to refuse it
-    case 'rule':
+    case 'rule': {
+      const rule = own(known.rules, id)
+      return { schema: rule && withoutLimits(rule.input), output: typeOf(rule?.output) }
+    }
     case 'action': {
-      const entry = kind === 'rule' ? own(known.rules, id) : own(known.actions, id)
-      return { schema: entry && withoutLimits(entry.input), output: typeOf(entry?.output) }
+      const action = own(known.actions, id)
+      return { schema: action && withoutLimits(withoutPerson(action.input)), output: typeOf(action?.output) }
     }
   }
 }
@@ -758,9 +769,10 @@ export function filesOfTest(test: PackageTest, known: Known): Array<{ path: Plac
 export function placesOfTest(test: PackageTest, known: Known): Place[] {
   const { schema, output } = sidesOfTest(test, known)
   const input = schema ? typeOfData(schema) : UNKNOWN
+  const tested = test.action === undefined ? undefined : own(known.actions, test.action)
   return [
     // the Runtime puts the number of the file there, and that is a text. What is wrong with the file itself, the check says (`filesOfTest`)
-    ...filledIn({ schema }, test, known).map(({ path, value, into }): Place => ({ form: 'value', path, value: withFilesAs(into, value, (file) => (typeof file === 'string' ? file : '')), types: {}, into })),
+    ...filledIn({ schema }, test, known).map(({ path, value, into }): Place => ({ form: 'value', path, value: withFilesAs(into, value, (file) => (typeof file === 'string' ? file : '')), types: {}, into, ...(tested && path[0] === 'input' && { byRuntime: personFieldsOf(tested.input) }) })),
     ...(test.expect.systems ?? []).flatMap((system, index): Place[] => {
       const read = own(known.reads, system.read)
       const path = ['expect', 'systems', index]
@@ -879,7 +891,11 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {
-      const { errors, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into)
+      const { errors: wrong, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into)
+      const errors = wrong.map((problem) => {
+        const [, of] = (problem.code === 'unknown_field' && problem.path.length === 1 && place.byRuntime?.find(([name]) => name === problem.path[0])) || []
+        return of === undefined ? problem : { ...problem, message: saidByRuntime(String(problem.path[0]), of) }
+      })
       const warnings = place.mayLack ? all.filter(({ code, path }) => code !== 'may_be_missing' || path.length > 0) : all
       const below = (problems: typeof errors) => problems.map((problem) => ({ ...problem, path: [...place.path, ...problem.path] }))
       return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value, type } : null }

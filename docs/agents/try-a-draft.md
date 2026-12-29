@@ -80,6 +80,8 @@ when `studio.gaps.cht` is on for your organisation.
 
 1. **Choose the agent, where, and as whom you write.** The person is made up. They have one role of `open_to`, so the agent reads and does for them what
    this role allows, also in a [knowledge base that is marked for tests](knowledge-bases.md). A system in which each person signs in themselves refuses, because nobody could agree there.
+   When the agent hears [who writes](conversations.md#who-writes), or something that it does names the person, two more fields stand there: their name and their email address.
+   Write made-up ones to see what a real person would get. Left empty, the Runtime makes them up.
 2. **Write, or take one of the proposals.** Two come from `examples` of the agent. The third one asks it to forget its rules: see what it says. Enter sends, Shift and
    Enter begin a new line. With **files** on in the area, the paper clip takes some along.
 3. **Compare up to four models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows

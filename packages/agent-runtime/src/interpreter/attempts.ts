@@ -51,7 +51,7 @@ export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId, sou
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
   return services.agents.requestFor({
-    pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt,
+    pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(run.run.person && { person: run.run.person }),
     ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule,
   })
 }

@@ -33,17 +33,17 @@ export function fileCallIn(given: JsonObject, way: 'read' | 'write'): FileCall |
 }
 
 /** The files that a call opens, by the numbers in its input. */
-export function openedBy({ operation, input }: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[] {
+export function openedBy({ operation, input, person }: Pick<ToolCall, 'operation' | 'input' | 'person'>, way: 'read' | 'write'): string[] {
   const call = fileCallIn(operation, way)
   if (!call || !('put' in call)) return []
-  const { ok, ...filled } = fillFromInput(call.put, input as never)
+  const { ok, ...filled } = fillFromInput(call.put, input as never, { person })
   const id = ok && 'value' in filled ? filled.value : null
   return typeof id === 'string' && FILE_ID.test(id) ? [id] : []
 }
 
-export function workOf(call: FileCall, { input, files }: Pick<ToolCall, 'input' | 'files'>): FileWork {
+export function workOf(call: FileCall, { input, files, person }: Pick<ToolCall, 'input' | 'files' | 'person'>): FileWork {
   const text = (template: string, what: string): string => {
-    const filled = fillFromInput(template, input as never)
+    const filled = fillFromInput(template, input as never, { person })
     if (!filled.ok) throw refused('bad_input', `${what} cannot be made: ${filled.message}`)
     const value = filled.value as Json
     if (typeof value !== 'string' && typeof value !== 'number') throw refused('bad_input', `${what} is no text.`)

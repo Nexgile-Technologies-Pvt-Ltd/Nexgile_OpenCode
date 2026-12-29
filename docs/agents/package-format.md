@@ -303,6 +303,7 @@ timeout: 5m
 | `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
 | `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
+| `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes: [name, email]. It stands as data of the case beside their message, from the list of people of this Runtime. Without it, the model does not hear who writes. Its actions can use the person in both cases: "from_person" in a field of an action. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
@@ -1442,7 +1443,7 @@ valid: { from: 2027-01-01, until: null }
 | `object` | yes | text | The business object that this action changes. |
 | `connection` | yes | text | A name in connections.yaml. |
 | `call` | yes | [call](#calls) | How the system is called. |
-| `input` | yes | [shape](#shapes-of-data) of the type `object` | What the action needs. A field that is not named here is refused. |
+| `input` | yes | [shape](#shapes-of-data) of the type `object`, in which a text can be [the person](#the-person-in-an-action) | What the action needs. A field that is not named here is refused. |
 | `output` |  | [shape](#shapes-of-data) of the type `object` | What the system answers. Fields that are not named here are left out. |
 | `effect` | yes | `reversible`, `compensated`, `final` | "reversible": another action takes it back. "compensated": another action makes up for it. "final": neither. |
 | `undo` | yes | text or `null` | The action that takes this one back, or null for "final". |
@@ -1456,6 +1457,33 @@ valid: { from: 2027-01-01, until: null }
 | `depends_on` |  | list: text | The fields that must be the same as when they were read. Without it, all fields of the object. |
 
 <!-- end -->
+
+#### The person in an action
+
+The Runtime knows for whom a run works: the person who writes in a conversation, or who starts a workflow in their own name. Two ways lead from there
+into a business system. In both, the Runtime takes the person from its own list of people, and no message, file or document can change it.
+
+`from_person` makes a field of the input the person. The model does not see the field and cannot fill it in, a step of a workflow does not give
+it, and whoever approves the action sees it with the name of the person:
+
+```yaml
+# the input of an action
+type: object
+properties:
+  item: { type: string, maxLength: 200 }
+  requested_by: { type: string, title: Ordered for, from_person: email }
+required: [item, requested_by]
+```
+
+`${run.person.email}`, `${run.person.name}` and `${run.person.id}` stand in the `call` of a read or an action, where the input does not need the
+field: `body: { item: "${input.item}", requester: "${run.person.email}" }`.
+
+A run without a person is one that the clock, an event or a program has started. There, a call that says something of the person is refused before
+anything leaves (`no_person`), and so is an action with a required `from_person`. The same holds for a person whose email address or name the list of
+people does not have (`person_unknown`). A field that is not required is left out. The check of the package warns
+(`START_WITHOUT_PERSON`) when a workflow with such a start comes to one of them. A system never gets an empty name or the word "null".
+
+With `from_person: email` the field can also say `format: email`. Other formats and a list of choices do not go with it.
 
 #### Limits
 
@@ -2299,6 +2327,8 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
+| `person.name` |  | text | What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account. |
+| `person.email` |  | text | Their email address, where the package says something of the person. Without it, the account. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too. |
 | `memory` |  | list: fields | What agents remember when the test begins. Without it, they remember nothing. |
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
@@ -2693,6 +2723,8 @@ and `input` gives the others.
 | `person` |  | fields | In whose name they write. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles. Without them, a role with which people may talk with this agent. |
+| `person.name` |  | text | What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account. |
+| `person.email` |  | text | Their email address, where the package says something of the person. Without it, the account. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection, as in a test. |
 | `input` |  | by name: any value | The other fields with which the workflow begins, beside the letter. |
 

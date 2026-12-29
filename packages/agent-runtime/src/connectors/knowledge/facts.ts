@@ -5,17 +5,17 @@
  * An agent takes the notes for our own words, so no name of a thing, no title of a kind and no word of a document stands in them.
  */
 import { AskFactsReadCallSchema, type DataSchema } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, ToolCall } from '../../contracts/index.ts'
 import type { NotDrafted } from '../../knowledge-bases/drafts.ts'
 import type { CannotSay, FactAnswer, FactOnTheWay } from '../../knowledge-facts/ask.ts'
 import { PATH_LIMITS } from '../../knowledge-facts/path.ts'
 import type { AboutRow } from '../from-index.ts'
 import { questionOf } from '../search.ts'
 
-export function factsAsked(operation: JsonObject, input: JsonObject): { question: string; limit: number } {
-  const parsed = AskFactsReadCallSchema.safeParse(operation)
+export function factsAsked(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): { question: string; limit: number } {
+  const parsed = AskFactsReadCallSchema.safeParse(call.operation)
   if (!parsed.success) throw new TypeError(`The operation asks no facts: ${parsed.error.issues[0]!.path.join('.')} ${parsed.error.issues[0]!.message}`)
-  return { question: questionOf(parsed.data.ask_facts, input).trim(), limit: parsed.data.limit }
+  return { question: questionOf(parsed.data.ask_facts, call).trim(), limit: parsed.data.limit }
 }
 
 const TRY_DOCUMENTS = 'When there is a search in the documents, use it: a document can say something that nobody has written down as a fact. When nothing is found, say that you do not know.'

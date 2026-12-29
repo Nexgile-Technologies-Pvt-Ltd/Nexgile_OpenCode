@@ -192,6 +192,22 @@ def file(
     return _shape("string", optional, title, description, nullable, format="file", max_bytes=max_bytes, types=types)
 
 
+def from_person(
+    of: Literal["email", "name", "id"],
+    *,
+    max: int | None = None,
+    optional: bool = False,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """Only in the input of an action: the person for whom the run works, such as ``data.from_person("email", title="For")``.
+
+    The Runtime writes the field from its own list of people. The model does not see it, no step gives it, and nothing that anybody writes can
+    change it. A run that works for nobody cannot do the action, unless the field is ``optional``.
+    """
+    return _shape("string", optional, title, description, None, from_person=of, maxLength=max)
+
+
 def list(
     of: Shape,
     *,

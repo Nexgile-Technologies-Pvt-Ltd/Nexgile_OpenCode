@@ -84,7 +84,7 @@ export class TryTalks {
     if (!chat.as.roles.some((role) => openTo.includes(role))) throw refuse(`The agent "${agent.id}" talks with ${openTo.map((role) => `"${role}"`).join(', ')} only, and nobody of them writes here.`)
     const wrong = wrongText(chat.text, chat.files?.length ?? 0)
     if (wrong) throw refuse(wrong.message)
-    const person = { id: playedPerson(chat.as.roles), name: `Somebody with the role ${chat.as.roles.join(', ')}` }
+    const person = playedPerson(chat.as.roles, chat.as)
     const before = chat.after === undefined ? null : await this.before(areaId, chat.after, { package: pkg.manifest.name, agent: agent.id, person: person.id })
     const caseId = before?.row.caseId ?? Bun.randomUUIDv7()
 

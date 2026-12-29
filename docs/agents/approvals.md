@@ -69,6 +69,8 @@ When two people answer at the same moment, the first answer counts, and the seco
 
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
+A field that [names the person](package-format.md#the-person-in-an-action) for whom the run works stands there with their name and "from the list of people": neither the agent nor a text has written it.
+
 ## Questions
 
 A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.

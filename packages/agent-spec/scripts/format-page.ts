@@ -28,6 +28,7 @@ const metaOf = (schema: Schema) => ({ ...z.globalRegistry.get(schema), id: idOf(
 const SECTIONS: Record<string, string> = {
   Data: '[shape](#shapes-of-data)',
   ObjectData: '[shape](#shapes-of-data) of the type `object`',
+  ActionInput: '[shape](#shapes-of-data) of the type `object`, in which a text can be [the person](#the-person-in-an-action)',
   Step: '[step](#the-kinds-of-steps)',
   Source: '[source](#what-every-entry-says)',
   Validity: '[days](#what-every-entry-says)',

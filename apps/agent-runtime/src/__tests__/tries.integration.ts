@@ -247,6 +247,29 @@ describe('one run of a draft', () => {
     expect(refundsOf(business, invoiceId)).toEqual([])
   }, 60_000)
 
+  test('an action that says for whom it is works for somebody made up who may start it by hand, and one that only the clock starts for nobody (FIN-7)', async () => {
+    const asks = (files: Map<string, string>) => {
+      replaced('ontology/actions/book-refund.yaml', '  required: [invoiceId, amount, reason]', '    askedBy: { type: string, from_person: email }\n  required: [invoiceId, amount, reason, askedBy]')(files)
+      // as in the area, whoever starts it has to be somebody who may do it
+      files.set('policies/people.cedar', 'permit (principal in Role::"operator", action in [Action::"get-invoice", Action::"book-refund"], resource);\n')
+    }
+    const invoiceId = await newInvoice(business)
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(asks))
+    await comesTo(id, 'it asks', () => asksOf(id, 'book') > 0)
+    expect(openAsk(id, 'book').about).toMatchObject({ action: 'book-refund', input: { value: { invoiceId, askedBy: 'somebody@example.test' } } })
+    studio.say(id, { do: 'decide', ask: openAsk(id, 'book').id, answer: 'yes', reason: null })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+
+    const other = await newInvoice(business)
+    const alone = order({ start: { workflow: 'short' }, input: { invoiceId: other, amount: '900.00' } }, draft((files) => {
+      asks(files)
+      files.set('workflows/short.yaml', files.get('workflows/short.yaml')!.replace(/^triggers: .*$/m, 'triggers: [{ id: by-program, kind: api }]'))
+    }))
+    expect(await resultOf(alone)).toMatchObject({ state: 'failed', problem: { code: 'no_person', message: expect.stringContaining('this run works for nobody'), step: 'book' } })
+    expect(refundsOf(business, other)).toEqual([])
+  }, 60_000)
+
   test('two people have to say yes: the person says it twice', async () => {
     const invoiceId = await newInvoice(business)
     const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(replaced('ontology/actions/book-refund.yaml', 'by: role:finance-lead,', 'by: role:finance-lead, people: 2,')))

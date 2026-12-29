@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Literal
+
 from nexgile_adk import (
     Action,
+    Agent,
     action,
     agent,
     agent_package,
@@ -98,39 +102,46 @@ book_large_refund = refund(
     approval.needed(by=LEAD, deadline="48h", stand_in=HEAD), "A larger refund needs the yes of the finance lead.",
 )  # fmt: skip
 
-refunds = agent(
-    "refunds",
-    description="Answers questions about invoices and returns, and books refunds.",
-    role="You work at the help desk of the finance team of a shop. You are friendly and exact.",
-    instructions="""\
+
+def refunds_with(knows: Sequence[Literal["name", "email"]] | None = None) -> Agent:
+    """``knows``: what the agent hears of the person beside their words."""
+    return agent(
+        "refunds",
+        description="Answers questions about invoices and returns, and books refunds.",
+        role="You work at the help desk of the finance team of a shop. You are friendly and exact.",
+        instructions="""\
 Help the person with questions about invoices, returns and refunds. Look things up before you answer: invoices with
 read:get-invoice, the rules for returns with read:find-rules. Say where each fact stands.
 
 When somebody wants a refund, look at the invoice first. A refund of at most 500 euros is action:book-refund, a larger
 one action:book-large-refund. Never promise a refund that is not booked.
 """,
-    model=main,
-    mode="act",
-    tools=[get_invoice, find_rules, book_refund, book_large_refund],
-    knows=[invoice],
-    output={"answer": data.text(max=5000)},
-    chat=chat(
-        open_to=[EMPLOYEE],
-        time_zone="Europe/Berlin",
-        keep="30d",
-        max_turns=100,
-        budget=money("2.00", "EUR"),
-        budget_tokens=400_000,
-        history=history(last=8, older="summary", model=main),
-        examples=[
-            "Has the invoice inv-1001 been paid?",
-            "A customer sends something back. What are the rules?",
-            "Please refund 24.80 EUR for the invoice inv-1001.",
-        ],
-    ),
-    budget=money("0.20", "EUR"),
-    max_model_calls=12,
-)
+        model=main,
+        mode="act",
+        tools=[get_invoice, find_rules, book_refund, book_large_refund],
+        knows=[invoice],
+        output={"answer": data.text(max=5000)},
+        chat=chat(
+            open_to=[EMPLOYEE],
+            time_zone="Europe/Berlin",
+            keep="30d",
+            max_turns=100,
+            budget=money("2.00", "EUR"),
+            budget_tokens=400_000,
+            history=history(last=8, older="summary", model=main),
+            knows=knows,
+            examples=[
+                "Has the invoice inv-1001 been paid?",
+                "A customer sends something back. What are the rules?",
+                "Please refund 24.80 EUR for the invoice inv-1001.",
+            ],
+        ),
+        budget=money("0.20", "EUR"),
+        max_model_calls=12,
+    )
+
+
+refunds = refunds_with()
 
 
 def invoices(number: str, amount: str) -> dict[str, dict[str, list[dict[str, str]]]]:

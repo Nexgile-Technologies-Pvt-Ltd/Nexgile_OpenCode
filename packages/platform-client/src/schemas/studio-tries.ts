@@ -44,6 +44,9 @@ export const STUDIO_TRY_LIMITS = {
   chatFiles: 10,
   /** Roles of the person who is played. */
   chatRoles: 20,
+  /** Characters of what they are called, and of their address. */
+  personName: 200,
+  personEmail: 254,
   /** Conversations in one part of the list, and characters of the first message that it shows. */
   chats: 30,
   chatTitle: 200,
@@ -135,8 +138,15 @@ export type StudioTryMessageFile = z.infer<typeof StudioTryMessageFile>
 export const StudioTryMessage = z.strictObject({
   text: ChatText,
   files: z.array(StudioTryMessageFile).max(L.chatFiles).optional(),
-  /** Begins a conversation: the roles of the made-up person who writes. One of them stands in `open_to` of the agent. */
-  as: z.strictObject({ roles: z.array(Name).min(1).max(L.chatRoles) }).optional(),
+  /**
+   * Begins a conversation: the roles of the made-up person who writes. One of them stands in `open_to` of the agent. `name` and `email`: what they are
+   * called and their address, for an agent that hears it or does something with it. Without them, the Runtime makes them up.
+   */
+  as: z.strictObject({
+    roles: z.array(Name).min(1).max(L.chatRoles),
+    name: z.string().trim().min(1).max(L.personName).optional(),
+    email: z.string().trim().max(L.personEmail).regex(/^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/, 'has to be an address such as mia.member@example.test').optional(),
+  }).optional(),
   /** Goes on with one: the `group` of its last message. 409 `chat_went_on` when somebody wrote in it since. */
   after: Id.optional(),
 }).refine(({ as, after }) => (as === undefined) !== (after === undefined), 'needs either "as", to begin a conversation, or "after", to go on with one')
@@ -225,7 +235,7 @@ export const StudioTryChat = z.strictObject({
   area: z.string(),
   /** Those that answered at least one message, in the order in which they were asked first. */
   models: z.array(z.string().nullable()).min(1),
-  as: z.strictObject({ roles: z.array(z.string()) }),
+  as: z.strictObject({ roles: z.array(z.string()), name: z.string().optional(), email: z.string().optional() }),
   /** The oldest first. The first ones can be missing: each is deleted after 30 days. */
   turns: z.array(z.strictObject({
     /** The id for `after`. */

@@ -22,6 +22,8 @@ describe('a condition in words', () => {
     ['${input.a} == 1 and (${input.b} == 2 or ${input.c} != 3)', '“a” from the start is 1 and (“b” from the start is 2 or “c” from the start is not 3)'],
     ['${input.name} == "R&D <b>"', '“name” from the start is “R&D <b>”'],
     ['one_of(${input.country}, "DE", "AT", "CH")', '“country” from the start is one of “DE”, “AT”, or “CH”'],
+    ['ends_with(${run.person.email}, "@example.test")', 'the email address of the person for whom the run works ends with “@example.test”'],
+    ['is_missing(${run.person.name}) or ${run.person.id} == ${input.id}', 'the name of the person for whom the run works is missing or the number of the person for whom the run works is “id” from the start'],
     ['is_missing(${input.note})', '“note” from the start is missing'],
     ['not contains(lower(${input.text}), "refund")', 'not (“text” from the start contains “refund”)'],
     ['days_between(${steps.invoice.output.date}, today()) < 30', 'the days from “date” of “Look at the invoice” to today is less than 30'],

@@ -125,3 +125,16 @@ test('a text of nothing but signs that nobody sees is drawn at once', () => {
   expect(text).toContain('U+200B')
   expect(performance.now() - began).toBeLessThan(2000)
 })
+
+test('a field that the Runtime has written in shows the name of the person and where it comes from (FIN-7)', () => {
+  const times = timesIn('en', 'Asia/Tokyo', '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z')
+  const shown = (value: unknown, people?: Fields['people']) => renderToStaticMarkup(
+    <ConsoleProvider console={consoles.en!}>
+      <Values value={value} fields={{ titles: { askedBy: 'For' }, forms: {}, people }} times={times} />
+    </ConsoleProvider>,
+  ).replace(/<[^>]*>/g, '')
+  const from = 'From the list of people. Neither the agent nor a text has written it.'
+  expect(shown({ askedBy: 'mia@acme.test' }, { askedBy: 'Mia Member' })).toBe(`ForMia Member (mia@acme.test)${from}`)
+  expect(shown({ askedBy: 'Mia Member' }, { askedBy: 'Mia Member' })).toBe(`ForMia Member${from}`)
+  expect(shown({ askedBy: 'mia@acme.test' })).toBe('Formia@acme.test')
+})

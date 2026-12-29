@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readOut } from '@nexgile/agent-spec/answer-text'
+import { talkNamesPerson } from '@nexgile/agent-spec/changes'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -44,8 +45,9 @@ import { ASIDE_CARD, EXAMPLES_SHOWN, ExamplesCard } from './ExamplesCard'
 import { MakeChatTest } from './MakeChatTest'
 import { MarkDeskContext, useMarks } from './mark-desk'
 import { newestRating } from './rating'
+import { ADDRESS_FIELD, PlayedFields } from './Played'
 import { Choice, Compare, TwoWays } from './Setup'
-import { answerIn, isBusy, isOpenTry, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
+import { answerIn, asPlayed, isBusy, isNoAddress, isOpenTry, type PlayedAs, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
 import { TestsCard } from './TestsCard'
 import { Instructions, ToldDialog } from './Told'
 import { WasItRight } from './WasItRight'
@@ -77,9 +79,9 @@ export interface ChatPageProps {
 }
 
 /** With what a conversation begins. What is missing is the first one that there is. */
-interface Wish { agent?: string; place?: string; role?: string; models?: readonly (string | null)[] }
+interface Wish extends PlayedAs { agent?: string; place?: string; role?: string; models?: readonly (string | null)[] }
 interface Written { text: string; files: readonly GivenFile[]; wish: Wish }
-const isWish = (kept: unknown): kept is Wish => isGroup(kept) && ['agent', 'place', 'role'].every((name) => kept[name] === undefined || isText(kept[name])) && (kept.models === undefined || (Array.isArray(kept.models) && kept.models.every((one) => one === null || isText(one))))
+const isWish = (kept: unknown): kept is Wish => isGroup(kept) && ['agent', 'place', 'role', 'name', 'email'].every((name) => kept[name] === undefined || isText(kept[name])) && (kept.models === undefined || (Array.isArray(kept.models) && kept.models.every((one) => one === null || isText(one))))
 const isWritten = (kept: unknown): kept is Written => isGroup(kept) && isText(kept.text) && Array.isArray(kept.files) && kept.files.every(isGiven) && isWish(kept.wish)
 const NOTHING: Written = { text: '', files: [], wish: {} }
 
@@ -166,7 +168,9 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const area = isNew ? (places.find((one) => placeKey(one) === wish.place) ?? places[0] ?? null) : (places.find((one) => chat && one.runtimeId === chat.runtime.id && one.area === chat.area) ?? null)
   const before = useMemo(() => (talker ? toldByPackage(model, talker) : ''), [model, talker])
   const roles = talker ? rolesFor(talker) : []
-  const role = isNew ? (roles.find((one) => one === wish.role) ?? roles[0] ?? '') : (chat?.roles[0] ?? '')
+  const role = isNew ? (roles.find((one) => one === wish.role) ?? roles[0] ?? '') : (chat?.as.roles[0] ?? '')
+  const isNamed = useMemo(() => talker !== null && talkNamesPerson(model, talker.id), [model, talker])
+  const played = isNew ? (isNamed ? asPlayed(wish) : {}) : asPlayed(chat?.as ?? {})
   const known = (wish.models ?? []).filter((one) => one === null || area?.models.some((other) => other.role === one)).slice(0, most)
   // a role that somebody has just given comes with the next message of the Runtime
   const notKnown = takesModels && isNew && area && placeKey(area) === wish.place ? (wish.models ?? []).filter((one) => one !== null && !area.models.some(({ role: other }) => other === one)) : []
@@ -212,9 +216,10 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
     const at = isNew ? (area && { runtimeId: area.runtimeId, area: area.area }) : chat && { runtimeId: chat.runtime.id, area: chat.area }
     const agent = isNew ? talker?.id : chat?.agent
     if (!at || agent === undefined || sending) return
+    if (isNew && isNamed && isNoAddress(wish)) return document.getElementById(ADDRESS_FIELD)?.focus()
     const body: StudioNewTry = {
       ...at, version, start: { kind: 'agent', id: agent }, models: [...to],
-      chat: { text: message.text, ...(message.files.length > 0 && { files: [...message.files] }), ...(last ? { after: last.group } : { as: { roles: [role] } }) },
+      chat: { text: message.text, ...(message.files.length > 0 && { files: [...message.files] }), ...(last ? { after: last.group } : { as: { roles: [role], ...played } }) },
     }
     const now = press()
     setSending({ ...message, models: to, of: chatId })
@@ -223,7 +228,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
     try {
       const { tries } = await once(body, (idempotencyKey) => client.call('studio.tries.start', { params, body }, { idempotencyKey }))
       const id = tries[0]!.chat!.id
-      storeOf(id).sent(tries, { ...message, roles: chat?.roles ?? [role], version })
+      storeOf(id).sent(tries, { ...message, as: chat?.as ?? { roles: [role], ...played }, version })
       if (isOfBox) write({ text: '', files: [] })
       if (isNew && isStillThere()) navigateShell(hrefOf({ chat: id }))
     } catch (caught) {
@@ -255,7 +260,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const choose = (next: Wish) => {
     setRefused(null)
     if (isNew) return write({ wish: { ...wish, ...next } })
-    write({ text, files, wish: { agent: chat?.agent, ...(area && { place: placeKey(area) }), role, models, ...next } }, NEW_CHAT)
+    write({ text, files, wish: { agent: chat?.agent, ...(area && { place: placeKey(area) }), role, models, ...played, ...next } }, NEW_CHAT)
     setCameFrom(chatId)
     navigateShell(hrefOf({ chat: NEW_CHAT }))
   }
@@ -393,6 +398,8 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
             {mayTalk && isNew ? <Choice label={t('studio.try.chat.who.title')} name="role" value={role} options={roles.map((one) => [one, t('studio.try.chat.who.one', { role: one })])} disabled={locked} onChange={(next) => choose({ role: next })} />
               : mayTalk && roles.length > 1 ? <Choice label={t('studio.try.chat.who.title')} name="role" value={role} options={[...new Set([...roles, role])].map((one) => [one, t('studio.try.chat.who.one', { role: one })])} disabled={locked} onChange={(next) => choose({ role: next })} />
               : <p dir="auto" className="wrap-anywhere" data-chat-only="role">{t('studio.try.chat.who.one', { role })}</p>}
+            {isNew ? isNamed && mayTalk && <PlayedFields played={{ name: wish.name, email: wish.email }} disabled={locked} onChange={choose} />
+              : (played.name || played.email) && <p dir="auto" className="wrap-anywhere" data-chat-only="played">{[played.name, played.email].filter(Boolean).join(', ')}</p>}
             <p className="text-label-sm text-secondary">{t('studio.try.chat.who.about')}</p>
           </section>
           {mayTalk && talkers.length > 1 && (

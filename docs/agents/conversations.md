@@ -26,6 +26,7 @@ chat:
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
 | `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
+| `knows` | What the agent hears of the person beside their words: their `name`, their `email`, or both. Without it, the model does not hear who writes. See [Who writes](#who-writes) |
 | `examples` | Up to three questions with which people can begin, of 200 characters at most. The [page for employees](work.md) shows them beside the name and the `description` of the agent. A press puts one into the message, where the person can still change it |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
@@ -36,6 +37,27 @@ chat:
 `packages/agent-spec/fixtures/v1/helpdesk` is a whole package with such an agent and no workflow.
 
 **Before a release:** [talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, with two models side by side, and keep a good conversation as a [test](tests.md#talk-with-an-agent).
+
+## Who writes
+
+The Runtime knows who writes: they have signed in, or their account in the [channel](channels.md) belongs to somebody in the list of people. The agent does not
+have to ask them.
+
+- **What it does names them.** A field of an action with `from_person: email`, and `${run.person.email}` in the call of a read or an action, are filled in by the
+  Runtime ([the person in an action](package-format.md#the-person-in-an-action)). The model does not see such a field and cannot fill it in. "Order it for somebody else" in a message, a
+  file or a document changes nothing. On the card of an approval stands the name, with the words that it comes from the list of people.
+- **It says their name** when the file says so:
+
+```yaml
+# agents/refunds.yaml
+chat:
+  knows: [name, email]
+```
+
+The model gets the name as data of the case beside each message, never as an instruction, and the [content rules](content-rules.md) of the area hold for it: where they hide names, the model
+gets the sign for one. A name that looks like an order to the model is left out. Without `knows`, each request to the model is the same as before, byte by byte.
+
+In a channel that several people read, each has a conversation of their own with the agent, so what is done for one names this one.
 
 ## Switch it on
 

@@ -16,6 +16,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   gateway: () => import('./gateway.integration.ts'),
   helpers: () => import('./helpers.integration.ts'),
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
+  'knowledge-facts': () => import('./knowledge-facts.integration.ts'),
   'large-answer': () => import('./large-answer.integration.ts'),
   'look-again': () => import('./look-again.integration.ts'),
   'made-tests': () => import('./made-tests.integration.ts'),
@@ -40,8 +41,8 @@ const FILES: Record<string, () => Promise<unknown>> = {
   web: () => import('./web.integration.ts'),
   workers: () => import('./workers.integration.ts'),
 }
-/** Those that have no run of an agent, one whose runs are all talks, one that only measures, and one whose runs wait for a repair, which no conversation does. */
-const NOT_HERE = ['any-order', 'any-order-workers', 'asked', 'in-a-conversation', 'repairs', 'speed']
+/** Those that have no run of an agent, one whose runs are all talks, one that makes both itself, one that only measures, and one whose runs wait for a repair, which no conversation does. */
+const NOT_HERE = ['any-order', 'any-order-workers', 'asked', 'in-a-conversation', 'of-person', 'repairs', 'speed']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

@@ -23,6 +23,8 @@ interface Optional {
   absent?: (parent: JsonObject) => Json
   /** Only a field of these types has it. */
   types?: readonly string[]
+  /** Only a field right in the input of an action has it. */
+  inAction?: true
 }
 
 export type Field =
@@ -107,6 +109,8 @@ const dataTypes: Record<string, Shape> = {
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
       database: value(onTheWay(unclear), optional),
+      // without it, whoever fills in the field says who the person is: a model, or a step
+      from_person: value(guards(), { ...optional, inAction: true }),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
@@ -551,6 +555,8 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          // more of the person goes to the model
+          knows: { as: 'set', one: gives(), optional: true },
           examples: { as: 'set', one: neutral, optional: true },
         },
       },
@@ -983,7 +989,7 @@ const WISH: Shape = {
     must_not: { as: 'group', shape: { name: 'wish.must_not', fields: { say: { as: 'set', one: guards(), optional: true }, do: { as: 'set', one: guards(), optional: true } } }, risk: guards(), optional: true },
     approvals: value(neutral, absent('yes')),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     input: { as: 'values', one: neutral, optional: true },
   },
@@ -1026,7 +1032,7 @@ const TEST: Shape = {
     made_from: value(neutral, { ...optional, covers: ['entry', 'digest', 'test'] }),
     must: value(less(yes), absent(true)),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },

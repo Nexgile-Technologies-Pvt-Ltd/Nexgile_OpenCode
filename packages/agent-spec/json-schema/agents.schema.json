@@ -460,6 +460,19 @@
               "additionalProperties": false,
               "description": "What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones."
             },
+            "knows": {
+              "minItems": 1,
+              "maxItems": 2,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "name",
+                  "email"
+                ]
+              },
+              "description": "What the model is told of the person who writes: [name, email]. It stands as data of the case beside their message, from the list of people of this Runtime. Without it, the model does not hear who writes. Its actions can use the person in both cases: \"from_person\" in a field of an action."
+            },
             "examples": {
               "minItems": 1,
               "maxItems": 3,

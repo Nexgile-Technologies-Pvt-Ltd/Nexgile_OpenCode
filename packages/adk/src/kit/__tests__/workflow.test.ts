@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { action, agent, agentPackage, build, decimal, list, money, object, oneOf, optional, policy, read, role, rule, workflow, type BuildProblem, type Built, type Contents, type StepBuilder, type WorkflowEntry } from '@nexgile/adk'
+import { action, agent, agentPackage, build, decimal, fromPerson, list, money, object, oneOf, optional, policy, read, role, rule, workflow, type BuildProblem, type Built, type Contents, type StepBuilder, type WorkflowEntry } from '@nexgile/adk'
 
 const ENTRY = { state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null } } as const
 const HEAD = { name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back.', owner: role('finance-head') } as const
@@ -20,6 +20,11 @@ const getInvoice = read('get-invoice', {
 const refundAllowed = rule('refund-allowed', {
   input: { amount: decimal({ currency: 'EUR' }), status: oneOf('open', 'paid') }, output: { allowed: 'boolean', reason: 'text' },
   expressions: { allowed: ({ input }) => input.status.is('paid'), reason: 'The invoice is paid.' }, ...ENTRY,
+})
+const askedFor = action('asked-for', {
+  object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/orders' }, input: { invoiceId: 'text', askedBy: fromPerson('email') }, effect: 'final',
+  key: ({ run }) => [run.id], keySentAs: { header: 'Idempotency-Key' }, check: { read: getInvoice, expect: ({ output }) => output.status.is('paid') },
+  limit: { max: 'none', reason: 'Few order.' }, approval: { when: 'never', reason: 'It is their own.' }, ...ENTRY,
 })
 const bookRefund = action('book-refund', {
   object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' },
@@ -578,6 +583,9 @@ describe('what a workflow cannot be', () => {
       w.agent('a', reader, {})
       // @ts-expect-error the input of the workflow has no such field
       w.read('b', getInvoice, { invoiceId: w.input.nope })
+      // @ts-expect-error the Runtime writes in who the run works for, and no step does
+      w.action('for-somebody', askedFor, { invoiceId: 'a', askedBy: 'hans@example.test' })
+      w.action('for-the-person', askedFor, { invoiceId: 'a' })
       // @ts-expect-error an amount is no true or false
       w.rule('c', refundAllowed, { amount: facts.output.urgent, status: 'paid' })
       // @ts-expect-error "refunded" is not one of the values of "status"

@@ -103,6 +103,11 @@ export async function renamePerson(tx: AdminTx, personId: string, now: { name: s
   await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
 }
 
+/** Of made-up people whose id is like this, whom nobody has used since then, the name and the address are deleted. The number stays, for what was done as them. */
+export async function forgetPlayedPeople(tx: AdminTx, like: string, before: Date): Promise<void> {
+  await sqlOf(tx)`update people set name = '', email = null where id like ${like} and last_seen_at < ${before} and (name <> '' or email is not null)`
+}
+
 export async function getPerson(tx: AdminTx, personId: string): Promise<PersonRow | null> {
   return one(
     await sqlOf(tx)<PersonRow>`
