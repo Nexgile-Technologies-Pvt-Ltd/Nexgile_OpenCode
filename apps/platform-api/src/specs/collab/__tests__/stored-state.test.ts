@@ -49,4 +49,27 @@ describe('StoredState (SPC-02)', () => {
     expect(s.read((d) => ((seen = d), text(d)))).toBe('x'.repeat(40))
     expect((seen as unknown as Y.Doc).isDestroyed).toBe(true)
   })
+
+  test('loadInto makes a document of the state with the updates since; it can be changed without a trace in the state', () => {
+    const { doc, updates } = edits()
+    doc.getText('t').insert(0, 'Stored.')
+    const s = new StoredState(Y.encodeStateAsUpdate(doc))
+    doc.getText('t').insert(7, ' More.')
+    doc.getText('t').insert(13, ' Last.')
+    // the last one waits for the one before it
+    s.apply(updates[2]!)
+    const early = new Y.Doc()
+    s.loadInto(early)
+    expect(text(early)).toBe('Stored.')
+    s.apply(updates[1]!)
+    const origins: unknown[] = []
+    const copy = new Y.Doc()
+    copy.on('update', (_u: Uint8Array, origin: unknown) => origins.push(origin))
+    s.loadInto(copy, 'load')
+    expect(text(copy)).toBe('Stored. More. Last.')
+    expect(new Set(origins)).toEqual(new Set(['load']))
+    expect(Y.encodeStateAsUpdate(copy)).toEqual(Y.encodeStateAsUpdate(doc))
+    copy.getText('t').insert(0, 'Changed. ')
+    expect(s.read(text)).toBe('Stored. More. Last.')
+  })
 })

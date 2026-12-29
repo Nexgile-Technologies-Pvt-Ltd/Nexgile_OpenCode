@@ -877,7 +877,7 @@ export class Room {
   /** What `mutate` changes in the stored document, as one update; null when it changes nothing. */
   private updateOf(source: ServerChangeSource, mutate: ServerChangeMutate): Uint8Array | null {
     const copy = new Y.Doc()
-    Y.applyUpdate(copy, this.stored.read(Y.encodeStateAsUpdate), 'load')
+    this.stored.loadInto(copy, 'load')
     const origin = new ServerOrigin(source)
     const made: Uint8Array[] = []
     copy.on('update', (u: Uint8Array, o: unknown) => {

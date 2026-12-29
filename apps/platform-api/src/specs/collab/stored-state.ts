@@ -25,12 +25,17 @@ export class StoredState {
     if (this.tailBytes > this.foldAfterBytes) this.read(() => undefined)
   }
 
+  /** Makes the empty document `doc` the stored state: for a document that somebody changes and keeps for longer than `read` does. */
+  loadInto(doc: Y.Doc, origin?: unknown): void {
+    Y.applyUpdate(doc, this.base, origin)
+    for (const u of this.tail) Y.applyUpdate(doc, u, origin)
+  }
+
   /** `read` gets a document of the stored state, which is destroyed when it returns. */
   read<T>(read: (doc: Y.Doc) => T): T {
     const doc = new Y.Doc()
     try {
-      Y.applyUpdate(doc, this.base)
-      for (const u of this.tail) Y.applyUpdate(doc, u)
+      this.loadInto(doc)
       if (this.tail.length > 0) {
         this.base = Y.encodeStateAsUpdate(doc)
         this.tail = []
