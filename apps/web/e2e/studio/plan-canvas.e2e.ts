@@ -120,6 +120,13 @@ test('the card says how much the step may use, and after a try how its plan stan
     await expect(page.locator('[data-to-last-try]')).toHaveAttribute('href', new RegExp(`/try\\?open=${tryId}$`))
     await expectAccessible(page)
     await shot(page, 'side')
+    // a smaller screen, and twice the size on it
+    for (const width of [1280, 720]) {
+      await page.setViewportSize({ width, height: width === 720 ? 450 : 800 })
+      await expect(box(page)).toContainText('The customer asked for a discount too.')
+      await expectNoSidewaysScroll(page, `the page beside the picture at ${width} pixels`)
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 })
   })
 
   await test.step('a newer try that came to its end takes the place of the one before', async () => {
