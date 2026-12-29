@@ -17,7 +17,7 @@
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
  */
-import type { Page, Request } from '@playwright/test'
+import type { Page, Request, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -523,7 +523,9 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   // the server fails: the change stays, the bar stays at it, and Retry goes through
   team.people[ANA]!.consoleGuard.allow(/status of 503/)
   const decisions = /\/api\/v1\/orgs\/[^/]+\/suggestions\/[^/]+\/(accept|reject)$/
-  await ana.route(decisions, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r' } }) }))
+  // one route for all that follows, and only what it does changes: a route that is set just before a press can miss that request on a busy machine
+  let server = (route: Route): Promise<void> => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r' } }) })
+  await ana.route(decisions, (route) => server(route))
   await accept(ana).focus()
   await ana.keyboard.press('Enter')
   await expect(dock(ana).locator('[data-dock-problem]')).toBeVisible()
@@ -534,19 +536,20 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect(undo(ana)).toHaveCount(0)
   await expectNoSeriousViolations(ana)
   if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/failed.png` })
-  await ana.unroute(decisions)
+  server = (route) => route.continue()
   await dock(ana).locator('[data-dock-retry]').click()
   await expect(dock(ana).locator('[data-dock-problem]')).toHaveCount(0)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
   await expect(accept(ana)).toBeFocused()
 
   // three seconds before the server has it: the button says so, and a second press does nothing
+  await expect(accept(ana)).not.toHaveAttribute('aria-busy', 'true')
   let asked = 0
-  await ana.route(decisions, async (route) => {
+  server = async (route) => {
     asked++
     await new Promise((done) => setTimeout(done, 3_000))
     await route.continue()
-  })
+  }
   await ana.keyboard.press('Enter')
   await ana.keyboard.press('Enter')
   await expect(accept(ana)).toHaveAttribute('aria-busy', 'true')
@@ -554,20 +557,20 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await dock(ana).locator('[data-dock-accept-all]').dispatchEvent('click')
   await expect.poll(() => numbers(ana, merge), { timeout: 10_000 }).toEqual(same(2))
   expect(asked, 'one request for two presses').toBe(1)
-  await ana.unroute(decisions)
 
   // the server has it at once and answers after three seconds: the person goes on, and Undo waits until it is known what was decided
-  await ana.route(decisions, async (route) => {
+  server = async (route) => {
     const response = await route.fetch()
     await new Promise((done) => setTimeout(done, 3_000))
     await route.fulfill({ response })
-  })
+  }
   await expect(accept(ana)).toBeFocused()
+  await expect(accept(ana)).not.toHaveAttribute('aria-busy', 'true')
   await ana.keyboard.press('Enter')
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 2_000 })
   await expect(undo(ana)).toHaveAttribute('aria-disabled', 'true')
   await expect(undo(ana)).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 })
-  await ana.unroute(decisions)
+  server = (route) => route.continue()
   await undo(ana).click()
   await expect.poll(() => numbers(ana, merge)).toEqual(same(2))
 

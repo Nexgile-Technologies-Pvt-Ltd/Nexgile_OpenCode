@@ -275,11 +275,12 @@ test('corner cases: a slow save while the person moves on, typing during a save,
   await openTemplates(second, team, 'CRN')
   await typeButton(second, 'product-users').click()
   await typeButton(page, 'product-users').click()
+  // written before the first saves: a tab that nobody wrote in yet takes the new text when somebody comes back to it
+  await text(second).fill('# Second tab\n')
   await text(page).fill('# First tab\n')
   await page.locator('[data-template-save]').click()
   await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
   consoleGuard.allow(/status of 409/)
-  await text(second).fill('# Second tab\n')
   await second.locator('[data-template-save]').click()
   await expect(second.getByText(en('specs.project.templates.changedMeanwhile'))).toBeVisible()
   await expect(text(second)).toHaveValue('# Second tab\n')

@@ -501,6 +501,7 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   await box(page).locator('[data-run-watch]').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.locator('[data-run-ask-change]')).toBeVisible() // the heading is there before what the run did
   await page.keyboard.press('Tab') // the link that leaps over the menus
   await page.keyboard.press('Enter')
   const names: string[] = []

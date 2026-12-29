@@ -804,9 +804,9 @@ test('when something fails: answers that take three seconds, an upload that is s
   await editor.page.locator('[data-more-like]').click()
   await expect(editor.page.getByRole('alert')).toContainText(en('specs.tests.data.errors.changed'))
   await expect(setPage(editor.page, 'ready')).toBeVisible()
-  // deleted meanwhile: the page says that it is not there, whatever is pressed
+  // deleted meanwhile: the page says that it is not there, whatever is pressed, and also by itself, when it hears of it before the press
   await made.owner.call('specs.testData.delete', { params: { orgId, setId: set.id } })
-  await editor.page.locator('[data-table="Customers"]').click()
+  await editor.page.locator('[data-table="Customers"]').click({ timeout: 5_000 }).catch(() => undefined)
   await expect(notFound(editor.page)).toBeVisible()
 
   // the platform answers nothing useful: said, and once more is enough
