@@ -254,7 +254,7 @@ test('whoever answers for data protection reads on the page everything that a Ru
     await expect(list.locator('[data-sent]')).toHaveCount(7)
     await expect(list.locator('[data-sent="numbers"]')).toBeVisible()
     await expect(list.getByText(en('studio.runtimes.sent.never'))).toBeVisible()
-    await expectNoSidewaysScroll(viewer)
+    await expectNoSidewaysScroll(viewer, `what a Runtime sends, ${colorScheme}`)
     await expectNoSeriousViolations(viewer)
     await shot(viewer, `sent-${colorScheme}`)
     await context.close()
