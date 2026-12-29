@@ -293,6 +293,12 @@ describe('the way through a tour', () => {
     await it.settle()
     await change({ innerWidth: 320 })
     expect(brought()).toEqual([2, 0])
+    // what is in a wide window would be under the card in a narrow one, where that stands from one side to the other
+    top = 200
+    await change({ innerWidth: 1280 })
+    expect(brought()).toEqual([2, 0])
+    await change({ innerWidth: 390 })
+    expect(brought()).toEqual([2, 1])
   })
 
   test('one address is another page for somebody else: the step of the page that is not theirs is left out, and one that comes back is found', async () => {

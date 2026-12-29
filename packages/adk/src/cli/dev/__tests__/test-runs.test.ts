@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { TestReportFile } from '@nexgile/agent-spec/test-report'
 import { startChild } from '../child.ts'
-import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRules, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -28,6 +29,18 @@ test('a run says which one it is', () => {
   expect(sayRun(failed, null, 2, 3)).toBe('FAILED small-refund (2 of 3), 1.2 s')
   expect(sayRun(away, { version: '1.0.0', isBefore: true, isOneAgent: false, reserveFor: 'main' }, 1, 3)).toBe('COULD NOT RUN small-refund (1 of 3, version 1.0.0, with the reserve model), 1.2 s')
   expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: true, reserveFor: null }, 1, 3)).toBe('passed small-refund (1 of 3, one agent alone), 1.2 s')
+  expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: false, reserveFor: null, levelsFor: 'main' }, 1, 3)).toBe('passed small-refund (1 of 3, with the model for easy requests), 1.2 s')
+})
+
+test('a report says what the model for easy requests did, beside the model of the role alone', () => {
+  const cases = (cost: string | null, wrong = 0) => Array.from({ length: 10 }, (_, index) => ({ id: `case-${index}`, title: null, must: false, locked: false, runs: [{ result: index < wrong ? 'failed' : 'passed', cost_usd: cost, ms: 1_000 }] }))
+  const report = (cost: string | null) => ({
+    package: { name: 'refund', version: '1.2.0' }, result: 'passed',
+    parts: [{ reserve_for: null, models: {}, cases: cases('0.031'), before: null, decision: { result: 'passed', rules: [] } }],
+    levels: [{ role: 'main', requests: { easy: 7, normal: 2, hard: 1 }, cases: cases(cost, 1), decision: { result: 'passed', rules: [] } }],
+  }) as unknown as TestReportFile
+  expect(sayRules(report('0.013'))).toEqual(['refund 1.2.0 may be released:', '    Easy requests of "main": the model for them did 7 of 10 steps. 10 of 10 tests were right without it and 9 with it, and a run cost $0.031 and $0.013.'])
+  expect(sayRules(report(null)).at(-1)).toEndWith('10 of 10 tests were right without it and 9 with it.')
 })
 
 test('a test that went wrong gives the reasons of the run that says most, and how often it went wrong', () => {

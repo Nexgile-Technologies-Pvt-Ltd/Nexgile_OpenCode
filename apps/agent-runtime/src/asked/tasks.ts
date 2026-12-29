@@ -1,6 +1,8 @@
 /** A run as somebody else sees it: a task of the protocol, with its state, what it asks, and what it brought out (OPN-4). */
+import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { HeldPart } from '@nexgile/agent-runtime/conversations'
 import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Caller, KeyCaller } from '../http/caller.ts'
@@ -199,15 +201,25 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
   }))
 }
 
-/** What an agent has answered to a message of this person, and what the signs such as `[source 2]` in it stand for. */
+/** Behind a sentence of which nobody has found a source. Other programs read English. */
+const NO_SOURCE = '(no source says this)'
+
+/**
+ * What an agent has answered to a message of this person, and what the signs such as `[source 2]` in it stand for. Where the package wants a source for every
+ * sentence, `held` says how many have one, and the text says it behind each one that has none: many callers read no data at all.
+ */
 async function answerOf(runtime: Runtime, area: string, { person }: Asker, conversation: string, turn: number): Promise<Artifact[]> {
   const view = person && (await runtime.conversations.messages(area, person.id, conversation, { after: turn - 1, limit: 1 }))
   const said = view?.messages.find((one) => one.role === 'agent' && one.turn === turn)
   if (!said || said.role !== 'agent' || said.state !== 'answered') return []
-  const text = said.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n\n')
+  const held = said.parts.find((part) => part.kind === 'held')
+  const text = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
   const sources = said.parts.flatMap((part) => (part.kind === 'source' ? [(({ kind: _, ...source }) => source)(part)] : []))
-  return text === '' ? [] : [{ artifactId: 'answer', name: 'Answer', parts: [{ text }, ...(sources.length === 0 ? [] : [{ data: { sources } as unknown as JsonObject, mediaType: 'application/json' }])] }]
+  const data = { ...(sources.length > 0 && { sources }), ...(held && { held: heldOf(held) }) }
+  return text === '' ? [] : [{ artifactId: 'answer', name: 'Answer', parts: [{ text }, ...(Object.keys(data).length === 0 ? [] : [{ data: data as unknown as JsonObject, mediaType: 'application/json' }])] }]
 }
+
+const heldOf = ({ claims, held, percent, least, became }: HeldPart): object => ({ claims, held, percent, least, became })
 
 /**
  * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one

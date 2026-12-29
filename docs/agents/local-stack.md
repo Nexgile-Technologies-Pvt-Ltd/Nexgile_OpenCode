@@ -20,7 +20,9 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
+| Made-up web, with `--features=web` | http://127.0.0.1:4158/_dev | `infra/dev/fake-web.ts`: four searches, and sites whose names end in `.example.test`, for which it is the proxy ([below](#the-made-up-web)) |
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
+| Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -241,6 +243,23 @@ Yardly takes every [sign-in](sign-ins.md) that a connection can have, at each of
 
 A clock may be wrong by a minute, no more. A number that was used before is refused, and so is one other letter in the body. `GET /_dev` lists the names and passwords.
 
+### Filely, an archive of documents
+
+It takes a file in every way that real systems have, and gives it back in every way, at `http://127.0.0.1:4151/filely`. The example package [`signed-contract`](../../packages/agent-spec/fixtures/v1/signed-contract) works with it, and so do the tests of [files over HTTP](http.md#files). It begins empty. `X-Api-Key: made-up-filely-key` reads and writes, and `made-up-filely-read-only-key` only reads.
+
+| Address | What it does |
+| --- | --- |
+| `POST /files` | A form with parts: `folder`, `file`, and if you like `name`, `comment` and `about` (JSON) |
+| `PUT /folders/{folder}/{name}` | The bytes of the file and nothing else |
+| `POST /letters` | JSON, or a form of single values, with the file as Base64 in `content`. With `sha256` and `size` it checks what arrived |
+| `GET /files?folder=&name=&sha256=` | What is there, with the digest and without the bytes |
+| `GET /files/{id}`, `GET /files/{id}/content?version=` | One file, with its Base64 when `with=content` stands behind it; and its bytes |
+| `GET /files/{id}/bundle` | An answer in XML with several parts (MTOM), as a SOAP system sends a file |
+| `POST /signatures/check` | Takes the bytes of a file and says who has signed it: whoever stands behind `Signed by:` in it |
+| `DELETE /files/{id}` | Takes it away |
+
+It refuses what real systems refuse: a name with one of `" * : < > ? | \` (422), a file above its limit (413), an empty one, a body of another kind (415), and the same name in the same folder (409) unless `when_there` says `version` or `rename`. With an `Idempotency-Key`, the same request twice puts the file there once.
+
 ### Faults on request
 
 A test asks for a fault for the next calls, and the made-up systems behave like a business system on a bad day:
@@ -273,11 +292,12 @@ Tests that run side by side must not see each other. `POST /_dev/worlds` makes a
 ```sh
 curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/json' \
   -d '{ "start": { "ledgerly": { "customers": [{ "id": "cus-1" }], "invoices": [{ "id": "inv-1", "customerId": "cus-1", "total": "120.00" }] } } }'
-# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely", "yardly": "http://127.0.0.1:4151/_worlds/…/yardly" } }
+# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely", "yardly": "http://127.0.0.1:4151/_worlds/…/yardly", "filely": "http://127.0.0.1:4151/_worlds/…/filely" } }
 ```
 
 - A system that `start` does not name begins as always. In one that it names, a list that is left out is empty. A field that is left out gets a plain value (`EUR`, `paid`), and a row that the system could not hold is refused with a sentence.
 - For Yardly, `start` names the `deliveries`: `{ "yardly": { "deliveries": [{ "number": "D-1", "day": "2027-03-01" }] } }`.
+- For Filely, `start` names the `files`, each with `folder`, `name`, `type` and its `text` or `base64`, and `largest_file` in bytes.
 - For Servicely, `start` names the records of `incident`, `sc_request`, `sysapproval_approver` and `kb_knowledge`. The users and the groups are always the made-up ones. A record names fields of its table with their stored values, as texts, and what it leaves out is what a new record has. A reference is a `sys_id`, or what a person would write: the `user_name` of a user, the `name` of a group, the `number` of an incident or a request of the same start. `comments` and `work_notes` take a text, which becomes one entry of the journal. An incident with a caller, and a request for somebody, is opened and made by that user when the start does not say by whom. A start is strict where a write is quiet: a field that the table does not have, a choice that is none, or a `priority` that does not follow from `impact` and `urgency` is refused with a sentence.
 
   ```json
@@ -292,6 +312,15 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 ## The made-up outside services
 
 A second program, on port 4154, plays the services of other companies that an agent works with: people write to it in a chat, it answers there, sends mail, looks into a calendar. http://127.0.0.1:4154/_dev shows what arrived and lets you say something as a made-up person. Its faults, its worlds and what each service refuses are in [made-up outside services](made-up-apps.md).
+
+## The made-up web
+
+`bun run agents:dev --features=web` starts `infra/dev/fake-web.ts` on port 4158 and gives the area `finance` the connection `the-web` ([web.md](web.md)): a search, and the pages of a customs office and of a post. No page of the internet is asked.
+
+- **The sites** are `customs.example.test`, `post.example.test`, everything below it, and `collect.example.test`, which the area does not allow. No machine on the internet has such a name, so the program is the proxy for them (`otherProxies` of the [network](runtime.md)), and it opens each line with a certificate of an authority of its own. That one lies in `infra/.data/agents-web` and stays the same until a `reset`.
+- **The searches** are at `/brave`, `/tavily`, `/anthropic/v1` and `/openai/v1`. Each takes its made-up key, and refuses what the real one refuses. A connection to another one of them has this address as its `url`.
+- **http://127.0.0.1:4158/_dev** is a page with the keys, the sites and the last requests. `GET /_dev/requests` gives the same to a program: what was asked, which other hosts somebody wanted, and in `outside` how often anything went past the list. `DELETE /_dev/requests` forgets them.
+- **When a search fails:** `POST /_dev/faults` with `{ "service": "brave", "fault": "busy", "times": 2 }`. The faults are `busy`, `used_up`, `away`, `inside` and `paused`; `DELETE /_dev/faults` ends them.
 
 ## Stockly, a made-up database
 
@@ -375,14 +404,16 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4155 | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
 | 4156 | `NEXGILE_DEV_AGENTS_MCP_PORT` |
 | 4157 | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
+| 4158 | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
+| 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

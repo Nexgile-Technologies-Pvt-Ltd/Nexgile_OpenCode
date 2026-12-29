@@ -37,6 +37,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { dragOnDesk } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -122,20 +123,6 @@ async function holdAnswers(page: Page): Promise<{ sent(): number; go(): void }> 
 }
 
 const refusedWith = async (run: Promise<unknown>) => run.then(() => 200, (e: unknown) => (isPlatformApiError(e) ? e.status : Promise.reject(e)))
-
-/** Picks a line up with the mouse and lets it go in the middle of another; the desk drags with pointer events. */
-async function dragOnto(from: Locator, to: Locator): Promise<void> {
-  const page = from.page()
-  await from.scrollIntoViewIfNeeded()
-  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 - 12, { steps: 4 })
-  await expect(page.locator('[data-desk-overlay]')).toBeVisible()
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
-  await expect(page.locator('[data-desk-over]')).toHaveCount(1)
-  await page.mouse.up()
-}
 
 async function menuOf(page: Page, menu: Locator, id: string): Promise<void> {
   // it is seen while the pointer or the focus is at its line
@@ -401,7 +388,7 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(page.locator('[data-desk-new]')).toHaveCount(4)
 
   // dragged onto a theme: it moves, and letting go opens nothing
-  await dragOnto(newLine(page, first!.key).getByRole('link'), themeLine(page, pay.key))
+  await dragOnDesk(newLine(page, first!.key).getByRole('link'), themeLine(page, pay.key))
   await expect(notice(page)).toContainText(en('specs.feedback.desk.move.moved_one', { count: 1, theme: pay.key }))
   await expect(newLine(page, first!.key)).toHaveCount(0)
   expect(await stored(first!)).toEqual([pay.key, 'triaged'])
@@ -482,7 +469,7 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
 
   // a message of the open theme is dragged onto another one, by its handle
   await report(page, inBasket.key).hover()
-  await dragOnto(page.locator(`[data-desk-grip="${inBasket.key}"]`), themeLine(page, pay.key))
+  await dragOnDesk(page.locator(`[data-desk-grip="${inBasket.key}"]`), themeLine(page, pay.key))
   await expect(report(page, inBasket.key)).toHaveCount(0)
   expect(await stored(inBasket)).toEqual([pay.key, 'triaged'])
 
@@ -493,6 +480,15 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(newLine(page, third!.key).locator('[aria-current="page"]')).toHaveCount(1)
   await expect(page.locator('[data-feedback-history]')).toBeVisible()
   await expectNoSeriousViolations(page)
+
+  // moved into a new theme while it is open: the message names that theme at once
+  const chosen = page.locator('[data-feedback-set-theme] option:checked')
+  await expect(chosen).toHaveText(en('specs.feedback.filters.noTheme'))
+  await menuOf(page, page.locator(`[data-desk-new-menu="${third!.key}"]`), 'move')
+  await page.locator('[data-desk-move-to]').selectOption('new')
+  await page.locator('[data-desk-move-title]').fill('Offers of others')
+  await page.locator('[data-desk-move-give]').click()
+  await expect(chosen).toContainText('Offers of others')
 })
 
 test('FDB-2: the agent sorts by itself: a message has a proposal soon, the list says that it waits and leads to it, and one yes puts the message into its theme', async ({ browser, specsTeam, scriptedModel }) => {
@@ -639,7 +635,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   const parts = editor.locator('[data-desk-more="open"]')
   for (const part of ['[data-theme-set-status]', '[data-theme-set="type"]', '[data-theme-set="priority"]', '[data-theme-set="feature"]', '[data-theme-set="assignee"]', '[data-theme-label-input]', '[data-theme-brief-edit]', '[data-theme-case]', '[data-feedback-section="links"]']) await expect(parts.locator(part).first(), part).toBeVisible()
   // the words of the message, 3,000 of one letter, are folded and shown as text
-  await dragOnto(newLine(editor, 'FB-1').getByRole('link'), themeLine(editor, 'THM-1'))
+  await dragOnDesk(newLine(editor, 'FB-1').getByRole('link'), themeLine(editor, 'THM-1'))
   await expect(report(editor, 'FB-1').locator('[data-desk-words]')).toBeVisible()
   const folded = (await report(editor, 'FB-1').boundingBox())!.height
   await report(editor, 'FB-1').locator('[data-desk-unfold]').click()

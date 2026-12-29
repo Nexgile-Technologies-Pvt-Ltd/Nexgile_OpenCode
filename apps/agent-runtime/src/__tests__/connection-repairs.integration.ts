@@ -163,6 +163,23 @@ describe('the key of the shop has run out', () => {
     await killProcess(second, 'SIGTERM')
   })
 
+  test('while a person has stopped the connection, the program asks nothing by itself, also not with a new key', async () => {
+    shop.key = 'key-7'
+    const runId = await begin('looks', 'A-60')
+    await waitsForShop(runId)
+    const { stopId } = (await api(mia, 'POST', 'stops', { covers: 'connection', id: 'shop', form: 'pause', reason: 'The shop is moved to another machine' })).stop
+    const { refused } = shop
+    await giveKey('key-8')
+    // it looks every 200 ms at what has changed
+    await Bun.sleep(1_500)
+    expect(shop.refused).toBe(refused)
+    expect((await run(runId)).state).toBe('waiting')
+    shop.key = 'key-2'
+    await giveKey('key-2')
+    await api(mia, 'DELETE', `stops/${stopId}`, { reason: 'It is there again' })
+    await comesTo(runId, 'done')
+  })
+
   test('a person ends a run that waits, and nothing of it is left', async () => {
     shop.key = 'key-6'
     const runId = await begin('looks', 'A-6')

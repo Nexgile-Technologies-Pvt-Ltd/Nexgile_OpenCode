@@ -415,8 +415,9 @@ test.describe("with the agent's machine", () => {
       const held = await headOf(fullName, tests)
       const written = await changedIn(fullName, tests)
       console.info(`[real-model] the tests: ${written.join(', ')}\n${written.map((path) => held[path]).join('\n')}`)
-      // only tests, which pass on the code as it is; each fails when its rule changes, and says which rule it holds
-      expect(written.filter((path) => !/\.test\.ts$/.test(path))).toEqual([])
+      // only tests, which pass on the code as it is; each fails when its rule changes, and says which rule it holds. With the new
+      // screens on the application is tried out too, and the note on how it starts comes with the change: no file of the product
+      expect(written.filter((path) => !/\.test\.ts$/.test(path) && path !== '.nexgile/start.json')).toEqual([])
       expect(failing(held)).toEqual([])
       const limit = failing(held, held[DISCOUNT]!.replace('10_000', '15_000'))
       expect(limit.join('\n')).toContain('REQ-CHK-002')

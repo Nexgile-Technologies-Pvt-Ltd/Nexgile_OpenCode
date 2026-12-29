@@ -12,6 +12,7 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { placeLines, type PlacementInput } from '../checks/placement'
@@ -167,6 +168,15 @@ export function placeAnchors(anchors: readonly SourceAnchor[], input: PlacementI
   return anchors.flatMap((anchor, i) => {
     const line = lines[i]
     return line ? [{ anchor, ...line, ...(anchor.kind === 'criterion' ? { itemTo: itemEnd(input.doc, line.to) } : {}) }] : []
+  })
+}
+
+/** The places after a change of the text, until they are read again: each with its line, also with what is written at either end of it. */
+export function followPlaces(placed: readonly PlacedAnchor[], mapping: Mapping): PlacedAnchor[] {
+  return placed.flatMap((one) => {
+    const from = mapping.map(one.from, -1)
+    const to = mapping.map(one.to, 1)
+    return from < to ? [{ ...one, from, to, ...(one.itemTo === undefined ? {} : { itemTo: mapping.map(one.itemTo, 1) }) }] : []
   })
 }
 

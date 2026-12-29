@@ -41,4 +41,4 @@ export async function toolDigests(pkg: Pick<AgentPackage, 'agents' | 'reads' | '
 }
 
 /** The roles whose models do the work of this package, those that a step asks by itself too. A model that only judges tests is none of them. */
-export const rolesAtWork = (pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>): string[] => [...new Set([...Object.values(pkg.agents).map(({ model }) => model), ...rolesOfSteps(pkg)])].sort(byText)
+export const rolesAtWork = (pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>): string[] => [...new Set([...Object.values(pkg.agents).flatMap(({ model, sources }) => (sources?.model === undefined ? [model] : [model, sources.model])), ...rolesOfSteps(pkg)])].sort(byText)

@@ -1,8 +1,12 @@
 /** A real Runtime as a program beside a browser test: one of the programs in apps/agent-runtime/src/__tests__, with a database of its own. */
+import type { APIRequestContext } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { stackSetting } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
+import { platformClient } from '../../support/platform.ts'
+import { stack } from '../../support/stack.ts'
+import type { StudioOrg } from './studio.ts'
 
 export interface RuntimeProgram {
   /** The rest of the first line that begins with this word. An error when the program ends before it says so. */
@@ -13,7 +17,7 @@ export interface RuntimeProgram {
   close(): Promise<void>
 }
 
-export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts', args: readonly string[]): RuntimeProgram {
+export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts', args: readonly string[]): RuntimeProgram {
   const port = process.env.NEXGILE_DEV_PG_PORT || stackSetting('NEXGILE_DEV_PG_PORT') || '5442'
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^https?_proxy$/i.test(key)))
   const program = spawn(process.env.NEXGILE_E2E_BUN ?? 'bun', [join(REPO_ROOT, 'apps/agent-runtime/src/__tests__', file), ...args], {
@@ -64,4 +68,26 @@ export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime
       await ended
     },
   }
+}
+
+export type ConnectedRuntime = RuntimeProgram & { id: string }
+/** One that takes only the address of Studio and a pairing code. It is connected with the organisation, and Studio knows its areas. */
+export async function startConnected(request: APIRequestContext, org: StudioOrg, file: 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts', name: string): Promise<ConnectedRuntime> {
+  const client = platformClient(request)
+  const { runtime, pairing } = await client.call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
+  const program = startProgram(file, [stack.api, pairing.code])
+  try {
+    await program.says('ready')
+    // it says what its areas have with its first question
+    for (let look = 0; ; look++) {
+      const { areas } = await client.call('studio.runtimes.get', { params: { orgId: org.id, runtimeId: runtime.id } })
+      if (areas.length > 0) break
+      if (look > 100) throw new Error('The Runtime says nothing about its areas.')
+      await new Promise((done) => setTimeout(done, 200))
+    }
+  } catch (err) {
+    await program.close()
+    throw err
+  }
+  return { ...program, id: runtime.id }
 }

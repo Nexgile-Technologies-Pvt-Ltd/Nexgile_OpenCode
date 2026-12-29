@@ -53,7 +53,7 @@ export default function StudioTours({ client = platform }: { client?: StudioClie
   useEffect(() => guide?.start(), [guide])
   const words = useMemo((): TourWords<TourText> => ({
     text: (key) => t(key),
-    say: (name, { count, number = count, of, key } = {}) => t(`studio.tours.${name}`, { count, key, ...(number !== undefined && { number: formatNumber(number) }), ...(of !== undefined && { of: formatNumber(of) }) }),
+    say: (name, { count, number = count, of, key } = {}) => t(`studio.tours.said.${name}`, { count, key, ...(number !== undefined && { number: formatNumber(number) }), ...(of !== undefined && { of: formatNumber(of) }) }),
   }), [t])
   return (
     <>

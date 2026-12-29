@@ -274,6 +274,15 @@ test.describe('the four tabs beside a document', () => {
         await expect(question(page)).toBeInViewport({ ratio: 1, timeout: 20_000 })
         await expect(send).toBeInViewport({ ratio: 1 })
         await expect(page.locator('[data-chat-skill-suggestion]').first()).toBeInViewport({ ratio: 1 })
+        // a suggested skill is a part of a question that is still to be written: the box is there for it, and says so
+        const suggested = page.locator('[data-chat-skill-suggestion]').first()
+        await suggested.click()
+        await expect(suggested).toHaveAttribute('aria-pressed', 'true')
+        await expect(question(page)).toBeFocused()
+        await expect(question(page)).toHaveAttribute('placeholder', en('specs.agent.chat.skills.placeholder', { title: (await suggested.textContent())!.trim() }))
+        await expect(send).toBeDisabled()
+        await suggested.click()
+        await expect(page.locator('[data-chat-skill]')).toHaveCount(0)
         // the starts of a new chat scroll above it, and the last of them can be read whole
         const [all, before] = [await boxOf(chat), await boxOf(dock)]
         expect(Math.abs(all.y + all.height - before.y - before.height)).toBeLessThanOrEqual(1)

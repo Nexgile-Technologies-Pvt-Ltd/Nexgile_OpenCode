@@ -16,7 +16,8 @@ there with the [new screens](feature-flags.md) (`specs.new_screens`).
 - **A box** has the symbol of its kind, the kind with one fact ("Test, passed today", "Spec, 1 of 4 done"), and the title. The text of
   the page stands in a green box.
 - **What is not proved** says so in words, has an orange border, and a dashed line leads to it: a test that failed or never ran, one
-  that passed before the last change of the text, code that is no longer in the repository.
+  that passed before the last change of the text, code that is no longer in the repository or that a push changed, and code that was
+  **named for an earlier wording**: the rule says something else since somebody read its lines.
 - **A line** says that two things are connected. The words for it ("Decided in", "Built by") are in the list and in the box that you
   open. A line that others say already is left out: a spec whose design is built by an item has no line of its own to that item.
 - **Many of a kind** are one box: "Tests, 14 (2 failed)". It opens in its place, and closes again. Up to six stand by themselves.
@@ -43,7 +44,9 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 | Not built | **Make an item** | **New work item** with the spec and the criterion chosen. The map stays and shows the new item |
 | No test | **Draft one** | the agent with a request for test cases of this criterion, which you send. Without an agent, **New test case** with the criterion chosen |
 
-A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A part that could not be read, or
+A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
+on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
+those under **Not part of this**. A part that could not be read, or
 that you cannot see, is never called missing.
 
 A press on a box opens the thing in the sheet: what it is, its words, its steps, how it is connected and in which places. **Open its
@@ -64,7 +67,8 @@ PDF of the same, which can be read without the app.
   the app says how many there are. Press one requirement in the text then, and download its file.
 - **It says** the words and their version; who agreed, when and to which version; where it comes from, with the words that were said; who
   asked for it; the design; the work items and the pull requests with their commit; each test with its last result, its date and its
-  version; and what is missing.
+  version; and what is missing. It never says that something is built in code that was read before the text changed: that stands among
+  what is missing, until somebody says that the lines do what the text says now ([rule-evidence.md](rule-evidence.md)).
 - **At its end** stand who made it, when, and from which versions of which texts, and a **number** that is also in the head of each page.
   The file is not kept by the app, so it does not change with the text. A new one names the new versions.
 - **Is it still as it was made?** Press the three dots beside the button, then **Check a file…**, and choose the file. The app says who made

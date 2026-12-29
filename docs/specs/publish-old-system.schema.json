@@ -687,14 +687,19 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "changed": {
+                "type": "boolean",
+                "description": "The rule has other words by now, which are in `rules[].text`: these are the ones that were compared."
               }
             },
             "required": [
               "text",
-              "code"
+              "code",
+              "changed"
             ],
             "additionalProperties": false,
-            "description": "What the documents and the code say today."
+            "description": "What the documents and the code said when they were compared."
           },
           "handbook": {
             "type": "array",

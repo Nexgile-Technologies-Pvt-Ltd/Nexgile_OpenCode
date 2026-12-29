@@ -230,7 +230,7 @@ actions:
       required: [subject]
     output: { type: object, properties: { case: { type: string, title: Number of the case }, link: { type: string, title: Its page } }, required: [case, link] }
     prepare: make-case
-    own_fields: { of: { kind: Case }, input: more }
+    own_fields: { of: { kind: Case }, input: more, is_new: true, filled: &case_filled { subject: Subject, text: Description, status: Status, priority: Priority, origin: Origin, type: Type, reason: Reason, form: RecordTypeId, customer: ContactId, mail: SuppliedEmail, name: SuppliedName, company: AccountId, owner: OwnerId } }
     request:
       method: POST
       path: /ui-api/records
@@ -271,7 +271,7 @@ actions:
     output: { type: object, properties: { case: { type: string, title: Number of the case } } }
     record: "Case/{case}"
     prepare: change-case
-    own_fields: { of: { kind: Case }, input: more }
+    own_fields: { of: { kind: Case }, input: more, filled: *case_filled }
     request: &patch_case { method: PATCH, path: "/sobjects/Case/{case}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-case, answer: { list: found, fields: { case: Id } } }
 
@@ -412,7 +412,7 @@ actions:
       required: [lastName]
     output: { type: object, properties: { contact: { type: string, title: Number of the contact }, link: { type: string, title: Its page } }, required: [contact, link] }
     prepare: make-contact
-    own_fields: { of: { kind: Contact }, input: more }
+    own_fields: { of: { kind: Contact }, input: more, is_new: true, filled: &contact_filled { firstName: FirstName, lastName: LastName, mail: Email, phone: Phone, mobile: MobilePhone, jobTitle: Title, company: AccountId, street: MailingStreet, city: MailingCity, postalCode: MailingPostalCode, country: MailingCountry, about: Description, owner: OwnerId } }
     request:
       method: POST
       path: /ui-api/records
@@ -453,7 +453,7 @@ actions:
     output: { type: object, properties: { contact: { type: string, title: Number of the contact } } }
     record: "Contact/{contact}"
     prepare: change-contact
-    own_fields: { of: { kind: Contact }, input: more }
+    own_fields: { of: { kind: Contact }, input: more, filled: *contact_filled }
     request: &patch_contact { method: PATCH, path: "/sobjects/Contact/{contact}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-contact, answer: { list: found, fields: { contact: Id } } }
 
@@ -589,7 +589,7 @@ actions:
       required: [name]
     output: { type: object, properties: { company: { type: string, title: Number of the company }, link: { type: string, title: Its page } }, required: [company, link] }
     prepare: make-company
-    own_fields: { of: { kind: Account }, input: more }
+    own_fields: { of: { kind: Account }, input: more, is_new: true, filled: &company_filled { name: Name, number: AccountNumber, type: Type, industry: Industry, phone: Phone, website: Website, employees: NumberOfEmployees, street: BillingStreet, city: BillingCity, postalCode: BillingPostalCode, country: BillingCountry, about: Description, owner: OwnerId } }
     request:
       method: POST
       path: /ui-api/records
@@ -630,7 +630,7 @@ actions:
     output: { type: object, properties: { company: { type: string, title: Number of the company } } }
     record: "Account/{company}"
     prepare: change-company
-    own_fields: { of: { kind: Account }, input: more }
+    own_fields: { of: { kind: Account }, input: more, filled: *company_filled }
     request: &patch_company { method: PATCH, path: "/sobjects/Account/{company}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-company, answer: { list: found, fields: { company: Id } } }
 
@@ -762,7 +762,7 @@ actions:
       required: [lastName, companyName]
     output: { type: object, properties: { lead: { type: string, title: Number of the lead }, link: { type: string, title: Its page } }, required: [lead, link] }
     prepare: make-lead
-    own_fields: { of: { kind: Lead }, input: more }
+    own_fields: { of: { kind: Lead }, input: more, is_new: true, filled: &lead_filled { firstName: FirstName, lastName: LastName, companyName: Company, mail: Email, phone: Phone, jobTitle: Title, status: Status, source: LeadSource, about: Description, owner: OwnerId } }
     request:
       method: POST
       path: /ui-api/records
@@ -800,7 +800,7 @@ actions:
     output: { type: object, properties: { lead: { type: string, title: Number of the lead } } }
     record: "Lead/{lead}"
     prepare: change-lead
-    own_fields: { of: { kind: Lead }, input: more }
+    own_fields: { of: { kind: Lead }, input: more, filled: *lead_filled }
     request: &patch_lead { method: PATCH, path: "/sobjects/Lead/{lead}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-lead, answer: { list: found, fields: { lead: Id } } }
 
@@ -925,7 +925,7 @@ actions:
       required: [name, stage, closesOn]
     output: { type: object, properties: { opportunity: { type: string, title: Number of the deal }, link: { type: string, title: Its page } }, required: [opportunity, link] }
     prepare: make-opportunity
-    own_fields: { of: { kind: Opportunity }, input: more }
+    own_fields: { of: { kind: Opportunity }, input: more, is_new: true, filled: &opportunity_filled { name: Name, company: AccountId, amount: Amount, stage: StageName, closesOn: CloseDate, probability: Probability, about: Description, owner: OwnerId } }
     request:
       method: POST
       path: /ui-api/records
@@ -961,7 +961,7 @@ actions:
     output: { type: object, properties: { opportunity: { type: string, title: Number of the deal } } }
     record: "Opportunity/{opportunity}"
     prepare: change-opportunity
-    own_fields: { of: { kind: Opportunity }, input: more }
+    own_fields: { of: { kind: Opportunity }, input: more, filled: *opportunity_filled }
     request: &patch_opportunity { method: PATCH, path: "/sobjects/Opportunity/{opportunity}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-opportunity, answer: { list: found, fields: { opportunity: Id } } }
 
@@ -1047,7 +1047,7 @@ actions:
     output: { type: object, properties: { record: { type: string, title: Number of the record } }, required: [record] }
     bounds: &kinds { object: { of: values } }
     prepare: make-record
-    own_fields: { of: { field: object }, input: more }
+    own_fields: { of: { field: object }, input: more, is_new: true }
     request:
       method: POST
       path: /ui-api/records

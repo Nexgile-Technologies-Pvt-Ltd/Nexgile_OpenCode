@@ -318,7 +318,17 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
   const open = menu !== null && offer !== null
   return (
     <>
-      {!isDocked && offer && onChoose && <SuggestedSkills skills={suggested} chosen={chosen} onChoose={onChoose} />}
+      {!isDocked && offer && onChoose && (
+        <SuggestedSkills
+          skills={suggested}
+          chosen={chosen}
+          onChoose={(skill) => {
+            onChoose(skill)
+            // the question is still to be written
+            if (skill) box.current?.focus()
+          }}
+        />
+      )}
       {chosen && onChoose && (
         <ChosenSkill
           skill={chosen}

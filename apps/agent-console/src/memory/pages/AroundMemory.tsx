@@ -11,7 +11,7 @@ import { monthIn } from '../words.ts'
 import { GrowthChart, INK } from './GrowthChart.tsx'
 import { DeleteMine, SaveMine } from './MyMemory.tsx'
 
-const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3'
+export const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3'
 /** While something is being deleted, the page counts along. */
 export const SOON_MS = 2_000
 

@@ -1,0 +1,84 @@
+/**
+ * What a memory service of another company has to do for the memory of an area (#2083). Whoever adds one writes this interface once over its HTTP
+ * interface, and a line in `kinds.ts`; everything else is here: what may leave, what is sent when, the proof, the way back and the page.
+ * docs/agents/memory.md, "How a second service is made", says how.
+ *
+ * It keeps a text exactly as it is given. One that makes something else out of it, or cannot delete, does not pass the trial (`trial.ts`).
+ */
+
+/** An entry of the memory, as it is sent. */
+export interface OutsideEntry {
+  /** Names it in this Runtime. The service gives it back with the entry, so an entry whose answer was lost is found again, and never sent twice. */
+  key: string
+  version: number
+  text: string
+  /** Of whom it is. One name for all agents. */
+  about: string
+  /** Which memory of which agent, for a question about this one alone. */
+  memory: string
+  package: string
+  agent: string
+  at: Date
+  /** From then on nobody reads it any more. */
+  until: Date
+}
+
+/** An entry, as the service shows it. */
+export interface StandingEntry {
+  /** Its id in the service. */
+  id: string
+  /** Null: this Runtime has not written it. */
+  key: string | null
+  text: string
+}
+
+/** All entries of an area, those about somebody, or those of one memory about them. */
+export interface Within {
+  space: string
+  about?: string
+  memory?: string
+}
+
+export interface MemoryService {
+  /** Rejects when the key does not hold. */
+  check(signal: AbortSignal): Promise<void>
+  /** Gives the id. The text is kept as it is, and nothing is made out of it. */
+  write(space: string, entry: OutsideEntry, signal: AbortSignal): Promise<string>
+  /** Null: there is none with this id. */
+  read(space: string, id: string, signal: AbortSignal): Promise<StandingEntry | null>
+  /** False: there is none with this id. */
+  correct(space: string, id: string, entry: OutsideEntry, signal: AbortSignal): Promise<boolean>
+  /** What is not there needs no deletion. It may take a moment in the service: whoever calls asks again. */
+  delete(space: string, ids: readonly string[], signal: AbortSignal): Promise<void>
+  /** A page, from the first one, 1. */
+  list(within: Within, page: number, signal: AbortSignal): Promise<{ entries: StandingEntry[]; all: number; more: boolean }>
+  /** Those that a question is about, the best one first, with how much they say the same, up to 1. */
+  find(within: Within, question: string, most: number, signal: AbortSignal): Promise<Array<{ id: string; likeness: number }>>
+}
+
+/**
+ * `away`: no answer, not in time, or one that says that something is broken there. `busy`: it asks for patience. `key`: it does not take the key.
+ * `refused`: it does not take this request, and would not take it later either.
+ */
+export type ServiceTrouble = 'away' | 'busy' | 'key' | 'refused'
+
+/** No message holds a text of an entry, a subject or the key. */
+export class ServiceProblem extends Error {
+  constructor(
+    readonly code: ServiceTrouble,
+    message: string,
+    /** So long the service wants to be left alone. */
+    readonly waitMs: number | null = null,
+  ) {
+    super(message)
+    this.name = 'ServiceProblem'
+  }
+}
+
+const KEY = /^(memory-[A-Za-z0-9-]{1,80})\/(\d{1,9})$/
+export const keyOfEntry = ({ memory, number }: { memory: string; number: number }): string => `${memory}/${number}`
+/** Null: no entry of this Runtime has this key. */
+export function entryOfKey(key: string | null): { memory: string; number: number } | null {
+  const [, memory, number] = KEY.exec(key ?? '') ?? []
+  return memory === undefined || number === undefined ? null : { memory, number: Number(number) }
+}

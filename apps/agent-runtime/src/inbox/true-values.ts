@@ -43,21 +43,22 @@ export function hiddenSign(runtime: Pick<Runtime, 'areaSettings'>, area: string,
   return hidden
 }
 
-/** `view` with the true values in the place of the signs, for a person who decides. */
-export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: ContentShape[] }> {
+/** `view` with the true values in the place of the signs, for a person who decides. `change`: does the same with one text. */
+export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: ContentShape[]; change(text: string): string }> {
+  const asItIs = { view, trueValues: [], change: (text: string) => text }
   const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople
   const signs = new Map<string, string>()
   inTexts(view, (text) => {
     for (const { sign, kind } of signsIn(text)) if (kinds.includes(kind)) signs.set(sign, sign)
     return text
   })
-  if (signs.size === 0) return { view, trueValues: [] }
+  if (signs.size === 0) return asItIs
   try {
     const { value } = await runtime.content.reveal({ areaId: area, caseId, value: [...signs.keys()], kinds: CONTENT_SHAPES })
     for (const [i, sign] of [...signs.keys()].entries()) signs.set(sign, String(value[i]))
   } catch (err) {
     // the key is not in the settings any more: the page works with the signs
-    if (err instanceof CannotDecrypt) return { view, trueValues: [] }
+    if (err instanceof CannotDecrypt) return asItIs
     throw err
   }
   const shown = new Set<string>()
@@ -71,7 +72,7 @@ export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { ar
     }
     return out + text.slice(from)
   }
-  return { view: inTexts(view, change) as T, trueValues: CONTENT_SHAPES.filter((kind) => shown.has(kind)) }
+  return { view: inTexts(view, change) as T, trueValues: CONTENT_SHAPES.filter((kind) => shown.has(kind)), change }
 }
 
 /** The same with other texts, also those that are the name of a field. A time stays one. */

@@ -1,4 +1,4 @@
--- 0131_person_tours: which short tours of the Console somebody was offered, and where they left one (LIB-5, #2080). A tour that has a row is not offered
+-- 0132_person_tours: which short tours of the Console somebody was offered, and where they left one (LIB-5, #2080). A tour that has a row is not offered
 -- again in any area, so the table is one of the whole Runtime, as `people` is. Nothing depends on it: without a row the tour is offered once more.
 create table person_tours (
   person_id text not null references people (id) on delete cascade,

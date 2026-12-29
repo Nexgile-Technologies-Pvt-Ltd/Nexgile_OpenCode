@@ -150,6 +150,8 @@ test.describe('with runner containers', () => {
         await owner.getByRole('button', { name: en('specs.project.new.create') }).click()
         await owner.locator('aside[data-first-steps]').getByText(en('specs.firstSteps.oldSystem')).click()
         await owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') }).click()
+        // one that is not in the list: the Git settings bring it
+        await expect(owner.locator('[data-repository-missing]').getByRole('link')).toHaveAttribute('href', new RegExp(`^/o/${team.orgSlug}/settings/git`))
         await owner.locator('[data-repository-select]').selectOption({ label: repo.fullName })
         await owner.locator('[data-connect-button]').click()
         await expect(owner.locator('[data-repository-name]')).toHaveText(repo.fullName)
@@ -176,12 +178,9 @@ test.describe('with runner containers', () => {
         // the owner says what the writing may cost, and starts it
         await openShown(owner, team, oldSystem, next(owner, 'write start'))
         await next(owner, 'write start').getByRole('button', { name: w('next.write.button') }).click()
-        await owner.locator('[data-recovery-press="budget"]').click()
-        await owner.locator('[data-recovery-amount]').fill('20')
-        await owner.locator('[data-recovery-save]').click()
+        await dialog(owner).locator('[data-recovery-amount]').fill('20')
+        await owner.keyboard.press('Enter')
         await expect(dialog(owner)).toHaveCount(0)
-        await owner.locator('[data-recovery-press="start"]').click()
-        await owner.locator('[data-recovery-save]').click()
         await expect(card(owner, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
         // who had it written makes the document of it; the text is accepted by anybody who edits
         await owner.locator('[data-recovery-area-press="create"]').click()
@@ -196,6 +195,12 @@ test.describe('with runner containers', () => {
         const document = (await client.call('specs.features.tree', { params })).items.find((f) => f.name === 'reminders')!
         for (const r of REMINDERS) expect(await storedMarkdown(team, document.id)).toContain(r.text)
         handbookRules.push(...REMINDERS.map((r) => ({ ...r, documentId: document.id })))
+        // the place for requirements has no page yet, and says where what was written is
+        const nothingYet = editor.locator('[data-place-empty="specs"]')
+        await openShown(editor, team, `${project}/requirements`, nothingYet)
+        await expect(nothingYet).toContainText(en('specs.help.empty.requirements.headingFeatures_one', { count: 1 }))
+        await nothingYet.locator('[data-open-features]').click()
+        await expect(editor).toHaveURL(`${stack.web}${project}/features`)
       })
 
       await test.step('the old handbook says something else about when the first letter goes: a person decides that the code is right', async () => {

@@ -7,7 +7,7 @@
  * words of an error and the names of people are not in it, unless `content` is given.
  */
 import { createHmac } from 'node:crypto'
-import type { Json, PassedOver, RunEvent, RunEventType } from '../contracts/index.ts'
+import type { Json, PassedOver, ReadUse, RunEvent, RunEventType } from '../contracts/index.ts'
 import { personIn } from '../people/who.ts'
 import type { RunEventRow, RunOfEvent } from '../store/index.ts'
 import { AI, AI_OPERATIONS, ERROR_TYPE, OUR } from './names.ts'
@@ -151,7 +151,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       })
     }
     case 'model.called': {
-      const { step = '', role, model, usage, costUsd, failure, passedOver = [] }: Said<'model.called'> & { passedOver?: PassedOver[] } = saidOf<'model.called'>(end)
+      const { step = '', role, model, usage, costUsd, failure, passedOver = [], level }: Said<'model.called'> & { passedOver?: PassedOver[]; level?: string } = saidOf<'model.called'>(end)
       const own = await stepStart(step)
       // The record knows when the answer was there. The question went out after the last thing that happened in the step
       const start = await before((event) => {
@@ -179,6 +179,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           [OUR.step]: plain(step),
           [OUR.role]: plain(role),
           [OUR.passedOver]: passedOver.length === 0 ? null : passedOver.map((one) => `${plain(one.connection)}/${plain(one.model)}:${plain(one.reason)}`).join(' '),
+          [OUR.level]: plain(level),
           [OUR.costUsd]: costUsd === null || costUsd === undefined ? null : Number(costUsd),
         },
       })
@@ -188,6 +189,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
     case 'action.failed':
     case 'action.unknown': {
       const { requestKey = '', problem } = saidOf<'action.refused'>(end)
+      const { used } = saidOf<'action.done'>(end) as { used?: ReadUse | null }
       const isOf = (event: RunEventRow, ...types: RunEventType[]) => isType(event, ...types) && saidOf<'action.asked'>(event).requestKey === requestKey
       let waitedMs = 0
       let decided: RunEventRow | null = null
@@ -216,7 +218,8 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         kind: unclear ? 'internal' : 'client',
         start: earlier,
         error: code,
-        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
+        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null,
+          ...(used && { [OUR.databaseTook]: used.ms / 1000, [OUR.databaseStated]: used.statedBytes, [OUR.databaseRead]: used.readBytes }) },
         inputOf: unclear ? null : asked,
         hasOutput: true,
       })

@@ -18,7 +18,8 @@ import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { editorContent, openDocument, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
-const EDITOR = 'editor@acme.test'
+// "Accept at once" is kept for a person: not the one of the other files, which can run at the same time and turn it off
+const EDITOR = 'admin@acme.test'
 const VIEWER = 'viewer@acme.test'
 
 /** The findings of `findingsPage`, in the order in which they were made. */

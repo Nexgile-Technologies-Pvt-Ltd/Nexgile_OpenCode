@@ -77,6 +77,16 @@ export function unnamedIn({ tools, sources, by }: Pick<Answer, 'tools' | 'source
   return tools.filter(({ kind, state, key, output }) => kind === 'read' && state === 'done' && !isNothing(output) && !named.has(key))
 }
 
+/**
+ * What of its reads stands under an answer, such as the tables of a database: those that a sentence names, as soon as it does. An agent often asks more than
+ * once before it knows what it wants. When it names none, the last one belongs to the answer.
+ */
+export function namedOrLast<Found>({ tools, sources }: Pick<Answer, 'tools' | 'sources'>, isWritten: boolean, find: (tool: TryTool) => Found | null): Array<{ tool: TryTool; found: Found }> {
+  const all = tools.flatMap((tool) => { const found = tool.state === 'done' ? find(tool) : null; return found === null ? [] : [{ tool, found }] })
+  const named = all.filter(({ tool }) => sources.some(({ key }) => key === tool.key))
+  return named.length > 0 || isWritten ? named : all.slice(-1)
+}
+
 /** The read that found a source: of this answer, or of one before it in the same conversation. */
 export function toolOf(source: Pick<TrySource, 'key' | 'tool' | 'title'>, answers: readonly Pick<Answer, 'tools'>[]): TryTool | null {
   const reads = answers.flatMap(({ tools }) => tools).toReversed().filter(({ kind, state }) => kind === 'read' && state === 'done')

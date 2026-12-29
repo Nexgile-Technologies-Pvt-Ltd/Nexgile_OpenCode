@@ -332,7 +332,7 @@ describe('go on where you were', () => {
 
   test('as in the picture: a requirement, a design, a blocked item, a page of knowledge', () => {
     const recents = [recent(20), recent(21), recent(12, 'workItem'), recent(22)]
-    const opened = { documents: [doc(20), doc(21, { kind: 'design', specName: 'Checkout service' }), doc(22, { kind: 'knowledge', specName: null, title: 'Kick-off with customer service' })], workItems: [item(12, { status: 'blocked', blockedReason: 'the card provider has not answered' })] }
+    const opened = { documents: [doc(20), doc(21, { kind: 'design', specName: 'Checkout service' }), doc(22, { kind: 'knowledge', specName: null, title: 'Kick-off with customer service' })], workItems: [item(12, { status: 'blocked', blockedReason: 'the card provider has not answered' })], files: [] }
     expect(lines(recents, opened)).toEqual([
       [null, 'Basket merge', 'Requirement, 20 minutes ago', false],
       [null, 'Checkout service', 'Design, 21 minutes ago', false],
@@ -342,11 +342,11 @@ describe('go on where you were', () => {
   })
 
   test('the reason that weighs most is the one that is said', () => {
-    const detail = (over: Partial<ProjectOpenedDocument>) => goOnEntries([recent(1)], { documents: [doc(1, over)], workItems: [] }, en, NOW, 'en')[0]!.detail
+    const detail = (over: Partial<ProjectOpenedDocument>) => goOnEntries([recent(1)], { documents: [doc(1, over)], workItems: [], files: [] }, en, NOW, 'en')[0]!.detail
     expect(detail({ asksApproval: true, comments: 2, suggestions: 3 })).toBe('Waits for your approval')
     expect(detail({ comments: 2, suggestions: 3 })).toBe('2 comments for you')
     expect(detail({ suggestions: 1 })).toBe('1 suggestion to decide')
-    const of = (over: Partial<ProjectOpenedWorkItem>) => goOnEntries([recent(1, 'workItem')], { documents: [], workItems: [item(1, over)] }, en, NOW, 'en')[0]!
+    const of = (over: Partial<ProjectOpenedWorkItem>) => goOnEntries([recent(1, 'workItem')], { documents: [], workItems: [item(1, over)], files: [] }, en, NOW, 'en')[0]!
     expect(of({ agentAtWork: true }).detail).toBe('An agent builds it')
     expect(of({ status: 'blocked', blockedReason: '', agentAtWork: true })).toMatchObject({ detail: 'An agent builds it', isUrgent: true })
     expect(of({ status: 'blocked', blockedReason: '' }).detail).toMatch(/, 1 minute ago$/)
@@ -354,16 +354,25 @@ describe('go on where you were', () => {
 
   test('each kind of document has a word of its own list', () => {
     for (const kind of ['requirements', 'bugfix', 'design', 'tasks', 'system_design', 'product', 'steering', 'skill', 'knowledge', 'feature', 'contract', 'of_next_year'] as ProjectOpenedDocument['kind'][]) {
-      const [entry] = goOnEntries([recent(1)], { documents: [doc(1, { kind })], workItems: [] }, en, NOW, 'en')
+      const [entry] = goOnEntries([recent(1)], { documents: [doc(1, { kind })], workItems: [], files: [] }, en, NOW, 'en')
       expect(entry!.detail).toMatch(/^[A-Z][\w ]+, 1 minute ago$/)
     }
   })
 
   test('four of them; what is gone or hidden makes room for the next', () => {
     const recents = Array.from({ length: 10 }, (_, n) => recent(n + 1))
-    const opened = { documents: [1, 4, 5, 6, 7].map((n) => doc(n)), workItems: [] }
+    const opened = { documents: [1, 4, 5, 6, 7].map((n) => doc(n)), workItems: [], files: [] }
     expect(goOnEntries(recents, opened, en, NOW, 'en').map((e) => e.id)).toEqual([1, 4, 5, 6].map(ID))
     expect(GO_ON_SHOWN).toBe(4)
+  })
+
+  test('a file of Knowledge by its name of now; one that is gone or hidden makes room', () => {
+    const recents = [recent(30, 'file', 'Kick-off.md'), recent(31, 'file', 'Old.md'), recent(32)]
+    expect(lines(recents, { documents: [doc(32)], workItems: [], files: [{ fileId: ID(30), name: 'First talk.md' }] })).toEqual([
+      [null, 'First talk.md', 'File, 30 minutes ago', false],
+      [null, 'Basket merge', 'Requirement, 32 minutes ago', false],
+    ])
+    expect(lines(recents.slice(0, 1), null)).toEqual([[null, 'Kick-off.md', 'File, 30 minutes ago', false]])
   })
 
   test('before the server answered, or when it cannot: as the browser remembers it', () => {
@@ -379,6 +388,6 @@ describe('go on where you were', () => {
     expect(textOf(view([]))).toContain('Go on where you were')
     const html = view([recent(1, 'document', '<img src=x onerror=alert(1)>')])
     expect(html).not.toContain('<img')
-    expect(view([recent(1)], { documents: [], workItems: [] })).toContain('data-home-continue-empty')
+    expect(view([recent(1)], { documents: [], workItems: [], files: [] })).toContain('data-home-continue-empty')
   })
 })

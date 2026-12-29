@@ -72,8 +72,9 @@ const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and
 `
 
 const WITH_FILES = `- A letter, a table or slides that somebody gets as a file is a step of the kind "write-file": a program fills it from the data of the case, so it says the same each time. Only the sentences that need a model come from an agent before it. An agent gets the field "write_files" when it decides in a talk which file somebody needs. You cannot make or change a file of Word, Excel or PowerPoint. When a file in templates/ fits, read it with read_package: you hear what its places need, and "with" fills each of them. When none fits, write the text in the field "content" and tell the person that they can make a template with the look of their company in the form of the step. Before a file leaves the company, a person says yes to it. A question about a file names it with \${steps.<id of the step>.output.file}, or whoever is asked cannot open it.
+- A file that goes to a system or comes from one is a field with "format: file" in the "input" or the "output" of the read or the action, and never a text. Over HTTP the call sends it with "as: multipart" and { file: "\${input.letter}" } in "body", or as bare bytes with "as: file", or as Base64 with "\${input.letter.base64}": take the way that the documents of the system show. "answer: { kind: file }" takes a file from an answer. Give the "check" of such an action a read that looks for "\${input.letter.sha256}" where the system can, or for its name.
 `
-const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the field "write_files" into a package that has none of them: this organisation cannot use them yet.
+const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the field "write_files" into a package that has none of them: this organisation cannot use them yet. The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call.
 `
 
 type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasFiles'>

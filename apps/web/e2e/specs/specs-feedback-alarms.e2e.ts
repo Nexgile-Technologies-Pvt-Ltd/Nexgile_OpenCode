@@ -14,13 +14,14 @@
  * What the five tools send, what is one alarm, the limits, the hiding of addresses and credentials, and 1,000 calls in a minute are in
  * `apps/platform-api/src/feedback/alarms/__tests__/`.
  */
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import type { FeedbackSummary, PlatformClient } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { newRequestContext, platformClient } from '../support/platform.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { dragOnDesk } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -80,19 +81,6 @@ async function watched(team: SpecsTeam, key: string, roles: Record<string, 'edit
     path: (rest = '') => `${specsPaths.project(team.orgSlug, key)}/feedback${rest}`,
     dispose: () => tool.dispose(),
   }
-}
-
-/** Picks a line up with the mouse and lets it go in the middle of another; the desk drags with pointer events. */
-async function dragOnto(from: Locator, to: Locator): Promise<void> {
-  const page = from.page()
-  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 - 12, { steps: 4 })
-  await expect(page.locator('[data-desk-overlay]')).toBeVisible()
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
-  await expect(page.locator('[data-desk-over]')).toHaveCount(1)
-  await page.mouse.up()
 }
 
 test('BTN-4: 38 alarms are one message with its number and its last hour, which go on without a reload; over it is Done, and back again the same one', async ({ browser, specsTeam }) => {
@@ -208,7 +196,7 @@ test('BTN-4: in a theme an alarm stands with its title and its number, and is no
     const { theme } = await w.client.call('specs.themes.create', { params: { orgId: team.orgId, projectId: w.projectId }, body: { title: 'Payment gives up too early' } })
     for (let n = 0; n < 3; n++) expect(await w.send(timeouts())).toBe(200)
     await openShown(page, team, w.path(`/themes/${theme.key}`), newLine(page, 'FB-1'))
-    await dragOnto(newLine(page, 'FB-1').getByRole('link'), themeLine(page, theme.key))
+    await dragOnDesk(newLine(page, 'FB-1').getByRole('link'), themeLine(page, theme.key))
     await expect(page.locator('[data-desk-moved]')).toBeVisible()
     await expect(themeLine(page, theme.key).locator('[data-desk-people]')).toHaveText('3 alarms')
     const report = page.locator('[data-desk-report="FB-1"]')

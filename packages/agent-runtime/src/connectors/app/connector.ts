@@ -10,13 +10,13 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AskHow, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { CallFailure } from '../failure.ts'
@@ -30,7 +30,7 @@ import { outputSchemaOf } from '../output.ts'
 import { entriesIn, entryIn, meantBy, outputFrom, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, beforeChange, byFunction, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema } from './settings.ts'
@@ -127,6 +127,8 @@ interface Sending {
   page?: PageAsk
   files?: FilesOfCall
   how?: AskHow
+  /** It goes to a place that keeps files for the system. */
+  isStore?: boolean
 }
 
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, dayLimits, ...options }: AppConnectorOptions): AppConnector {
@@ -155,28 +157,38 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
+    // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
+    const isStore = system.settings.app.stores?.includes(at) === true
+    if (isStore && (how.link === undefined || method !== 'GET')) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, sending)
+    return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, { ...sending, isStore })
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {} }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
       const isAnswer = status < 400
+      // where the file lies is all that such an answer says
+      if (isMoved(status)) {
+        await response.body?.cancel()
+        return { ...said, value: undefined, notes: [], file: null }
+      }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no, run, { system: system.name, headers, at, secrets }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
+    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      means: (body, status) => meantBy(body, status, refusals),
+      ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
+      means: (body, status) => meantBy(body, status, refusals, isChange),
     })
   }
 
@@ -218,9 +230,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names) }
   }
   /** Asks the system and changes nothing. */
-  const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input) => {
+  const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input, how = {}) => {
     if (!['GET', 'HEAD', 'POST'].includes(request.method)) throw new WrongFunction(`A function of ${system.settings.app.name} that only reads sends a "${request.method}".`)
-    return answerFor(await asked(system, request, { ...given, input: values }, undefined, { isRead: true }))
+    return answerFor(await asked(system, request, { ...given, input: values }, undefined, { isRead: true, how }))
   }
 
   /** What the function in `prepare` makes of the input, before anything leaves that changes something. */
@@ -233,6 +245,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return { ...given, made: await make({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given) }) }
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
+      if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
       const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
       throw kind === 'write' ? beforeChange(failure) : failure
     }
@@ -282,7 +295,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[] }> {
     const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
-    return { entries: entries.slice(0, most), at, notes, more: entries.length > most, files }
+    // one whose entries cost a request each can give fewer than were wanted, and says so itself
+    const isCut = (value as { more?: Json } | undefined)?.more === true
+    return { entries: entries.slice(0, most), at, notes, more: isCut || entries.length > most, files }
   }
 
   /** What the system says when it is asked for work of ours. */
@@ -455,6 +470,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         try {
           found = { value: await work(system, readsOnly(system, { input: {}, run: {} })) }
         } catch (error) {
+          if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
           if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
           throw error
@@ -491,7 +507,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (!asks.success || !changes.success || asks.data.app !== changes.data.app) return false
       const app = Object.hasOwn(apps, asks.data.app) ? apps[asks.data.app]! : null
       const [from, to] = [asks.data, changes.data].map((one) => (app ? actionIn(app, one) : null))
-      if (!from || !to || !referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version')) return false
+      if (!from || !to || !(to.holds_version || referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version'))) return false
       try {
         const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read.input, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write.input, badOf('write')))]
         return record !== null && record === changed
@@ -526,7 +542,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...whole.notes, ...ofNumbers] }
       }, signal))
       if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
-      if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
+      if (outcome.kind !== 'done') {
+        const { kind, code, message } = outcome
+        // The mark says it for sure, so what went wrong here is no proof for anybody: no answer, too many calls, or a function that says itself that
+        // nobody can tell. A clear no of the system is one about us: then the check of the package is all there is
+        const isAboutUs = kind === 'refused' && code !== 'bad_input' && !isBusy(code)
+        return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const }) }
+      }
       const { times } = (found ?? {}) as { times?: number }
       if (times === undefined) return null
       return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
@@ -542,7 +564,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (problem !== null) throw new CallFailure('not_sent', 'value_not_allowed', problem)
         const { system, input } = await inName(opened, start, chosen, connection)
         await lookAtRights(system, rightsOf(start), connection)
-        return telling(system, start, async () => {
+        return telling(system, { right: start.right, needs: start.about?.en }, async () => {
           const { request, code, answer = {}, prepare, open_end: isOpen = false } = start.ask
           const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
           const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
@@ -644,13 +666,13 @@ function rightWords({ app, acts_for }: OpenApp, rights: readonly string[]): stri
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
-async function telling<T>({ settings }: System, action: { right: string | string[] }, work: () => Promise<T>): Promise<T> {
+async function telling<T>({ settings }: System, action: { right: string | string[]; needs?: string | undefined }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
     if (settings.acts_for && error instanceof TokenRefused) throw ofServiceAccount(settings, error, rightsOf(action))
     if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
-    throw new CallFailure(error.kind, error.code, `${error.message}${rightWords(settings, rightsOf(action))}`, error.mayPass, error.waitMs)
+    throw new CallFailure(error.kind, error.code, `${error.message}${action.needs ? ` ${action.needs}` : ''}${rightWords(settings, rightsOf(action))}`, error.mayPass, error.waitMs)
   }
 }
 
@@ -669,6 +691,8 @@ const inOrder = (a: AppEntry, b: AppEntry): number => a.at.getTime() - b.at.getT
 const atSecond = (time: Date, more = 0): string => new Date((Math.floor(time.getTime() / 1000) + more) * 1000).toISOString().replace('.000Z', 'Z')
 
 const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
+
+const isMoved = (status: number): boolean => status >= 300 && status < 400
 
 const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-agent': 'Nexgile-Agents', ...own })
 

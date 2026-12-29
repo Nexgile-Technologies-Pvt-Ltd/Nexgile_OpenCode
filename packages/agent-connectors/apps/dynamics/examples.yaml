@@ -511,12 +511,12 @@ actions:
           answer: *a5
         - request: { method: GET, path: "/RetrieveMetadataChanges(Query=@p1)", query: { "@p1": "{\"Criteria\":{\"FilterOperator\":\"Or\",\"Conditions\":[{\"ConditionOperator\":\"Equals\",\"PropertyName\":\"LogicalName\",\"Value\":{\"Type\":\"System.String\",\"Value\":\"account\"}},{\"ConditionOperator\":\"Equals\",\"PropertyName\":\"LogicalName\",\"Value\":{\"Type\":\"System.String\",\"Value\":\"contact\"}},{\"ConditionOperator\":\"Equals\",\"PropertyName\":\"LogicalName\",\"Value\":{\"Type\":\"System.String\",\"Value\":\"systemuser\"}},{\"ConditionOperator\":\"Equals\",\"PropertyName\":\"LogicalName\",\"Value\":{\"Type\":\"System.String\",\"Value\":\"team\"}}]},\"Properties\":{\"AllProperties\":false,\"PropertyNames\":[\"LogicalName\",\"EntitySetName\"]}}" } }
           answer: *a6
-      request: { method: PATCH, path: "/contacts(c26bc8ca-430a-5102-b638-940aa680d75a)", headers: { if-match: "${run.version}" }, body: { address1_city: "Köln", new_language: 100000001 } }
+      request: { method: PATCH, path: "/contacts(c26bc8ca-430a-5102-b638-940aa680d75a)", headers: { if-match: "${run.version}" }, body: { telephone1: null, address1_city: "Köln", "parentcustomerid_account@odata.bind": null, new_language: 100000001 } }
       status: 204
       output: {}
       look:
-        request: { method: GET, path: "/contacts(c26bc8ca-430a-5102-b638-940aa680d75a)", query: { "$select": "address1_city,new_language" } }
-        answer: { "@odata.context": "https://fabrikam.crm4.dynamics.com/api/data/v9.2/$metadata#contacts/$entity", "@odata.etag": "W/\"1180\"", contactid: c26bc8ca-430a-5102-b638-940aa680d75a, address1_city: "Köln", "new_language@OData.Community.Display.V1.FormattedValue": English, new_language: 100000001 }
+        request: { method: GET, path: "/contacts(c26bc8ca-430a-5102-b638-940aa680d75a)", query: { "$select": "telephone1,address1_city,_parentcustomerid_value,new_language" } }
+        answer: { "@odata.context": "https://fabrikam.crm4.dynamics.com/api/data/v9.2/$metadata#contacts/$entity", "@odata.etag": "W/\"1180\"", contactid: c26bc8ca-430a-5102-b638-940aa680d75a, telephone1: null, address1_city: "Köln", _parentcustomerid_value: null, "new_language@OData.Community.Display.V1.FormattedValue": English, new_language: 100000001 }
         output: { contact: c26bc8ca-430a-5102-b638-940aa680d75a }
   make-company:
     - input: { name: "Vogel & Co", number: K-18, type: Customer, website: "https://vogel.test", employees: 12, revenue: "1200000.50", contact: "1bd0e005-152a-4855-aa6b-862346b6a68b", more: { new_contractlevel: Gold } }

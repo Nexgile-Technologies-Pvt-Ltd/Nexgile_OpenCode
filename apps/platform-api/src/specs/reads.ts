@@ -9,6 +9,7 @@ import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.t
 import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
+import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
 
@@ -157,7 +158,7 @@ export async function getMember(tx: OrgTx, projectId: string, userId: string): P
 
 // ---- connected repositories ----
 
-export interface RepositoryView {
+export interface RepositoryView extends UnreadColumns {
   id: string
   gitRepositoryId: string
   fullName: string
@@ -185,7 +186,7 @@ const agentReadsNow = (tx: OrgTx) => tx.fragment`
 
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
   c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch",
-  (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
+  (r.removed_at is not null) as removed, ${unreadColumns(tx)}, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
   ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt",
   c.code_page as "codePage"`
 

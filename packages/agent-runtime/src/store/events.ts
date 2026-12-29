@@ -186,12 +186,21 @@ export async function placeOfQuery(tx: AreaTx, { runId, requestKey }: Pick<Recei
   return row?.number ?? null
 }
 
+/** The last word of each step about the sentences of its answer (SAF-5), as numbers of events, in their order. `before`: only what was written before this event. */
+export async function placesOfSentences(tx: AreaTx, runId: string, { before = null }: { before?: number | null } = {}): Promise<number[]> {
+  const rows = await sqlOf(tx)<{ number: number }>`
+    select max(number) as number from run_events
+    where area_id = ${tx.area} and run_id = ${runId} and type = 'sentences.checked' and (${before}::int is null or number < ${before})
+    group by details->>'step' order by 1`
+  return rows.map(({ number }) => number)
+}
+
 /** The steps that decided by a rule, used a memory or ran a program, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'memory.used', 'memory.proposed', 'code.asked')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked')
     group by r.details->>'step'
     having not bool_or(f.details->>'result' = 'failed' or case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) else false end)`

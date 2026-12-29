@@ -1,0 +1,66 @@
+id: file-signed-contract
+title: File a signed contract
+description: The contract came back into the archive. It is filed when it is signed, and the note says what happened.
+time_zone: Europe/Berlin
+case: { key: "${input.id}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-archive, kind: api }
+input:
+  type: object
+  properties:
+    id: { type: string, title: Number of the document, minLength: 1, maxLength: 40 }
+    folder: { type: string, title: Folder for signed contracts, minLength: 1, maxLength: 200 }
+  required: [id, folder]
+steps:
+  - id: fetch
+    title: Fetch the contract
+    kind: read
+    read: get-document
+    with: { id: "${input.id}" }
+  - id: signature
+    title: Check who has signed it
+    kind: read
+    read: check-signature
+    with: { document: "${steps.fetch.output.file}" }
+  - id: not-signed
+    title: Nobody has signed it
+    kind: end
+    result: not-signed
+    when: not ${steps.signature.output.signed}
+    message: "${steps.fetch.output.name} is not signed."
+  - id: write-note
+    title: Write the note
+    kind: write-file
+    name: Note ${input.id}
+    content: |
+      # Contract {{id}}
+
+      {{#signed_by}}Signed by {{signed_by}}. {{/signed_by}}The digest of the file is {{sha256}}.
+    as: md
+    with: { id: "${input.id}", signed_by: "${steps.signature.output.signedBy}", sha256: "${steps.fetch.output.sha256}" }
+  - id: add-note
+    title: Put the note into the folder
+    kind: action
+    action: add-note
+    with: { folder: "${input.folder}", note: "${steps.write-note.output.file}" }
+    on_failure: stop
+  - id: file
+    title: File the contract beside it
+    kind: action
+    action: file-contract
+    with: { id: "${input.id}", folder: "${input.folder}", contract: "${steps.fetch.output.file}", signedBy: "${steps.signature.output.signedBy}" }
+    on_failure: stop
+  - { id: filed, title: The contract is filed, kind: end, result: filed, message: "${steps.file.output.name} is in the archive." }
+output: { contract: "${steps.fetch.output.file}", filed: "${steps.file.output.id}", note: "${steps.write-note.output.file}" }
+# A contract that is not filed has no note.
+on_failure:
+  steps:
+    - id: remove-note
+      title: Take the note away again
+      kind: action
+      action: remove-note
+      when: not is_missing(${steps.add-note.output.id}) and not is_missing(${steps.write-note.output.file})
+      with: { id: "${steps.add-note.output.id}", folder: "${input.folder}", note: "${steps.write-note.output.file}" }
+      on_failure: continue
+deadline: 10d

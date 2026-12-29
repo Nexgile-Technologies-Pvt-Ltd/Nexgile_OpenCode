@@ -258,10 +258,10 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   await expect(viewer.locator('[data-project-doc="payments"]')).toBeVisible()
 
   // the Owner deletes Payments from the Features tab after the question; the Viewer, who has it open, is told it is
-  // gone without a reload, and the spec's header no longer lists it. The Viewer's open page reads Payments' links,
-  // mentions, changes, places, comments and marks again on the project's event, and the room's close that says it is gone can come
-  // after those reads: they answer 404, which the browser logs
-  team.people[VIEWER]!.consoleGuard.allow(new RegExp(`/documents/${payments.id}/(links|mentions|changes|places|retirement|restricted-sources|comment-threads\\?[^/]*)$`))
+  // gone without a reload, and the spec's header no longer lists it. The Viewer's open page reads what stands around
+  // Payments (links, comments, versions, connections, who looks after it) again on the project's event, and the room's close
+  // that says it is gone can come after those reads: they answer 404, which the browser logs
+  team.people[VIEWER]!.consoleGuard.allow(payments.id)
   const owner = team.owner.page
   await owner.goto(featuresPage(team, 'SHOP'))
   await owner.locator('[data-feature-row="payments"]').focus()

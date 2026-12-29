@@ -6,6 +6,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import type { Times } from '../../runs/times.ts'
 import { personName, type Proposal, type Setting, settingName } from '../words.ts'
 import { Differences } from './Differences.tsx'
+import { useKnown } from './known.tsx'
 import { Refused } from './Refused.tsx'
 
 export interface ProposalsProps {
@@ -46,6 +47,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
   const params = { area, proposal: id }
   const isMine = by.id === me
   const isDone = useRef(false)
+  const known = useKnown()
   /** Who agreed, when a change came of it. */
   const agreed = (): string | undefined => {
     const change = settingsNow().find((one) => one.name === name)?.change
@@ -55,7 +57,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
     await sent
     isDone.current = true
   }
-  const shared = { failed: (failure: Parameters<typeof Refused>[0]['failure']) => <Refused failure={failure} />, refresh, at, onDone: refresh, goesAway: true }
+  const shared = { failed: (failure: Parameters<typeof Refused>[0]['failure']) => known.asks(failure) ?? <Refused failure={failure} />, refresh, at, onDone: refresh, goesAway: true }
   return (
     <>
       <h3 id={`wait-${id}`} className="font-semibold wrap-anywhere">
@@ -65,7 +67,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
       <p className="text-label wrap-anywhere">{t('changes.reason.is', { reason: visible(reason) })}</p>
       {backTo !== null && <p className="text-label">{backTo === 0 ? t('changes.wentBack.file') : t('changes.wentBack', { number: String(backTo) })}</p>}
       <div className="mt-2">
-        <Differences differences={differences} isCut={more} isAhead />
+        <Differences name={name} differences={differences} isCut={more} isAhead />
       </div>
       {mayChange && (
         <div className="mt-3 flex flex-wrap gap-3">
@@ -76,12 +78,13 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
               title={t('changes.agree.title', { name: settingName(texts, name) })}
               confirm={t('changes.agree.now')}
               reasonLabel={null}
-              send={() => send(client('settings.approve', { params, body: { digest } }))}
+              send={() => send(client('settings.approve', { params, body: { digest, ...known.knows() } }))}
+              onOpen={known.begin}
               said={() => t(isDone.current || agreed() === me ? 'changes.said.agreed' : 'changes.proposal.gone')}
               {...shared}
             >
               <p className="text-label">{t('changes.agree.more', { who: personName(texts, by) })}</p>
-              <Differences differences={differences} isCut={more} isAhead />
+              <Differences name={name} differences={differences} isCut={more} isAhead />
             </ReasonDialog>
           )}
           <ReasonDialog

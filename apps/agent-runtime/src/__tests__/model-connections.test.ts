@@ -82,7 +82,7 @@ describe('a value from a page', () => {
   })
 
   test('a name that leads inside, or nowhere, is seen before anything is saved', async () => {
-    const look = async (address: string) => (await kind().look!('finance', taken({ kind: 'openai-compatible', address, key: 'none' }))).map(({ path }) => path.join('.'))
+    const look = async (address: string) => (await kind().look!('finance', taken({ kind: 'openai-compatible', address, key: 'none' }), null)).map(({ path }) => path.join('.'))
     expect(await look('https://models.example.com/v1')).toEqual([])
     expect(await look('https://inside.example.com/v1')).toEqual(['address'])
     expect(await look('https://gone.example.com/v1')).toEqual(['address'])

@@ -34,10 +34,14 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
+  open_point: { ...every('open_point'), kind: 'open_point', action: 'decide', title: 'Is it kept for 30 or for 90 days?', dueOn: '2026-12-31', number: 12, pointKind: 'contradiction', standsInFor: null },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
+  chat_question: { ...every('chat_question'), kind: 'chat_question', weight: 'unfinished', action: 'answer', title: 'A basket on every device', person: null, byAgent: true, chatId: ID(9), waiting: 3 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
   page_alert: { ...every('page_alert'), kind: 'page_alert', weight: 'unfinished', action: 'draft_tests', person: null, alert: 'untested', document: inSpec('requirements', 'Requirements'), count: 4 },
+  old_system: { ...every('old_system'), kind: 'old_system', weight: 'unfinished', action: 'go_on', title: 'The old till', person: null, systemId: ID(9), step: 'compare' },
   suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
+  proposed_point: { ...every('proposed_point'), kind: 'proposed_point', weight: 'proposed', action: 'review', person: null, byAgent: true, waiting: 3, number: null },
   status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
   skill_proposal: { ...every('skill_proposal'), kind: 'skill_proposal', weight: 'proposed', action: 'read', title: 'Write requirements', person: null, byAgent: true, proposalId: ID(9), change: 'change_skill', saw: 'People asked for the case that it fails.', seen: [{ kind: 'chat', places: 8, of: 11 }] },
 }
@@ -55,10 +59,14 @@ describe('the words of a line', () => {
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
+    open_point: ['Open point', 'Is it kept for 30 or for 90 days?', 'Contradiction · Eddie Editor asked 3 hours ago · Due Dec 31, 2026', 'Decide'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
+    chat_question: ['The agent asks', 'A basket on every device', 'The agent goes on when you have answered 3 questions · 3 hours ago', 'Answer'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
+    old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
+    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Accept or dismiss each.', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
   }
@@ -93,6 +101,7 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
     expect(waitTitle({ ...WAITS.expert_question, waiting: 0, toRead: 2 }, en)).toContain('2 sentences')
     expect(said({ ...WAITS.meeting, byAgent: false, person: { name: 'Mia Member' }, waiting: 1 })).toBe('1 decision is on no page yet · Mia Member asked 3 hours ago')
+    expect([waitTitle({ ...WAITS.chat_question, title: null }, en), said({ ...WAITS.chat_question, waiting: 1 })]).toEqual(['The agent asks', 'The agent goes on when you have answered 1 question · 3 hours ago'])
     expect(said({ ...WAITS.suggestion, byAgent: false, pending: 4 })).toBe('Eddie Editor proposed 4 changes, the first 3 hours ago')
     expect(said({ ...WAITS.suggestion, byAgent: false, person: null, pending: 2 })).toBe('2 changes were proposed, the first 3 hours ago')
   })
@@ -143,10 +152,14 @@ describe('where a button leads', () => {
     expert_question: '/o/acme/specs/NEX/checks',
     restricted_text: '/o/acme/specs/NEX/waiting-texts',
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
+    open_point: '/o/acme/specs/NEX/open-points/OP-12',
     difference: '/o/acme/specs/NEX/differences/41',
+    chat_question: `/o/acme/specs/NEX/ask?chat=${ID(9)}`,
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
     page_alert: '/o/acme/specs/NEX/s/saved-baskets/requirements?alert=untested',
+    old_system: `/o/acme/specs/NEX/old-system?system=${ID(9)}&step=compare`,
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
+    proposed_point: '/o/acme/specs/NEX/open-points?state=proposed',
     status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
     skill_proposal: `/o/acme/specs/NEX/automations?sheet=proposal:${ID(9)}`,
   }
@@ -158,6 +171,11 @@ describe('where a button leads', () => {
       if (path.startsWith('/o/')) expect(matchSpecsRoute(path.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
     })
   }
+
+  test('one point that the agent proposed is opened itself, with its own words on the line', () => {
+    const one = { ...WAITS.proposed_point, title: 'Who may empty a basket?', waiting: 1, number: 7 }
+    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Accept it, or dismiss it.'])
+  })
 
   test('a difference goes to its question, wherever its passages stand', () => {
     const { difference } = WAITS

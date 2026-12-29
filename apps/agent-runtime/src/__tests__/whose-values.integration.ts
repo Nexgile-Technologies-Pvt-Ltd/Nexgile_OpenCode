@@ -37,7 +37,7 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('files', 'memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'files', 'memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
@@ -218,6 +218,8 @@ const found = new Map<string, string>()
 const read = new Set<string>()
 /** What became of the decisions by approved documents. */
 const compared = new Map<string, Set<string>>()
+/** What was found out about the sentences of the agents. */
+const sentences = new Set<string>()
 async function look(name: Name, path: string, asked: string | null = null, method: 'GET' | 'POST' = 'GET'): Promise<void> {
   const { body } = await call(program, who[name], method, `${AREA}${path}`)
   const page = path.replace(/(?:file-)?[0-9a-f]{8}-[0-9a-f-]{27}/g, '…').replace(/programs\/\d+/, 'programs/…')
@@ -237,6 +239,7 @@ async function lookAt(run: string): Promise<void> {
     if (event.type === 'question.asked') questions.set(event.questionId, event.role)
     if (event.type === 'action.done') actions.add(event.receipt)
     if (event.type === 'action.unknown') unknown.add(event.attemptId)
+    if (event.type === 'sentences.checked') for (const one of event.output.sentences) sentences.add(one.is)
     if (event.type === 'sources.compared') compared.set(event.result, (compared.get(event.result) ?? new Set()).add(`${run} ${event.step}`))
   }
   for (const name of Object.keys(who) as Name[]) {
@@ -308,6 +311,7 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
   const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
   const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'nora /runs/…/events', 'nora /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])
+  expect([...sentences]).toEqual(expect.arrayContaining(['held', 'none']))
   expect([...compared.keys()]).toEqual(expect.arrayContaining(['conflict', 'decided']))
   expect([...found].map(([key, example]) => `${key} (${example})`)).toEqual([])
   expect(t.lines.flatMap((line) => values.marksIn(JSON.stringify(line)).map((mark) => `${line.event} ${mark}`))).toEqual([])

@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test'
 import type { CreateOpenPointBody } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { en } from '../support/session-checks.ts'
 import { TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, expectSound, first as line, map, named, outOfSight, row, sheet, showAs } from './support/design-map.ts'
@@ -140,6 +141,7 @@ test.describe('"do not touch" on the map', () => {
     // names that are written from the right
     await seedDocuments(team, [{ document: shop.ids['payment-gateway']!, markdown: '---\ninclusion: manual\n---\n\n# بوابة الدفع\n\nتأخذ المال.\n\n[Its code](/services/payments/)\n' }], { links: true })
     await shop.add({ title: 'يبقى الترتيب كما هو', note: 'المحاسبة تعتمد عليه.', code: [{ path: 'services/payments/index.ts', lineFrom: 1, lineTo: 1 }] })
+    await closeMessages(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, shop.url('?view=map'), map(page))
     await expect(box(page, shop.ids['payment-gateway']!).locator('.map-mark')).toHaveCount(1)

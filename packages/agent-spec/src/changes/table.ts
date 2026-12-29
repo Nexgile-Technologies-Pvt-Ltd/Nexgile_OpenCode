@@ -2,6 +2,7 @@
  * How each field of the format is compared: the one list that `describeChanges` follows. A new field of PKG-1 needs a line here, and
  * `__tests__/table.test.ts` fails until it has one.
  */
+import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
@@ -177,10 +178,12 @@ const http = {
   path: value(unclear),
   query,
   headers: query,
+  // the same file arrives in another way
+  as: value(unclear, optional),
   body: value(unclear, optional),
   xml: value(unclear, optional),
   soap: value(unclear, { ...optional, covers: ['version', 'action', 'header', 'body'] }),
-  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces'] }),
+  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'name'] }),
   is_error: { as: 'expression', risk: unclear, optional: true },
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
@@ -192,7 +195,7 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -201,7 +204,7 @@ const READ_CALL: Shape = {
     of: callForm,
     risk: unclear,
     shapes: {
-      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit'] }) } },
+      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit', 'name'] }) } },
       tool: TOOL,
       skill: askedSkill('agent'),
       table: {
@@ -221,6 +224,8 @@ const READ_CALL: Shape = {
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
+      page: { name: 'call', fields: { page: value(unclear), about: value(unclear, optional), limit: rows.limit } },
+      browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
     },
@@ -436,6 +441,21 @@ const budget = (name: string): Shape => ({
   fields: { money: value(more(money), { covers: ['amount', 'currency'], same: (a, b) => money(a, b) === 0 }), tokens: value(more(count), optional) },
 })
 
+/** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
+const answerSources = (name: string): Field => ({
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 1 : -1))),
+  shape: {
+    name,
+    fields: {
+      every_sentence: value(less(yes)),
+      least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
+      // after its second try, a person decides too
+      below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),
+      model: value(neutral, optional),
+    },
+  },
+})
+
 const AGENT: Shape = {
   name: 'agent',
   fields: {
@@ -476,6 +496,7 @@ const AGENT: Shape = {
     },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
+    sources: answerSources('agent.sources'),
     chat: {
       as: 'group',
       optional: true,
@@ -626,7 +647,7 @@ export const STEP: Shape = {
     // from a person or a rule that decides to a step that does something
     risk: otherKind,
     shapes: {
-      agent: step({ agent: value(unclear), ...working }),
+      agent: step({ agent: value(unclear), sources: answerSources('step.sources'), ...working }),
       read: step({ read: value(forAction), ...working }),
       rule: step({ rule: value(unclear), with: with_, on_failure }),
       action: step({ action: value(unclear), ...working }),
@@ -791,7 +812,7 @@ const MANIFEST: Shape = {
   name: 'manifest',
   fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true } },
 }
-const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, sites: { as: 'set', one: gives(), whole: guards(), optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = {
   name: 'skill',

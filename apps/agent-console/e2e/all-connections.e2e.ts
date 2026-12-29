@@ -811,3 +811,33 @@ test('Google Workspace with a service account: the form asks for the list and th
   expect(JSON.stringify(await get('connections/office')) + (await page.content())).not.toContain('PRIVATE KEY')
   await remove(page, 'office')
 })
+
+test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'mintage', 'overview')
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    await page.goto(`${bench.address}/areas/mintage/overview`)
+    const link = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })
+    await expect(link).toBeVisible()
+    took.push(
+      await link.evaluate(async (one: HTMLElement) => {
+        const began = performance.now()
+        one.click()
+        while (document.querySelectorAll('main [role=rowheader]').length < 1000) await new Promise((done) => requestAnimationFrame(done))
+        return performance.now() - began
+      }),
+    )
+  }
+  took.sort((a, b) => a - b)
+  test.info().annotations.push({ type: 'p95', description: `${Math.round(took[18]!)} ms, p50 ${Math.round(took[9]!)} ms` })
+  expect(took[18]).toBeLessThan(1000)
+  const find = main(page).getByRole('searchbox', { name: 'Find a connection' })
+  for (const [text, count] of [['oracle', 200], ['todoist', 200], ['not tested yet', 1000], ['system-998', 1], ['no such thing', 0]] as const) {
+    await find.fill(text)
+    await expect(table(page).getByRole('rowheader').filter({ hasNotText: 'Name' })).toHaveCount(count)
+  }
+  await find.fill('system-998')
+  await listed(page, 'system-998').click()
+  await expect(heading(page, 'system-998')).toBeVisible()
+  await expect(table(page)).toBeVisible()
+})

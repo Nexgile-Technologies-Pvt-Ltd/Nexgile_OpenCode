@@ -79,6 +79,8 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 
 The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
 
+With `sources`, each sentence of the answer is then [held against what the agent has read](sources-of-answers.md). When too few have a source, the agent answers once more, or a person decides.
+
 ## When something goes wrong
 
 | Code | What it means | What helps |
@@ -89,6 +91,7 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 | `not_allowed`, `model_gone`, `not_set_up`, `price_unknown`, `not_for_agent` | The key is refused, the vendor has no such model, the area has no model for this role, the model has no price, nobody wrote down what the currency of the budget is worth ([models.md](models.md#when-a-model-does-not-answer)), or the model lacks a [label](models.md#labels) that the agent asks for. Only a step that [does not wait](#a-model-that-is-away) fails for it | An administrator repairs the settings, and an operator lets the step go again |
 | `prompt_refused` | A [prompt of an MCP server](mcp.md#prompts) that belongs to the instructions has changed, is gone, or its server does not answer. No model was asked | Its owner confirms the new text under **Changed tools**, and an operator lets the step go again |
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
+| `not_sourced` | Too few sentences of the answer [have a source](sources-of-answers.md), and a person stopped it, or nobody decided in 48 hours | An operator lets the step go again. When it comes often, look at what the agent reads: the sentences without a source are in the record |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |
 | `in_circles` | An agent with helpers asked one of them the same again and again, and nothing new came | [Teams](teams.md#when-a-helper-fails) |

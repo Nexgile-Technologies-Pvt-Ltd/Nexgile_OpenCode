@@ -408,6 +408,49 @@ export function chainedOwnBranchPush(command: string, own: ThreadOwnBranches, di
   return parts[at]!.trim();
 }
 
+/** A push that leaves the branch to git: `git push`, `git push origin`, `git push -u origin HEAD`, with its output trimmed or not. */
+const UNNAMED_PUSH = new RegExp(
+  String.raw`^\s*git\s+(?:-C\s+(${FOLDER_WORD})\s+)?push(?:\s+(?:-u|--set-upstream))?(?:\s+origin(?:\s+HEAD)?)?`
+  + String.raw`(?:\s+2>&1)?(?:\s*\|\s*(?:(?:tail|head)(?:\s+-n)?(?:\s+-?\d+)?|cat))?\s*$`,
+);
+
+/**
+ * The landing push of a line whose `git push` does not name the branch, when naming it would make it one and nothing else on
+ * the line needs a person. Where such a push goes is git's configuration's to say, so it is not the thread's to run; but the
+ * agent can name the branch at once, and a cloud run waited for a person instead (DeepSeek's second push of a run was
+ * `cd <worktree> && git push 2>&1`). The branch is the one that is checked out where the push would run, and one of the
+ * thread's own. Null for any other line. It never lets a command run.
+ */
+export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): string | null {
+  if (!dir) return null;
+  const parts = command.split(/(&&|;|\n)/);
+  let folder = dir;
+  let push: string | null = null;
+  for (const [i, part] of parts.entries()) {
+    const cd = CD_ALONE.exec(part.trim());
+    if (cd) folder = folderOf(cd[1]!, folder);
+    const unnamed = UNNAMED_PUSH.exec(part);
+    if (!unnamed) continue;
+    const branch = branchIn(unnamed[1] ? folderOf(unnamed[1], folder) : folder);
+    if (!branch || !own.branches.includes(branch)) return null;
+    push = `git push origin ${branch}`;
+    parts[i] = ` ${push}`;
+  }
+  if (!push) return null;
+  const named = parts.join('');
+  return isOwnBranchPush(named, own, dir) || chainedOwnBranchPush(named, own, dir) ? push : null;
+}
+
+/** The branch that is checked out in `dir`, or undefined when there is none or git cannot say. */
+function branchIn(dir: string): string | undefined {
+  try {
+    const run = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    return run.error || run.status !== 0 ? undefined : run.stdout.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Whether anyone can answer a prompt in the session (automations, task runs and hidden sessions
  * cannot). Also Plan's `PreToolUseInput.canAsk`: it asks only when someone can.
@@ -484,6 +527,14 @@ export async function applyGuardedModeCheck(
         return {
           type: 'block',
           reason: `Nothing on this line ran. A push of this thread's own branch needs no approval, but only as a command of its own. Run the other commands first, then this one alone: ${push}`,
+        };
+      }
+      const named = unnamedOwnBranchPush(call.command, own, cwd);
+      if (named) {
+        ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a push that does not name the thread's own branch)`);
+        return {
+          type: 'block',
+          reason: `Nothing on this line ran. A push of this thread's own branch needs no approval, but only when it names the branch and is a command of its own: ${named}`,
         };
       }
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);

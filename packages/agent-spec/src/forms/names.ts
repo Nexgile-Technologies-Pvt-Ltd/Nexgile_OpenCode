@@ -6,7 +6,7 @@ const TOOLS: PartName[] = ['reads', 'actions', 'rules']
 
 /** By the kind of the file, and the path with "*" for every place of a list and every free name. */
 const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
-  ['agents', /^(?:memory\.propose\.)?model$/, ['models']],
+  ['agents', /^(?:memory\.propose\.|sources\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
@@ -24,7 +24,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['workflows', /steps\.\*\.script$/, ['python', 'javascript']],
   ['workflows', /steps\.\*\.template$/, ['templates']],
   ['workflows', /steps\.\*\.connection$/, ['connections']],
-  ['workflows', /steps\.\*\.model$/, ['models']],
+  ['workflows', /steps\.\*\.(?:sources\.)?model$/, ['models']],
   ['workflows', /steps\.\*\.score\.judges\.\*$/, ['judges']],
   ['workflows', /steps\.\*\.score\.rule$/, ['rules']],
   ['workflows', /^triggers\.\*\.connection$/, ['connections']],

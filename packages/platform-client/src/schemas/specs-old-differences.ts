@@ -93,6 +93,9 @@ export const OldSpecTodaySide = z.strictObject({
   ruleId: Id.nullable(),
   /** The rule has other words by now than those that were compared: `text` are the ones of then. */
   changed: z.boolean(),
+  /** Of a changed one, why the comparison does not come to it again when it goes on: `no_code`, no lines of code are named for the words of now; `gone`, the
+   * rule is not in the documents any more. Absent where going on compares it. */
+  stuck: z.enum(['no_code', 'gone']).optional(),
   /** Null: it was deleted, or there is none. */
   document: DocumentRef.nullable(),
   places: z.array(CodePlace).max(L.places),

@@ -622,24 +622,24 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
-/** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
-export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityWords {
+/** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cut` gives them). */
+export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cut: (name: string) => string = shortName): ActivityWords {
   const someone = t('specs.project.activity.someone')
   const sourceKey = SOURCE_KEYS[entry.source]
-  const own = shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)
+  const own = cut((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)
   // SGN-8: what a deputy approved, sent back or reopened reads with both names
   const forWhom = typeof entry.data.forUserId === 'string' ? entry.data.forUserId : null
-  const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: shortName(lookup.person(forWhom) || someone) }) : own
+  const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: cut(lookup.person(forWhom) || someone) }) : own
   // A guest by the name in the entry: `lookup` knows them as "Katja Brandt (example.org)", which would say the domain twice
-  const guest = entry.guest && (entry.actorName ? t('specs.guests.nameWithMark', { name: shortName(entry.actorName), domain: entry.guest.domain }) : t('specs.guests.from', { domain: entry.guest.domain }))
+  const guest = entry.guest && (entry.actorName ? t('specs.guests.nameWithMark', { name: cut(entry.actorName), domain: entry.guest.domain }) : t('specs.guests.from', { domain: entry.guest.domain }))
   const actor = sourceKey ? t(sourceKey) : (guest ?? name)
   const values: Record<string, string> = { actor }
-  if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
+  if (entry.objectType === 'user') values.person = cut(lookup.person(entry.objectId) || someone)
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
   const aboutApproval = aboutPhase || entry.verb === 'specs.approval_policy.changed'
   if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : entry.specId ?? (typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null)
-    values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
+    values.spec = cut((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
   const phase = entry.data.phase
   if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = (lookup.document ?? documentFileName)(phase as SpecDocKind)
@@ -670,12 +670,12 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
   if (entry.verb === 'specs.handover.passed_on') {
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
-    return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
+    return from ? { key, values: { ...values, person: cut(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
   }
   // a product, steering or design document, a skill or a feature: it is of no spec
   if (entry.verb === 'specs.document.changed' && !entry.specId) return { key: 'specs.project.activity.projectDocChanged', values }
   const inSpec = IN_SPEC_KEYS[entry.verb]
-  if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: shortName(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
+  if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }
@@ -684,22 +684,36 @@ export interface ActivityRow {
   /** The newest entry of the row. */
   entry: SpecActivityEntry
   words: ActivityWords
-  /** How many entries that follow each other say the same. */
+  /** How many entries say the same: ones that follow each other, or that alternate with others of the same work. */
   count: number
 }
 
-/** The rows of the list: entries that follow each other and say the same are one row with their number. */
+/** Two kinds of entries that somebody makes in turn, a suggestion and its source, are one piece of work while they are no further apart. */
+const SAME_WORK_MS = 10 * 60_000
+
+/**
+ * The rows of the list: entries that follow each other and say the same are one row with their number. So are entries that say the same with
+ * others of the same person or agent between them, soon after each other: an agent writes a suggestion and its source, and again, and again.
+ */
 export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
-  const rows: ActivityRow[] = []
-  let last = ''
+  const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
     const sentence = t(words.key, words.values)
-    if (rows.length > 0 && sentence === last) rows[rows.length - 1]!.count += 1
-    else rows.push({ entry, words, count: 1 })
-    last = sentence
+    const at = Date.parse(entry.at)
+    let same = rows.length - 1
+    while (same >= 0 && rows[same]!.sentence !== sentence) {
+      const { entry: other, oldest } = rows[same]!
+      const isSameWork = other.actorUserId === entry.actorUserId && other.source === entry.source && oldest - at <= SAME_WORK_MS
+      same = isSameWork ? same - 1 : -1
+    }
+    const row = rows[same]
+    if (row && (same === rows.length - 1 || row.oldest - at <= SAME_WORK_MS)) {
+      row.count += 1
+      row.oldest = at
+    } else rows.push({ entry, words, count: 1, sentence, oldest: at })
   }
-  return rows
+  return rows.map(({ entry, words, count }) => ({ entry, words, count }))
 }
 
 export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { snapshot: PagedListSnapshot<SpecActivityEntry>; lookup: ActivityLookup; now: number; onLoadMore(): void; onRetry(): void }) {
@@ -722,14 +736,17 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ol role="list" className="py-1">
           {activityRows(snapshot.items, lookup, (key, values) => t(key, values)).map(({ entry, words, count }) => {
+            const sentence = t(words.key, words.values)
+            const whole = activityWords(entry, lookup, (key, values) => t(key, values), (name) => name)
+            const wholeSentence = t(whole.key, whole.values)
             return (
               <li key={entry.id} className="group grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 px-4 sm:px-5" data-activity-verb={entry.verb}>
                 <span aria-hidden="true" className="relative flex justify-center before:absolute before:inset-y-0 before:w-px before:bg-border group-first:before:top-6 group-last:before:bottom-auto group-last:before:h-6 group-only:before:hidden">
                   <span className="relative mt-5 size-2 rounded-full bg-accent" />
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                  <span className="min-w-0 break-words">
-                    {t(words.key, words.values)}
+                  <span className="min-w-0 break-words" title={wholeSentence === sentence ? undefined : wholeSentence}>
+                    {sentence}
                     {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                   </span>
                   <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">

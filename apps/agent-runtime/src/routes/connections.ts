@@ -3,7 +3,7 @@
  * administrator of the area gives the value here. No answer, no event and no line of the log ever holds it. (docs/agents/secrets.md)
  */
 import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/area'
-import { connectionForms } from '@nexgile/agent-runtime/connectors'
+import { connectionForms, formsWithoutBrowser } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
@@ -17,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { seesAllRuns } from '../runs/may-see.ts'
+import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -81,7 +81,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'] as const
+const KINDS = ['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.
@@ -263,7 +263,7 @@ export const connectionRoutes = [
       connections: z.array(
         z.object({
           name: z.string(),
-          /** `http`, `mcp`, `sql`, `servicenow`, `sharepoint`, `worker`, or `app` for one of the catalogue. */
+          /** `http`, `mcp`, `sql`, `servicenow`, `sharepoint`, `web`, `worker`, or `app` for one of the catalogue. */
           kind: z.string(),
           pausedAt: Time.nullable(),
           /** Each person uses an account of their own, as `my-connections` shows. */
@@ -329,7 +329,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async () => connectionForms(),
+    handle: async ({ runtime: { hasBrowser } }) => (hasBrowser ? connectionForms() : formsWithoutBrowser()),
   }),
   route({
     id: 'connections.get',
@@ -461,6 +461,8 @@ export const connectionRoutes = [
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
+      /** The knowledge bases that read a website with it, for an administrator, who alone may choose the connection of a source. */
+      bases: z.array(Named),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
@@ -475,6 +477,7 @@ export const connectionRoutes = [
       return {
         packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
+        bases: hasFeature(settings, area, 'knowledge') && rolesOf(caller, area).has('administrator') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
       }
     },
   }),

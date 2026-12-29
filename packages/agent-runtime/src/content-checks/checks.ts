@@ -54,6 +54,7 @@ import type { ContentPolicy } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledTo } from './settled.ts'
 import { signsIn, withoutForeignSigns } from './signs.ts'
+import { standsIn } from './stands-in.ts'
 
 export interface ContentChecksOptions {
   values: HiddenValues
@@ -537,7 +538,16 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return to !== null && holdsForHarm(policy.harm, 'to_system') ? Math.min(to, wholeSentences(text)) : to
   }
 
-  return { check, reveal, looksAtAnswers, settledTo: settledIn }
+  async function knownIn({ areaId, caseId, value }: CaseRef & { value: Json }): Promise<string[]> {
+    const known = await values.allOf({ areaId, caseId })
+    if (known.size === 0) return []
+    const turns = new Turns()
+    const texts: string[] = []
+    await inTurns(mapTexts(value, '', (text) => (texts.push(text), text)), turns)
+    return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
+  }
+
+  return { check, reveal, knownIn, looksAtAnswers, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

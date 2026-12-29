@@ -154,6 +154,8 @@ for (const how of ['mouse', 'finger', 'keyboard'] as const) {
 
       if (how === 'finger') phone = await browser.newContext({ storageState: await desk.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: new URL(desk.url()).origin })
       const page = phone ? await phone.newPage() : desk
+      // the phone is alone: a workspace that is left open beside it is cut off when its run is stopped, and says so (reconnect.e2e.ts)
+      if (phone) await desk.goto('about:blank')
       if (!phone) await page.setViewportSize({ width: 1440, height: 900 })
       // a control that does not come says so, and not the whole time of the test later
       page.setDefaultTimeout(30_000)
@@ -292,11 +294,12 @@ for (const how of ['mouse', 'finger', 'keyboard'] as const) {
         const at = { orgId: org.id, key: `${KEY}-2` }
         const { version } = await theirs.call('specs.workItems.get', { params: at, query: {} })
         const { workspaceId } = run!
-        for (const refused of [
+        // all three are waited for at once: one that is refused while another is looked at would end the test
+        await Promise.all([
           theirs.call('specs.workItems.update', { params: at, body: { version, labels: ['build it'] } }),
           theirs.call('specs.cloudRuns.create', { params: at, body: { workspaceId: workspaceId!, repositoryId: repo.id } }),
           theirs.call('specs.cloudRuns.askForChange', { params: { orgId: org.id, runId: run!.id }, body: { text: CHANGE } }),
-        ]) await expect(refused).rejects.toMatchObject({ status: 403 })
+        ].map((refused) => expect(refused).rejects.toMatchObject({ status: 403 })))
         expect(await runs(2)).toEqual([])
       }
       await looksRight('merged')

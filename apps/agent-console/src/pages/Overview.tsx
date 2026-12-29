@@ -23,6 +23,8 @@ const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(i
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  alerts: { name: 'part.alerts', does: 'part.alerts.does' },
+  answer_sources: { name: 'part.answerSources', does: 'part.answerSources.does' },
   budgets: { name: 'part.budgets', does: 'part.budgets.does' },
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
@@ -40,11 +42,13 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   quality: { name: 'part.quality', does: 'part.quality.does' },
   questions: { name: 'part.questions', does: 'part.questions.does' },
   runs: { name: 'part.runs', does: 'part.runs.does' },
+  schedules: { name: 'part.schedules', does: 'part.schedules.does' },
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
   settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },
   tours: { name: 'part.tours', does: 'part.tours.does' },
   usage: { name: 'part.usage', does: 'part.usage.does' },
+  web: { name: 'part.web', does: 'part.web.does' },
 }
 
 /** What an administrator switched on for this area alone. Nothing here where nothing is on. */

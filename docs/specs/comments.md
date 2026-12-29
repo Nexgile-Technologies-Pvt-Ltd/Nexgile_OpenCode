@@ -180,6 +180,11 @@ finding as its source. The two belong together:
 - **A new criterion or task** goes after the last one of its list with the next free number, because the number of a criterion is its ID.
 - **A contradiction has two sides.** The change for the other place becomes a suggestion in the other document, for which the person needs the
   right there. The note in the thread then names no word of that document, and its suggestion names no comment.
+- **A contradiction with a file keeps its proof.** When the passage contradicts a file of the project, such as a
+  [meeting](knowledge.md#what-a-meeting-decided) that decided something else, and is changed to what the finding offers, the words of the file become the
+  [source](sources.md) of that criterion, rule or section, with the minute of a recording. They wait with the change, count once it is
+  accepted, and go when it is taken back. Whoever takes the change and may not open the file gets it without a source; so does a rule without
+  an id. (QAL-2)
 - **Several at once**: up to 50 findings in one step. Each has its own answer, and one whose words changed does not stop the others. Two that
   write other words for the same text both wait, so that a person chooses.
 - **Taking an accepted change back** puts the old text back where nobody changed the new one since; work beside it stays. It needs the right to
@@ -191,7 +196,8 @@ With the new screens, on the card of the finding and in its open thread:
   the other document instead, and has **Accept at once**.
 - While the change waits, the card says who suggested it, with **Show it**, **Accept the change** for whoever may decide, and **Take it back**
   for whoever suggested it.
-- A message at the top says what the press did and why something waits, with **Undo** for the whole step. The focus goes on to the next finding.
+- A message at the top says what the press did and why something waits, with **Undo** for the whole step. It follows what
+  becomes of the change: once somebody accepts or rejects it in the text, it does not wait any more. The focus goes on to the next finding.
 - When the words were changed since the review, the button says **Write it again**: it opens Ask the agent with the finding, the words it was
   about and those of now. Nothing is sent before the person sends it. A change that a person wrote has no such button; the card says that it
   does not fit any more.

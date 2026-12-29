@@ -18,7 +18,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
-import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, type PullRequestState, type RunStage } from './run-model'
+import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, withoutPrice, type PullRequestState, type RunStage } from './run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunBars } from './RunSteps'
 import { TriedInBox } from './TriedOut'
@@ -117,7 +117,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
                 {runEndKey(before) && <span>{t(runEndKey(before)!)}</span>}
                 <span className="text-foreground/70">{startedWords(before, t)}</span>
                 <time dateTime={before.createdAt} className="text-foreground/70">{relativeTime(before.createdAt, now, locale) ?? ''}</time>
-                {before.seesCosts && before.spentUsd !== null && <span>{dollars(before.spentUsd, locale)}</span>}
+                {before.seesCosts && before.spentUsd !== null && !withoutPrice(before) && <span>{dollars(before.spentUsd, locale)}</span>}
               </li>
             ))}
           </ol>

@@ -23,6 +23,8 @@ interface Common<Value> {
    * place of what the file says there. Nobody does that by the way, such as when the file names something later that a page had made before.
    */
   readonly console: { how: 'free' } | { how: 'beside'; isInstead?(value: Json): boolean } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
+  /** The settings file cannot say it, so the command that writes what pages have saved into the file leaves it out: the reason and the person of each change count. */
+  readonly onPagesAlone?: true
   /** Where `to` allows more than `from`. Without it, nothing of this kind is stricter or looser. */
   looser?(from: Value, to: Value): SettingProblem[]
   /** When a second administrator has to agree: never, when the new value allows more than the one that holds, or always. The settings file can ask for one always (`twoPeople`). */
@@ -47,8 +49,8 @@ interface Common<Value> {
   isNoSecret?(path: SettingProblem['path']): boolean
   /** Whether the area has this kind at all: a part that is switched off has none. Without it, every area has it. */
   isThere?(areaId: string): boolean
-  /** What only a question outside can tell, such as where a name leads. Asked when somebody changes it or agrees, and not later. */
-  look?(areaId: string, value: Value): Promise<SettingProblem[]>
+  /** What only a question outside can tell, such as where a name leads, or what a release has. Asked when somebody changes it or agrees, and not later. */
+  look?(areaId: string, value: Value, key: string | null): Promise<SettingProblem[]>
 }
 
 /**
@@ -58,6 +60,15 @@ interface Common<Value> {
 export interface SettingUsers<Value> {
   hold(tx: AreaTx): Promise<void>
   problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): Promise<SettingProblem[]>
+  /** What speaks against the change and does not forbid it: whoever makes it, and whoever agrees to it, says that they know. `now`: other settings of the area. */
+  doubts?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>, now: (name: string) => unknown): Promise<SettingDoubt[]>
+}
+
+export interface SettingDoubt {
+  /** By which a person says that they know: `no_tools`. */
+  code: string
+  /** For people: what would go wrong, and for whom. */
+  message: string
 }
 
 /** A change on its way into the database. `before`: what held until now, as far as the Runtime can say. Undefined: nothing did, or does then. */
@@ -66,6 +77,8 @@ export interface SettingApplied<Value> {
   key: string
   before: Value | undefined
   after: Value | undefined
+  /** Of this change. */
+  number: number
   /** Whoever changed it. */
   by: string
   at: Date

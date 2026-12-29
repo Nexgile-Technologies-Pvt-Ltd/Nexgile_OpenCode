@@ -1,0 +1,238 @@
+/**
+ * SHL-6 (#1883): the new screens when things do not go well.
+ *
+ * - Without a network: the project's menu stays beside a page that did not arrive, each place says what is wrong, and with the network
+ *   the page is there without a press. The same for a page that was open before, one that falls over, and one whose question the server
+ *   did not answer once.
+ * - Every answer takes three seconds: a place says at once where one is and that it waits, the last press counts, and a button that makes
+ *   something makes it once, however often it is pressed.
+ * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
+ *   press or a reload, not in the list of projects.
+ */
+import type { BrowserContext, Page } from '@playwright/test'
+import { en } from '../support/session-checks.ts'
+import { buildBigProject, type BigProject } from './support/big-project.ts'
+import { openStill } from './support/measure.ts'
+import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
+/** The eight places of the menu, in its order. */
+const PLACES = ['specs', 'design', 'items', 'tests', 'feedback', 'knowledge', 'automations', 'skills'] as const
+const SLOW_MS = 3_000
+const API = /\/api\/v1\/orgs\//
+
+const menu = (page: Page) => page.locator('nav[data-project-menu]')
+const place = (page: Page, id: string) => menu(page).locator(`[data-place="${id}"]`)
+const problem = (page: Page, which: 'notLoaded' | 'broken') => page.locator(`[data-page-problem="${which}"]`)
+const cannotReach = (page: Page) => page.locator('[data-specs-problem="specs.project.errors.offline"]')
+const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+const dialog = (page: Page) => page.locator('[role="dialog"], dialog[open]').filter({ visible: true }).last()
+/** The page of the place has its own words, and waits for nothing. */
+const isThere = async (page: Page, id: string) => {
+  await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-specs-page] :is(h1, h2)').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-specs-page] [data-specs-skeleton]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.locator('[data-page-problem], [data-specs-problem]').filter({ visible: true })).toHaveCount(0)
+}
+
+/** From now on every answer to this page takes its time while `isSlow` says so. One route for all: a request that arrives while a route is taken away is never answered. */
+async function slowly(page: Page, isSlow: () => boolean): Promise<void> {
+  await page.route(API, async (route) => {
+    if (isSlow()) await new Promise((resolve) => setTimeout(resolve, SLOW_MS))
+    await route.continue().catch(() => {})
+  })
+}
+
+/** A page of the Owner in a tab of its own, whose console may say what goes wrong here on purpose. */
+async function ownTab(shop: BigProject): Promise<{ context: BrowserContext; page: Page; base: string }> {
+  const context = await shop.team.owner.page.context().browser()!.newContext({ storageState: await shop.team.owner.page.context().storageState(), viewport: { width: 1280, height: 900 } })
+  return { context, page: await context.newPage(), base: specsPaths.project(shop.team.orgSlug, shop.project.key) }
+}
+
+test('without a network the menu stays and each place says so; with it the pages are there without a press', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  await openStill(page, base)
+  await expect(menu(page)).toBeVisible()
+
+  // Nobody was at these places yet: their code does not arrive either
+  await context.setOffline(true)
+  for (const id of PLACES) {
+    await place(page, id).click()
+    await expect(problem(page, 'notLoaded'), id).toContainText(en('web.shell.crash.notLoadedTitle'))
+    await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
+  }
+  await context.setOffline(false)
+  await isThere(page, PLACES.at(-1)!)
+  for (const id of PLACES) {
+    await place(page, id).click()
+    await isThere(page, id)
+  }
+
+  // The pages are known now, and what they show is not
+  await context.setOffline(true)
+  for (const id of PLACES) {
+    await place(page, id).click()
+    await expect(cannotReach(page), id).toBeVisible({ timeout: 20_000 })
+    await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('[data-page-problem]')).toHaveCount(0)
+  }
+  await context.setOffline(false)
+  await isThere(page, PLACES.at(-1)!)
+  await context.close()
+})
+
+test('the server was out of reach for a moment while a page opened: the page is there without a press, and without the network having been away', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** The one question of each page that it cannot do without. */
+  let isAway: RegExp | null = null
+  await page.route(API, (route) => (isAway?.test(new URL(route.request().url()).pathname) ? route.abort('timedout') : route.fallback()))
+  const editor = page.locator('[data-editor-ready="true"]')
+  const pages = [
+    ['a requirement', `${base}/s/${shop.specs[0]!.slug}/requirements`, /\/documents\/[^/]+$/, editor],
+    ['its spec', `${base}/s/${shop.specs[0]!.slug}/design`, /\/specs\/by-slug\//, editor],
+    ['a feature', `${base}/features/saved-basket`, /\/documents$/, editor],
+    ['a work item', `${base}/items/${shop.items[0]!}`, /\/work-items\/[^/]+$/, page.locator('[data-work-item]')],
+    ['a file', `${base}/knowledge/${shop.files[0]!}`, /\/knowledge\/[^/]+$/, page.locator('[data-knowledge-file-page]')],
+    ['the project', base, /\/spec-projects\/by-key\//, page.locator('[data-stages="ready"]')],
+  ] as const
+  for (const [name, path, question, shown] of pages) {
+    isAway = question
+    await page.goto(path)
+    await expect(cannotReach(page).first(), name).toBeVisible({ timeout: 20_000 })
+    await expect(shown, name).toHaveCount(0)
+    isAway = null
+    await expect(shown.first(), name).toBeVisible({ timeout: 20_000 })
+    await expect(cannotReach(page), name).toHaveCount(0)
+  }
+  await context.close()
+})
+
+test('a page that falls over leaves the menu, and the next place opens', async ({ browser, specsTeam }) => {
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  await page.route(/\/SkillsPage[^/]*\.(js|tsx)/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made to fall over")' }))
+  await openStill(page, base)
+  await place(page, 'skills').click()
+  await expect(problem(page, 'broken')).toContainText(en('web.shell.crash.title'))
+  await expect(place(page, 'skills')).toHaveAttribute('aria-current', 'page')
+  await place(page, 'items').click()
+  await isThere(page, 'items')
+  await context.close()
+})
+
+test('every answer takes three seconds: each place says at once where one is and that it waits, and the last press counts', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  await openStill(page, base)
+  await slowly(page, () => true)
+  for (const id of PLACES) {
+    await place(page, id).click()
+    await expect(place(page, id)).toHaveAttribute('aria-current', 'page', { timeout: 1_000 })
+    await expect(page.locator('[data-specs-page] :is([data-specs-skeleton], [aria-busy="true"])').first(), `${id} waits`).toBeVisible({ timeout: 1_500 })
+    await expect(page.locator('[data-place-empty]').filter({ visible: true }), `${id} is not called empty`).toHaveCount(0)
+    await isThere(page, id)
+  }
+  const steps = await page.evaluate(() => history.length)
+  for (const id of ['design', 'items', 'tests', 'feedback']) await place(page, id).click()
+  await isThere(page, 'feedback')
+  expect(await page.evaluate(() => history.length)).toBe(steps + 4)
+  // what the others asked for came later, and changes nothing
+  await expect(page.locator('[data-feedback-desk]').first()).toBeVisible()
+  await expect(menu(page).locator('[aria-current="page"]')).toHaveCount(1)
+  await context.close()
+})
+
+test('every answer takes three seconds: what is pressed twice, and Enter after it, is made once', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, base } = await ownTab(shop)
+  const makeOnce = async ([path, button]: readonly [path: string, button: string]) => {
+    const page = await context.newPage()
+    let isSlow = false
+    await slowly(page, () => isSlow)
+    await openStill(page, base + path)
+    await page.locator('[data-specs-page]').getByRole('button', { name: en(button), exact: true }).filter({ visible: true }).first().click()
+    for (const field of await dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true }).all()) if ((await field.inputValue()) === '') await field.fill('Made only once')
+    const sent: string[] = []
+    page.on('request', (request) => { if (request.method() === 'POST') sent.push(request.url()) })
+    isSlow = true
+    const submit = dialog(page).locator('button[type="submit"]')
+    const answered = page.waitForResponse((response) => response.request().method() === 'POST' && API.test(response.url()))
+    await submit.dblclick()
+    await submit.press('Enter')
+    const answer = await answered
+    expect(answer.ok(), path).toBe(true)
+    await expect(submit, path).toHaveCount(0)
+    // a release is checked too, once it is there
+    expect(sent.filter((url) => url === answer.url()), path).toHaveLength(1)
+    await page.close()
+  }
+  const ways = [
+    ['/items', 'specs.workItems.new.title'],
+    ['/tests', 'specs.tests.new.open'],
+    ['/skills', 'specs.skills.page.newSkill'],
+    ['/releases', 'specs.releases.new'],
+    ['/product', 'specs.productDocs.page.newDocument'],
+    ['/features', 'specs.features.page.newFeature'],
+    ['/requirements', 'specs.contents.setUp.open'],
+  ] as const
+  // A person may have five live connections to a project
+  await Promise.all(ways.slice(0, 4).map(makeOnce))
+  await Promise.all(ways.slice(4).map(makeOnce))
+  await context.close()
+})
+
+test('who was taken out a minute ago sees nothing of the project: on the open page, after a press, a reload, in another tab and in the list', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
+  const { team, project } = shop
+  await setNewScreens(team, true)
+  await clientOf(team).call('specs.projects.update', { params: { orgId: team.orgId, projectId: project.id }, body: { visibility: 'private' } })
+  const base = specsPaths.project(team.orgSlug, project.key)
+  const showsNothing = async (page: Page) => {
+    await expect(notFound(page)).toBeVisible({ timeout: 30_000 })
+    await expect(menu(page)).toHaveCount(0)
+    await expect(page.locator('[data-agent-drawer]').filter({ visible: true })).toHaveCount(0)
+    for (const words of [project.name, shop.specs[0]!.title]) await expect(page.getByText(words)).toHaveCount(0)
+  }
+
+  // out of the project: the page that is open learns it by itself
+  const viewer = team.people[VIEWER]!
+  await openStill(viewer.page, `${base}/requirements`)
+  await expect(viewer.page.getByText(shop.specs[0]!.title).first()).toBeVisible()
+  viewer.consoleGuard.allow(/status of 40[34]/)
+  await clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: project.id, userId: viewer.userId } })
+  await showsNothing(viewer.page)
+  await viewer.page.reload()
+  await showsNothing(viewer.page)
+  for (const path of ['', '/items/board', `/items/${shop.items[0]}`, `/s/${shop.specs[0]!.slug}/requirements`, `/knowledge/${shop.files[0]}`, '/settings/general', '/new']) {
+    await viewer.page.goto(base + path)
+    await showsNothing(viewer.page)
+  }
+  await viewer.page.goto(specsPaths.home(team.orgSlug))
+  await expect(viewer.page.locator('#main h1').first()).toBeVisible()
+  await expect(viewer.page.getByText(project.name)).toHaveCount(0)
+
+  // out of the organisation, at the moment of a press
+  const editor = team.people[EDITOR]!
+  await openStill(editor.page, `${base}/items`)
+  editor.consoleGuard.allow(/status of 40[134]/)
+  await clientOf(team).call('orgs.members.remove', { params: { orgId: team.orgId, userId: editor.userId } })
+  await place(editor.page, 'design').click()
+  await expect(menu(editor.page)).toHaveCount(0, { timeout: 30_000 })
+  await expect(editor.page.getByText(project.name)).toHaveCount(0)
+  await editor.page.goto(`${base}/items`)
+  await expect(editor.page.getByText(project.name)).toHaveCount(0)
+  await expect(menu(editor.page)).toHaveCount(0)
+})

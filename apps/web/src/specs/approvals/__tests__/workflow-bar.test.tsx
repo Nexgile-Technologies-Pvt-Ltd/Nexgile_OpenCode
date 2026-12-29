@@ -328,6 +328,12 @@ describe('the Approve dialog', () => {
     expect(textOf(none)).toContain('0 open points concern this spec')
     expect(none).not.toContain('<a ')
     expect(textOf(none)).toContain('Your approval completes this phase')
+    // an agent proposed some that nobody looked at: only those are named, and none still counts as none
+    const proposing = (count: number, open = 0) => textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} points={{ count: open, items: [], at }} proposed={{ count, items: [], at }} />))
+    expect(proposing(2)).toContain('The agent proposed 2 open points about this spec.')
+    expect(proposing(2)).not.toContain('0 open points')
+    expect(proposing(0)).toContain('0 open points concern this spec')
+    expect(proposing(2, 1)).toContain('1 open point concerns this spec')
     const many = html({ count: 40 })
     expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
     expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)

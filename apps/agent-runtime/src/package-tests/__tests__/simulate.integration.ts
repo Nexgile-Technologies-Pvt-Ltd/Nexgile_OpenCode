@@ -4,8 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { RoundMoney, runRound } from '@nexgile/agent-runtime/simulate'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { writePackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { RoundOrder, TalkReport } from '@nexgile/agent-spec/simulate'
+import { type RoundOrder, type TalkReport, testOfTalk } from '@nexgile/agent-spec/simulate'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
 import { asks, helpdesk, HELPS, judges, settingsFor, WISHES, withAgent } from './round-world.ts'
@@ -48,11 +50,19 @@ describe('a round in the real program', () => {
     expect(whyOf(talks)).toEqual([])
     expect(talks.map(({ place, result }) => [place, result])).toEqual(Array.from({ length: 20 }, (_, place) => [place, 'good']))
     expect(report).toMatchObject({ end: 'all', common: null, models: { main: 'made-up-1', judge: 'made-up-judge', 'simulated-user': 'made-up-user' } })
-    expect(Number(report.costUsd)).toBeLessThan(Number(report.expectedUsd))
+    // what is said before the first message is right within a quarter
+    const part = Number(report.costUsd) / Number(report.expectedUsd)
+    expect([part > 0.75, part < 1.25]).toEqual([true, true])
     // every one of the four who want their money gets it in their own shop, once, after somebody said yes
     const booked = talks.filter(({ messages }) => messages.some(({ tools }) => tools?.some(({ title, state }) => title === 'Book a refund' && state === 'done')))
     expect(booked.map(({ user }) => user.name)).toEqual(USERS.slice(0, 4))
     for (const { messages } of booked) expect(messages.filter(({ by }) => by === 'asks' || by === 'person').map(({ by, text }) => [by, text])).toEqual([['asks', expect.stringContaining('refund')], ['person', 'Yes.']])
+    // each of them can be kept as a test, with the yes to the approval at its place, and the package with it is sound
+    const pkg = helpdesk()
+    const tests = booked.map((talk, index) => testOfTalk(pkg, talk, { id: `talk-${index}`, title: 'From a conversation' })!)
+    expect(tests.map(({ answers }) => answers)).toEqual(tests.map(() => [{ step: 'answer', by: 'role:employee', answer: 'yes' }]))
+    const written = writePackage({ ...pkg, tests: { ...pkg.tests, ...Object.fromEntries(tests.map((one) => [one.id, one])) } })
+    expect(written.ok && checkPackage(written.files).findings.filter(({ file }) => file.startsWith('tests/talk-'))).toEqual([])
   })
 
   test('an agent with three weaknesses is caught in all three within 20 conversations', async () => {

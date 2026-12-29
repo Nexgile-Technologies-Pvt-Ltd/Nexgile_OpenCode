@@ -5,7 +5,7 @@
  */
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
@@ -38,9 +38,12 @@ export type CaseData = {
   answers: Array<{ value?: Json; reason?: string }>
   memory: Array<{ about?: string; text: string }>
   kept: KeptData[]
-  start: Array<Array<{ title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
+  start: Array<Array<{ address?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
   expect: { actions: Array<{ with?: JsonObject }>; kept: Array<KeptData & { has_not?: Named<Json[]> }> }
 }
+
+/** Where a page of the web is, when a test can have it there. */
+const addressIn = ({ address }: JsonObject): string | undefined => (typeof address === 'string' && TestPageSchema.shape.address.safeParse(address).success ? address : undefined)
 
 /** Below the name of what is kept, so that `last-letter: 107` is seen to be the number of a letter. */
 type Named<Value extends Json> = { [name: string]: Value }
@@ -80,6 +83,15 @@ export function buildCase(pkg: AgentPackage, seen: SeenCase, options: BuildOptio
   const [first] = seen.runs
   const problem = canBeTest(first) ?? (Object.hasOwn(pkg.workflows, first.workflow) ? null : 'no_workflow')
   return problem ? { problem } : new Builder(pkg, seen, options).build()
+}
+
+/**
+ * A conversation up to one of its answers (QUA-5): its runs, the oldest first, and what the person wrote in each. Nobody makes a test of the package
+ * out of it. It is only talked through again, in the Runtime.
+ */
+export function buildTalk(pkg: AgentPackage, seen: SeenCase, messages: readonly string[], options: BuildOptions): BuiltCase | { problem: NoTestOf } {
+  const built = new Builder(pkg, seen, options).build()
+  return 'problem' in built ? built : { ...built, data: { ...built.data, input: { messages: [...messages] } } }
 }
 
 interface Both<Part extends 'kept' | 'memory' | 'answers' | 'recorded'> {
@@ -272,9 +284,13 @@ class Builder {
       if (!read || !kind || kind === 'documents' || !DOCUMENT_KINDS.has(kind) || !end || !('gave' in end)) continue
       const found = byConnection.get(read.connection) ?? new Map<string, { shape: CaseShape['start'][number]['documents'][number]; data: CaseData['start'][number][number] }>()
       byConnection.set(read.connection, found)
-      for (const one of Array.isArray(end.gave) ? end.gave : []) {
+      // a browser gives one page, and everything else a list
+      for (const one of Array.isArray(end.gave) ? end.gave : [end.gave]) {
         if (typeof one !== 'object' || one === null || Array.isArray(one) || typeof one.title !== 'string' || typeof one.text !== 'string' || one.is_read === false) continue
-        const known = found.get(one.title)
+        // two pages of the web may have one title, and only their address tells them apart
+        const address = kind === 'web' ? addressIn(one) : undefined
+        if (kind === 'web' && address === undefined) continue
+        const known = found.get(address ?? one.title)
         const text = typeof one.place === 'string' && one.place !== '' ? `# ${one.place.split(' > ').at(-1)}\n${one.text}` : one.text
         if (known) {
           if (!known.data.text.includes(one.text)) known.data.text = `${known.data.text}\n\n${text}`.slice(0, PACKAGE_LIMITS.documentText)
@@ -283,9 +299,9 @@ class Builder {
         const about = end.documents.find(({ title }) => title === one.title)
         const approval = kind === 'sharepoint' ? about?.approval : undefined
         const changedAt = typeof one.changed_at === 'string' ? one.changed_at : about?.changedAt
-        found.set(one.title, {
+        found.set(address ?? one.title, {
           shape: { ...(kind === 'sharepoint' && typeof one.version === 'string' && { version: one.version }), ...(approval && { owner: `role:${approval.owner.replace(/^role:/, '')}` }) },
-          data: { title: one.title, text: text.slice(0, PACKAGE_LIMITS.documentText), ...(changedAt && { changed_at: changedAt }), ...(approval && { until: approval.until, ...(Object.keys(approval.holdsFor).length > 0 && { for: approval.holdsFor }) }) },
+          data: { ...(address !== undefined && { address }), title: one.title, text: text.slice(0, PACKAGE_LIMITS.documentText), ...(changedAt && { changed_at: changedAt }), ...(approval && { until: approval.until, ...(Object.keys(approval.holdsFor).length > 0 && { for: approval.holdsFor }) }) },
         })
       }
     }

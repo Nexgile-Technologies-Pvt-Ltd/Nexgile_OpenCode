@@ -35,6 +35,17 @@ export type SpecsRepositoryProvider = (typeof SPECS_REPOSITORY_PROVIDERS)[number
 export const GIT_CREDENTIAL_STATES = ['valid', 'invalid', 'expired', 'suspended'] as const
 export type GitCredentialState = (typeof GIT_CREDENTIAL_STATES)[number]
 
+/**
+ * Why Nexgile cannot read a repository that a project has: `removed` (the app was uninstalled or taken away from it, its connection was
+ * removed, or it is gone from the host), `suspended` (the GitHub App is suspended on GitHub), `refused` (the host refuses the token, or it
+ * has run out). It stays connected to the project until a person takes it out, and everything known of it stays.
+ */
+export const REPOSITORY_UNREAD_REASONS = ['removed', 'suspended', 'refused'] as const
+export type RepositoryUnreadReason = (typeof REPOSITORY_UNREAD_REASONS)[number]
+/** `since` null: Nexgile does not know when it began. */
+export const RepositoryUnread = z.strictObject({ why: z.enum(REPOSITORY_UNREAD_REASONS), since: Timestamp.nullable() })
+export type RepositoryUnread = z.infer<typeof RepositoryUnread>
+
 /** What a connection signs in with: a token, or a service principal of Microsoft Entra ID (Azure DevOps, RPO-3.1). */
 export const GIT_SIGN_INS = ['token', 'client_secret', 'certificate'] as const
 export type GitSignIn = (typeof GIT_SIGN_INS)[number]

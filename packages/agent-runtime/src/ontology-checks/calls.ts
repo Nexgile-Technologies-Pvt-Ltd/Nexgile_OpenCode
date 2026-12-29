@@ -144,6 +144,7 @@ export async function checkCalls(options: CallOptions): Promise<Called> {
 const SHOWN_TO_NOBODY: ContentChecks = {
   check: async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] }),
   reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }),
+  knownIn: () => Promise.resolve([]),
 }
 
 const BY_THE_GATEWAY = 'It changes something, and only the gateway of a Runtime does that. Nobody has called it here.'

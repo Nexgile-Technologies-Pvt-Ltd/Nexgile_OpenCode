@@ -32,7 +32,7 @@ export const asks = (query: string, says = 'Here it is [source 1].') => ({ answe
 export class FiguresWorld {
   /** Its model, and what it has heard. */
   readonly desk = new HelpdeskWorld()
-  private constructor(readonly database: TestDatabase, readonly admin: SQL, readonly reader: string, private readonly password: string, readonly rows: FigureRows) {}
+  private constructor(readonly database: TestDatabase, readonly admin: SQL, readonly reader: string, /** What nobody may read anywhere. */ readonly password: string, readonly rows: FigureRows) {}
 
   static async open({ orders = 300 } = {}): Promise<FiguresWorld> {
     const database = await createTestDatabase({ migrate: false, report: false })

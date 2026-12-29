@@ -5,6 +5,7 @@
  *
  *   /ledgerly    a made-up finance system: REST, described by OpenAPI 3.1 at /ledgerly/openapi.json (`fake-business/ledgerly.ts`)
  *   /servicely   a made-up service desk in the shape of the Table API of ServiceNow, with rights for each user (`fake-business/servicely.ts`)
+ *   /filely      a made-up archive of documents, which takes and gives files in every way that real systems have (`fake-business/filely.ts`)
  *   /yardly      a made-up system of a freight company that is older than JSON: SOAP, XML, tables and texts (`fake-business/yardly.ts`)
  *
  * No real system answers late, twice or not at all on request. These do. A test orders a fault for the next calls and
@@ -37,6 +38,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, LATE_AFTER_MS, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultForCall, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createDoor, type TlsVersions } from './fake-business/door.ts'
+import { createFilely, DEV_FILELY, type Filely, type FilelyState } from './fake-business/filely.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
 import { createServicely, DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES, type Servicely } from './fake-business/servicely.ts'
 import { createYardly, DEV_YARDLY, YARDLY_SERVICES, type Yardly } from './fake-business/yardly.ts'
@@ -44,6 +46,7 @@ import { YARDLY_SIGN_INS, yardlyKeys } from './fake-business/yardly-sign-ins.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { FAULT_KINDS, FAULTS, LATE_AFTER_MS, RETRY_AFTER_SECONDS, type FaultKind, type FaultOrder, type SystemName } from './fake-business/core.ts'
+export { DEV_FILELY, type FilelyFile, type FilelyState, partsIn, REFUSED_IN_NAMES } from './fake-business/filely.ts'
 export { DEV_LEDGERLY, OPERATIONS as LEDGERLY_OPERATIONS } from './fake-business/ledgerly.ts'
 export { DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES } from './fake-business/servicely.ts'
 export { DEV_YARDLY, type YardlyState } from './fake-business/yardly.ts'
@@ -55,6 +58,9 @@ export const FAKE_BUSINESS_PORT_VARIABLE = 'NEXGILE_DEV_BUSINESS_PORT'
 const CALLS_KEPT = 20_000
 const CALLS_SHOWN = 500
 const LARGEST_BODY = 1024 * 1024
+/** Of a request that brings a file: two of the largest ones that the Runtime sends. */
+const LARGEST_WITH_FILES = 130 * 1024 * 1024
+const mostOf = (path: string): number => (/\/(filely|servicely\/api\/now\/attachment)(\/|$)/.test(path) ? LARGEST_WITH_FILES : LARGEST_BODY)
 export const MOST_WORLDS = 1000
 
 /** One call to a system, as `GET /_dev/calls` shows it. It never holds a credential. */
@@ -81,6 +87,7 @@ export interface BusinessState {
   ledgerly: unknown
   servicely: unknown
   yardly: unknown
+  filely: FilelyState
   calls: { total: number; worked: number }
   waiting: { faults: FaultOrder[]; late: number }
 }
@@ -153,12 +160,12 @@ function signInOf(headers: Record<string, string>, certificate: string | undefin
   return certificate === undefined ? 'none' : 'certificate'
 }
 
-async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
+async function bodyOf(request: IncomingMessage, largest: number): Promise<Uint8Array | null> {
   const parts: Buffer[] = []
   let size = 0
   for await (const part of request) {
     size += (part as Buffer).byteLength
-    if (size > LARGEST_BODY) return null
+    if (size > largest) return null
     parts.push(part as Buffer)
   }
   return Buffer.concat(parts)
@@ -187,7 +194,8 @@ function createSystems(options: FakeBusinessOptions & { certificateOf?: (port: n
   const ledgerly: Ledgerly = createLedgerly(start.ledgerly)
   const servicely: Servicely = createServicely(start.servicely)
   const yardly: Yardly = createYardly(start.yardly)
-  const systems: Record<SystemName, MadeUpSystem> = { ledgerly, servicely, yardly }
+  const filely: Filely = createFilely(start.filely)
+  const systems: Record<SystemName, MadeUpSystem> = { ledgerly, servicely, yardly, filely }
   const faults = new FaultQueue()
   const calls: SeenCall[] = []
   let total = 0
@@ -228,7 +236,7 @@ function createSystems(options: FakeBusinessOptions & { certificateOf?: (port: n
     worked = 0
   }
 
-  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), servicely: servicely.state(), yardly: yardly.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
+  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), servicely: servicely.state(), yardly: yardly.state(), filely: filely.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
 
   const help = () => ({
     what: 'Made-up business systems for tests of agents. Nothing here is a real company, person or account.',
@@ -242,6 +250,7 @@ function createSystems(options: FakeBusinessOptions & { certificateOf?: (port: n
         rights: SERVICELY_RIGHTS,
       },
       yardly: { url: `${base()}/yardly`, descriptions: YARDLY_SERVICES.map(({ path }) => `${base()}/yardly${path}?wsdl`), signIn: { 'X-Api-Key': DEV_YARDLY.apiKey, basic: DEV_YARDLY.basic, ...YARDLY_SIGN_INS, keys: `${base()}/_dev/yardly/keys` } },
+      filely: { url: `${base()}/filely`, signIn: { 'X-Api-Key': DEV_FILELY.apiKeys }, largestFile: DEV_FILELY.largestFile },
     },
     faults: FAULTS,
     commands: {
@@ -450,8 +459,8 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     const mark = raw.indexOf('?')
     const path = mark < 0 ? raw : raw.slice(0, mark)
     const search = mark < 0 ? '' : raw.slice(mark + 1)
-    const body = await bodyOf(incoming)
-    if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${LARGEST_BODY} bytes` } })
+    const body = await bodyOf(incoming, mostOf(path))
+    if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${mostOf(path)} bytes` } })
     const inWorld = /^\/_worlds\/([^/]*)(.*)$/.exec(path)
     if (inWorld) {
       const found = worlds.get(inWorld[1] as string)
@@ -540,7 +549,7 @@ if (import.meta.main) {
     const args = parseArgs(process.argv.slice(2))
     const business = await startFakeBusiness({ port: args.port, tlsPort: args.tlsPort, hostname: args.hostname, log: line => console.log(line) })
     if (args.json) console.log(JSON.stringify({ url: business.url, ...(business.tlsUrl && { tlsUrl: business.tlsUrl }), pid: process.pid }))
-    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly, Servicely at /servicely, Yardly at /yardly; the sign-ins, the faults and the commands: ${business.url}/_dev${business.tlsUrl ? `; with a client certificate: ${business.tlsUrl}` : ''}`)
+    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly, Servicely at /servicely, Yardly at /yardly, Filely at /filely; the sign-ins, the faults and the commands: ${business.url}/_dev${business.tlsUrl ? `; with a client certificate: ${business.tlsUrl}` : ''}`)
     const stop = async () => {
       await business.stop()
       process.exit(0)

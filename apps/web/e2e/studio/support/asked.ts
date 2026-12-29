@@ -2,10 +2,9 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioAsked, StudioProject } from '@nexgile/platform-client'
 import { platformClient } from '../../support/platform.ts'
-import { stack } from '../../support/stack.ts'
 import { mapPath, type Draft } from './map.ts'
 import { makeProject, type TextFile } from './projects.ts'
-import { startProgram, type RuntimeProgram } from './runtime-program.ts'
+import { startConnected, type ConnectedRuntime } from './runtime-program.ts'
 import type { StudioOrg } from './studio.ts'
 
 type Project = Pick<StudioProject, 'id'>
@@ -17,26 +16,9 @@ export const QUESTIONS: TextFile[] = [
 ]
 export const makeQuestions = (request: APIRequestContext, org: StudioOrg, title = 'Questions about sales') => makeProject(request, org, title, QUESTIONS)
 
-/** The real Runtime of apps/agent-runtime/src/__tests__/tables-runtime-program.ts, connected with the organisation. */
-export async function startTablesRuntime(request: APIRequestContext, org: StudioOrg, name = 'Berlin'): Promise<RuntimeProgram & { id: string }> {
-  const client = platformClient(request)
-  const { runtime, pairing } = await client.call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
-  const program = startProgram('tables-runtime-program.ts', [stack.api, pairing.code])
-  try {
-    await program.says('ready')
-    // it says which databases it has with its first question
-    for (let look = 0; ; look++) {
-      const { areas } = await client.call('studio.runtimes.get', { params: { orgId: org.id, runtimeId: runtime.id } })
-      if (areas.length > 0) break
-      if (look > 100) throw new Error('The Runtime says nothing about its areas.')
-      await new Promise((done) => setTimeout(done, 200))
-    }
-  } catch (err) {
-    await program.close()
-    throw err
-  }
-  return { ...program, id: runtime.id }
-}
+/** A real Runtime of apps/agent-runtime/src/__tests__ with databases for tests, connected with the organisation: one that looks at tables, or one that asks them. */
+export const startTablesRuntime = (request: APIRequestContext, org: StudioOrg, name = 'Berlin', file: 'tables-runtime-program.ts' | 'questions-runtime-program.ts' = 'tables-runtime-program.ts'): Promise<ConnectedRuntime> =>
+  startConnected(request, org, file, name)
 
 export const askedOf = (request: APIRequestContext, org: StudioOrg, project: Project): Promise<StudioAsked> =>
   platformClient(request).call('studio.tables.asked', { params: { orgId: org.id, projectId: project.id } })

@@ -49,7 +49,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `sbx` | Code and a computer in a closed place |
 | `lib` | Finding, sharing and beginning, and the [short tours](tours.md) |
 | `mem` | What agents remember |
-| `hst` | A Runtime that nobody has to install |
+| `hst` | A Runtime that nobody has to install: [for a trial, hosted by Nexgile](trial-runtime.md). It also needs [a place where trials run](trial-runtime-operators.md) |
 
 | Where | What to write |
 | --- | --- |
@@ -114,7 +114,7 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts`](../../packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts): The step on its own: it is done, fails, is left out, is stopped at each moment and is canceled.
 - [ ] [`packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts`](../../packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts): The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.
 - [ ] [`apps/agent-runtime/src/__tests__/made-up-values.ts`](../../apps/agent-runtime/src/__tests__/made-up-values.ts): The step in workflows made at random that hand texts from step to step: nobody reads through it what only somebody else may read.
-- [ ] [`apps/agent-runtime/src/runs/package-names.ts`](../../apps/agent-runtime/src/runs/package-names.ts): The names of the steps that it holds.
+- [ ] [`apps/agent-runtime/src/runs/package-names.ts`](../../apps/agent-runtime/src/runs/package-names.ts): The names of the steps that it holds, and of the classes between which it decides.
 - [ ] [`apps/agent-console/src/runs/story.ts`](../../apps/agent-console/src/runs/story.ts): How the story of a case tells the step: in a line of its own, by another event, or as a group.
 - [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
 - [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives, a sentence and an example.

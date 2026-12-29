@@ -230,6 +230,8 @@ test('two colleagues have one step; one is done, too early, and gets 7 more days
 
   // the owner hears it, opens Setup from the notice, and reads what they wrote; the other colleague goes on
   await page.goto('/inbox')
+  // it opens on the organisation that the person used last, and another test of the same person can run at the same time
+  await page.locator('select[data-inbox-org]').selectOption(org.id)
   await page.getByText(en('web.notifications.types.setup.handover_finished.title')).first().click()
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/setup`)
   const done = row.locator('[data-handover="finished"]')

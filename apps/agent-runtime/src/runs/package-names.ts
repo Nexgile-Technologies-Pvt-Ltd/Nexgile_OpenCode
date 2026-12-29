@@ -7,8 +7,8 @@ const Titles = z.record(z.string(), z.string())
 /** Names by id. What is not here is called by its id. */
 export const PackageNames = z.object({
   workflows: Titles,
-  /** The steps of the workflow of the run, also those inside of others. `parent` is the step around it, `branch` the title of its branch. */
-  steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional() })),
+  /** The steps of the workflow of the run, also those inside of others. `parent` is the step around it, `branch` the title of its branch, `classes` what a step `classify` decides between. */
+  steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional(), classes: Titles.optional() })),
   /** `read:get-invoice`, `action:book-refund`. */
   tools: Titles,
   /** The actions that can be taken back, by their ids. */
@@ -28,7 +28,7 @@ export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNam
   const steps: Array<[string, PackageNames['steps'][string]]> = []
   const add = (list: readonly Step[], parent: string | null, branch?: string): void => {
     for (const step of list) {
-      steps.push([step.id, { title: step.title, kind: step.kind, parent, ...(branch === undefined ? {} : { branch }) }])
+      steps.push([step.id, { title: step.title, kind: step.kind, parent, ...(branch === undefined ? {} : { branch }), ...(step.kind === 'classify' && { classes: Object.fromEntries(step.classes.map(({ id, title }) => [id, title])) }) }])
       if (step.kind === 'choose' || step.kind === 'parallel') for (const one of step.branches) add(one.steps, step.id, one.title)
       if (step.kind === 'choose' && step.otherwise) add(step.otherwise.steps, step.id, step.otherwise.title)
       if (step.kind === 'each' || step.kind === 'repeat') add(step.steps, step.id)

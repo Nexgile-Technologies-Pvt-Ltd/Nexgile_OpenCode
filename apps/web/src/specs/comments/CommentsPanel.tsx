@@ -35,6 +35,7 @@ import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import { uncoverText } from '../editor/document-frame'
+import { Said } from '../editor/DocumentFrame'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
@@ -236,6 +237,16 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   )
 }
 
+/** What became of a press, for who only hears the page: the open comment looks as before with one line more. */
+const SAID = {
+  posted: 'specs.comments.said.posted',
+  replied: 'specs.comments.said.replied',
+  saved: 'specs.comments.said.saved',
+  deleted: 'specs.comments.said.deleted',
+  resolved: 'specs.comments.said.resolved',
+  reopened: 'specs.comments.said.reopened',
+} as const
+
 export interface CommentsPanelDeps {
   client: Pick<PlatformClient, 'call'>
   store?: CommentStore
@@ -269,6 +280,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(serverNow)
   const [fromWord, setFromWord] = useState(false)
+  const [said, setSaid] = useState<keyof typeof SAID | null>(null)
   // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
   const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.guest ? null : ctx.orgId) && !ctx.guest && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
   const alive = useRef(true)
@@ -321,6 +333,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     async (action, problemOf = (err) => ({ key: commentErrorKey(err) }), retry) => {
       setBusy(true)
       setError(null)
+      // The same words are read out again, too
+      setSaid(null)
       try {
         return await action()
       } catch (err) {
@@ -382,7 +396,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   /** RVW-2: resolves a finding with the reason why it is none; its own form waits and says what failed. */
   const dismiss = async (threadId: string, reason: string): Promise<string | null> => {
     try {
+      setSaid(null)
       store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId }, body: { notAProblem: reason } }))
+      setSaid('resolved')
       return null
     } catch (err) {
       return commentErrorKey(err)
@@ -423,6 +439,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           if (!next) return false
           lastPost.current = null
           store.upsert(next)
+          setSaid('replied')
           const commentId = files.length > 0 ? ownLastComment(next, userId) : null
           if (commentId) await attachFiles(next.id, commentId, files)
           if (asksAgent(body)) ask?.onAsk(next.id)
@@ -430,16 +447,27 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         },
         onEdit: async (commentId, body) => {
           const comment = await write(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }), selected.membersOnly)
-          if (comment) store.upsert(withComment(store.get(selected.id) ?? selected, comment))
-          return comment !== null
+          if (!comment) return false
+          store.upsert(withComment(store.get(selected.id) ?? selected, comment))
+          setSaid('saved')
+          return true
         },
         onDelete: (commentId) =>
           void run(async () => {
             const comment = await client.call('specs.comments.delete', { params: { ...params, commentId } })
             store.upsert(withComment(store.get(selected.id) ?? selected, comment))
+            setSaid('deleted')
           }),
-        onResolve: (rating) => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id }, ...(rating ? { body: { rating } } : {}) }))),
-        onReopen: () => void run(async () => store.upsert(await client.call('specs.comments.reopen', { params: { ...params, threadId: selected.id } }))),
+        onResolve: (rating) =>
+          void run(async () => {
+            store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id }, ...(rating ? { body: { rating } } : {}) }))
+            setSaid('resolved')
+          }),
+        onReopen: () =>
+          void run(async () => {
+            store.upsert(await client.call('specs.comments.reopen', { params: { ...params, threadId: selected.id } }))
+            setSaid('reopened')
+          }),
         onCopyLink: () => {
           const link = threadLink(window.location, ctx.kind, selected.id)
           void navigator.clipboard?.writeText(link).then(
@@ -493,6 +521,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     store.upsert(made)
     store.startNewThread(null)
     store.select(made.id)
+    setSaid('posted')
     if (asksAgent(body)) ask?.onAsk(made.id)
     return true
   }
@@ -609,6 +638,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   return (
     <>
       {view}
+      <Said>{said ? t(SAID[said]) : ''}</Said>
       {nameDialog}
       {fromWord && <ReturnedFileDialog orgId={ctx.orgId} documentId={ctx.documentId} client={client} onClose={() => setFromWord(false)} onAdded={() => void store.refresh()} />}
     </>

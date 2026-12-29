@@ -83,6 +83,8 @@ up, the **Agent** tab of a document and **Ask the agent** show a card that says 
   models too, and select **Save**. The connection is shared with every workspace and becomes
   the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
+  On the new screens every other page that asks the agent for something, such as **Suggest themes** in Feedback, says that
+  none is connected and has **Connect an AI provider**, which opens the same form over that page.
 - **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
   which you may read. Ask one of them.
 
@@ -294,7 +296,7 @@ the three dots). Above the project's specs and its recent activity the home show
 - **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
-- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first.
+- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first; with the new screens also files.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
   and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
 
@@ -330,17 +332,22 @@ first five, and **Show all** opens the rest.
 The order is always the same, for everybody and for the agent:
 
 1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
-   overdue; a clause of a contract or a set of questions whose last day is over; a call of an automation that is dropped
-   within a day.
+   overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
+   dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
    of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
-   due within 14 days, decisions of a meeting that somebody asked you to put into pages.
+   due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
+   it does not wait for them after that), decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
-4. **A page that you look after is not finished** ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria without a test, a
-   source that changed, a design that is out of date, a page that is ready for approval; in this order.
+4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
+   weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
+   without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
+   them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
+   is not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
-   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
+   points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
 Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
@@ -348,13 +355,14 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
-| **Answer** | the comment in its document, your questions, or the rules that you were asked about |
-| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
+| **Decide** | the difference, the open point, the call of the automation in its run, or the texts that wait for your word |
+| **Answer** | the comment in its document, your questions, the rules that you were asked about, the questions of the agent in its chat, or an open point on which you may only comment |
+| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
 | **Unblock** | your blocked work item |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
+| **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is
@@ -382,7 +390,7 @@ what it works on, at which step it is, since when, and what it waits for; press 
 
 ### Go on where you were
 
-Below it stand the last four documents and work items that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
+Below it stand the last four documents, work items and files of [Knowledge](knowledge.md) that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
 shown: it waits for your approval, somebody wrote to you in it, there are suggestions that you may decide, the work item is blocked and by what, or an agent
 builds it. Without a reason the line says what it is and when you opened it.
 

@@ -8,6 +8,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRun, type CloudRunOptions, type ModelWord, type ProjectModelWords, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
+import { workItemStopReasonWords } from '@nexgile/shared/threads/work-items'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
 import { returnToFromQuery } from '../../../shell/return-to'
@@ -382,7 +383,7 @@ describe('the run panel', () => {
     expect(text).toContain('nex-3-create-the-user-model')
     expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.42', budget: '5.00' }))
     expect(text).toContain('Dana Owner')
-    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1"`)
+    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1&amp;thread=thread-1"`)
     expect(html).toContain('data-run-open-thread=""')
     // the heading takes the focus for View run
     expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
@@ -521,6 +522,9 @@ describe('the run panel', () => {
     // the workspace says the same words as the panel: once is enough
     const atBudget = textOf(panel([run({ status: 'stopped', errorCode: 'budget_reached', errorMessage: 'Stopped at its budget.', finishedAt: '2026-12-03T11:59:00.000Z' })]))
     expect(atBudget.split('Stopped at its budget.')).toHaveLength(2)
+    const byPerson = panel([run({ status: 'stopped', errorCode: 'stopped_by_person', errorMessage: workItemStopReasonWords('person'), finishedAt: '2026-12-03T11:59:00.000Z' })])
+    expect(textOf(byPerson).split(en('specs.cloudRun.errors.stoppedByPerson'))).toHaveLength(2)
+    expect(byPerson.match(/data-run-end="stopped_by_person"[^>]*>(.*?)<\/div>/)![1]!.match(/<p/g)).toHaveLength(1)
     const failed = panel([run({ status: 'failed', errorCode: 'thread_failed', errorMessage: 'Tests failed <img src=x>', finishedAt: '2026-12-03T11:59:00.000Z' })])
     expect(textOf(failed)).toContain(en('specs.cloudRun.errors.threadFailed'))
     expect(failed).toContain('Tests failed &lt;img src=x&gt;')
@@ -598,12 +602,20 @@ describe('the run panel', () => {
     expect(textOf(hidden)).not.toContain('5.00')
   })
 
+  test('a finished run of a model without a price says that its cost is not known; an earlier one names no amount', () => {
+    const free = run({ status: 'finished', seesCosts: true, spentUsd: 0 })
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).toContain(en('specs.cloudRun.panel.noPrice'))
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).not.toContain('0.00')
+    // at work, nothing says yet that it stays at nothing
+    expect(textOf(panel([run({ spentUsd: 0 })]))).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.00', budget: '5.00' }))
+  })
+
   test('the helpers: active run, Open thread, amounts', () => {
     expect(activeRunOf([run({ status: 'finished' }), run({ id: 'b', status: 'needs_you' })])?.id).toBe('b')
     expect(activeRunOf([run({ status: 'refused' })])).toBeNull()
     expect(openThreadHref('acme-dev', run({ threadId: null }))).toBeNull()
-    // a workspace of several repositories: the link names the run's project, not only the workspace
-    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6')
+    // a workspace of several repositories: the link names the run's project, not only the workspace; and the thread, which opens beside its chat
+    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6&thread=thr_1')
     expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: null }))).toBe('/o/acme-dev/agents/w/ws1')
     expect(usd(0)).toBe('0.00')
     expect(usd(0.004)).toBe('0.0040')

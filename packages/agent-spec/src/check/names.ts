@@ -84,6 +84,7 @@ export function checkNames(known: Known, add: Add): void {
     inside(from, ['model'], 'models', agent.model)
     if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     if (agent.memory?.propose?.model !== undefined) inside(from, ['memory', 'propose', 'model'], 'models', agent.memory.propose.model)
+    if (agent.sources?.model !== undefined) inside(from, ['sources', 'model'], 'models', agent.sources.model)
     for (const list of ['tools', 'knows'] as const) {
       agent[list]?.forEach((ref, index) => {
         const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }
@@ -114,6 +115,7 @@ export function checkNames(known: Known, add: Add): void {
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, used.field], used.part, used.id)
+      if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
@@ -293,7 +295,8 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('skill' in call) return ['a2a']
   if ('function' in call) return ['worker']
-  if ('search' in call) return ['documents', 'knowledge', 'sharepoint']
+  if ('search' in call) return ['documents', 'knowledge', 'sharepoint', 'web']
+  if ('page' in call || 'browse' in call) return ['web']
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
@@ -312,4 +315,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   documents: '"search" or "facts"',
   app: '"action" and "version"',
   knowledge: '"search"',
+  web: '"search", "page" or "browse"',
 }

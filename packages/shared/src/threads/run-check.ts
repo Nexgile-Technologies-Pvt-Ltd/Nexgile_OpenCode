@@ -22,6 +22,7 @@ import {
 } from './run-findings.ts'
 import { findingPlace } from './run-left.ts'
 import { NOTES_BETWEEN_TURNS, READS_BEFORE_IT_CLAIMS, withoutTag, type ChangedFile } from './verify.ts'
+import { cutForPeople } from './cut.ts'
 import { cutText } from './wake.ts'
 
 export * from './run-findings.ts'
@@ -373,7 +374,8 @@ export function checkSummary(check: RunCheck): string {
     if (found.length === 0) lines.push(`Nothing was found that stops the change${isPart ? ', in the part of it that was read' : ''}.`)
     else {
       const said = found.slice(0, 2).map((text, i) => `${i ? ', and ' : ''}that ${text}`).join('')
-      lines.push(`Found ${said}${found.length > 2 ? `, and ${found.length - 2} more` : ''}.`)
+      const more = found.length > 2 ? `, and ${found.length - 2} more` : ''
+      lines.push(`Found ${said}${more}${more === '' && said.endsWith('…') ? '' : '.'}`)
       if (left === 0) lines.push(found.length <= (check.claims ?? []).filter(claim => stops(claim.finding)).length ? `The builder said why that is no problem, and the next check found nothing${only}.` : `The builder fixed it, then nothing was found${only}.`)
       else lines.push(`After ${check.rounds} ${check.rounds === 1 ? 'check' : 'checks'} ${left === 1 ? 'one finding is' : `${left} findings are`} left for you.`)
     }
@@ -388,12 +390,12 @@ export function checkSummary(check: RunCheck): string {
     if (text && text.length + 1 + next.length > 300) break
     text = text ? `${text} ${next}` : next
   }
-  return cutText(text, 300)
+  return cutForPeople(text, 300)
 }
 
 /** A finding in the words for people, for `RunCheck.found`. */
 export function foundWords(finding: RunFinding): string {
   const words = (finding.short ?? finding.problem).replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '')
   // It goes on in a sentence; a name or a word in capitals keeps its first letter
-  return cutText(/^[A-Z][a-z]*\s/.test(words) && /^(?:The|A|An|This|It|When|If|There|Every|Each|No|Nothing|Somebody|Anybody|People)\s/.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words, 160)
+  return cutForPeople(/^[A-Z][a-z]*\s/.test(words) && /^(?:The|A|An|This|It|When|If|There|Every|Each|No|Nothing|Somebody|Anybody|People)\s/.test(words) ? words[0]!.toLowerCase() + words.slice(1) : words, 160)
 }

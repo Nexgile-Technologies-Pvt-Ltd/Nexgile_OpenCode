@@ -158,7 +158,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'model.called': {
         const step = steps.get(stepOfKey(event.step))
         const answers = event.v === 2 && event.passedOver.length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
-        if (event.failure === null && answers !== inPlace.get(event.role)) {
+        // the model of a level is another one on purpose, and `model.level` says why
+        if (event.v !== 3 && event.failure === null && answers !== inPlace.get(event.role)) {
           otherModel.add(event)
           if (answers) inPlace.set(event.role, answers)
           else inPlace.delete(event.role)

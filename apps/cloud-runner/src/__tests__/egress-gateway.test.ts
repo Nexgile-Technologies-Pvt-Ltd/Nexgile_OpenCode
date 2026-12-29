@@ -122,6 +122,18 @@ describe('the environment rules', () => {
     expect(readEgressRules({ NEXGILE_ENV: 'staging', NEXGILE_EGRESS_PRIVATE_ALLOW: 'fake-model' }).problems).toEqual(['NEXGILE_EGRESS_PRIVATE_ALLOW: entry "fake-model" is not host:port'])
   })
 
+  it('HST-1: with NEXGILE_EGRESS_ONLY_LISTED=1 nothing is allowed but the list, not even what every workspace reaches', () => {
+    const listed = { NEXGILE_ENV: 'production', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'studio.example.com' }
+    const only = rulesFor({ ...listed, NEXGILE_EGRESS_ONLY_LISTED: '1' }).allow
+    expect(only.map(({ text }) => text)).toEqual(['studio.example.com'])
+    for (const host of [...GATEWAY_START_ALLOW_LIST, 'api.openai.com', 'www.studio.example.com', 'example.com']) expect(allowListAnswer(only, host.replace('*.', 'raw.'), 443)).toBe('not_allowed')
+    expect(allowListAnswer(only, 'studio.example.com', 443)).toBe('allowed')
+    expect(rulesFor({ NEXGILE_ENV: 'production', NEXGILE_EGRESS_ONLY_LISTED: '1' }).allow).toEqual([])
+    for (const off of [undefined, '', '0']) expect(rulesFor({ ...listed, NEXGILE_EGRESS_ONLY_LISTED: off }).allow.length).toBeGreaterThan(GATEWAY_START_ALLOW_LIST.length)
+    // a word that nobody can be sure of opens nothing by mistake
+    expect(readEgressRules({ ...listed, NEXGILE_EGRESS_ONLY_LISTED: 'yes' }).problems).toEqual(['NEXGILE_EGRESS_ONLY_LISTED must be 0 or 1'])
+  })
+
   it('names the bad entries, one line each, and refuses an unknown NEXGILE_ENV', () => {
     expect(readEgressRules({ NEXGILE_EGRESS_ALLOWED_DOMAINS: '1.2.3.4,x.com/p' }).problems).toEqual([
       'NEXGILE_EGRESS_ALLOWED_DOMAINS: allow-list entry "1.2.3.4" is an IP address; name a host',

@@ -1,0 +1,236 @@
+/** An area with alerts whose facts a test writes, and whose clock it moves (OBS-4). */
+import { SQL } from 'bun'
+import type { BudgetToSee } from '../../budgets/index.ts'
+import type { InsideRules } from '../../http/inside.ts'
+import type { Mail, Mailer } from '../../people/mail/mailer.ts'
+import { Receiver } from '../../programs/testing/index.ts'
+import { sealSecret } from '../../secrets/stored.ts'
+import { type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
+
+export const SECOND = 1_000
+export const MINUTE = 60 * SECOND
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
+export const KEYS = { current: 'k1', keys: new Map([['k1', new Uint8Array(32).fill(7)]]) }
+export const SECRET = `whsec_${Buffer.from('a secret of the tests, long enough').toString('base64')}`
+
+const PEOPLE: Record<string, { email: string | null; roles: string[] }> = {
+  ann: { email: 'ann@acme.test', roles: ['administrator'] },
+  otto: { email: 'otto@acme.test', roles: ['operator'] },
+  fia: { email: 'fia@acme.test', roles: ['finance-lead'] },
+  finn: { email: null, roles: ['finance-lead'] },
+  sam: { email: 'sam@acme.test', roles: ['builder'] },
+}
+
+const LATER = new Date('2030-01-01T00:00:00Z')
+
+export interface Told {
+  alert: string
+  opened: Date
+  over: Date | null
+  about: AlertTimeRow['about']
+}
+
+export class AlertsWorld {
+  readonly mails: Mail[] = []
+  /** What the mail server says instead of yes. */
+  mailFails: ((mail: Mail) => Error | null) | null = null
+  rules: Record<string, AlertRule> = {}
+  budgets: BudgetToSee[] = []
+  isStopped = false
+  /** What a test of a connection finds, by its name: `away`, or that it answers. */
+  readonly connections = new Map<string, 'away' | 'refused' | 'yes' | 'silent'>()
+  readonly tested: string[] = []
+  readonly log: Array<{ event: string; details: Record<string, unknown> }> = []
+  readonly inside: InsideRules = { insideHosts: ['127.0.0.1'], env: {} }
+  private runs = 0
+
+  private constructor(readonly t: TestStore, readonly sql: SQL, readonly clock: { at: Date; now(): Date }, readonly receiver: Receiver) {}
+
+  static async open(start = '2026-12-01T08:00:00.000Z'): Promise<AlertsWorld> {
+    const t = await createTestStore()
+    const world = new AlertsWorld(t, new SQL(t.ownerUrl, { max: 2 }), { at: new Date(start), now() { return this.at } }, new Receiver())
+    await t.store.asAdministrator(async (tx) => {
+      for (const [id, { email }] of Object.entries(PEOPLE)) await putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email, name: id, at: world.clock.now() })
+    })
+    await world.inFinance(async (tx) => {
+      for (const [personId, { roles }] of Object.entries(PEOPLE)) for (const role of roles) await giveRole(tx, { personId, role, by: 'ann', at: world.clock.now() })
+    })
+    await addTestRelease(t.store, 'finance')
+    return world
+  }
+
+  async close(): Promise<void> {
+    await this.receiver.stop()
+    await this.sql.close()
+    await this.t.drop()
+  }
+
+  /** Nothing of the last test is left. */
+  async clean(start?: string): Promise<void> {
+    if (start) this.clock.at = new Date(start)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'approvals', 'run_facts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    this.mails.length = 0
+    this.mailFails = null
+    this.rules = {}
+    this.budgets = []
+    this.isStopped = false
+    this.connections.clear()
+    this.tested.length = 0
+    this.log.length = 0
+    this.receiver.got.length = 0
+    this.receiver.says = 200
+  }
+
+  inFinance = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => this.t.store.inArea('finance', work)
+
+  readonly mailer: Mailer = {
+    send: async (mail) => {
+      const error = this.mailFails?.(mail)
+      if (error) throw error
+      this.mails.push(mail)
+    },
+    check: async () => {},
+    close: async () => {},
+  }
+
+  /** One copy of the program. */
+  desk(more: Partial<AlertDeskOptions> = {}): AlertDesk {
+    const log = (event: string, details: Record<string, unknown>): void => void this.log.push({ event, details })
+    return new AlertDesk({
+      store: this.t.store, clock: this.clock, keys: KEYS, rulesOf: () => this.rules, budgetsOf: async () => this.budgets, isStopped: async () => this.isStopped,
+      testConnection: async (_area, connection) => await this.test(connection), mailer: this.mailer, sending: { fetch, inside: this.inside, withinMs: 1_000 }, address: 'https://agents.acme.test/console/', log: { info: log, warn: log }, ...more,
+    })
+  }
+
+  rule(name: string, value: unknown): AlertRule {
+    return (this.rules[name] = alertSchema.parse(value))
+  }
+
+  /** The secret of a way of an alert, as the page keeps it. */
+  async secret(alert: string, place = 0, value = SECRET): Promise<void> {
+    const way = wayKey(this.rules[alert]!.tell[place]!)
+    await this.inFinance((tx) => putAlertSecret(tx, { alert, way, number: 1, sealed: sealSecret(KEYS, ['alert', 'finance', alert, way, '1'], value), by: 'ann', at: this.clock.now(), oldUntil: null }))
+  }
+
+  person = (id: string): PersonInArea => ({ id, name: id, email: PEOPLE[id]!.email, active: true, roles: PEOPLE[id]!.roles })
+
+  later(ms: number): void {
+    this.clock.at = new Date(this.clock.at.getTime() + ms)
+  }
+
+  /** What one copy does within a short time: it asks, and sends what is due. */
+  async step(desk: AlertDesk): Promise<void> {
+    await desk.lookAtConnections('finance', new AbortController().signal)
+    await desk.round('finance')
+    while ((await desk.send('finance')) > 0);
+  }
+
+  /** Steps of a minute, or of `every`, until so much time is over. */
+  async goOn(desk: AlertDesk, ms: number, every = MINUTE): Promise<void> {
+    for (const end = this.clock.now().getTime() + ms; this.clock.now().getTime() < end;) {
+      this.later(every)
+      await this.step(desk)
+    }
+  }
+
+  times = (): Promise<AlertTimeRow[]> => this.inFinance(listAlertTimesNow)
+
+  /** Everything that was told, in its order. */
+  async told(): Promise<Told[]> {
+    const rows = (await this.sql`select alert, about, opened_at as opened, over_at as over from alert_times where opened_at is not null order by opened_at, about::text`) as Told[]
+    return rows
+  }
+
+  // --- Facts --------------------------------------------------------------------------------------------------------------------------------
+
+  /** Runs that ended at this moment. */
+  async ended(at: Date, { done = 0, failed = 0, workflow = 'refund', isTest = false, canceled = 0 }: { done?: number; failed?: number; canceled?: number; workflow?: string; isTest?: boolean }): Promise<void> {
+    const states = [...Array<string>(done).fill('done'), ...Array<string>(failed).fill('failed'), ...Array<string>(canceled).fill('canceled')]
+    const rows = states.map((state) => ({ id: `run-${++this.runs}`, state }))
+    await this.sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select 'finance', r->>'id', 'refunds', ${workflow}, r->>'id', r->>'id', ${LATER}, ${at} from jsonb_array_elements(${JSON.stringify(rows)}::text::jsonb) r`
+    await this.sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, is_test, created_at, ended_at)
+      select 'finance', r->>'id', r->>'id', 'finance-refunds-1.0.0', 'refunds', ${workflow}, r->>'state', 'api', 'key', ${isTest}, ${new Date(at.getTime() - MINUTE)}, ${at} from jsonb_array_elements(${JSON.stringify(rows)}::text::jsonb) r`
+  }
+
+  /** A run that began at this moment, and is not over. */
+  async begun(at: Date, state = 'running', workflow = 'refund'): Promise<string> {
+    const id = `run-${++this.runs}`
+    await this.sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) values ('finance', ${id}, 'refunds', ${workflow}, ${id}, ${id}, ${LATER}, ${at})`
+    await this.sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, created_at) values ('finance', ${id}, ${id}, 'finance-refunds-1.0.0', 'refunds', ${workflow}, ${state}, 'api', 'key', ${at})`
+    await this.sql`update run_facts set working_since = case when state = 'running' then ${at}::timestamptz end where run_id = ${id}`
+    return id
+  }
+
+  /** It is over now, after it has worked for so long. */
+  async over(id: string, at: Date, workedMs: number, state = 'done'): Promise<void> {
+    await this.sql`update runs set state = ${state}, ended_at = ${at} where id = ${id}`
+    await this.sql`update run_facts set worked_ms = ${workedMs}, working_since = null where run_id = ${id}`
+  }
+
+  async connection(name: string, says: 'away' | 'refused' | 'yes' | 'silent' = 'yes', settings: Record<string, string | Record<string, string>> = { url: 'https://orders.example.com' }): Promise<void> {
+    this.connections.set(name, says)
+    await this.inFinance((tx) => putConnection(tx, { name, kind: 'http', settings, by: 'ann', at: this.clock.now() }))
+  }
+
+  async approval(id: string, at: Date, role = 'finance-lead'): Promise<void> {
+    const run = await this.begun(at, 'waiting')
+    await this.sql`insert into approvals (area_id, id, run_id, request_key, digest, request_digest, request_size, role, created_at, ends_at, next_at) values ('finance', ${id}, ${run}, ${id}, ${'a'.repeat(64)}, ${'a'.repeat(64)}, 1, ${role}, ${at}, ${LATER}, ${LATER})`
+  }
+
+  async decide(id: string, at: Date): Promise<void> {
+    await this.sql`update approvals set state = 'given', ended_at = ${at}, next_at = null where id = ${id}`
+  }
+
+  /** A schedule whose next run is due then. */
+  async schedule(id: string, next: Date, pausedAt: Date | null = null): Promise<void> {
+    await this.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, paused_at, created_at) values ('finance', ${id}, 'refunds', 'refund', 'schedule', ${next}, ${pausedAt}, ${this.clock.at})
+      on conflict (area_id, id) do update set next_at = excluded.next_at, paused_at = excluded.paused_at`
+  }
+
+  /** An action of which nobody knows whether it happened, or that somebody has cleared up. */
+  async action(id: string, at: Date): Promise<void> {
+    const run = await this.begun(at, 'waiting')
+    await this.sql`insert into action_attempts (area_id, id, run_id, request_key, action, key, input_digest, effect, state, claimed_at) values ('finance', ${id}, ${run}, ${id}, 'billing.refund', ${id}, ${'a'.repeat(64)}, 'final', 'claimed', ${at})`
+    await this.sql`update action_attempts set state = 'sent', sent_at = ${at} where id = ${id}`
+    await this.sql`update action_attempts set state = 'unknown' where id = ${id}`
+  }
+
+  async cleared(id: string, at: Date): Promise<void> {
+    await this.sql`update action_attempts set state = 'done', ended_at = ${at}, settled_by = 'person' where id = ${id}`
+  }
+
+  /** What the models of an agent cost on a day. */
+  async cost(day: string, usd: string, agent = 'clerk'): Promise<void> {
+    const [{ id }] = (await this.sql`insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
+      values ('finance', 'nobody', ${`p${++this.runs}`}, 'refunds', 'refund', 'finance-refunds-1.0.0', ${agent}, 'models', 'm', '') returning id::int as id`) as [{ id: number }]
+    await this.sql`insert into usage_days (area_id, day, line, part, usd) values ('finance', ${day}::text::date, ${id}, 0, ${usd}::text::numeric)`
+  }
+
+  /** So many runs of an agent were judged on a day, with this score each. */
+  async scored(day: string, judged: number, score: number, agent = 'clerk'): Promise<void> {
+    await this.sql`insert into quality_days (area_id, day, package, agent, version, runs, chosen, judged, score_sum, score_squares) values ('finance', ${day}::text::date, 'refunds', ${agent}, '1.0.0', ${judged}, ${judged}, ${judged}, ${judged * score}, ${judged * score * score})`
+  }
+
+  /** The last day of an agent. */
+  async lastDay(day: string, id = 'clerk'): Promise<void> {
+    await this.sql`insert into identities (area_id, kind, package, id, sponsor, until, changed_by, changed_at) values ('finance', 'agent', 'refunds', ${id}, 'sam', ${day}::text::date, 'ann', ${this.clock.at})
+      on conflict (area_id, kind, package, id) do update set until = excluded.until`
+  }
+
+  /** As `ConnectionRepairs` keeps what a test finds. */
+  async test(connection: string): Promise<void> {
+    this.tested.push(connection)
+    const says = this.connections.get(connection) ?? 'yes'
+    if (says === 'silent') return
+    const isAway = says === 'away'
+    const steps = [{ question: 'reached' as const, state: isAway ? ('no' as const) : ('yes' as const), text: '' }, { question: 'sign_in' as const, state: says === 'refused' ? ('no' as const) : isAway ? ('not_tested' as const) : ('yes' as const), text: '' }]
+    const at = this.clock.now()
+    await this.inFinance((tx) => putConnectionTest(tx, {
+      connection, of: 'x', by: null, at, isRefused: isAway ? null : says === 'refused', looks: 0, lookAt: at,
+      test: { ok: says === 'yes', version: null, steps: steps as never, warnings: [], ...(says !== 'yes' && { code: isAway ? 'unreachable' : 'bad_secret' }) },
+    }))
+  }
+}

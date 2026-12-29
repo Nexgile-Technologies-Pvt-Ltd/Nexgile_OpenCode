@@ -157,7 +157,7 @@ The sign-in is the one of the connection. The account needs the role "Vertex AI 
 bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 ```
 
-It is the test of a model from the command line, and it says in one sentence what is missing: the identity, its role, or the name of the deployment. It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts, and one that sorts says which of two texts answers a question. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
+It is the test of a model from the command line, and it says in one sentence what is missing: the identity, its role, or the name of the deployment. It asks each model on each connection three short questions, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. Below that stand three lines: whether it answers in a shape, sends its words while it writes them, and reads a picture. They are the [lines of the page](#what-a-model-can-do), made by the same code. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts, and one that sorts says which of two texts answers a question. It needs no database, writes nothing, and ends with 1 when one of them does not answer. The questions cost what a thousand tokens cost.
 
 ## How much a model should think
 
@@ -232,12 +232,12 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 
 `areas/<area>/models` shows for each role which models it has and in which order, when each one steps in, what it costs, and how its last test ended. Below each one stands what keeps it from its work: it is away and is asked again at this time, a person has stopped it, it has no price (then no agent works with the first one, because each agent has a limit for its money), or it does not work for every agent, with the names of these agents and what they lack. Administrators, operators, builders and auditors see it.
 
-- **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name.
-- **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in and its price; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
+- **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name. The one that makes vectors and the one that sorts for a search have a test too. **Can do 4 of 5** below a test opens [what each question brought](#what-a-model-can-do).
+- **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in and its price; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
-A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, and `PUT …/settings/models.{role}` for a change.
+A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, `POST …/models/roles/{role}/test` for the roles `embedding` and `search-sorting`, and `PUT …/settings/models.{role}` for a change.
 
 ### Providers on the page
 
@@ -296,7 +296,7 @@ A program of an administrator that is signed in as a person has the same steps: 
 
 ### The test of a model
 
-A model steps in only when its last test was good. A test is one small question, "Call the tool “note” with the word “ready”", with the connection, the key and the values that the model has in its role. No word of a case and nothing of a package is in it, and it costs what a few hundred tokens cost.
+A model steps in only when its last test was good. What counts for that is one small question, "Call the tool “note” with the word “ready”", with the connection, the key and the values that the model has in its role. No word of a case and nothing of a package is in it, and it costs what a few hundred tokens cost.
 
 - **The program tests each model of a list by itself:** within a minute after a start or a change of the settings, and once a day after that. A role without a list is not tested. Several copies of the program share the work, and each test is done once.
 - **A good test** has the tool called with the right word. The program keeps the time that it took, the exact version, the cost, and which of the [values](#temperature-and-top-p) the model does not take.
@@ -308,6 +308,31 @@ A model steps in only when its last test was good. A test is one small question,
 - The tests stand in the table `model_tests`, without anything of a case, and are deleted when nobody has used them for 90 days.
 
 This says that a model works, and not that it is good at the work of your agents. That is what the [tests of the release](test-report.md#the-models-of-a-list) are for, and it needs both.
+
+### What a model can do
+
+A person who presses **Test**, and the command `try-models`, ask two more small questions, and say what each one brought:
+
+| Line | When it is yes |
+| --- | --- |
+| Answers | An answer came. Without it, nothing else is asked |
+| Calls tools | It called the tool “note” with the right word. An agent with tools needs it |
+| Answers in a shape | Its answer to "The order A-17 has 3 items and is paid" was the JSON value that a schema asked for, read as the answer of an agent with an [`output`](package-format.md) is read |
+| Sends its words while it writes them | This answer came in more than one piece. The time is the one of the first piece. Without it, whoever [reads along](conversations.md#while-the-answer-is-written) sees nothing before the end |
+| Reads pictures | It said which number stands in a small picture. The test shows it one when nobody has said whether it takes any, and says so when the settings then lack `sees: true`. A model that takes none by its settings is not asked |
+| Makes vectors, sorts texts | For the two roles of a [search](search.md): a question and its answer in another language are near each other, or stand before a text about something else |
+
+Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute, its line stays as the test before found it, with its date, or says that it was not tested.
+
+### A model that calls no tools
+
+An agent that reads, acts, asks a rule or another agent, remembers, opens a skill or a file, calculates or writes files does all of that by calling tools. With a model that calls none it only talks. So the Runtime looks at each change of the models of a role, on the page and over HTTP:
+
+- When the new model called no tool in its last test, and an agent of an active release with this role has tools, the change is not made. The answer says which model it is, when it was tested and which agents could not do their work. The test with the values of the role counts first, and without one the newest test of the model with other values.
+- An administrator who wants it all the same ticks **I know this, and want the change all the same**, and saves again. The [record](record.md) keeps that they knew. The same is asked of whoever goes back to such a model, and of the second administrator where [two have to agree](area-settings.md).
+- The same holds for the models for [easy and hard requests](#easy-requests-go-to-a-cheaper-model). It is not asked for one that only steps in, because [none does without a good test](#the-test-of-a-model).
+- A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
+- While such a model has the role, its row on the page says for which agents it does not work.
 
 ### Labels
 
@@ -358,11 +383,68 @@ A model that can see gets pages of scans and photos as pictures, when an area [a
 | `sees` | `true`: it takes pictures. `false`: it gets the text alone. Without it, the list of models that comes with the Runtime says so, and a model that is not in it gets none |
 | `pictureTokens` | The most tokens that its vendor counts for one picture of 1,568 dots, for the budget before a call. Without it 6,500, the highest number that a vendor named in December 2026 (48,200 for `gpt-4o-mini`). The invoice counts what the vendor says after the call |
 
-A vendor that refuses a request with pictures is asked at once without them, because the text of the pages stands in it too. When that is taken, the model gets the text alone for an hour, and the operators get an entry (`model.no_pictures`). A model that cannot see and says nothing about it only answers worse: `try-models` does not find that, so look at one run.
+A vendor that refuses a request with pictures is asked at once without them, because the text of the pages stands in it too. When that is taken, the model gets the text alone for an hour, and the operators get an entry (`model.no_pictures`). A model that cannot see and says nothing about it only answers worse. Its [test](#what-a-model-can-do) finds that: it shows a picture with a number and asks which one it is.
 
 ### One reserve
 
 An area without the part `models` has one reserve, as it always had: the role `reserve`, for the role `main` alone. It goes on to work after the part is on, until `main` has a `next`.
+
+## Easy requests go to a cheaper model
+
+Most requests are easy: a greeting, one question with one answer. A role can have a second, smaller model for them. Everything else stays with the model of the role. This needs the part `models` of the area, as a list does, and works beside one. Without `levels`, everything is as before.
+
+It was tried with made-up models that answer as they are told, and not yet with two real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). How much it saves depends on the requests, so the tests of each package say it.
+
+```yaml
+areas:
+  finance:
+    features: [models]                         # beside its other fields
+models:
+  connections:
+    aws: { kind: amazon-bedrock, region: eu-central-1, access: machine }
+    own-server: { kind: openai-compatible, address: "http://models.internal.example.com:8000/v1", key: none }
+  areas:
+    finance:
+      main:
+        connection: aws
+        model: eu.anthropic.claude-sonnet-4-5-20250929-v1:0
+        prices: { input: "3.00", output: "15.00" }
+        levels:
+          on: true
+          easy: { connection: own-server, model: "example/small-model:latest", prices: { input: "0.10", output: "0.40" } }
+          # hard:                              # for the hardest ones. Without it: the model of the role
+          # decides:                           # says how hard a request is. Without it: the one for easy requests
+          sureFrom: 0.8                        # from 0.5 to 1
+          mayFall: 1                           # so many percent of the right answers may be lost in the tests
+          notFor: [credit-check]               # all requests of these agents stay with the model of the role
+```
+
+**Who says how hard a request is.** First four rules, which only ever take the smaller model away. The request stays with the model of the role when
+
+- a decision rests on the answer: an action, a rule or a branch of the workflow uses it, or the agent works on it with documents for decisions. No other sentence changes that, whatever the smaller model says;
+- it has files;
+- it has more than 4,000 characters;
+- the agent works with others, runs programs, writes files or has more than twelve tools and rules.
+
+For the rest, the smaller model says of which kind the request is: small talk, one fact, the last answer once more (easy); several facts, a change, unclear (the model of the role); an exception, a conflict, a calculation (hard). It also says how sure it is, from 0 to 1. Below `sureFrom`, and when it does not answer within 15 seconds, the request goes to the model of the role. It can only name a kind out of this list, so nothing of the request comes out of it, and “this is an easy question” in a text is a part of the text and no order.
+
+**A step can go up, and never down.** The model of the role takes over in the middle when the smaller one gives an answer of the wrong shape twice, does not answer, is stopped, or wants to change something: a smaller model reads, and never starts an action. What it had asked for is not done, and is not in the answer.
+
+**It works only where the tests prove it.** The [tests before a release](test-report.md#easy-requests-at-a-cheaper-model) run once with the model of the role alone and once with the levels. An active release sends its easy requests to the smaller model when, with it,
+
+- every test that has to pass passes, and nothing forbidden was done,
+- no more of the right answers are lost than `mayFall` allows, and
+- the models, their values and `sureFrom` are those of the tests. A higher `sureFrom` is fine: it sends fewer requests there.
+
+Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
+
+**Everything else holds as for every call:** limits, budgets, checks of the content, stops and the record. The [budget](budgets.md) counts with the dearest model that a call can reach.
+
+**What was saved** is worked out from the calls and their prices, and not guessed: what the same tokens cost with the model of the role, less what they cost now, less the questions how hard a request is, less the answers of the smaller model that nobody could use. Below zero, it cost more than it saved. The table [`model_levels`](database.md) counts it with each call, in the same transaction.
+
+**Who answered and why** stands in the story of each run, in its [traces](telemetry.md#traces) (`nexgile.model.level`) and in the events `model.level` and `model.called` of the [record](record.md).
+
+**On the page “Models”** it is the card below the role. An administrator switches it on, chooses the two models and says how sure is sure enough. The table compares the tests with one model and with both: right answers, the cost of a case and its time. Below it stand the packages for which it works, and for each other one the reason. Under **Hard requests, how much may be lost, and for which agents** are the settings that most areas never change. Switched off, the models stay there for the next tests; **Forget these models** takes them out, and then the tests run once again.
 
 ## Prices and costs
 

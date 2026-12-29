@@ -137,3 +137,70 @@ test('a run that is stopped meanwhile waits no longer', async () => {
   stop.abort(new Error('stopped'))
   expect(await kept.catch((error: Error) => error.message)).toBe('stopped')
 })
+
+/** A large file that comes in small pieces. `pause`: after the first of them. */
+async function* comes(bytes: Uint8Array, pause: () => Promise<void> = async () => {}): AsyncGenerator<Uint8Array> {
+  for (let at = 0; at < bytes.length; at += 60_000) {
+    yield bytes.subarray(at, at + 60_000)
+    if (at === 0) await pause()
+  }
+}
+const LARGE = new Uint8Array(3_000_000).map((_, at) => (at < PDF.length ? PDF[at]! : 97 + (at % 25)))
+const ABOUT = { name: 'contract.pdf', mediaType: 'application/pdf' }
+const allFiles = async () => (await sql`select count(*)::int as n from files`)[0].n as number
+
+test('a large file is taken in while it comes, and belongs to nobody until the answer names it', async () => {
+  const scope = await newRun()
+  const desk = alongside()
+  const taken = await desk.take(area, 'freight', ABOUT, comes(LARGE), LARGE.length)
+  if (!('taken' in taken)) throw new Error('not taken')
+  expect(await filesOf(scope.runId)).toEqual([])
+  const place = { field: 'get-contract.file' }
+  const [kept] = await desk.keep(scope, FROM, [{ ...taken, ...place }], never)
+  expect(kept).toEqual({ id: taken.taken })
+  const [event] = eventsOf(scope.runId)
+  expect(event).toMatchObject({ type: 'file.came', field: 'get-contract.file', name: 'contract.pdf', size: 3_000_000, digest: new Bun.CryptoHasher('sha256').update(LARGE).digest('hex') })
+  // the same answer after a crash names the same number
+  expect(await desk.keep(scope, FROM, [{ ...taken, ...place }], never)).toEqual([kept!])
+  // the system gives the same bytes once more: the first ones stay, and the second ones go
+  const before = await allFiles()
+  const again = await desk.take(area, 'freight', ABOUT, comes(LARGE), LARGE.length)
+  expect(await desk.keep(scope, { ...FROM, requestKey: 'later' }, [{ ...(again as CameAlong), ...place }], never)).toEqual([kept!])
+  expect([await allFiles(), eventsOf(scope.runId).length]).toEqual([before, 1])
+  // other bytes are another file, and so are the same ones in another run
+  const other = await desk.take(area, 'freight', ABOUT, comes(LARGE.map((byte, at) => (at === 2_999_999 ? 33 : byte))), LARGE.length)
+  expect(await desk.keep(scope, FROM, [{ ...(other as CameAlong), ...place }], never)).toEqual([{ id: (other as { taken: string }).taken }])
+  const elsewhere = await desk.take(area, 'freight', ABOUT, comes(LARGE), LARGE.length)
+  expect(await desk.keep(await newRun(), FROM, [{ ...(elsewhere as CameAlong), ...place }], never)).toEqual([{ id: (elsewhere as { taken: string }).taken }])
+})
+
+test('of a large file that is not taken nothing stays', async () => {
+  const desk = alongside()
+  const before = await allFiles()
+  expect(await desk.take(area, 'freight', ABOUT, comes(LARGE), 2_000_000)).toEqual({ why: 'It has more than 2000000 bytes.' })
+  expect(await desk.take(area, 'freight', ABOUT, comes(LARGE), MOST_OF_A_FILE + 1)).toEqual({ why: expect.stringContaining('50 MB') })
+  const broken = desk.take(area, 'freight', ABOUT, comes(LARGE, () => Promise.reject(new Error('the line broke'))), LARGE.length)
+  expect(await broken.catch((error: Error) => error.message)).toBe('the line broke')
+  expect(await allFiles()).toBe(before)
+  // one that another connection took is not there for this one
+  const theirs = await desk.take(area, 'archive', ABOUT, comes(LARGE), LARGE.length)
+  expect(await desk.keep(await newRun(), FROM, [{ ...(theirs as CameAlong), field: 'get-contract.file' }], never)).toEqual([{ why: 'Its bytes are gone here.' }])
+  await under({ scanner: scannerAt('clamd', scanner.address) }, async () => {
+    const virus = Buffer.concat([new Uint8Array(1_200_000).fill(97), new Uint8Array(TEST_VIRUS)])
+    const taken = await desk.take(area, 'freight', { name: 'note.txt', mediaType: null }, comes(new Uint8Array(virus)), virus.length)
+    const [kept] = await desk.keep(await newRun(), FROM, [{ ...(taken as CameAlong), field: 'get-contract.file' }], never)
+    expect(kept).toEqual({ why: expect.stringContaining('virus') })
+  })
+})
+
+test('what the package says of the field holds for a file that comes too', async () => {
+  const scope = await newRun()
+  const desk = alongside()
+  const place = { ...NOTE, types: ['image/*', 'text/csv'], maxBytes: PDF.length }
+  expect(await desk.keep(scope, FROM, [place, { ...place, types: ['application/pdf'], maxBytes: PDF.length - 1 }], never)).toEqual([
+    { why: 'By its content it is "application/pdf". Only these are taken here: picture, csv.' },
+    { why: `It is larger than ${PDF.length - 1} bytes.` },
+  ])
+  expect([await filesOf(scope.runId), eventsOf(scope.runId)]).toEqual([[], []])
+  expect(await desk.keep(scope, FROM, [{ ...place, types: ['application/pdf'] }], never)).toEqual([{ id: expect.stringMatching(/^file-/) }])
+})

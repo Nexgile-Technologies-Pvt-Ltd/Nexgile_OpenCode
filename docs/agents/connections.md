@@ -20,6 +20,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
 | `sql` | A database or a warehouse, from PostgreSQL to Snowflake | [databases.md](databases.md#connect-a-database-on-a-page) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
+| `web` (with the switch `web`) | A search and pages on allowed sites | [web.md](web.md) | Who searches and where, a site more, a site less that is never opened, a site that lies inside, a form more, less that never goes out, and the browser |
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
@@ -37,6 +38,7 @@ For every kind a second administrator also agrees before an existing connection 
 | **Where it leads and how it signs in** | The fields of its kind. The dialog says before you save whether it holds at once or waits for a second administrator |
 | **Used by**, **Who changed what** | Who works with it, what begins with it, which runs wait for it now, and every change with its reason |
 | **Copy to another area** | The settings come along into the form of the other area. The secret stays, and somebody gives one there. It is offered for areas in which you are an administrator |
+| **Problems** | An entry there about a connection, its secret or its worker has a link to the connection |
 | **Take it over**, **Remove** | See [below](#take-one-over-from-the-settings-file) |
 
 **Add a connection** asks first what agents should work with: a [ready system](ready-connections.md), a [service over HTTP](sign-ins.md#connect-a-service-on-a-page), a [database](databases.md#connect-a-database-on-a-page), ServiceNow, SharePoint, functions of [your own program](workers.md), an [MCP server](mcp.md#add-a-server-on-the-page) or an [agent of another platform](other-agents.md#add-an-agent-on-the-page). Each kind has its form, made from the same schema that reads the settings file, so what one takes, the other takes too. Only the kinds whose switch is on in the area are offered.
@@ -51,6 +53,7 @@ For every kind a second administrator also agrees before an existing connection 
 Whoever writes the settings file runs the machine. Whoever uses a page does not, so its rules are stricter:
 
 - **It leads outside.** Only encrypted addresses are taken: `https:`, and for a database `tls` that is on. An address inside of your network is refused until the file names its host in `connectionHosts` of the area. So a page cannot lead agents to the machine itself or to the place where a cloud hands out its keys. Most databases and many own services stand inside, so name their hosts there: `connectionHosts: [db.internal.example.com]`.
+- **It says of no site of the web that it lies inside of your network** (`inside`), unless the file names this host in `connectionHosts`.
 - **It names no place of a secret.** No file, no variable, no key service: the Runtime keeps the secret itself ([secrets.md](secrets.md#give-a-secret-to-the-runtime)).
 - **It does not sign in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud. For a database there is one way: when the file names its host in `connectionHosts`, a page may use the service account of the machine for BigQuery and its role for Redshift.
 - **A name of the file stays with the file,** until an administrator [takes it over](#take-one-over-from-the-settings-file). When the file names a connection that a page has made, the one of the file holds. The other one is there again when the file no longer names it.
@@ -62,8 +65,7 @@ It goes in and never comes out: the page shows who gave it and when, and no rout
 - A connection and its secret can come in one request. Then both hold from the same moment, or neither does.
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
 - A `worker` has none itself, but each of its functions can have some ([workers.md](workers.md#secrets-for-a-function)). They are given and replaced one by one. When a function no longer needs one, it is deleted.
-
-- A ready connection can have a second one: the secret with which its system signs [the events that it sends](starts.md#let-the-system-send-its-events). It has at least 24 bytes, is called `events` among the parts, and is given, replaced and forgotten by itself.
+- A ready connection can have a second one: the secret with which its system signs [the events that it sends](starts.md#let-the-system-send-its-events). It has at least 24 bytes, is called `events` among the parts, and is given, replaced and forgotten by itself. The one before can go on beside a new one: until its day, what the system signs with either of them is taken.
 
 ### When it ends
 

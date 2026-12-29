@@ -29,6 +29,7 @@ import { navigateShell } from '../../shell/router'
 import type { ChatPlace } from '../agent/chat/answer'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
+import { showPlace } from '../editor/reveal'
 import { projectOfPath } from '../paths'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { useDocumentNames } from '../hooks/useDocumentNames'
@@ -324,13 +325,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
 export function selectSuggestion(editor: Editor | null, marks: MarksOf | undefined, select: boolean): void {
   if (!editor || editor.isDestroyed || !marks) return
   if (select) editor.chain().setTextSelection({ from: marks.from, to: marks.to }).focus().scrollIntoView().run()
-  try {
-    const at = editor.view.domAtPos(marks.from)
-    const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
-    node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-  } catch {
-    // a position the view has not drawn yet: the selection is still set
-  }
+  showPlace(editor.view, marks.from, 'smooth')
 }
 
 /** What Next document knows from an answer. */

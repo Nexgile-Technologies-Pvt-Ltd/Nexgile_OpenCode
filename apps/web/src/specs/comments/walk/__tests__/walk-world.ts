@@ -1,7 +1,7 @@
 /** RVW-5 test data: a walk of findings with the agent's questions, and a page whose server answers from it. */
-import type { ReviewWalk, ReviewWalkQuestion, ReviewWalkStep, SpecCommentThread } from '@nexgile/platform-client'
+import type { ReviewWalk, ReviewWalkQuestion, ReviewWalkStep, SpecCommentThread, TakenOffer } from '@nexgile/platform-client'
 import { ANA, comment, DOCUMENT, memoryDrafts, ORG, thread } from '../../__tests__/fixtures'
-import { createOfferDesk } from '../../offers'
+import { createOfferDesk, settledBy } from '../../offers'
 import { createCommentStore } from '../../store'
 import { createWalkStore } from '../store'
 
@@ -42,19 +42,28 @@ export interface Call {
 export function world(threads: SpecCommentThread[], first: ReviewWalk, answer: (call: Call, now: ReviewWalk) => unknown = () => undefined) {
   const calls: Call[] = []
   let now = first
+  let there = threads
+  const me = () => ({ id: ANA, name: 'Ana Silva' })
   const client = {
     call: async (route: string, input: Call['input']) => {
-      if (route === 'specs.comments.listThreads') return { items: threads, nextCursor: null, reviewedAt: null }
+      if (route === 'specs.comments.listThreads') return { items: there, nextCursor: null, reviewedAt: null }
       const call = { route, input }
       calls.push(call)
       const given = await answer(call, now)
       if (given instanceof Error) throw given
+      // whoever reads the threads after a press finds the change at its finding
+      if (route === 'specs.offers.take') {
+        const { items } = given as { items: TakenOffer[] }
+        there = there.map((thread) => {
+          const item = items.find((i) => i.threadId === thread.id && i.state !== 'refused')
+          return item ? settledBy(thread, item, 'here', me()) : thread
+        })
+      }
       return given ?? now
     },
   } as never
   const comments = createCommentStore({ client, orgId: ORG, documentId: DOCUMENT })
   for (const one of threads) comments.upsert(one)
-  const me = () => ({ id: ANA, name: 'Ana Silva' })
   const drafts = memoryDrafts()
   const store = createWalkStore({ client, comments, desk: createOfferDesk({ client, store: comments, me }), me, drafts })
   return { store, comments, calls, drafts, routes: () => calls.map((call) => call.route.replace('specs.', '')), becomes: (next: ReviewWalk) => void (now = next) }

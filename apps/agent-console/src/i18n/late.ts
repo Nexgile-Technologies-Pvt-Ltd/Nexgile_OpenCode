@@ -16,6 +16,7 @@ export const LATE = [
   'agents.limit',
   'agents.release',
   'agents.tool',
+  'alerts',
   'answer',
   'bases',
   'bases.known',
@@ -55,6 +56,7 @@ export const LATE = [
   'mcp',
   'memories',
   'memory',
+  'memoryService',
   'models',
   'outside.always',
   'outside.domain',
@@ -73,6 +75,7 @@ export const LATE = [
   'runs.find',
   'runs.proof',
   'runs.views',
+  'schedules',
   'sending',
   'setting',
   'sources',
@@ -89,10 +92,18 @@ export const LATE = [
 ] as const
 export type LateTexts = (typeof LATE)[number]
 
+const BEGINNINGS: ReadonlySet<string> = new Set(LATE)
+
 /** `budgets.title`: the title of a page is in the navigation, which every start shows. */
 const TITLE = /^\w+\.title$/
 
 /** The beginning of a late text, else null. A key that is a beginning itself, such as `agents.change`, comes with the start. */
 export function lateOf(key: string): LateTexts | null {
-  return TITLE.test(key) ? null : (LATE.findLast((one) => key.startsWith(`${one}.`)) ?? null)
+  if (TITLE.test(key)) return null
+  // the longest one: thousands of keys are asked for, so none is compared with all beginnings
+  for (let at = key.lastIndexOf('.'); at > 0; at = key.lastIndexOf('.', at - 1)) {
+    const one = key.slice(0, at)
+    if (BEGINNINGS.has(one)) return one as LateTexts
+  }
+  return null
 }

@@ -125,8 +125,11 @@ test('"Show more" goes to the first thing that came: a long file and a long list
 const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
   await page.evaluate(() => {
     const said: string[] = ((window as unknown as { said: string[] }).said = [])
-    const voice = document.querySelector<HTMLElement>('[data-voice]')!
-    new MutationObserver(() => void (voice.dataset.voice && said.push(voice.dataset.voice))).observe(voice, { attributes: true })
+    // After a dialog the voice is another element
+    new MutationObserver((records) => {
+      const { voice } = (records[0]!.target as HTMLElement).dataset
+      if (voice) said.push(voice)
+    }).observe(document.body, { attributeFilter: ['data-voice'], subtree: true })
   })
   return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
 }

@@ -38,6 +38,7 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
@@ -109,10 +110,12 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
 /**
  * The document the page shows without a kind in its address, after the spec was read again: the one it opened on, so that
  * somebody else's approval does not take a person away from what they read or write. `moveOn`: they approved or reopened
- * a phase themselves, and go to what waits now.
+ * a phase themselves, and go to what waits now. After the last one no document waits: they stay, and the page says what comes next.
  */
 export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean): SpecDocKind | null {
-  return shown !== null && !moveOn && specDocumentKinds(spec).includes(shown) ? shown : defaultDocumentKind(spec)
+  const kinds = specDocumentKinds(spec)
+  const goes = moveOn && kinds.some(kind => kind === phaseOf(spec))
+  return shown !== null && !goes && kinds.includes(shown) ? shown : defaultDocumentKind(spec)
 }
 
 /** The `thread` of the address, when it is an id (SPC-05). */
@@ -136,12 +139,19 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
-  const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
-  const [shownKind, setShownKind] = useState<SpecDocKind | null>(null)
+  /** What the address asked for while this page was still on its way (read-ahead.ts) stands there from the first moment. */
+  const [first] = useState(() => {
+    const spec = lookAhead(client, 'spec', `${project.id}:${specSlug}`)
+    const kind = spec ? documentKind ?? shownDocumentKind(null, spec, false) : null
+    const documentId = contractId === null && !impact && !plan ? spec?.documents.find((d) => d.kind === kind)?.id : undefined
+    return { spec, document: documentId ? lookAhead(client, 'document', documentId) : undefined }
+  })
+  const [spec, setSpec] = useState<Loaded<Spec>>(first.spec ? { status: 'ready', value: first.spec } : { status: 'loading' })
+  const [shownKind, setShownKind] = useState<SpecDocKind | null>(first.spec ? shownDocumentKind(null, first.spec, false) : null)
   const moveOn = useRef(false)
   /** The bar of a document that is loading makes way for the editor's. */
   const menuOpen = useRef(false)
-  const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
+  const [doc, setDoc] = useState<Loaded<SpecDocument>>(first.document ? { status: 'ready', value: first.document } : { status: 'loading' })
   const specRound = useRef(0)
   const documentRound = useRef(0)
   const hold = useUnsentHold()
@@ -150,15 +160,17 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
 
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
-    if (!quiet) setSpec({ status: 'loading' })
+    const id = `${project.id}:${specSlug}`
+    const read = () => client.call('specs.specs.getBySlug', { params: { orgId: org.orgId, projectId: project.id, slug: specSlug } })
+    if (!quiet && !lookAhead(client, 'spec', id)) setSpec({ status: 'loading' })
     try {
-      const value = await client.call('specs.specs.getBySlug', { params: { orgId: org.orgId, projectId: project.id, slug: specSlug } })
+      const value = quiet ? await read() : await aheadOr(client, 'spec', id, read)
       if (mine !== specRound.current) return
       const own = moveOn.current
       moveOn.current = false
       hold.stay('spec')
       setShownKind((shown) => shownDocumentKind(shown, value, own))
-      setSpec({ status: 'ready', value })
+      setSpec((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== specRound.current) return
       // A quiet read that fails keeps what is shown
@@ -184,10 +196,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const loadDocument = useCallback(async (quiet: boolean) => {
     if (!documentId) return
     const mine = ++documentRound.current
-    if (!quiet) setDoc({ status: 'loading' })
+    const read = () => client.call('specs.document.get', { params: { orgId: org.orgId, documentId } })
+    if (!quiet && !lookAhead(client, 'document', documentId)) setDoc({ status: 'loading' })
     try {
-      const value = await client.call('specs.document.get', { params: { orgId: org.orgId, documentId } })
-      if (mine === documentRound.current) setDoc({ status: 'ready', value })
+      const value = quiet ? await read() : await aheadOr(client, 'document', documentId, read)
+      if (mine === documentRound.current) setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== documentRound.current) return
       if (quiet && specsProblem(error).retryable) return
@@ -251,7 +264,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     void loadSpec(true)
     void loadContracts()
     setEventsSeen((n) => n + 1)
-  })
+  }, undefined, first.spec !== undefined)
 
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
@@ -525,7 +538,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               />
             )}
             {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-            {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
+            {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} comesBack={loadContracts} />}
             {deletedHere && <Notice tone="info"><span data-contract-deleted={deletedHere}>{t('specs.contracts.deletedByOther', { name: deletedHere })}</span></Notice>}
             {contract && session && (
               <div data-spec-contract={contract.name}>
@@ -566,7 +579,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             )}
             {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
             {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
-            {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
+            {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} comesBack={() => loadDocument(true)} />}
             {!aside && doc.status === 'ready' && session && (
               <div data-spec-document={doc.value.kind}>
                 <SpecDocumentEditor
@@ -608,7 +621,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
         {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
         <InFrame part="phases"><PhaseLine phases={phases} isLoading={spec.status === 'loading'} /></InFrame>
-        {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
+        {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
         {ready && (
           <>
             {/* a document brings the bar itself, with the people who are in it */}
@@ -644,7 +657,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} band={band} specDetails>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
-      {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
+      {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
       {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (

@@ -406,6 +406,14 @@ deadline`)),
     changes: [swap('ontology/actions/remove-task.yaml', 'action: delete-task', 'action: read-task')],
   },
   {
+    code: 'WRONG_CONNECTION', name: 'a-browser-that-presses', base: 'opening-hours', at: { file: 'ontology/reads/use-browser.yaml', path: 'call.steps' },
+    changes: [swap('ontology/reads/use-browser.yaml', 'enum: [open, click,', 'enum: [open, press,')],
+  },
+  {
+    code: 'PAGE_NOT_ALLOWED', name: 'a-page-of-another-site', base: 'opening-hours', at: { file: 'tests/customs-in-hamburg.yaml', path: 'start.the-web[2].address' },
+    changes: [swap('tests/customs-in-hamburg.yaml', 'https://post.example.test/branches', 'https://posts.example.test/branches')],
+  },
+  {
     code: 'CASE_WITHOUT_FIELD', name: 'nobody-knows-the-country', base: 'knowledge', at: { file: 'ontology/reads/look-into-handbook.yaml', path: 'call.where[1].case' },
     changes: [swap('ontology/reads/look-into-handbook.yaml', 'or_empty: true }]', 'or_empty: true }, { field: country, is: equals, case: country }]')],
     repair: [
@@ -746,6 +754,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'ACTS_ON_CALCULATION', name: 'the-agent-works-out-the-refund', base: 'refund', at: { file: REFUND, path: 'steps[3].branches[0].steps[0].with.amount' },
     changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
+  },
+  {
+    code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
+    changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
   {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },

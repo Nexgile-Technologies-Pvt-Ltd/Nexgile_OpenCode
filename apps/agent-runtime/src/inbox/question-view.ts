@@ -8,6 +8,7 @@ import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
+import { atTheirPlaces, sentencesOfQuestion, SentencesView } from './sentences-view.ts'
 import { mayAnswerNow, mayCare, sightOfQuestion } from './sight.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 
@@ -52,6 +53,8 @@ export const QuestionView = z.object({
   connects: z.string().nullable(),
   /** The connection whose system asks this, before it does something for the run. Whoever may answer can also say that they do not: `answer: null`. */
   system: z.string().nullable(),
+  /** The step of an agent asks whether its answer may go on, because too few of its sentences have a source: each sentence with its sources. Null: it asks something else, or they were read with the access of somebody else. */
+  sentences: SentencesView.nullable(),
   askedAt: Time,
   until: Time,
   endsAt: Time,
@@ -110,11 +113,17 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     outside,
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null, system: request?.system ?? null,
+    sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }
   if (!shows || keepsSigns || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
   const { run: itsRun, details, ...texts } = view
-  const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
-  return { ...shown, run: itsRun, details, trueValues }
+  // the words of a choice are shown, and its value goes into the answer as it is
+  const words = Object.values(details).flatMap(({ options = {} }) => Object.values(options))
+  const { view: [shown], trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, [texts, words] as const)
+  return {
+    ...shown, run: itsRun, trueValues, sentences: texts.sentences && atTheirPlaces(texts.sentences, shown.sentences!, change),
+    details: Object.fromEntries(Object.entries(details).map(([field, one]) => [field, one.options ? { ...one, options: Object.fromEntries(Object.entries(one.options).map(([value, text]) => [value, change(text)])) } : one])),
+  }
 }

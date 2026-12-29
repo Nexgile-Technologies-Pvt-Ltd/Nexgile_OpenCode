@@ -43,6 +43,8 @@ import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
+import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
+import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
 import { createDynamics } from './fake-apps/dynamics.ts'
 import { createFreshdesk } from './fake-apps/freshdesk.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
@@ -61,6 +63,8 @@ export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
 export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
+export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
+export { confluenceToken, DEV_CONFLUENCE } from './fake-apps/confluence.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
@@ -75,7 +79,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -272,7 +276,12 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     next: () => ++counted,
   }
   for (const name of SERVICE_NAMES) services.set(name, CREATE[name](around))
-  const byHost = new Map([...services.values()].flatMap(service => service.hosts.map(host => [host, service] as const)))
+  const byHost = Map.groupBy([...services.values()].flatMap(service => service.hosts.map(host => ({ host, service }))), ({ host }) => host)
+  /** Two products of one vendor can stand at the same host: then the one that knows the call has it, or else the one that takes everything. */
+  function at(host: string, call: Pick<AppCall, 'path' | 'query' | 'body'>): AppService | undefined {
+    const all = (byHost.get(host) ?? []).map(({ service }) => service)
+    return all.length < 2 ? all[0] : (all.find(service => service.takes?.({ host, ...call })) ?? all.find(service => !service.takes))
+  }
 
   async function run(due: (entry: Waiting) => boolean): Promise<number> {
     const chosen = [...waiting].filter(due).sort((a, b) => a.at - b.at)
@@ -470,7 +479,7 @@ ${sections.join('\n')}
     const own = await dev(asked)
     if (own) return send(response, own, method === 'HEAD')
     const [, host = '', below = ''] = /^\/([^/]*)(.*)$/.exec(path) ?? []
-    const service = byHost.get(host.toLowerCase())
+    const service = at(host.toLowerCase(), { path: below || '/', query, body })
     if (!service) return send(response, { status: 404, body: { error: `nobody answers for the host ${JSON.stringify(host.slice(0, 100))}: there is ${[...byHost.keys()].join(', ')}, and GET ${base()}/_dev says more` } })
 
     const call: AppCall = { service: service.name, host: host.toLowerCase(), method, path: below || '/', query, headers, body, pageSize: null }
@@ -519,7 +528,7 @@ ${sections.join('\n')}
 
   function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, path: string, query: URLSearchParams): boolean {
     const [, host = '', below = ''] = /^\/([^/]*)(.*)$/.exec(path) ?? []
-    return byHost.get(host)?.upgrade?.(request, socket, head, below || '/', query) ?? false
+    return at(host, { path: below || '/', query, body: new Uint8Array() })?.upgrade?.(request, socket, head, below || '/', query) ?? false
   }
 
   const has = (name: ServiceName): AppService => {

@@ -13,15 +13,17 @@ const LETTERS = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtur
 /** Each with what a million tokens cost, in and out. */
 const MODELS = { main: ['3.00', '15.00'], small: ['0.25', '1.25'], judge: ['3.00', '15.00'] }
 
-/** The settings of the area with the three models of the package. `text`: as the help desk has it, with the same service of models. */
-export const lettersSettings = (text: string): string =>
-  text.replace(/^( {4}finance: )\{ main: .*$/m, `$1{ ${Object.entries(MODELS).map(([name, [input, output]]) => `${name}: { connection: own, model: ${name}, prices: { input: "${input}", output: "${output}" } }`).join(', ')} }`)
+/** What stands in the settings of an area about the three models of the package. */
+export const lettersModels = (connection: string): string =>
+  `{ ${Object.entries(MODELS).map(([name, [input, output]]) => `${name}: { connection: ${connection}, model: ${name}, prices: { input: "${input}", output: "${output}" } }`).join(', ')} }`
+/** The settings of the area `finance` with them. `text`: as the help desk has it, with the same service of models. */
+export const lettersSettings = (text: string): string => text.replace(/^( {4}finance: )\{ main: .*$/m, `$1${lettersModels('own')}`)
 
 export const lettersFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob('**/*').scanSync(LETTERS)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(LETTERS, file)))]))
 
-export async function lettersIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}): Promise<string> {
-  const releaseId = await installedRelease(program, { files: lettersFiles(), models: Object.fromEntries(Object.keys(MODELS).map((name) => [name, name])), ...change })
-  const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+export async function lettersIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
+  const releaseId = await installedRelease(program, { files: lettersFiles(), models: Object.fromEntries(Object.keys(MODELS).map((name) => [name, name])), ...change }, areaId)
+  const result = await program.runtime.releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   return releaseId
 }

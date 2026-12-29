@@ -3,6 +3,7 @@
  * dot, such as `models.main`. What each one does is in kinds.ts; a new one has a line in both, and a row in docs/agents/area-settings.md.
  */
 export const SETTINGS_OF_PAGES = {
+  alerts: 'many',
   budgets: 'many',
   channels: 'many',
   checks: 'one',
@@ -10,11 +11,14 @@ export const SETTINGS_OF_PAGES = {
   connections: 'many',
   content: 'one',
   doorRequestsPerMinute: 'one',
+  improvesIn: 'one',
+  memoryServices: 'many',
   modelConnections: 'many',
   models: 'many',
   observationDays: 'one',
   pageOwners: 'one',
   quality: 'many',
+  schedules: 'many',
   testsFromCases: 'one',
   usage: 'one',
   work: 'one',

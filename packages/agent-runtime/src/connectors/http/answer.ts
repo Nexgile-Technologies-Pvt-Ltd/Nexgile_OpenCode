@@ -2,13 +2,16 @@
 import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
 import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import { inTurns, Turns } from '../../clock/index.ts'
-import { DAY_USED_UP, type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { type CameAlong, DAY_USED_UP, type Json, placeOfFile, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
+import { answerWithFile, arriving, placeOfOneFile } from '../coming-files.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
 import { bytesOf, readJson, readLargeJson, textOf } from '../json.ts'
 import { charactersIn } from './characters.ts'
+import { nameIn } from './file.ts'
+import { filesInValue, withParts } from './files-in-values.ts'
 import { rootPartOf } from './parts.ts'
 import type { Operation } from './request.ts'
 import { rowsOf } from './rows.ts'
@@ -16,6 +19,8 @@ import { isNoToAwsKey } from './sign-ins/aws.ts'
 import { bodyOf, failureOfFault, faultIn, type Fault } from './soap.ts'
 
 const MOST_BYTES = 10_000_000
+/** Where the package takes a file out of the answer. As Base64 it has a third more bytes than by itself. */
+const MOST_WITH_FILES = 40_000_000
 /** Of a failure, only its first words are for a person. */
 const MOST_FAILURE_BYTES = 100_000
 const MOST_WORDS = 300
@@ -91,16 +96,47 @@ export interface Answer {
   /** The package names a limit, and the system has more. */
   more?: boolean
   notes: string[]
+  /** Those that stand in `value` with `placeOfFile`. */
+  files?: CameAlong[]
+}
+
+/** For an answer that is a file: what it is called when the system does not say it, and who takes it when it is large. */
+export interface ForFile extends Pick<ToolCall, 'takeFile'> {
+  name: string | null
 }
 
 /** What an answer says, in the form that the package names for it. An error of SOAP is a failure of the call, whatever the status says. */
-export async function answerIn(response: Response, operation: Operation, schema: DataSchema | null, system: string, secrets: readonly string[]): Promise<Answer> {
+export async function answerIn(response: Response, operation: Operation, schema: DataSchema | null, system: string, secrets: readonly string[], forFile: ForFile = { name: null }): Promise<Answer> {
   const kind = answerOf({ ...(operation.xml !== undefined && { xml: operation.xml }), ...(operation.soap && { soap: operation.soap }), ...(operation.answer && { answer: operation.answer }) })
-  if (kind.kind === 'json') return valueIn(response, system)
+  if (kind.kind === 'file') return fileIn(response, schema, system, forFile)
+  if (kind.kind === 'json') {
+    const answer = await valueIn(response, system, holdsFile(schema) ? MOST_WITH_FILES : MOST_BYTES)
+    if (answer.value === undefined) return answer
+    const { value, files, notes } = filesInValue(schema, answer.value, { system })
+    return { ...answer, value, notes: [...answer.notes, ...notes], ...(files && { files }) }
+  }
   if (kind.kind === 'xml') return xmlValueIn(response, { schema, system, secrets, namespaces: kind.namespaces, isSoap: operation.soap !== undefined })
   if (isPage(response.headers)) throw new CallFailure('unusable', 'bad_answer', `${system} gave no ${kind.kind === 'text' ? 'text' : 'table'}${A_PAGE}.`)
   return kind.kind === 'text' ? plainTextIn(response, kind, system) : tableIn(response, kind, schema, system)
 }
+
+/** The answer is a file as it is. A page in its place is one to sign in, or the words of a proxy, unless the package wants pages. */
+async function fileIn({ headers, body }: Response, schema: DataSchema | null, system: string, { name, takeFile }: ForFile): Promise<Answer> {
+  const place = placeOfOneFile(schema)
+  if (place === null) {
+    await body?.cancel()
+    return { value: undefined, notes: [] }
+  }
+  if (isPage(headers) && !place.types?.some((type) => /html/i.test(type))) throw new CallFailure('unusable', 'bad_answer', `${system} gave no file${A_PAGE}.`)
+  const length = headers.has('content-encoding') ? null : headers.get('content-length')
+  const said = nameIn(headers.get('content-disposition'))
+  const arrived = body && (await arriving({ name: said ?? name, mediaType: headers.get('content-type'), size: length === null ? null : Number(length), bytes: body as unknown as AsyncIterable<Uint8Array> }, { most: place.most, system, ...(takeFile && { takeFile }) }))
+  if (!arrived) throw new CallFailure('unusable', 'bad_answer', `${system} answered without a file.`)
+  return { value: answerWithFile(place, arrived, placeOfFile(0)), files: [arrived.file], notes: [] }
+}
+
+const holdsFile = (schema: DataSchema | null): boolean =>
+  schema?.type === 'object' ? Object.values(schema.properties).some(holdsFile) : schema?.type === 'array' ? holdsFile(schema.items) : schema?.type === 'string' && schema.format === 'file'
 
 const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
 
@@ -113,10 +149,12 @@ interface XmlOptions {
 }
 
 async function xmlValueIn({ headers, body }: Response, { schema, system, secrets, namespaces, isSoap }: XmlOptions): Promise<Answer> {
-  const all = await bytesOf(body, { maxBytes: MOST_BYTES, system, onLarge: { bytes: LARGE_BYTES, tell: roomForLarge } })
+  const takesFiles = holdsFile(schema)
+  const all = await bytesOf(body, { maxBytes: takesFiles ? MOST_WITH_FILES : MOST_BYTES, system, onLarge: { bytes: LARGE_BYTES, tell: roomForLarge } })
   const part = rootPartOf(all, headers.get('content-type'))
   const { text, notes } = charactersIn(part.bytes, { said: charsetOf(part.type), system })
-  if (part.others > 0) notes.push(part.others === 1 ? 'A file came with the answer. It is not read.' : `${part.others} files came with the answer. They are not read.`)
+  const beside = part.others.length
+  if (beside > 0 && !takesFiles) notes.push(beside === 1 ? 'A file came with the answer. It is not read.' : `${beside} files came with the answer. They are not read.`)
   if (text.trim() === '') return { value: undefined, notes }
   const turns = new Turns()
   const read = await inTurns(readingXml(text), turns)
@@ -139,9 +177,12 @@ async function xmlValueIn({ headers, body }: Response, { schema, system, secrets
   if (root === null) return { value: undefined, notes }
   const fault = isSoap ? faultIn(root, saidInXml) : null
   if (fault) throw failureOfFault(fault, quoted(fault.words, secrets), system)
-  const value = valueOfXml(root, schema, namespaces ? { namespaces } : {})
+  const value = valueOfXml(takesFiles ? withParts(root) : root, schema, namespaces ? { namespaces } : {})
   await turns.rest()
-  return { value, notes }
+  const found = filesInValue(schema, value, { system, parts: part.others })
+  const left = beside - (found.taken ?? 0)
+  if (takesFiles && left > 0) notes.push(left === 1 ? 'One more file came with the answer, and nothing in it names this file. It is not read.' : `${left} more files came with the answer, and nothing in it names them. They are not read.`)
+  return { value: found.value, notes: [...notes, ...found.notes], ...(found.files && { files: found.files }) }
 }
 
 /** As many signs as the package wants. The rest is not fetched. */
@@ -190,12 +231,12 @@ async function tableIn({ headers, body }: Response, answer: Extract<HttpAnswer, 
 }
 
 /** The JSON of an answer. A text that is no JSON, such as a page to sign in, is no answer. */
-export async function valueIn(response: Response, system: string): Promise<Answer> {
+export async function valueIn(response: Response, system: string, maxBytes = MOST_BYTES): Promise<Answer> {
   const { headers, body } = response
   const type = headers.get('content-type') ?? ''
   const charset = charsetOf(type)
   let text = ''
-  for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) {
+  for await (const part of textOf(body, { maxBytes, system, charset })) {
     text += part
     if (text.length >= LARGE_BYTES) roomForLarge()
   }

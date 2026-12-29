@@ -4,12 +4,13 @@ import { describe, expect, test } from 'bun:test'
 import { WorkerSettingsSchema } from '../../workers/index.ts'
 import { appSettingsProblem, appSettingsSchema } from '../app/index.ts'
 import { describe as described, type Described, type FormField } from '../form-fields.ts'
-import { type ConnectionForm, connectionForms } from '../forms.ts'
+import { type ConnectionForm, connectionForms, formsWithoutBrowser } from '../forms.ts'
 import { httpSettingsProblem, HttpSettingsSchema } from '../http/index.ts'
 import { McpSettingsSchema } from '../mcp/index.ts'
 import { serviceNowSettingsProblem, ServiceNowSettingsSchema } from '../servicenow/index.ts'
 import { problemIn } from '../settings.ts'
 import { sharePointSettingsProblem, SharePointSettingsSchema } from '../sharepoint/index.ts'
+import { webSettingsProblem, WebSettingsSchema } from '../web/index.ts'
 import { settingsProblem, SqlSettingsSchema } from '../sql/index.ts'
 
 const formsOf = (kind: ConnectionForm['kind']): ConnectionForm[] => connectionForms().forms.filter((one) => one.kind === kind)
@@ -90,13 +91,15 @@ const placesOfForm = ({ fields, account, signIn }: ConnectionForm): string[] => 
 ]
 
 describe('a page can set up every kind completely', () => {
-  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), worker: WorkerSettingsSchema }
+  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema, worker: WorkerSettingsSchema }
   /** What a page does not ask for, and why. */
   const LEFT_OUT: Partial<Record<string, string[]>> = {
     // the Runtime as its own machine: only whoever runs the machine says that
     http: ['sign_in.aws.access'],
     // from the description of the system, which the page shows
     app: ['app', 'fields', 'only'],
+    // a card of its own on the page
+    web: ['hide'],
   }
   test.each(Object.entries(SCHEMAS))('%s: each field and each way of the settings is in the form', (kind, schema) => {
     const [form] = formsOf(kind as keyof typeof SCHEMAS)
@@ -114,7 +117,7 @@ describe('a page can set up every kind completely', () => {
     }
   })
   test('there is a form for each kind that the settings file knows', () => {
-    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'])
+    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'web', 'worker'])
   })
 })
 
@@ -142,17 +145,31 @@ describe('a form that is filled in is right', () => {
       }
     }
   })
+  test('the web: nobody signs in, and only a search needs a key', () => {
+    const [form] = formsOf('web')
+    expect(form!.signIn).toEqual([])
+    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], country: 'DE', language: 'de' }
+    const whole = Object.fromEntries(form!.fields.map((one) => [one.name, values[one.name] ?? valueOf(one)]))
+    expect(webSettingsProblem(whole)).toBeNull()
+    expect(webSettingsProblem({ sites: ['customs.example.net'] })).toBeNull()
+    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }], []])
+  })
+  test('without a browser nobody is asked about one, and nothing else is missing', () => {
+    const [whole, less] = [connectionForms(), formsWithoutBrowser()]
+    const gone = whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
+    expect(gone).toEqual(['web.browser', 'web.forms'])
+  })
   /** Of the secret of a way, where it is not called like the way. */
-  const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id' }
+  const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id', kerberos: 'machine' }
   test('databases: the certificate is a way of its own, and the usual way is not written', () => {
     const values = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', time_zone: 'Europe/Berlin', person_setting: 'app.person' }
-    const own: Record<string, object> = { redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
+    const own: Record<string, object> = { sqlserver: { sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/db.acme.test:1433' }, redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
     for (const form of formsOf('sql')) {
       for (const way of form.signIn) {
         const { workgroup: _, ...settings }: Record<string, unknown> = { system: form.system!.id, ...some(form, { ...values, ...own[form.system!.id] }, way, true) }
         expect([form.system!.id, way.way, settingsProblem(settings)]).toEqual([form.system!.id, way.way, null])
         expect(settings.sign_in).toBe(way.isUsual ? undefined : way.way)
-        // the machine of the Runtime has its account by itself, and nothing is stored
+        // the machine of the Runtime has its account by itself, also in its Kerberos realm, and nothing is stored
         expect(partsOfKind('sql', settings).map(({ name }) => name)[0] ?? 'machine').toBe(FIRST_PART[way.way] ?? way.way)
       }
     }

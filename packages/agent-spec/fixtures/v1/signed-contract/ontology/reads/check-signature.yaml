@@ -1,0 +1,21 @@
+id: check-signature
+title: Check the signature of a document
+description: The archive looks into the file and says who has signed it. It keeps nothing.
+object: document
+connection: archive
+call: { method: POST, path: /signatures/check, as: file, body: "${input.document}" }
+input:
+  type: object
+  properties:
+    document: { type: string, title: The document, format: file, types: [application/pdf] }
+  required: [document]
+output:
+  type: object
+  properties:
+    signed: { type: boolean, title: Whether it is signed }
+    signedBy: { type: string, title: Who has signed it }
+  required: [signed]
+state: approved
+source: { kind: service, ref: archive, place: "POST /signatures/check" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

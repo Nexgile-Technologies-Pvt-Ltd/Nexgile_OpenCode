@@ -8,3 +8,4 @@ export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposa
 export { type FoundFact, joined, type KnownBefore, MOST_WAITING, PROPOSAL_WAITS_MS, type ProposedAs, type ProposeFacts } from './propose.ts'
 export { MemoryReader, type MemoryReaderParts } from './reader.ts'
 export { type FoundEntry, type MemoryFound, MemorySearch, type MemorySearchParts, type OnlyWords } from './search.ts'
+export * from './service/index.ts'

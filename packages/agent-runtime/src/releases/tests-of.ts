@@ -3,7 +3,7 @@
  * when the tests passed with it, and the operators are told what time or the settings did to the report of the active one.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { checkReport, type ModelHere, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkLevels, checkReport, type LevelsAnswer, type LevelsHere, type ModelHere, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
 /** Why the tests of a release are no proof here: a reason of `checkReport`, or that there are none. */
 export interface TestsReason {
@@ -45,6 +45,13 @@ export async function testsOf({ report, ...question }: TestsQuestion): Promise<T
 export async function passedWith(question: Omit<TestsQuestion, 'models' | 'isStepBack'>, role: string, model: ModelHere, isInList: boolean): Promise<boolean> {
   const { report, reasons } = await testsOf({ ...question, models: {}, isStepBack: true })
   return report !== null && reasons.length === 0 && passedWithReserve(report, role, model, question.package, isInList)
+}
+
+/** Whether the tests of this release say that easy requests of this role may go to another model, and why not (MDL-3). As above, time does not count. */
+export async function levelsOf(question: Omit<TestsQuestion, 'models' | 'isStepBack'>, role: string, here: LevelsHere): Promise<LevelsAnswer> {
+  const { report, reasons } = await testsOf({ ...question, models: {}, isStepBack: true })
+  if (report && reasons.length === 0) return checkLevels(report, role, here, question.package)
+  return { ok: false, why: 'not_tested', message: reasons[0]!.message, compared: null }
 }
 
 /** Whether tests of this release can say anything about a model of this role: no agent works with that of a judge. */

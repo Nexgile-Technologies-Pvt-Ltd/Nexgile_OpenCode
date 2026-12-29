@@ -52,6 +52,10 @@ export const OUR = {
   codeWaited: 'nexgile.code.waited',
   codeStarted: 'nexgile.code.started',
   codeTook: 'nexgile.code.took',
+  /** Of a question to a database: how many seconds it took there, how much it would read as the database said before, and how much it has read. */
+  databaseTook: 'nexgile.database.took',
+  databaseStated: 'nexgile.database.stated_bytes',
+  databaseRead: 'nexgile.database.read_bytes',
   /** The agent that asked, for what an agent does as its helper. */
   calledBy: 'nexgile.agent.called_by',
   /** Of the time of a tool, how many seconds it waited for a person. */
@@ -59,6 +63,7 @@ export const OUR = {
   role: 'nexgile.role',
   /** The models of the list that did not answer before this one, each with its connection and the reason: `house/model-a:away`. */
   passedOver: 'nexgile.model.passed_over',
+  level: 'nexgile.model.level',
   costUsd: 'nexgile.cost.usd',
   /** The number of the event in the record of the run with which the span ends. */
   event: 'nexgile.event.number',

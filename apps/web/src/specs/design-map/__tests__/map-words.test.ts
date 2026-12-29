@@ -84,6 +84,12 @@ describe('what was found in the code', () => {
     expect(say({ known: 4 })).toEqual(['The map has all 4 parts that were found in the code.'])
     expect(say({})).toEqual(['No part that runs was found in the code.'])
   })
+  test('what waits or was rejected was found, so nothing says that there is none, or that the map has all of it', () => {
+    expect(say({ waiting: 20 })).toEqual(['20 earlier suggestions wait for an answer.'])
+    expect(say({ rejected: 1 })).toEqual(['1 part was rejected earlier, and is not suggested again.'])
+    expect(say({ known: 4, waiting: 1 })).toEqual(['The map has 4 of the parts that were found in the code.', '1 earlier suggestion waits for an answer.'])
+    expect(say({ known: 1, rejected: 2 })).toEqual(['The map has 1 of the parts that were found in the code.', '2 parts were rejected earlier, and are not suggested again.'])
+  })
   test('nothing when there is no repository, or none could be read', () => {
     expect(say({ read: 0 })).toEqual(['This project has no repository yet, so there is no code to read.'])
     expect(say({ read: 0, notRead: [{ fullName: 'acme/shop', provider: 'github', error: 'not_found' as never }] })).toEqual(['Could not be read: acme/shop'])

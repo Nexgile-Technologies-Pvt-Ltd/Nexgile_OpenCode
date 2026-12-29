@@ -66,6 +66,8 @@ export interface ToolCall {
    * rules for the content let it leave. In `input` stand only the numbers.
    */
   files?: ReadonlyMap<string, SentFile>
+  /** For a file that comes with the answer and is too large for the memory. Without it, the connector hands over its bytes as a whole. */
+  takeFile?: TakeFile
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -155,12 +157,18 @@ export interface SentFile {
   read(signal?: AbortSignal): AsyncIterable<Uint8Array>
 }
 
-/** A file that came with an answer. */
-export interface CameAlong {
-  name: string | null
-  mediaType: string | null
-  bytes: Uint8Array
-}
+/** A file that came with an answer: its bytes, or the number with which `TakeFile` has taken them. */
+export type CameAlong = { name: string | null; mediaType: string | null } & ({ bytes: Uint8Array } | { taken: string })
+
+/**
+ * Takes a file while it comes, part by part, so that it never lies in the memory as a whole. What comes back goes into `files` of the outcome. `why`,
+ * a sentence for people: it was not taken, because it has more than `most` bytes or because there is no room for it now. Rejects as `bytes` does.
+ *
+ * - Repeat: takes it once more. What no answer names goes by itself.
+ * - Restart: as a repeat.
+ * - Cancel: ends when `bytes` ends or rejects.
+ */
+export type TakeFile = (file: { name: string | null; mediaType: string | null }, bytes: AsyncIterable<Uint8Array>, most: number) => Promise<CameAlong | { why: string }>
 /**
  * What stands in the place of a file in an output, until the gateway has kept the file with this place in `CameAlong[]`. A place of a file is where
  * the schema of the package says `format: file`; anywhere else, this is a text as any other one.
@@ -274,8 +282,11 @@ export type FoundWrite =
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
-  /** `waitsFor`, `waitsUntil`: as in the answer to the write. */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange }
+  /**
+   * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
+   * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
+   */
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true }
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another
@@ -357,7 +368,17 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  opens?(call: Pick<ToolCall, 'operation' | 'input'>): string[]
+  opens?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
+
+  /**
+   * The files of which a call says only what they are called, of which kind and how large they are, and what their digest is. They are handed over in
+   * `ToolCall.files` too, and nobody can read their bytes there. One that `opens` names is not named here.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  tellsOf?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

@@ -14,8 +14,9 @@ export { type ConnectionTest, notAsked, notTested, type OldOne, type Said, saidN
 export { BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, CODE_REFUSALS, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal } from './boxes.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
+export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare } from './sentences.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, type AskedBack, ASKS_BACK, AT_WORK, busyPauseMs, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, type AskedBack, ASKS_BACK, AT_WORK, busyPauseMs, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
@@ -59,6 +60,6 @@ export {
   type OrderMark,
   type RevealedValue,
 } from './content.ts'
-export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'
 export { type CodeFile, type JudgeSaid, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

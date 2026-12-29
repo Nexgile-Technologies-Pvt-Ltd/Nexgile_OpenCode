@@ -14,6 +14,7 @@ import type { FeatureRuleView, RuleWhy, RuleWhyAnswer } from '@nexgile/platform-
 import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { OrConnectAi } from '../agent/missing-ai'
 import { agentProblem, jobErrorKey } from '../agent/model'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -267,7 +268,7 @@ export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRule
       {!waiting && !problem && why?.state === 'none' && <p data-why-not-asked="">{t('specs.rules.why.notAsked')}</p>}
       {problem && !problem.silent && (
         <div data-why-problem={problem.key}>
-          <Notice tone="error">{t(problem.key, problem.values)}</Notice>
+          <OrConnectAi problem={problem}><Notice tone="error">{t(problem.key, problem.values)}</Notice></OrConnectAi>
         </div>
       )}
       {!waiting && why?.kept && <p className="text-foreground/70" data-why-kept="">{t('specs.rules.why.kept')}</p>}

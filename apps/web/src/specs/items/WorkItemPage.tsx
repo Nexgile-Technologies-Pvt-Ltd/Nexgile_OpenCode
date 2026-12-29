@@ -90,7 +90,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
             <div className="mx-auto w-full max-w-5xl min-w-0">
               {body}
               {is === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
-              {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} />}
+              {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} comesBack={is.comesBack} />}
             </div>
           </ProjectFrame>
         ) : (
@@ -109,7 +109,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
             </div>
             {body}
             {is === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
-            {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} />}
+            {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} comesBack={is.comesBack} />}
           </ProjectFrame>
         )
       }

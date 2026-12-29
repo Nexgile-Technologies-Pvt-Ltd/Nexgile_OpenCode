@@ -1290,9 +1290,23 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 export function oldSystemPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/old-system`
 }
+/** One of the old systems, with a step of it open. */
+export const oldSystemStepPath = (orgSlug: string, key: string, systemId: string, step: string): string => `${oldSystemPath(orgSlug, key)}?${new URLSearchParams({ system: systemId, step })}`
 /** The repositories of a project, for somebody who needs one there: that page leads back. */
 export const codeForOldSystemPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}?for=old-system`
 export const isForOldSystem = (search: string): boolean => new URLSearchParams(search).get('for') === 'old-system'
+/** What an address says of the old system that somebody came for, to say it again in the next one; empty when they came for none. */
+export function keepOldSystem(search: string): string {
+  const system = new URLSearchParams(search).get('system')
+  return isForOldSystem(search) ? forOldSystem(system) : ''
+}
+/** Says in the address of a document that somebody accepts its text for an old system: its review bar leads back there. */
+export const forOldSystem = (systemId: string | null): string => `?${new URLSearchParams({ for: 'old-system', ...(systemId ? { system: systemId } : {}) })}`
+/** The old system that somebody came for; null when they came for none. */
+export function backToOldSystemPath(orgSlug: string, key: string, search: string): string | null {
+  const system = new URLSearchParams(search).get('system')
+  return isForOldSystem(search) ? `${oldSystemPath(orgSlug, key)}${system ? `?${new URLSearchParams({ system })}` : ''}` : null
+}
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`

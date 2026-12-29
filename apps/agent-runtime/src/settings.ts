@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
+import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
+import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -28,6 +30,7 @@ import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
+import { alertProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
@@ -99,12 +102,18 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** When somebody is told that something is wrong, who, and by which way. They work where the feature `alerts` is on. */
+  alerts: AlertRules
+  /** What the area says about its schedules, by their names: when they start, on which days they do not, and with what. They hold where the feature `schedules` is on. */
+  schedules: AreaSchedules
   /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
   quality: QualityOfArea
   /** Whether people may make a test out of a real case and give it to Studio, once two of them agree. It happens where the feature `quality` is on and `studio` is there. */
   testsFromCases: boolean
+  /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
+  improvesIn: string | false
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
    * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began. `messageDays`: for so long
@@ -274,7 +283,8 @@ export interface SettingsSource {
   env: Record<string, string | undefined>
 }
 
-export const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
+/** Every name below `localhost` leads to this machine too (RFC 6761, 6.3): browsers go there without asking anybody. */
+export const isLoopback = (host: string): boolean => /(?:^|\.)localhost$/.test(host) || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
 
 /** An address of the web without a name, a password, a query or a fragment; http only for this machine. */
 function webAddress(value: string): URL | null {
@@ -397,7 +407,12 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
+  alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
+  schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
+    for (const [key, schedule] of Object.entries(all)) for (const { path, message } of problemsOfKey(key, schedule)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
+  }),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -588,9 +603,12 @@ function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
+    schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
+    improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
@@ -880,6 +898,39 @@ function checkChannels({ areas = [], signIn, development }: Partial<Settings>, p
   }
 }
 
+/** What is wrong with an area in which agents of this one are improved. Null: nothing. */
+export function problemOfImproving(areas: ReadonlyArray<Pick<AreaSettings, 'id' | 'forTests'>>, id: string, improvesIn: string | false): string | null {
+  if (improvesIn === false) return null
+  if (improvesIn === id) return 'names this area itself. A change is only tried in another one, which is for tests'
+  const other = areas.find((area) => area.id === improvesIn)
+  return other ? (other.forTests ? null : `"${improvesIn}" is for real work. A change is only tried in an area with "forTests"`) : `there is no area "${improvesIn}"`
+}
+
+function checkImproving({ areas = [], studio }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, forTests, improvesIn } of areas) {
+    if (improvesIn === false) continue
+    const wrong = (forTests ? 'has no work of its own: this area is for tests itself' : problemOfImproving(areas, id, improvesIn)) ?? (features.includes('quality') ? null : 'needs "quality" under "features" of the area') ?? (studio ? null : 'needs "studio": nobody else asks for it')
+    if (wrong) problem(['areas', id, 'improvesIn'], wrong)
+  }
+}
+
+/** An alert that asks about a part which is off would never come, and nobody would know why. */
+function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, alerts } of areas) {
+    for (const [name, rule] of Object.entries(alerts)) {
+      if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
+      for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)
+    }
+  }
+}
+
+/** A schedule that nobody looks after would go on as its package says, and nobody would know why. */
+function checkSchedules({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, schedules } of areas) {
+    if (!features.includes('schedules')) for (const name of Object.keys(schedules)) problem(['areas', id, 'schedules', name], 'needs "schedules" under "features" of the area')
+  }
+}
+
 /** Of the text of a settings file. */
 export const digestOfSettings = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -953,6 +1004,9 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkModels(settings, problem)
   checkMemory(settings, problem)
   checkChannels(settings, problem)
+  checkAlerts(settings, problem)
+  checkImproving(settings, problem)
+  checkSchedules(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

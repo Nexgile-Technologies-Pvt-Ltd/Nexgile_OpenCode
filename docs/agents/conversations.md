@@ -124,7 +124,7 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 
 The words appear as the model says them. Whoever has the conversation open sees them come, in every window and with every program of the Runtime, and sees too which tool the agent uses and what it wants a person to approve.
 
-- **Nothing is shown that is taken back later.** The [content checks](content-checks.md#text-that-is-still-being-written) look at the text before anybody sees it, and hold back its last words as long as a number, a name or a link could still begin in them. So the text always stays a few words behind the model. An area that lets something [outside](content-checks.md) judge an answer, such as a rule about topics, shows it only when it is whole.
+- **Nothing is shown that is taken back later.** The [content checks](content-checks.md#text-that-is-still-being-written) look at the text before anybody sees it, and hold back its last words as long as a number, a name or a link could still begin in them. So the text always stays a few words behind the model. An area that lets something [outside](content-checks.md) judge an answer, such as a rule about topics, shows it only when it is whole. So does an agent whose sentences [need a source](sources-of-answers.md), unless its answers go on whatever comes out.
 - **What an agent says before it uses a tool** belongs to the answer. What it says afterwards comes below it.
 - **When the model breaks off** before anything was shown, the step asks it again by itself. When something was shown, the person decides: the text stays with the mark "failed", and **Try again** is offered.
 - **After a cut the page goes on** behind the last event that it has seen. When the program that worked is stopped or killed, another one takes over the answer. It may write it anew: the text on the page then changes from the place where the two differ.
@@ -137,6 +137,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 - The call of the model ends. What it has said until then is paid, and counted by its length, because a vendor names the numbers only at the end.
 - What was shown stays, with the state `stopped`, and the agent knows in the next message how far it came. Nothing is added to it later.
+- A read that is at work is broken off, in a database too: nobody waits for its result.
 - An action that has begun in another system is not broken off. It comes to its end, and the answer shows it as done. An action that waits for an approval is not done any more, and the question to the approver is withdrawn.
 - The next message can be sent at once. It is answered when such an action has come to its end.
 

@@ -74,12 +74,80 @@ key_sent_as: { header: Idempotency-Key }
 - **Without `query` and `body`** (and without `xml` and `soap`) a read puts each input that is not in the path behind "?", and an action sends them as a JSON object. A list behind "?" is the same name several times.
 - **With `query` or `body`** only what stands there is sent. A field that is only one reference keeps the kind of its value, and is left out when there is no value. The check of a package warns when a field of the input is not among it ([INPUT_NOT_SENT](checks.md#input_not_sent)).
 - **Behind "?" and in a form** stands one value, `true` or `false`, or a list of single values. An object and a list of objects have no place there.
+- **Files** go out and come back with `as` and `answer: { kind: file }` ([Files](#files)).
 - **XML, SOAP, tables and texts** have the fields `xml`, `soap` and `answer` ([Systems with XML, SOAP, tables and texts](xml.md)).
 - **Headers** have fixed values. `Content-Type: application/x-www-form-urlencoded` sends the body as a form, and a type such as `text/plain` sends a text as it is.
 - **`is_error`** finds an error behind a good status: `${output.ok} == false`. It is decided with the answer alone, before the answer is compared with `output`. When it cannot be decided, the answer is not used. So ask with `is_missing(...)` for a field that a good answer does not have.
 - **The check of a package** says before the first run when a call can never be made: the path names a field that the input does not have, an object stands behind "?" or in a form, or a type that is a text gets fields. It warns when a part of the path may be missing.
 - **A read reaches the system itself.** It has the header `Cache-Control: no-cache, no-store`, so that no proxy with a cache answers in its place. A package that names this header under `headers` sends its own value instead.
 - **The version** of a record is the `ETag` of a read. The gateway sends it back as `If-Match` with a change that goes to the same address ([the last moment](observations.md#the-last-moment)).
+
+## Files
+
+A call can send a file of the case, and take one from the answer. The bytes that arrive are the bytes that were sent: the Runtime works out the SHA-256 on the way, and it stands [in the record](files.md#files-that-go-to-a-system-and-that-come-from-one). In the package, a file is a field with `format: file`. The area needs [the part `files`](files.md).
+
+**Send a file in a form**, as a page in a browser does it (`multipart/form-data`):
+
+```yaml
+call:
+  method: POST
+  path: /files
+  as: multipart
+  body:
+    folder: "${input.folder}"
+    file: { file: "${input.contract}", name: "Contract ${input.id}.pdf", type: application/pdf }
+    about: { json: { contract: "${input.id}" } }
+```
+
+- Each field of `body` is a part. `{ file: … }` is a file, or a part for each file of a list. `name` and `type` are for a system that wants others than the file has.
+- `{ json: … }` is a part with JSON. Any other field is a value, or a list of values, which is the same name several times.
+- A part whose value is not there is left out.
+
+**Send the bytes and nothing else:**
+
+```yaml
+call: { method: PUT, path: "/folders/{folder}/{note.name}", as: file, body: "${input.note}" }
+```
+
+**Send it inside of JSON, a form or XML**, as Base64:
+
+```yaml
+call:
+  method: POST
+  path: /letters
+  body: { title: "${input.letter.name}", content: "${input.letter.base64}" }
+```
+
+Of a file, a call can say `name`, `type` (its media type), `size` (in bytes), `sha256` (in small hexadecimal digits) and `base64`. All but the last one can stand in the path too: `{letter.name}`. Without one of them, `"${input.letter}"` is [the number of the file](files.md), as before: enough for a system that only keeps it.
+
+**Take a file from the answer:**
+
+```yaml
+call:
+  method: GET
+  path: "/files/{id}/content"
+  answer: { kind: file, name: "Contract ${input.id}.pdf" }
+output:
+  type: object
+  properties:
+    file: { type: string, format: file, types: [application/pdf], max_bytes: 25000000 }
+    name: { type: string }
+    sha256: { type: string }
+  required: [file]
+```
+
+- The output is the file (`type: string, format: file`), or an object with it in the field `file` and what is known of it: `name`, `type`, `size`, `sha256`.
+- What the system calls the file counts first (`Content-Disposition`), then `name` of `answer`, then the end of the address.
+- **A file inside of JSON or XML** needs no `answer: { kind: file }`: where the output says `format: file`, the Base64 of the answer becomes a file. Its name and its kind come from the fields beside it, such as `fileName` and `mimeType`. An answer of SOAP in several parts (MTOM) works in the same way.
+- `types` and `max_bytes` of the field hold for a file that comes, as for one that a person gives. Without `max_bytes` it is 25 MB, and it is never more than 50 MB. Another kind, or a file with a virus, is not taken: the read ends with `file_not_kept`, or its field stays empty when it may.
+
+**Limits.** A file goes out part by part, also as Base64, and comes in part by part, so a large one does not fill the memory of the Runtime. Inside of JSON or XML an answer lies there as a whole and has at most 10 MB, so a file in it has about 7 MB. A system that says with 413 that a file is too large, also in the middle of it, is heard, and the message of the step says so.
+
+**When an answer is lost**, nothing goes twice: with `key_sent_as` the system knows the request again. When it knows no keys, `check` looks for the file. A search for its digest finds the right one even when another file has the same name: `query: { folder: "${input.folder}", sha256: "${input.file.sha256}" }`.
+
+**A name that exists there already, or that the system does not take,** is its answer, such as 409 or 422, and the step ends with it. Where the system can keep both or make a new version, its own field says which: `query: { when_there: version }`.
+
+The example package [`signed-contract`](../../packages/agent-spec/fixtures/v1/signed-contract) does all of this: it fetches a contract, lets its signature be checked, and files it with a note.
 
 ## What is known after a call
 

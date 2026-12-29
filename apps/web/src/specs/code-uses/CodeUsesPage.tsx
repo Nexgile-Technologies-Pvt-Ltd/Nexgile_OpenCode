@@ -19,6 +19,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { UnreadOfProject } from '../components/UnreadRepositories'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -83,10 +84,17 @@ function UsesView({ org, project, client }: { org: CurrentOrg; project: SpecProj
       ) : state.status === 'error' ? (
         <SpecsProblemNotice problem={usesProblem(state.error)} onRetry={() => void reload(false)} />
       ) : repositories.length === 0 ? (
-        <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 text-label-sm sm:p-5`} data-uses-no-repository="">
-          <p>{t('specs.codeUses.errors.noRepository')}</p>
-          {projectAllows(project, 'repositories.manage') && <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={`w-fit ${USES_LINK}`}>{t('specs.codeUses.connect')}</ShellLink>}
-        </div>
+        <UnreadOfProject
+          client={client}
+          org={org}
+          project={project}
+          none={
+            <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 text-label-sm sm:p-5`} data-uses-no-repository="">
+              <p>{t('specs.codeUses.errors.noRepository')}</p>
+              {projectAllows(project, 'repositories.manage') && <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={`w-fit ${USES_LINK}`}>{t('specs.codeUses.connect')}</ShellLink>}
+            </div>
+          }
+        />
       ) : (
         <>
           <UsesForm repositories={repositories} repository={repository?.id ?? repositories[0]!.id} search={search} onAsk={ask} />

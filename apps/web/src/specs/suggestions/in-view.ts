@@ -27,11 +27,40 @@ export function whenThere(editor: Pick<Editor, 'on' | 'off' | 'isDestroyed'>, sh
   return stop
 }
 
-/** RVW-4: the Suggestions tab with this suggestion: in the text while it waits, in the list of the tab once it is decided. Returns what stops the search in the text. */
+/** How long the text may take before the list comes over it on a small page: a document without a word has nothing to tell. */
+export const LIST_AFTER_MS = 3_000
+
+/**
+ * RVW-4: the Suggestions tab with this suggestion: in the text while it waits, in the list of the tab once it is decided. On a small page
+ * the list lies over the text, so it opens there only for one that the text does not have. Returns what stops the search in the text.
+ */
 export function openSuggestion(editor: Editor | null, id: string): () => void {
-  showSpecSidePanel('suggestions')
   askForSuggestion(id)
-  return editor ? whenThere(editor, () => showSuggestion(editor, id)) : () => undefined
+  if (!editor) {
+    showSpecSidePanel('suggestions')
+    return () => undefined
+  }
+  showSpecSidePanel('suggestions', { isBeside: true })
+  let isListShown = false
+  const showList = () => {
+    if (isListShown) return
+    isListShown = true
+    showSpecSidePanel('suggestions')
+  }
+  const timer = setTimeout(showList, LIST_AFTER_MS)
+  const stop = whenThere(editor, () => {
+    if (showSuggestion(editor, id)) {
+      clearTimeout(timer)
+      if (isListShown) showSpecSidePanel('suggestions', { isBeside: true })
+      return true
+    }
+    if (editor.state.doc.textContent !== '') showList()
+    return false
+  })
+  return () => {
+    clearTimeout(timer)
+    stop()
+  }
 }
 
 /** On the page of a document of any kind: the suggestion that the page's address names, with the Suggestions tab beside it. */

@@ -7,6 +7,7 @@
 import {
   type Agent,
   type AgentPackage,
+  type AnswerSources,
   type BusinessObject,
   durationMs,
   filePath,
@@ -18,6 +19,8 @@ import {
   type Rule,
   skillOfFile,
   toolOf,
+  USUAL_BELOW,
+  USUAL_LEAST,
   useOf,
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
@@ -78,6 +81,10 @@ export interface AgentRequestInput {
   pinned?: Readonly<Record<string, Json>>
   /** Somebody tries a draft. */
   isTrial?: true
+  /** `AgentStepRequest.decides`, for the agent and its helpers. */
+  decides?: true
+  /** What the step of the workflow says about the sources of the answer. It holds in place of what the file of the agent says. */
+  sources?: AnswerSources
 }
 
 export interface AgentRequestOptions {
@@ -120,6 +127,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.seenBy && { seenBy: input.seenBy }),
     ...(input.pinned && { pinned: input.pinned }),
     ...(input.isTrial && { isTrial: input.isTrial }),
+    ...(input.decides && { decides: input.decides }),
     hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
     files: filesOf(agent.input, input.input),
@@ -147,9 +155,10 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
+      ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
-          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id, modelLabels }, dollarsFor))),
+          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, about, ...call, agentId: id, modelLabels }, dollarsFor))),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),
@@ -160,6 +169,11 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       limits: limitsOf(agent, dollarsFor),
     },
   }
+}
+
+function sourcesOf({ model, sources: ofAgent }: Agent, { sources: said = ofAgent, model: tried }: Pick<AgentRequestInput, 'sources' | 'model'>): Pick<AgentStepRequest['agent'], 'sources'> {
+  if (!said?.every_sentence) return {}
+  return { sources: { least: said.least ?? USUAL_LEAST, below: said.below ?? USUAL_BELOW, model: said.model ?? tried ?? model } }
 }
 
 /** The server is asked with a sign for each value, and the agent gets the values beside the text. */
@@ -248,6 +262,7 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
   const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
   return {
     agentId: agent.id, name, title: agent.title, writes, handsOver,
+    ...(agent.sources?.every_sentence && { needsSources: true as const }),
     description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
     requestFor: request,

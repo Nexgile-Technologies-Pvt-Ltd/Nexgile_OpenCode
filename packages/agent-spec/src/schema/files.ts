@@ -6,6 +6,7 @@ import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
 import { DateSchema } from './values.ts'
+import { SiteSchema } from './web.ts'
 
 const VERSION_PATTERN = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]{1,40}(\.[0-9A-Za-z-]{1,40}){0,5})?$/
 
@@ -28,17 +29,18 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge', 'web'] as const
 /** Those that hold documents. A test has these itself, in `start` or in the package, and they are searched as in real work. */
-export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
+export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint', 'web'])
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z
   .strictObject({
-    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.'),
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser.'),
     app: IdSchema.describe('For the kind "app": which system of the catalogue it is, such as "todoist".').optional(),
     base: IdSchema.describe('For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules".').optional(),
     test_documents: z.array(IdSchema).max(PACKAGE_LIMITS.documents).superRefine(noneTwice).describe('For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them.').optional(),
+    sites: z.array(SiteSchema).min(1).max(PACKAGE_LIMITS.sites).superRefine(noneTwice).describe('For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows.').optional(),
     title: TitleSchema.optional(),
     description: DescriptionSchema.optional(),
     access: z.enum(['person', 'itself']).describe('"person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix.'),
@@ -50,6 +52,7 @@ export const ConnectionSchema = z
     for (const field of ['base', 'test_documents'] as const) {
       if (value.kind !== 'knowledge' && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Only a connection of the kind "knowledge" has "${field}". Take it out, or write "kind: knowledge".`, path: [field] })
     }
+    if (value.kind !== 'web' && value.sites !== undefined) ctx.addIssue({ code: 'custom', message: 'Only a connection of the kind "web" names sites. Take "sites" out, or write "kind: web".', path: ['sites'] })
   })
   .meta({ id: 'Connection' })
 export type Connection = z.infer<typeof ConnectionSchema>

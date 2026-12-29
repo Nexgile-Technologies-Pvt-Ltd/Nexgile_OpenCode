@@ -6,6 +6,8 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 
 /** What stands in a request. */
 export interface Asked {
+  /** The name of the model that is asked. */
+  model: string
   /** What the package tells the agent. */
   system: string
   /** The names of its tools. */
@@ -76,7 +78,7 @@ export function startScriptedModel(): ScriptedModelServer {
       const { model: name, messages, tools = [] } = JSON.parse(text) as { model: string; messages: Said[]; tools?: Array<{ function: { name: string } }> }
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)
-      const answer = await model.script({ system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
+      const answer = await model.script({ model: name, system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
       const calls = 'says' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
       const delta = 'says' in answer ? { content: typeof answer.says === 'string' ? answer.says : JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)

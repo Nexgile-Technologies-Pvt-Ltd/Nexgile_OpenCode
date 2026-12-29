@@ -27,15 +27,20 @@ export async function oneRuntime(tx: OrgTx, id: string): Promise<RuntimeRow> {
   return row
 }
 
+/** The Runtime of a trial (HST-1) is for the whole organisation, and changes with the trial alone. */
+export const ofTrial = () => new ApiError('conflict', 'This is the Runtime of your trial. It begins and ends with the trial.', { details: { reason: 'trial' } })
+
+/** To change it. */
 async function hold(tx: OrgTx, id: string): Promise<RuntimeRow> {
   const row = await lockRuntime(tx, id)
   if (!row) throw missing()
+  if (row.isTrial) throw ofTrial()
   return row
 }
 
 const json = async (env: StudioEnv, tx: OrgTx, id: string): Promise<StudioRuntime> => runtimeJson(await oneRuntime(tx, id), env.now())
 
-async function giveCode(env: StudioEnv, tx: OrgTx, id: string): Promise<StudioPairingCode> {
+export async function giveCode(env: Pick<StudioEnv, 'now'>, tx: OrgTx, id: string): Promise<StudioPairingCode> {
   const code = newPairingCode()
   const expiresAt = new Date(env.now() + STUDIO_LINK_LIMITS.codeMinutes * 60_000)
   await tx.named('studio.runtimes.set_code')`update studio_runtimes set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and id = ${id}`

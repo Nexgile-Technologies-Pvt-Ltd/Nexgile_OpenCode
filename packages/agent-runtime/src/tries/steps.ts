@@ -5,7 +5,8 @@
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
-import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryProposed, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { linesOf } from '@nexgile/agent-spec/claims'
+import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question } from '../contracts/index.ts'
@@ -40,6 +41,7 @@ interface Told {
   memory: NonNullable<TryStep['memory']>
   answers: TryAnswer[]
   proposed: TryProposed | null
+  sentences: TrySentences | null
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
@@ -48,7 +50,7 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], proposed: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
 /** An agent that another one asked. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -216,6 +218,19 @@ export class TrySteps {
         about(event.step).proposed = { without: event.without, facts: event.facts.map(({ as, why = null }, at) => ({ kind: text(at, 'kind', 300), text: text(at, 'text', L.text), sentence: text(at, 'sentence', L.text), as, why })) }
         return
       }
+      case 'sentences.checked': {
+        const { answer, claims, held, percent, least, became, without } = event
+        const lines = linesOf(event.output)
+        const short = (text: string): string => text.slice(0, 300)
+        about(event.step).sentences = {
+          answer, claims, held, percent, least, became, without, more: Math.max(0, lines.length - L.perStep),
+          lines: lines.slice(0, L.perStep).map(({ field, text, is, missing, says, by }) => ({
+            field: short(field), text: text.slice(0, L.text), is, missing: missing.slice(0, 20).map(short), says: says.slice(0, L.text),
+            by: by.slice(0, 8).map(({ kind, title, tool, place, quote }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: (quote ?? '').slice(0, L.text) })),
+          })),
+        }
+        return
+      }
       case 'model.called': {
         const helper = helperAt(event.step)
         if (helper && event.costUsd !== null) helper.costUsd = sum([helper.costUsd, event.costUsd])
@@ -243,10 +258,22 @@ export class TrySteps {
         keepNewest(told, told.tools)
         return
       }
+      case 'database.asked': {
+        const { system, sql, values, tables, numbers, today, limits } = event
+        const found = toolOf(event.requestKey)
+        if (found) found.tool.query = {
+          system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
+          today, most: limits, ms: null, readBytes: null, statedBytes: null,
+        }
+        return
+      }
       case 'action.done': {
         const found = toolOf(event.requestKey)
+        const query = found?.tool.query
+        if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
-        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
+        // the lines of a table are what the person wants to see
+        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, query ? L.valueBytes : L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
         return
       }
       case 'action.refused':
@@ -343,8 +370,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, memory, answers, proposed, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'proposed' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(proposed && { proposed }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const toldOf = ({ rules, memory, answers, proposed, sentences, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'proposed' | 'sentences' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(proposed && { proposed }), ...(sentences && { sentences }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {

@@ -1,17 +1,21 @@
 /** What the check of a package has to know about a system: `AppFacts` of `@nexgile/agent-spec/apps`. */
-import type { AppActionFacts, AppFacts, AppStartFacts } from '@nexgile/agent-spec/apps'
-import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '../schema/index.ts'
+import type { AppActionFacts, AppFacts, AppStartFacts, OwnFieldsFacts } from '@nexgile/agent-spec/apps'
+import { type ActionDescription, type AppDescription, isList, type OwnFields, rightsOf, type StartDescription } from '../schema/index.ts'
 
+const ownFacts = ({ of, input, output, is_new: isNew, filled }: OwnFields): OwnFieldsFacts => ({
+  of, ...(input !== undefined && { input }), ...(output !== undefined && { output }), ...(isNew && { isNew }), ...(filled && { filled }),
+})
 const actionFacts = (action: ActionDescription, rights: AppDescription['rights']): AppActionFacts => ({
   version: action.version,
   title: action.title.en,
   changes: action.changes,
   isList: isList(action),
   takesKey: action.repeat === 'key',
+  ...(action.look?.late !== undefined && { late: action.look.late }),
   undo: action.undo ?? null,
   input: action.input,
   output: action.output,
-  ...(action.own_fields && { own: { of: action.own_fields.of, ...(action.own_fields.input !== undefined && { input: action.own_fields.input }), ...(action.own_fields.output !== undefined && { output: action.own_fields.output }) } }),
+  ...(action.own_fields && { own: ownFacts(action.own_fields) }),
   rights: rightsOf(action).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 const startFacts = (start: StartDescription, rights: AppDescription['rights']): AppStartFacts => ({

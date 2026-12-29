@@ -9,9 +9,9 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk classes.list classes.get classes.case tables.asked tables.places tables.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
+    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk classes.list classes.get classes.case tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
   change: `
-    locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop documents.read
+    locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     judges.use judges.measure judges.stop rounds.start rounds.stop rounds.judge classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check`,
@@ -38,4 +38,5 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin
-  runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update`)
+  runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
+  tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter`)

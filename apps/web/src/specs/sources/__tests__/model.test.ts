@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { changedLines, codeHost, followPlaces, groupName, groupSources, groupsToCheck, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem } from '../model'
+import { changedLines, codeHost, followPlaces, groupName, groupSources, groupsToCheck, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem, withoutSharedIndent } from '../model'
 import { A, B, C, CHANGED, code, places, source, text } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
@@ -98,6 +98,17 @@ describe('code that a push changed (RUL-1.2)', () => {
     expect(changedLines('  a\n  b', 'a\nb')).toEqual({ before: [f, f], after: [f, f] })
     expect(changedLines('a', 'b')).toEqual({ before: [x], after: [x] })
     expect(changedLines('a\na\nb', 'a\nb\nb')).toEqual({ before: [f, x, f], after: [f, f, x] })
+  })
+
+  test('the depth at which all lines stand is left out, in both pieces alike, and how the lines stand to each other stays', () => {
+    expect(withoutSharedIndent('    if (a) {\n      b()\n    }', '    if (c) {\n\n      b()\n    }')).toEqual(['if (a) {\n  b()\n}', 'if (c) {\n\n  b()\n}'])
+    // one of them stands less deep: only what both have goes
+    expect(withoutSharedIndent('    a', '  a')).toEqual(['  a', 'a'])
+    expect(withoutSharedIndent('\t\ta\n\t b')).toEqual(['\ta\n b'])
+    expect(withoutSharedIndent('\ta', '    a')).toEqual(['\ta', '    a'])
+    expect(withoutSharedIndent('  a\n ', null)).toEqual(['a\n', null])
+    expect(withoutSharedIndent('', null)).toEqual(['', null])
+    expect(withoutSharedIndent(null, null)).toEqual([null, null])
   })
   test('what is to check: changed, gone and wrong lines; not ones that wait for their check, nor another kind', () => {
     const sources = [code({ ...CHANGED }), code({ state: 'gone' }), code({ state: 'wrong' }), code({ state: 'unchecked' }), code(), source(), source({ anchor: '1.2', anchorText: B })]

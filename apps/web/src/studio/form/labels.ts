@@ -39,7 +39,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
   access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', history_older: 'older', is: 'is',
-  approvals: 'wishApprovals', many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed',
+  approvals: 'wishApprovals', many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
 }
 
@@ -80,13 +80,13 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
 }
 const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
-/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), the rows of a file (FIL-3), and questions about tables (DAT-5). */
+/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3) and with the web (CNX-10), the rows of a file (FIL-3), and questions about tables (DAT-5). */
 export interface NewParts {
   hasConnections?: boolean
   hasFiles?: boolean
   hasQuestions?: boolean
 }
-const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'call.question': 'hasQuestions', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles' }
+const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'call.browse': 'hasConnections', 'call.page': 'hasConnections', 'call.question': 'hasQuestions', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles', 'answer.file': 'hasFiles' }
 export function isOfferedWay(ids: readonly string[], id: string, path: StepPath, parts: NewParts): boolean {
   const needs = NEW_WAYS[`${groupOf(ids, path)}.${id}`]
   return needs === undefined || parts[needs] === true
@@ -95,6 +95,7 @@ export function isOfferedWay(ids: readonly string[], id: string, path: StepPath,
 const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
   app: { needs: 'hasConnections', fields: ['app'] },
   knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
+  web: { needs: 'hasConnections', fields: ['sites'] },
 }
 /** What came with the knowledge bases (KBS-4) beside their kind of connection: which documents are searched, and what is known about one. */
 export function isOfBases(part: PartName, path: StepPath, call: unknown): boolean {
@@ -103,6 +104,8 @@ export function isOfBases(part: PartName, path: StepPath, call: unknown): boolea
 }
 /** What came with the content rules (SAF-1): the rules of a package for texts. An older Runtime refuses a package that has them. */
 export const isOfContentRules = (part: PartName, path: StepPath): boolean => part === 'manifest' && path.length === 1 && path[0] === 'content_rules'
+/** What came with files over HTTP (FIL-5): how a call sends one. */
+export const isOfSentFiles = (part: PartName, path: StepPath): boolean => (part === 'reads' || part === 'actions') && path.join('.') === 'call.as'
 /** What has to be switched on before a form offers this kind of a connection. */
 export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
 /** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */

@@ -144,9 +144,15 @@ function unwrapLayout(page: HtmlElement): void {
 
 /** The page's text as Markdown, and the notes of what it holds beside plain text. `mail`: it is the page of an email. */
 export function convertHtml(html: string, { mail = false }: { mail?: boolean } = {}): { markdown: string; notes: ReadingNote[] } {
-  const page = parseHtml(readableStorage(withoutMarks(html)))
+  return convertPage(parseHtml(readableStorage(withoutMarks(html))), { mail, hasStyleSheet: hasStyles(html) })
+}
+
+export const hasStyles = (html: string): boolean => /<style\b|<link\b[^>]*stylesheet/i.test(html)
+
+/** The same for a page that is a tree already, or for one part of it. The tree is another one afterwards. */
+export function convertPage(page: HtmlElement, { mail = false, hasStyleSheet }: { mail?: boolean; hasStyleSheet: boolean }): { markdown: string; notes: ReadingNote[] } {
   const hidden = dropHidden(page)
-  markUnseen(page, /<style\b|<link\b[^>]*stylesheet/i.test(html))
+  markUnseen(page, hasStyleSheet)
   const macros = readConfluence(page)
   const struck = markStruck(page)
   if (mail) unwrapLayout(page)

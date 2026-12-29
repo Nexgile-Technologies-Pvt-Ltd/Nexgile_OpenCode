@@ -1,0 +1,143 @@
+/** What the pages say about alerts, in both languages, and in the time zone of the area. */
+import { expect, test } from 'bun:test'
+import { textsOf } from '../../i18n/all.ts'
+import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
+
+const [en, de] = [textsOf('en'), textsOf('de')]
+/** Intl puts spaces into numbers and dates at which no line breaks. */
+const plain = (text: string): string => text.replaceAll(/[\u00A0\u202F]/g, ' ')
+const VIENNA = 'Europe/Vienna'
+const NOW = Date.parse('2026-12-28T10:00:00Z')
+
+const RULE: Rule = { when: { kind: 'connection_away' }, forMinutes: 0, tell: [], againMinutes: 240, on: true }
+const rule = (when: When, more: Partial<Rule> = {}): Rule => ({ ...RULE, when, ...more })
+const both = (one: Rule, titles = {}): string[] => [en, de].map((texts) => plain([whenTitle(texts, one.when), whenMore(texts, one, titles)].filter((text) => text !== '').join(' | ')))
+
+test('a time in its two largest parts', () => {
+  expect([30, 60, 90, 600, 3600, 5400, 86_400, 97_200, 86_460, 172_800, 0].map((seconds) => lasting(en, seconds))).toEqual([
+    '30 seconds', '1 minute', '1 minute 30 seconds', '10 minutes', '1 hour', '1 hour 30 minutes', '1 day', '1 day 3 hours', '1 day', '2 days', '0 seconds',
+  ])
+  expect([lasting(de, 97_200), lasting(de, 172_800)]).toEqual(['1 Tag 3 Stunden', '2 Tage'])
+  const from = (minutes: number, texts = en) => between(texts, '2026-12-28T08:00:00Z', new Date(Date.parse('2026-12-28T08:00:00Z') + minutes * 60_000).toISOString())
+  expect([0.03, 40.3, 90, 91, 778, 2160, 2161, 100_000].map((minutes) => from(minutes))).toEqual(['1\u00a0min', '40\u00a0min', '90\u00a0min', '2\u00a0hr', '13\u00a0hr', '36\u00a0hr', '2\u00a0days', '69\u00a0days'])
+  expect([40, 778, 4320].map((minutes) => from(minutes, de))).toEqual(['40\u00a0Min.', '13\u00a0Std.', '3\u00a0Tg.'])
+})
+
+test('what each kind asks, in one sentence and what stands below it', () => {
+  expect(both(rule({ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }))).toEqual(['More than 5 % of runs fail | within 1 hour · at least 3 runs', 'Mehr als 5 % der Läufe schlagen fehl | Zeitraum 1 Stunde · mindestens 3 Läufe'])
+  expect(both(rule({ kind: 'runs_failed', percent: 2.5, withinMinutes: 30, atLeast: 1, package: 'refunds', agent: 'clerk' }), { package: 'Refunds', agent: 'Clerk' })).toEqual([
+    'More than 2.5 % of runs fail | Agent Clerk of Refunds · within 30 minutes', 'Mehr als 2,5 % der Läufe schlagen fehl | Agent Clerk von Refunds · Zeitraum 30 Minuten',
+  ])
+  expect(both(rule({ kind: 'run_slow', seconds: 30, package: 'refunds' }))[0]).toBe('A run takes longer than 30 seconds | Package refunds')
+  expect(both(rule({ kind: 'cost', usd: '50.00', per: 'day' }))).toEqual(['Models cost more than USD 50.00 a day', 'Modelle kosten mehr als 50,00 USD am Tag'])
+  expect(both(rule({ kind: 'cost', usd: '1000', per: 'month' }))[0]).toBe('Models cost more than USD 1,000.00 a month')
+  expect(both(rule({ kind: 'budget', percent: 80 }))).toEqual(['A budget is at 80 %', 'Ein Budget ist zu 80 % verbraucht'])
+  expect(both(rule({ kind: 'budget', percent: 80, budget: 'help-desk-day' }))[0]).toBe('The budget “help-desk-day” is at 80 %')
+  expect(both(rule({ kind: 'score', under: 4 }))).toEqual(['The score of an agent falls under 4.0', 'Die Wertung eines Agenten fällt unter 4,0'])
+  expect(both(rule({ kind: 'connection_away' }, { forMinutes: 10 }))).toEqual(['A connection does not answer | for 10 minutes', 'Eine Verbindung antwortet nicht | 10 Minuten lang'])
+  expect(both(rule({ kind: 'connection_away', connection: 'orders-old' }, { forMinutes: 10 }))[0]).toBe('orders-old does not answer | for 10 minutes')
+  expect(both(rule({ kind: 'approval_waits' }, { forMinutes: 1440 }))).toEqual(['An approval waits | longer than 1 day', 'Eine Genehmigung wartet | länger als 1 Tag'])
+  expect(both(rule({ kind: 'approval_waits', role: 'approver' }, { forMinutes: 90 }))[0]).toBe('An approval for Approver waits | longer than 1 hour 30 minutes')
+  expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15 }))).toEqual(['A schedule did not start its run | 15 minutes late', 'Ein Zeitplan hat seinen Lauf nicht gestartet | 15 Minuten zu spät'])
+  expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
+  expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret or a key ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis oder ein Schlüssel endet bald | 14 Tage vorher'])
+  expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
+  expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
+})
+
+test('whom it tells, and which way waits until the one before it does not work', () => {
+  const ways: Way[] = [
+    { by: 'teams', name: 'Finance agents' },
+    { by: 'slack', name: '#on-call', onlyIfFailed: true },
+    { by: 'webhook', address: 'https://oncall.acme.test/hook/with/a/long/path' },
+    { by: 'email', owner: true, group: true, roles: ['operator', 'finance-lead'], people: ['a@acme.test', 'b@acme.test', 'c@acme.test'] },
+  ]
+  expect(tellWords(en, ways)).toEqual(['Teams “Finance agents”', 'if that does not work: Slack “#on-call”', 'Webhook to oncall.acme.test', 'Email to the owner of the agent, whoever may decide, Operator, finance-lead, a@acme.test, b@acme.test, and 1 more'])
+  expect(tellWords(de, [{ by: 'email', roles: ['administrator'] }])).toEqual(['E-Mail an Verwaltung'])
+  expect([againWords(en, null), againWords(en, 240), againWords(de, 1440)]).toEqual(['Never again until it is over', 'Again after 4 hours, if nobody took it', 'Erneut, wenn 1 Tag lang niemand übernimmt'])
+})
+
+const told = (when: When, about: Record<string, string>, found: Record<string, unknown>, more: Partial<Told> = {}): Told => ({
+  id: 't1', alert: 'one', about, titles: {}, asked: { when: when as unknown as Record<string, unknown>, forMinutes: 0 }, found, since: '2026-12-28T07:31:00Z', openedAt: '2026-12-28T07:41:00Z', taken: null, overAt: null, overWhy: null, againAt: null, messages: [], ...more,
+})
+
+test('what was wrong, with its number and never with a text of a case', () => {
+  const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
+  expect(say(told({ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, {}, { percent: 6.1, failed: 4, ended: 66 }))).toEqual(['6.1 % of the runs failed', '6,1 % der Läufe sind fehlgeschlagen'])
+  expect(say(told({ kind: 'runs_failed', percent: 5, package: 'refunds' }, { package: 'refunds' }, { percent: 6.1 }, { titles: { package: 'Refunds' } }))[0]).toBe('Package Refunds: 6.1 % of the runs failed')
+  expect(say(told({ kind: 'run_slow', seconds: 30 }, { package: 'refunds', workflow: 'refund' }, { runs: 1, slowestSeconds: 95 }))[0]).toBe('1 run of refund takes longer than 30 seconds')
+  expect(say(told({ kind: 'run_slow', seconds: 30 }, { package: 'refunds', workflow: 'refund' }, { runs: 7, slowestSeconds: 95 }, { titles: { workflow: 'Refund a customer' } }))[0]).toBe('7 runs of Refund a customer take longer than 30 seconds')
+  expect(say(told({ kind: 'cost', usd: '50', per: 'day' }, { package: 'refunds', agent: 'clerk' }, { usd: '61.20' }))[0]).toBe('Agent clerk of refunds: Models have cost USD 61.20 on this day')
+  expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, { percent: 84, until: '2026-12-28T23:00:00Z' }))[0]).toBe('The budget “area-day” is at 84 %')
+  expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3.8, judged: 40 }))).toEqual(['Agent clerk of refunds: the score is 3.8', 'Agent clerk von refunds: Die Wertung ist 3,8'])
+  expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: false }))[0]).toBe('orders-old does not answer')
+  expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: true }))[0]).toBe('orders-old does not take our sign-in')
+  expect(say(told({ kind: 'approval_waits' }, { role: 'finance-lead' }, { waiting: 1, oldest: '2026-12-27T07:41:00Z' }))[0]).toBe('1 approval for finance-lead waits')
+  expect(say(told({ kind: 'schedule_late' }, { schedule: 'nightly' }, { due: '2026-12-28T07:00:00Z' }))[0]).toBe('The schedule nightly did not start its run')
+  expect(say(told({ kind: 'queue_long', runs: 100 }, {}, { runs: 1240 }))).toEqual(['1,240 runs wait for their turn', '1.240 Läufe warten, bis sie an der Reihe sind'])
+  expect(say(told({ kind: 'action_unknown' }, {}, { actions: 2 }))[0]).toBe('Nobody can say whether 2 actions happened')
+  // the last second of the day before in Vienna
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))).toEqual(['The secret of orders ends on 4 Jan', 'Das Geheimnis von orders endet am 4. Jan.'])
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'release_key', name: 'acme-2026' }, { until: null }))[0]).toBe('The release key acme-2026 ends soon')
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'agent', package: 'refunds', agent: 'clerk' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The time of the agent clerk ends on 4 Jan')
+  // a kind that a later version of the Runtime adds
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'something.new', name: 'x' }, { until: null }))[0]).toBe('Something of x ends soon')
+  // many at once are one message
+  const several = told({ kind: 'connection_away' }, { several: 'yes' }, { first: { connection: 'orders' }, count: 12, among: ['orders', 'crm'], refused: false })
+  expect(say(several)[0]).toBe('orders does not answer, and 11 more like this')
+  expect(foundMore(en, several, VIENNA, NOW)).toEqual([{ name: 'alerts.fact.among', text: 'orders, crm' }])
+  expect(foundMore(en, told({ kind: 'runs_failed', percent: 5 }, {}, { failed: 4, ended: 66, most: 'refunds.refund' }), VIENNA, NOW)).toEqual([{ name: 'alerts.fact.failed', text: '4 of 66 failed' }, { name: 'alerts.fact.most', text: 'refunds.refund' }])
+  expect(foundMore(en, told({ kind: 'schedule_late' }, {}, { due: '2026-12-28T07:00:00Z' }), VIENNA, NOW)[0]!.text).toBe('28 Dec, 08:00')
+})
+
+test('a moment by the clock of the area, also on the day on which the clocks change, and with the year when it is another one', () => {
+  expect([whenIn(en, '2026-12-28T07:41:00Z', NOW, VIENNA), plain(whenIn(de, '2026-12-28T07:41:00Z', NOW, VIENNA)), whenIn(en, '2025-12-28T07:41:00Z', NOW, VIENNA)]).toEqual(['28 Dec, 08:41', '28. Dez., 08:41', '28 Dec 2025, 08:41'])
+  expect([whenIn(en, '2026-03-29T00:30:00Z', NOW, VIENNA), whenIn(en, '2026-03-29T01:30:00Z', NOW, VIENNA)]).toEqual(['29 Mar, 01:30', '29 Mar, 03:30'])
+  // midnight between two years in the area, and not in London
+  expect(whenIn(en, '2026-12-31T23:30:00Z', Date.parse('2027-01-02T10:00:00Z'), VIENNA)).toBe('1 Jan, 00:30')
+})
+
+const message = (more: Partial<Message>): Message => ({ kind: 'open', isLast: false, by: 'webhook', to: 'https://oncall.acme.test/hook', state: 'sent', tries: 1, status: 200, code: null, problem: null, at: '2026-12-28T07:41:00Z', endedAt: null, ...more })
+
+test('whom it has reached: the newest message of each way, and people together', () => {
+  const say = (...messages: Array<Partial<Message>>) => reachedOf(en, messages.map(message)).map(({ text, tone }) => `${tone}: ${text}`)
+  expect(say({ tries: 2 })).toEqual(['good: Webhook oncall.acme.test: 200, after 2 tries'])
+  expect(say({ state: 'failed', status: 503, tries: 6 }, { by: 'teams', to: 'on-call', status: 202 })).toEqual(['bad: Webhook oncall.acme.test: 503, after 6 tries: it did not arrive', 'good: Teams “on-call”: 202'])
+  expect(say({ state: 'waits', status: null, tries: 0 })).toEqual(['waits: Webhook oncall.acme.test: on its way'])
+  expect(say(...['Ada', 'Otto'].map((to) => ({ by: 'email' as const, to, status: null })), { by: 'email', to: 'Mia', status: null, state: 'failed' })).toEqual(['good: Email to 2 people', 'bad: Email to Mia did not arrive'])
+  // the first one failed, and the one that says it again has arrived
+  expect(say({ state: 'failed', status: 503 }, { kind: 'again' })).toEqual(['good: Webhook oncall.acme.test: 200'])
+  // the end was not needed where nobody had heard of the beginning
+  expect(say({ state: 'failed', status: 503 }, { kind: 'over', state: 'not_needed', status: null })).toEqual(['bad: Webhook oncall.acme.test: 503: it did not arrive'])
+})
+
+test('how it stands, in words and a colour that says the same', () => {
+  const taken = { by: { id: 'p1', name: 'Adam' }, at: '2026-12-28T07:45:00Z' }
+  const since = '2026-12-28T07:31:00Z'
+  expect(stateOfTold(en, { taken: null, overAt: null, overWhy: null, since })).toEqual({ text: 'Now', tone: 'bad' })
+  expect(stateOfTold(en, { taken, overAt: null, overWhy: null, since })).toEqual({ text: 'Taken by Adam', tone: 'info' })
+  expect(stateOfTold(en, { taken, overAt: '2026-12-28T08:11:00Z', overWhy: 'fine', since })).toEqual({ text: 'Over after 40\u00a0min', tone: 'good' })
+  expect(stateOfTold(en, { taken: null, overAt: '2026-12-28T08:11:00Z', overWhy: 'off', since })).toEqual({ text: 'Switched off', tone: 'none' })
+  expect(stateOfTold(de, { taken: { ...taken, by: { id: 'p1', name: null } }, overAt: null, overWhy: null, since }).text).toBe('Übernommen von Jemand')
+})
+
+test('where somebody looks after it', () => {
+  const place = (one: Told) => placeOf(one)?.parts.join('/')
+  expect(place(told({ kind: 'connection_away' }, { connection: 'orders' }, {}))).toBe('connections/all/orders')
+  expect(place(told({ kind: 'connection_away' }, { several: 'yes' }, {}))).toBe('connections')
+  expect(place(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, {}))).toBe('quality/refunds/clerk')
+  expect(place(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, {}))).toBe('cost/budgets')
+})
+
+test('why a message did not arrive has words for each answer of the Runtime, and one for a new one', () => {
+  expect(whyWords(en, { code: 'answer', status: 503 })).toBe('The other side answered 503.')
+  expect(whyWords(de, { code: 'timeout', status: null })).toBe('Die andere Seite hat nicht rechtzeitig geantwortet.')
+  expect(whyWords(en, { code: 'certificate', status: null })).toBe('The other side shows a certificate that this installation does not trust.')
+  expect(whyWords(en, { code: 'something_new', status: null })).toBe('The call failed (something_new).')
+})
+
+test('a name from outside is shown as it was written, and never as part of the page', () => {
+  const name = '<b>Büro 🏦</b> \u202Eevil'
+  expect(whenTitle(en, { kind: 'connection_away', connection: name })).toBe('<b>Büro 🏦</b> [U+202E]evil does not answer')
+  expect(tellWords(en, [{ by: 'teams', name }])).toEqual(['Teams “<b>Büro 🏦</b> [U+202E]evil”'])
+})

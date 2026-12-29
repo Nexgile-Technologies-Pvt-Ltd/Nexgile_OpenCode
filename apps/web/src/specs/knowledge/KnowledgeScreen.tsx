@@ -529,7 +529,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       )
     }
     if (file.open) {
-      if (file.open.state !== 'ready') return <NoFile open={file.open} name={itself?.item.name ?? null} orgSlug={orgSlug} projectKey={projectKey} headingRef={where.headingRef} onRetry={() => void file.reread()} />
+      if (file.open.state !== 'ready') return <NoFile open={file.open} name={itself?.item.name ?? null} orgSlug={orgSlug} projectKey={projectKey} headingRef={where.headingRef} onRetry={() => void file.reread()} comesBack={file.reread} />
       const { file: shown } = file.open.detail
       const own = { ...actions.of(shown), busy: actions.of(shown).busy || privately.busy }
       const item = itself?.item ?? itemOf(shown)
@@ -691,6 +691,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             isTreeFirst={isStart}
             isTreeEmpty={isKnowledgeEmpty(data, isPart, partFiles) && !keepsSomething(data.levels)}
             tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}
+            isWithoutComments={fileId !== null}
           >
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{dropWords}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>

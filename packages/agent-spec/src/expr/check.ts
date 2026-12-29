@@ -12,7 +12,7 @@ import type { ExprCode, ExprProblem } from './problem.ts'
 import { amountsLikeThousands } from './thousands.ts'
 import { writeReference } from './tree.ts'
 import type { Expr, Reference, Spot } from './tree.ts'
-import { BOOLEAN, DECIMAL, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
+import { BOOLEAN, DECIMAL, FIELDS_OF_FILE, isFileField, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType, ExprTypes } from './types.ts'
 
 export interface ExprReference extends Spot {
@@ -357,15 +357,16 @@ class Checker {
     let written = start
     const optional = root.optional ? [`${start}}`] : []
     for (const name of path) {
-      const field = fieldIn(type, name)
+      const ofFile = this.types.opensFiles && type.kind === 'text' && type.isFile
+      const field = ofFile ? (isFileField(name) ? { type: FIELDS_OF_FILE[name] } : null) : fieldIn(type, name)
       if (!field) {
-        const names = type.kind === 'object' ? Object.keys(type.fields) : []
+        const names = type.kind === 'object' ? Object.keys(type.fields) : ofFile ? Object.keys(FIELDS_OF_FILE) : []
         const near = this.guess(name, names)
         const where = `${written}}`
         this.complain(
           'unknown_field',
-          type.kind === 'object'
-            ? `${where} has no field ${shown(name)}.${near ? ` Did you mean "${near}"?` : names.length > 0 ? ` It has ${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}.` : ''}`
+          type.kind === 'object' || ofFile
+            ? `${where}${ofFile ? ' is a file and' : ''} has no field ${shown(name)}.${near ? ` Did you mean "${near}"?` : names.length > 0 ? ` It has ${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}.` : ''}`
             : type.kind === 'list'
               ? `${where} is a list and has no field ${shown(name)}. Use "each" to look at its items.`
               : `${where} is ${sayType(type)} and has no field ${shown(name)}.${type.kind === 'unknown' ? ' Describe it in the schema.' : ''}`,

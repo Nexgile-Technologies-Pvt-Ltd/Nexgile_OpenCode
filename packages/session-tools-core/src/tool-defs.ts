@@ -849,7 +849,7 @@ export const DoneWhenProgressSchema = z.object({
 export const ReportStepSchema = z.object({
   step: z.enum(['plan', 'build', 'tests']).describe('The step that is over'),
   state: z.enum(['done', 'not_possible']).describe('"done", or "not_possible" when it cannot be done here: say why in summary'),
-  summary: z.string().min(1).max(600).describe('One or two sentences for people who do not read code: what came of the step, or why it cannot be done. No names of files or functions'),
+  summary: z.string().min(1).max(600).describe('One or two sentences for people who do not read code: what came of the step, or why it cannot be done. At most 300 characters: what is longer is cut on the page that they read. No names of files or functions'),
   plan: z.string().max(12000).optional().describe('Only with step "plan": the plan itself as Markdown, at most 3,500 characters: what you change and where, what stays as it is, how you check it. It is posted on the work item'),
   answers: z.array(z.object({
     finding: z.number().int().min(1).max(100).describe('The number of the finding, as the check gave it'),
@@ -859,14 +859,14 @@ export const ReportStepSchema = z.object({
 
 // CWK-4: a thread of a cloud run has its change tried out in the running application.
 export const TryItOutSchema = z.object({
-  start: z.string().max(2000).optional().describe('The command that starts the application here and keeps running, as the README says it. Leave it out when the repository has .nexgile/start.json or it was given before'),
+  start: z.string().max(2000).optional().describe('The command that starts the application here and keeps running, as the README says it. It sets no password of a test account in .nexgile/browser.json: the app makes one up for each try and gives it to the application as its variable. Leave it out when the repository has .nexgile/start.json or it was given before'),
   setup: z.string().max(2000).optional().describe('A command that runs once before it in the same shell: made-up data, a database'),
   kind: z.enum(['web', 'api', 'command']).optional().describe('"web": it has pages (the default). "api": it answers requests and has no pages. "command": a library, a command line or a job; it needs no start'),
   port: z.number().int().min(1).max(65535).optional().describe('The port it listens on, when it does not take the one in PORT'),
   path: z.string().max(500).optional().describe('Where a user begins, such as "/shop"'),
   ready: z.string().max(500).optional().describe('A path that answers once it is ready, when that is not where a user begins'),
   wait_seconds: z.number().int().min(5).max(900).optional().describe('How long it may take until it answers, when that is more than 180 seconds'),
-  look_at: z.string().max(1000).optional().describe('Where in the application to look and what to prepare, for somebody who does not know what you changed: pages, buttons and made-up data by their names on the screen. No files, no code, nothing about how you built it'),
+  look_at: z.string().max(1000).optional().describe('Where in the application to look and what to prepare, for somebody who does not know what you changed: pages, buttons and made-up data by their names on the screen. No passwords (the tester has those of the test accounts), no files, no code, nothing about how you built it'),
 });
 
 // CWK-4: the agent that tries it out says what holds.
@@ -874,7 +874,7 @@ export const TryResultSchema = z.object({
   line: z.number().int().min(1).max(100).optional().describe('The number of the line you tried'),
   also: z.string().max(600).optional().describe('Instead of line: what you did that a user would do wrong'),
   result: z.enum(['holds', 'does_not_hold', 'could_not_try']).describe('What you saw'),
-  sentence: z.string().min(1).max(1000).describe('One sentence for people who do not read code: what you did and what you saw, with the words and numbers on the page. Never a password'),
+  sentence: z.string().min(1).max(1000).describe('One sentence for people who do not read code: what you did and what you saw, with the words and numbers on the page. At most 300 characters: what is longer is cut. Never a password'),
 });
 
 export const TryCommandSchema = z.object({

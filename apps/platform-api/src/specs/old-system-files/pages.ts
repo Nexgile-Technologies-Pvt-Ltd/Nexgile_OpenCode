@@ -86,6 +86,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
       [t('specs.oldSystemFiles.file.column.id'), rule ? `<a href="${files.get(rule.area)}#${rule.id}">${html(ruleName(rule))}</a>` : ''],
       [t('specs.oldSystemFiles.file.column.area'), d.area ? html(titles.get(d.area) ?? '') : ''],
       [t('specs.oldSystemFiles.file.column.today'), d.today.text ? said(d.today.text) : ''],
+      [t('specs.oldSystemFiles.file.column.since'), d.today.changed ? html(t('specs.oldSystemFiles.file.reworded')) : ''],
       [t('specs.oldSystemFiles.file.column.code'), list(d.today.code.map(link))],
       [t('specs.oldSystemFiles.file.column.quote'), d.leftOut ? html(t('specs.oldSystemFiles.file.leftOut')) : d.handbook[0]?.quote ? said(d.handbook[0].quote) : ''],
       [t('specs.oldSystemFiles.file.column.handbook'), list(d.handbook.map((h) => `<li>${html(w.passage(h))}</li>`))],

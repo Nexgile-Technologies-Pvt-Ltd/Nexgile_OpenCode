@@ -253,6 +253,18 @@ describe('the other links', () => {
     expect(nodeOf(rule, names.code)).toMatchObject({ title: 'returns.ts', state: 'changed', fact: { code: 'places', count: 2 }, place: { repository: 'octo/shop', path: 'src/returns.ts' } })
     // its own test failed
     expect(nodeOf(rule, s.names.rule)).toMatchObject({ kind: 'requirement', key: 'REQ-CHK-001', title: 'The system shall take returns for 14 days.', state: 'failed', fact: { code: 'tests', total: 1, done: 0 } })
+    // lines that were named for words that the rule no longer has show nothing of what it says now, unless the code itself changed
+    const paths = ['src/one.ts', 'src/two.ts', 'src/three.ts']
+    const [one, two, three, before, now] = [...paths, 'b'.repeat(64), 'c'.repeat(64)] as [string, string, string, string, string]
+    await x.w.t.admin`update feature_rules set text_key = ${now} where id = ${s.rule}`
+    for (const [path, from, state, wording] of [[one, 1, 'checked', before], [one, 5, 'checked', now], [two, 1, 'checked', now], [three, 1, 'changed', before]] as const) {
+      await x.evidence(s.p, s.checkout.id, 'REQ-CHK-001', { path, from, to: from + 1, state, wording })
+    }
+    for (const of of [s.names.rule, s.names.checkout]) {
+      const answer = await x.connections(s.p, of)
+      expect(paths.map((path) => nodeOf(answer, `code:octo/shop/${path}`).state)).toEqual(['earlier', 'ok', 'changed'])
+    }
+
     // from the other end, and a change that nobody accepted is none
     expect(await lines(s.p, s.names['1.1'], 1, names)).toContain('rule changed_by 1.1')
     expect((await lines(s.p, s.names['1.2'], 1, names)).filter((l) => l.includes('changed_by'))).toEqual([])
@@ -317,6 +329,47 @@ describe('the other links', () => {
     expect(edge(design, names.billing, 'built_by', names.item)!.places).toEqual(['#the-table'])
     // what a page only names is an end
     expect(await lines(p, names.wiki, 3, { ...names, law: law.ref })).toEqual(edgesOf(a, { ...names, law: law.ref }))
+  })
+
+  test('a page that names a phase and an open point by their addresses: each has its name, and not in the address of another organisation', async () => {
+    const p = await x.project()
+    const page = await x.document(p, { kind: 'product', name: 'one-page', title: 'One page' })
+    const phase = Bun.randomUUIDv7()
+    await x.w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position) values (${phase}, ${x.A}, ${p.id}, 'Payments', 0)`
+    await x.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, 3, 'assumption', 'open', 'Which bank?', 'person')`
+    const at = (path: string, org: string = x.c.orgA.slug, key = p.key) => `https://app.nexgile.test/o/${org}/specs/${key}/${path}`
+    const links = [at(`items/roadmap#phase-${phase}`), at('open-points/OP-3'), at('open-points/OP-3', 'somebody-else'), at('open-points/OP-3', undefined, 'OTHER'), at('open-points/OP-39'), at(`items/roadmap#phase-${Bun.randomUUIDv7()}`)]
+    await x.write(page.id, `# One page\n\n${links.map((href, i) => `[Link ${i}](${href})`).join(', ')}\n`)
+    const a = await x.connections(p, `page:${page.id}`)
+    expectSound(a)
+    const named = new Map(a.nodes.filter(isOpen).filter((n) => n.kind === 'source').map((n) => [n.place.url, n.title]))
+    expect(links.map((href) => named.get(href))).toEqual(['Payments', 'OP-3 Which bank?', ...links.slice(2)])
+  })
+
+  test('an item that rests on a feature is the work on the rules that it names, and on none that it leaves out', async () => {
+    const p = await x.project()
+    const [due, other] = [await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' }), await x.document(p, { kind: 'feature', name: 'other', title: 'Others' })]
+    const rules = ['REQ-DUE-002', 'REQ-DUE-003', 'REQ-DUE-0021']
+    const texts = (which: string) => `# ${which}\n\n## Requirements\n\n${rules.map((ref) => `- ${ref}: The system shall do ${ref.slice(-3)}.`).join('\n')}\n`
+    for (const [i, ref] of rules.entries()) for (const feature of [due, other]) await x.rule(p, feature.id, ref, `The system shall do ${ref.slice(-3)}.`, i)
+    await x.write(due.id, texts('Reminders'))
+    await x.write(other.id, texts('Others'))
+    const first = await x.item(p, 'Wait longer', { description: { purpose: 'Reminders, REQ-DUE-002: after 21 days.', acceptance: ['No letter on day 21'], outOfScope: 'The second reminder (REQ-DUE-003)' } })
+    const second = await x.item(p, 'The fee', { description: { acceptance: ['The fee of req-due-003 is 5.00'] } })
+    const third = await x.item(p, 'No rule by its number')
+    for (const item of [first, second, third, first]) {
+      const heading = item === first ? 'requirements' : null
+      await x.w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id, heading, heading_text) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, ${item.id}, 'document', ${due.id}, ${heading}, ${heading}) on conflict do nothing`
+    }
+    await x.pullRequest(p, first, 7)
+    const names = { two: `requirement:${due.id}/REQ-DUE-002`, three: `requirement:${due.id}/REQ-DUE-003`, long: `requirement:${due.id}/REQ-DUE-0021`, elsewhere: `requirement:${other.id}/REQ-DUE-002`, due: `feature:${due.id}`, first: `work_item:${first.id}`, second: `work_item:${second.id}`, third: `work_item:${third.id}`, pr: 'pull_request:github/octo/shop#7' }
+    expect(await lines(p, names.two, 3, names)).toEqual(['first built_by pr', 'two built_by first'])
+    expect(await lines(p, names.three, 3, names)).toEqual(['three built_by second'])
+    expect(await lines(p, names.long, 3, names)).toEqual([])
+    expect(await lines(p, names.elsewhere, 3, names)).toEqual([])
+    // from the other ends
+    expect(await lines(p, names.first, 1, names)).toEqual(['first built_by pr', 'first refers_to due', 'two built_by first'])
+    expect(await lines(p, names.third, 1, names)).toEqual(['third refers_to due'])
   })
 
   test('each kind of source of one criterion', async () => {

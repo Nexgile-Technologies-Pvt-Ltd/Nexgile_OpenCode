@@ -13,8 +13,12 @@ export function noteFileName(name: string): string {
   return /\.(md|markdown)$/i.test(name) ? name : `${name}.md`
 }
 
-/** The note in the editor. `bar`: what the page of a document says of it (KNW-1); without it the page has a header of its own. */
-export default function NoteEditor({ note, documentId, onRightsChanged, bar }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; bar?: DocumentBar }) {
+/**
+ * The note in the editor. `bar`: what the page of a document says of it (KNW-1); without it the page has a header of its own.
+ * `openedIn`: the project whose home remembers that it was opened, which is not always the one that holds it: the organisation's own
+ * pages and those that only the person sees are kept elsewhere.
+ */
+export default function NoteEditor({ note, documentId, onRightsChanged, bar, openedIn }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; bar?: DocumentBar; openedIn?: string }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { session } = useSession()
@@ -37,6 +41,7 @@ export default function NoteEditor({ note, documentId, onRightsChanged, bar }: {
       // KNW-3: nobody else reads what only the person sees, so nobody can be mentioned there
       {...(file.private ? {} : { mentionPeople: project ? { projectId: project.id, documentId } : { org: true as const } })}
       {...(bar ? { bar } : {})}
+      {...(openedIn ? { openedIn } : {})}
     />
   )
 }

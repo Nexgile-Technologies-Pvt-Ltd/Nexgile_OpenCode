@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentReadiness } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { AgentSetupCardView, makeDefaultConnection, OFFERED_CONNECTIONS, setupCardOf, type SetupClient } from '../AgentSetupCard'
+import { AgentSetupCardView, setupCardOf } from '../AgentSetupCard'
+import { makeDefaultConnection, OFFERED_CONNECTIONS, type SetupClient } from '../connect-ai'
 import { NOT_READY_PROBLEMS } from '../model'
 import { agentMayStart, createReadinessStore, guestMayAsk, needsSetup, noteAgentRefusal, readinessStoreFor, type ReadinessClient } from '../readiness'
 

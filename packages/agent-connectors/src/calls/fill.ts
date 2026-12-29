@@ -13,6 +13,12 @@ export interface CallValues {
 /** Why a request cannot be made from this input. It names the field and never its value. */
 export class BadInput extends Error {}
 
+/** Somebody has changed the record since it was read, as a function has seen that holds it against `run.version` itself (`holds_version`). */
+export class ChangedThere extends Error {}
+
+/** The account has no right to this, as a function has read before the change: the system itself says it in words that mean something else. */
+export class NotAllowed extends Error {}
+
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
 const EACH = /\$\{([^{}]*)\}/g

@@ -203,6 +203,22 @@ describe('the trace of a case', () => {
     await w.t.store.inArea('finance', (tx) => setTraceContent(tx, null))
   })
 
+  test('says of a question to a database how long it took and how much it has read, and neither the query nor a line', async () => {
+    await then(0, begins)
+    await then(0, asked('ask', 'read', 'ask-figures'))
+    await then(0, {
+      type: 'database.asked', v: 1, requestKey: 'ask', connection: 'warehouse', system: 'postgresql', sql: 'select name from customers where name = $1', values: ['Ada Example'], tables: ['customer'], links: [], numbers: [],
+      person: 'person-1', today: '2027-01-04', limits: { rows: 1000, bytes: 500_000_000 },
+    })
+    await then(2 * SECOND, { type: 'action.done', v: 5, requestKey: 'ask', receipt: 'ask', output: { columns: [], rows: [['Ada Example']] }, allowedBy: [], saw: null, notes: [], documents: [], used: { ms: 1250, statedBytes: 90_000, readBytes: null }, before: false })
+    await follower().sendAll()
+    const [span, ...others] = spans()
+    expect(others).toEqual([])
+    expect(said_(span!)).toMatchObject({ 'nexgile.database.took': 1.25, 'nexgile.database.stated_bytes': '90000' })
+    // this one does not say how much it has read
+    expect(said_(span!)).not.toHaveProperty('nexgile.database.read_bytes')
+    expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|customer|select/)
+  })
   test('is the same when every event is sent alone, by a program that knows nothing of those before', async () => {
     // the same events twice: once with a send after each, and once more in one go
     const each: Sent[] = []

@@ -1,7 +1,8 @@
 /**
  * CWK-2: reads how many tests passed from what a test command wrote, so that a run's step "Tests" says what happened and not what an
  * agent says happened. Two parts, and both must hold: the command runs tests (`isTestCommand`), and its output has the summary of a test
- * runner that is known here (`readTestOutput`). Several summaries in one output (the packages of a repository, one after another) are added.
+ * runner that is known here (`readTestOutput`). Several summaries in one output (the packages of a repository, one after another) are added,
+ * unless the command ran the same tests more than once.
  *
  * Pure and browser-safe.
  */
@@ -35,14 +36,43 @@ const ONLY_READS = /^\s*(?:cat|less|head|tail|grep|rg|ls|find|sed\s+-n|awk|echo|
 
 const COMMAND_MAX_CHARS = 2_000
 
+/** The parts of a shell command, each without what only prepares it. */
+const partsOf = (command: string): string[] => command
+  .slice(0, COMMAND_MAX_CHARS)
+  .replace(/[ \t]+/g, ' ')
+  .split(/\s*(?:&&|\|\||;|\n|\|)\s*/)
+  .map(part => part.replace(/^\s*(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|time|timeout\s+\S+|env|sudo|npx|bunx|pnpx|uv\s+run|poetry\s+run|pipenv\s+run|bundle\s+exec|xvfb-run(?:\s+-a)?|do|then)\s+|[({]\s*)*/, ''))
+
+const runsTests = (part: string): boolean => part.trim() !== '' && !ONLY_READS.test(part) && RUNNERS.some(runner => runner.test(part))
+
 /** Whether a shell command runs tests. */
 export function isTestCommand(command: string): boolean {
-  return command
-    .slice(0, COMMAND_MAX_CHARS)
-    .replace(/[ \t]+/g, ' ')
-    .split(/\s*(?:&&|\|\||;|\n|\|)\s*/)
-    .map(part => part.replace(/^\s*(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|time|timeout\s+\S+|env|sudo|npx|bunx|pnpx|uv\s+run|poetry\s+run|pipenv\s+run|bundle\s+exec|xvfb-run(?:\s+-a)?|\()\s+)*/, ''))
-    .some(part => part.trim() !== '' && !ONLY_READS.test(part) && RUNNERS.some(runner => runner.test(part)))
+  return partsOf(command).some(runsTests)
+}
+
+/** Runners that take the same files of tests: `node --test a.test.mjs` and `bun test a.test.mjs` run the same ones. */
+const SAME_FILES = /^(?:(?:node|bun|deno|tsx)(?: --?[a-z][\w-]*(?:=\S+)?)*? (?:--)?test|(?:vitest(?: run)?|jest|mocha))(?= |$)/
+
+/** Which tests a part of a command runs, as a text that is the same for the same ones. */
+function testsOf(part: string): string {
+  const text = part.replace(/\s*\d?>+\s*(?:&\d|\S+)/g, '').replace(/[)}\s]+$/, '').trim()
+  const runner = SAME_FILES.exec(text)?.[0]
+  if (!runner) return text
+  const files = text.slice(runner.length).trim().split(' ').filter(word => word && !/^--?[a-z][\w-]*(?:=\S*)?$/i.test(word)).sort()
+  // Without a name each takes the files that it knows, which are the same ones for two of them
+  return files.length > 0 || /^(?:node|bun) /.test(runner) ? `files ${files.join(' ')}` : text
+}
+
+/** The same tests ran more than once in `command`: with two runners, or again and again in a loop to see whether they always pass. */
+function runsThemAgain(command: string, summaries: number): boolean {
+  const parts = partsOf(command)
+  const first = parts.findIndex(runsTests)
+  const loop = parts.findIndex(part => /^(?:for|while|until) /.test(part))
+  const isRepeated = loop >= 0 && loop < first
+  if (first < 0 || parts.slice(isRepeated ? loop : first).some(part => /^(?:cd|pushd|popd)\b/.test(part))) return false
+  const tests = parts.filter(runsTests).map(testsOf)
+  if (new Set(tests).size > 1) return false
+  return tests.length >= summaries || (isRepeated && !tests[0]!.includes('$'))
 }
 
 /** The colors a terminal gets. */
@@ -157,11 +187,20 @@ function summaryLines(output: string): string {
     .join('\n')
 }
 
-/** What the test runners in `output` counted; undefined when it has no summary of one that is known here. */
-export function readTestOutput(output: string): TestCount | undefined {
+/**
+ * What the test runners in `output` counted; undefined when it has no summary of one that is known here. `command`: what wrote it. The same
+ * tests that ran twice in it count once, and one that failed in either has failed: a small model ran its 8 tests with `node --test` and then
+ * with `bun test`, and "16 of 16 pass" took the place of an earlier run of all of them, in which one failed (#1954).
+ */
+export function readTestOutput(output: string, command = ''): TestCount | undefined {
   const text = `${summaryLines(output)}\n`
   const found = READERS.flatMap(read => read(text)).filter(c => c.total > 0)
   if (found.length === 0) return undefined
+  if (found.length > 1 && runsThemAgain(command, found.length)) {
+    const most = found.reduce((a, b) => (b.total > a.total ? b : a))
+    const failed = Math.max(...found.map(c => c.failed))
+    return of(Math.max(0, most.total - failed - most.skipped), failed, Math.min(most.skipped, most.total - failed))
+  }
   return found.reduce((sum, c) => of(sum.passed + c.passed, sum.failed + c.failed, sum.skipped + c.skipped))
 }
 

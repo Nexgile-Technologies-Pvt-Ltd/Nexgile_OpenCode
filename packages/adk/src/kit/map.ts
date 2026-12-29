@@ -1,8 +1,9 @@
 /** The business map in code: objects, links, numbers, reads, rules and actions (`ontology/` of a package). */
+import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
-import { conditionText, describing, expressionText, ofRows, passedOn, root, rowOf, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
 
@@ -33,9 +34,9 @@ export const MAP_FIELDS = {
   approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
-  httpCall: ['method', 'path', 'query', 'headers', 'body', 'xml', 'soap', 'answer', 'isError'],
+  httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
   soap: ['version', 'action', 'header', 'body'],
-  answer: ['kind', 'namespaces', 'separator', 'columns', 'decimalSign', 'limit'],
+  answer: ['kind', 'namespaces', 'separator', 'columns', 'decimalSign', 'limit', 'name'],
   toolCall: ['tool', 'digest'],
   resourceCall: ['resource'],
   promptCall: ['prompt', 'digest', 'values'],
@@ -49,6 +50,8 @@ export const MAP_FIELDS = {
   searchCall: ['search', 'by', 'where', 'limit'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
+  pageCall: ['page', 'about', 'limit'],
+  browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
 } as const
 
@@ -326,8 +329,14 @@ interface XmlAnswer {
   /** Short names of namespaces, for elements that have the same name in two of them: { bank: 'http://bank.example/2024' }. */
   namespaces?: { readonly [short: string]: string }
 }
+/** The answer is a file, such as a PDF. The output is `file()`, or an object with it in the field "file". */
+interface FileAnswer {
+  kind: 'file'
+  /** What the file is called when the system does not say it: `Contract ${input.id}.pdf`. Without it, the end of the address. */
+  name?: string | TextExpr
+}
 /** How a system answers. Without it: in XML when XML is sent, and else in JSON. */
-type ReadAs = { kind: 'json' } | XmlAnswer
+type ReadAs = { kind: 'json' } | XmlAnswer | FileAnswer
 interface TextAnswer {
   kind: 'text'
   /** The most characters. What comes after them is left out, and the answer says so. */
@@ -353,6 +362,8 @@ interface HttpCall<Method extends string, As = ReadAs> {
   query?: { readonly [name: string]: Sent }
   /** Headers with a fixed value. */
   headers?: { readonly [name: string]: string }
+  /** How "body" is sent when it holds a file. "multipart": a form with a part for each field, where `{ file: input.letter }` is a file. "file": the bytes of one file, `body: input.letter`. */
+  as?: 'multipart' | 'file'
   /** What is sent, as JSON. Without it and without "xml" and "soap", each input that is not in the path. */
   body?: Sent
   /** What is sent, as one element of XML. A field of the input stands where its value belongs: `<No>${input.no}</No>`. */
@@ -484,6 +495,20 @@ interface FactsCall {
   /** The most facts. */
   limit: number
 }
+interface PageCall {
+  /** The address of one page of the web: a field of the input. Its site has to be allowed. */
+  page: string | AnyExpr
+  /** What of the page is wanted. Then only the parts that fit are given. Without it, the page from its beginning. */
+  about?: string | AnyExpr
+  /** The most parts of the page. */
+  limit: number
+}
+interface BrowseCall {
+  /** The address with which a browser begins. */
+  browse: string | AnyExpr
+  /** A field of the input with what it does there: a list of `{ do, on, with }`. Without it, the page is only opened, with its scripts. */
+  steps?: string | AnyExpr
+}
 interface RecordCall {
   /** The table of the record: "incident". */
   table: string
@@ -494,8 +519,27 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
+
+/**
+ * What is known about a file of the input, for a call: its `name`, `type`, `size` and `sha256`. `base64` is the whole file as a text, for a system
+ * that takes it inside of JSON or XML. In a path it stands without this function: `/letters/{letter.name}`.
+ *
+ * @example
+ * export const findLetter = read('find-letter', {
+ *   object: invoice, connection: 'ledgerly', input: { letter: file({ title: 'Letter' }) }, output: { found: 'boolean' },
+ *   call: ({ input }) => ({ method: 'GET', path: '/letters', query: { sha256: aboutFile(input.letter).sha256 } }),
+ *   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function aboutFile(file: TextExpr): Readonly<Record<FileField, ReferenceText>> {
+  const path = pathOf(file)
+  const schema = schemaOfValue(file)
+  if (path === null || schema?.type !== 'string' || schema.format !== 'file') throw new DescriptionError('aboutFile() needs a field of the input that is a file: input: { letter: file() }, and then aboutFile(input.letter).name.')
+  touch(file)
+  return Object.fromEntries(Object.keys(FIELDS_OF_FILE).map((field) => [field, `\${${path}.${field}}`])) as Record<FileField, ReferenceText>
+}
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
@@ -515,9 +559,9 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     if (isGroup(soap)) only(soap, '"soap" of a call', MAP_FIELDS.soap)
     if (isGroup(answer)) only(answer, '"answer" of a call', MAP_FIELDS.answer)
     return said({
-      method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), xml: text(call.xml, 'call.xml'),
+      method: call.method, path: call.path, query, headers: call.headers, as: call.as, body: sent(call.body, 'call.body'), xml: text(call.xml, 'call.xml'),
       soap: isGroup(soap) ? said({ version: soap.version, action: soap.action, header: text(soap.header, 'call.soap.header'), body: text(soap.body, 'call.soap.body') }) : soap,
-      answer: isGroup(answer) ? said({ kind: answer.kind, namespaces: answer.namespaces, separator: answer.separator, columns: answer.columns, decimal_sign: answer.decimalSign, limit: answer.limit }) : answer,
+      answer: isGroup(answer) ? said({ kind: answer.kind, namespaces: answer.namespaces, separator: answer.separator, columns: answer.columns, decimal_sign: answer.decimalSign, limit: answer.limit, name: text(answer.name, 'call.answer.name') }) : answer,
       is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError'),
     })
   }
@@ -561,6 +605,14 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
     return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })
+  }
+  if ('page' in call) {
+    only(call, 'A call with "page"', MAP_FIELDS.pageCall)
+    return said({ page: templateText(call.page, 'call.page'), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), limit: call.limit })
+  }
+  if ('browse' in call) {
+    only(call, 'A call with "browse"', MAP_FIELDS.browseCall)
+    return said({ browse: templateText(call.browse, 'call.browse'), steps: call.steps === undefined ? undefined : templateText(call.steps, 'call.steps') })
   }
   // the format says which forms there are, with its own sentence
   return { ...call }
@@ -851,7 +903,7 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
     expect: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => Condition)
     /** How often the read shows it: `({ output }) => output.items.length()`. Above 1 the operators get a loud entry. Without it nobody sees a second time. */
     times?: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => IntegerExpr | UnknownExpr)
-    /** How long the system may need until the read shows the change. 5 minutes when nothing is written. */
+    /** How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. */
     late?: Duration
   }
   /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */

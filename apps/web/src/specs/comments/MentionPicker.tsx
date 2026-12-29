@@ -228,6 +228,7 @@ export function CommentComposer(props: CommentComposerProps) {
         value={text}
         rows={3}
         autoFocus={props.autoFocus}
+        data-wants-focus={wantsFocus ? '' : undefined}
         maxLength={COMMENT_LIMITS.bodyChars + 200}
         onChange={(e) => update({ ...shown, text: e.target.value }, e.target.selectionStart)}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}

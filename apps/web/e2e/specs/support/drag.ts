@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Drags one row onto another, as a person who sees both. Playwright's `dragTo` alone scrolls the target into view after it has pressed the
@@ -21,5 +21,21 @@ export async function dragInSteps(page: Page, from: Locator, to: Locator): Promi
   await page.mouse.down()
   await page.mouse.move(x + 10, y + 10, { steps: 4 })
   await page.mouse.move(...(await middle(to)), { steps: 10 })
+  await page.mouse.up()
+}
+
+/**
+ * Picks a line of the Feedback desk up and lets it go in the middle of another. `hover` waits until the line stands still: a list that is
+ * still filling moves it away from under the pointer, and then nothing is picked up.
+ */
+export async function dragOnDesk(from: Locator, to: Locator): Promise<void> {
+  const page = from.page()
+  await from.hover()
+  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 - 12, { steps: 4 })
+  await expect(page.locator('[data-desk-overlay]')).toBeVisible()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
+  await expect(page.locator('[data-desk-over]')).toHaveCount(1)
   await page.mouse.up()
 }

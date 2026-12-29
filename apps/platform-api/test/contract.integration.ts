@@ -196,6 +196,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.source': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.serviceFile': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
+  'studio.systems.places': 'src/studio/systems/__tests__/studio-systems.integration.ts',
+  'studio.systems.ask': 'src/studio/systems/__tests__/studio-systems.integration.ts',
+  'studio.systems.work': 'src/studio/systems/__tests__/studio-systems.integration.ts',
+  'studio.systems.stop': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.tables.asked': 'src/studio/tables/__tests__/studio-tables.integration.ts',
   'studio.tables.places': 'src/studio/tables/__tests__/studio-tables.integration.ts',
   'studio.tables.ask': 'src/studio/tables/__tests__/studio-tables.integration.ts',
@@ -275,6 +279,14 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.numbers': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.trial.get': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.create': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.wake': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.end': 'src/studio/hosted/__tests__/hosted.integration.ts (every answer parsed with its schema)',
+  'studio.trial.enter': 'src/studio/hosted/__tests__/door.integration.ts (every answer parsed with its schema)',
+  'me.trials.list': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
+  'me.trials.longer': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
+  'me.trials.stop': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }
@@ -804,7 +816,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'specs.projects.opened': async () => {
     const s = await specsScene()
     const out = await s.c.call('specs.projects.opened', { params: { orgId: s.orgId, projectId: s.projectId }, query: { documents: s.projectId } })
-    expect(out).toEqual({ documents: [], workItems: [] })
+    expect(out).toEqual({ documents: [], workItems: [], files: [] })
     return out
   },
   'specs.projects.wait': async () => {

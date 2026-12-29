@@ -21,7 +21,11 @@
  * The third test is on the new screens, beside a meeting's notes: **Set up** asks for the provider and its key only. The key picks its
  * provider until the person did, More choices opens by itself for a provider with an address or models to say and for a mistake inside
  * it, and once the connection is there the page says nothing of a missing one any more.
+ *
+ * The fourth is every other page of the new screens where the agent is refused: the Editor reads whom to ask, and the owner connects one
+ * right there, without losing the page.
  */
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -104,8 +108,9 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await card(home(owner)).locator('[data-agent-setup-start]').click()
   const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
   await expect(dialog).toBeVisible()
-  await field(owner, 'name').fill('Team model')
+  // on the new screens the name is folded until a server of one's own is chosen
   await field(owner, 'preset').selectOption('custom')
+  await field(owner, 'name').fill('Team model')
   await field(owner, 'baseUrl').fill(model.baseUrl)
   await field(owner, 'models').fill(model.model)
   await field(owner, 'apiKey').fill(MODEL_KEY)
@@ -359,5 +364,79 @@ test('on the new screens, a provider and its key are enough: the rest is folded,
     const editor = team.people[EDITOR]!.page
     await editor.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(meetingPanel(editor).getByText(en('specs.agent.errors.agentNotReady'))).toHaveCount(0)
+  })
+})
+
+/** Every other page where somebody asks the agent for something and is refused: here the feedback, whose menu has **Suggest themes**. */
+test('where the agent is refused for want of an AI connection, who may connect one does it right there, and goes on', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'RT')
+  await clientOf(team).call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Search finds too little', body: 'One letter wrong and the shop shows nothing at all.' } }, { idempotencyKey: randomUUID() })
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  const problem = (page: Page) => page.locator('[data-feedback-problem="specs.agent.errors.agentNotReady"]')
+  const missing = problem(owner).locator('[data-ai-missing]')
+  const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
+  const suggest = async (page: Page) => {
+    await page.locator('[data-page-bar-menu]').click()
+    await page.locator('[data-suggest-themes]').click()
+  }
+
+  await test.step('the Editor is told whom to ask, the owner gets a button', async () => {
+    for (const person of [team.owner, team.people[EDITOR]!]) {
+      person.consoleGuard.allow(/status of 409/)
+      await person.page.setViewportSize(DESK)
+      await openShown(person.page, team, `/o/${team.orgSlug}/specs/${target.project.key}/feedback`, person.page.locator('[data-page-bar-menu]'))
+      await suggest(person.page)
+    }
+    await expect(problem(editor)).toHaveText(en('specs.agent.errors.agentNotReady'))
+    await expect(missing).toContainText(en('specs.agent.missing.none'))
+    await expect(problem(owner)).not.toContainText(en('specs.agent.errors.agentNotReady'))
+    await expectNoSeriousViolations(owner)
+    await owner.setViewportSize({ width: 320, height: 700 })
+    await expect(missing.locator('[data-ai-connect]')).toBeInViewport({ ratio: 1 })
+    await noWiderThanScreen(owner)
+    await owner.setViewportSize(DESK)
+  })
+
+  await test.step('the form opens over the page; closed again, the focus is back at the button', async () => {
+    await missing.locator('[data-ai-connect]').focus()
+    await owner.keyboard.press('Enter')
+    await expect(field(owner, 'preset')).toBeFocused()
+    await owner.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(missing.locator('[data-ai-connect]')).toBeFocused()
+  })
+
+  await test.step('connected: the page says so and is the same page, and the same press begins now', async () => {
+    const address = owner.url()
+    await missing.locator('[data-ai-connect]').click()
+    await field(owner, 'preset').selectOption('custom')
+    await field(owner, 'apiKey').fill(MODEL_KEY)
+    await field(owner, 'baseUrl').fill(model.baseUrl)
+    await field(owner, 'models').fill(model.model)
+    await field(owner, 'models').press('Tab')
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(missing).toHaveText(en('specs.agent.missing.done'), { timeout: 30_000 })
+    await expect(missing).toBeFocused()
+    expect(owner.url()).toBe(address)
+    await suggest(owner)
+    await expect(missing).toHaveCount(0)
+    await expect(owner.locator('[data-feedback-problem]')).toHaveCount(0)
+  })
+
+  await test.step('there is one, and only the default was taken away: it is offered by its name', async () => {
+    const client = clientOf(team)
+    const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+    const { version, defaultConnectionSlug, ...rest } = policy
+    await client.call('ai.policy.put', { params: { orgId: team.orgId }, body: { expectedVersion: version, allowedModels: rest.allowedModels, allowedMcpServers: rest.allowedMcpServers, defaultPermissionMode: rest.defaultPermissionMode, allowWorkspaceConnections: rest.allowWorkspaceConnections, defaultConnectionSlug: null } })
+    await owner.reload()
+    await suggest(owner)
+    await expect(missing).toContainText(en('specs.agent.missing.noDefault'))
+    await missing.locator(`[data-ai-use="${defaultConnectionSlug}"]`).click()
+    await expect(missing).toHaveText(en('specs.agent.missing.done'))
   })
 })

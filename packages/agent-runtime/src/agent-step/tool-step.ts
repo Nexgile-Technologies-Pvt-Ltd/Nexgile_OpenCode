@@ -82,6 +82,8 @@ export interface ToolStepInput {
   until?: Date | null
   /** Hears when the call begins to wait for a person, and when it no longer does. */
   onWait?: HearsWaits
+  /** Whoever asked has stopped the answer: a read that runs ends then. */
+  enough?: AbortSignal
 }
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
@@ -136,7 +138,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -153,7 +155,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const before = again ? await holding() : null
       if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
       const started = performance.now()
-      const result = await gateway.act(request, signal)
+      const result = await gateway.act(request, signal, enough)
       const ms = Math.round(performance.now() - started)
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)

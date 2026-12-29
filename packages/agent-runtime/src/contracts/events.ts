@@ -3,8 +3,9 @@ import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { ModelName, ModelUsage } from './model.ts'
+import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
+import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, ReadUse } from './tools.ts'
 
 /**
@@ -39,10 +40,12 @@ export type RunEvent =
   | MemoryProposed
   | KeptFound
   | SourcesCompared
+  | SentencesChecked
   | CodeAsked
   | CodeEnded
   | CodeKept
   | ModelCalled
+  | ModelLevelSaid
   | ActionAsked
   | ActionDone
   | ActionRefused
@@ -457,6 +460,29 @@ interface MemoryProposed {
 }
 
 /**
+ * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
+ * a person has decided: the last one of a step says what holds.
+ */
+interface SentencesChecked extends SentenceShare {
+  type: 'sentences.checked'
+  v: 1
+  step: string
+  /** Which answer of the step it is, from 1 on. */
+  answer: number
+  below: BelowLeast
+  /**
+   * `enough`: so many sentences have a source as the package wants. `said`: too few, and the answer goes on and says which. `again`: the agent answers
+   * once more. `asks`: a person is asked. Then `let_go`, `taken_out`, after which `texts` are those without these sentences, or `stopped`: `person` said so, or
+   * nobody did in time.
+   */
+  became: 'enough' | 'said' | 'again' | 'asks' | 'let_go' | 'taken_out' | 'stopped'
+  person: string | null
+  /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
+  without: string | null
+  output: CheckedSentences
+}
+
+/**
  * An agent decides by what approved sources say (KDL-5). Each one was read alone, and here is what it says about each field, with what was
  * found and may not be used. It is written each time when it is clear, also before the owners of two sources are asked.
  */
@@ -552,7 +578,7 @@ interface CodeKept {
   receipt: string
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -572,6 +598,30 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   v: 2
   /** The ones before it in the list, in their order, each with why it did not answer, and since when when it is away. */
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
+}
+
+/** The model for easy or for hard requests answered, or the one that says how hard a request is (MDL-3). */
+interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
+  v: 3
+  level: 'easy' | 'hard' | 'decides'
+  /** What the same tokens cost with the model of the role. `"0"`: without levels nobody would have asked. Null: nobody set a price. */
+  normalUsd: Decimal | null
+}
+
+/** How hard the request of an agent step is, so which model works on it (MDL-3). A step can move up in the middle, and never down. */
+interface ModelLevelSaid {
+  type: 'model.level'
+  v: 1
+  step: string
+  role: string
+  level: RequestLevel
+  /** `again`: the model of this level writes its answer once more, because the last one had another shape. */
+  by: 'rule' | 'model' | 'moved' | 'again'
+  why: string
+  /** How sure the small model was, from 0 to 1: "0.92". Null when it was not asked. */
+  sure: string | null
+  /** What the answers that nobody used cost with the model of the role: they have saved nothing. */
+  lostUsd: Decimal | null
 }
 
 /**
@@ -1080,10 +1130,12 @@ export const RUN_EVENTS = {
   'memory.proposed': [1],
   'kept.found': [1],
   'sources.compared': [1],
+  'sentences.checked': [1],
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],
-  'model.called': [1, 2],
+  'model.called': [1, 2, 3],
+  'model.level': [1],
   'action.asked': [1],
   'action.done': [1, 2, 3, 4, 5],
   'action.refused': [1, 2],

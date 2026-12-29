@@ -26,6 +26,11 @@ export default [
     rules: { 'nexgile-web/no-literal-ui-text': 'error' },
   },
   {
+    files: ['src/**/*.{ts,tsx}', 'frames/**/*.ts', 'e2e/**/*.ts'],
+    // Two equal cases or conditions: only the first is ever reached. A merge of two changes leaves such a pair, and the type check is silent.
+    rules: { 'no-duplicate-case': 'error', 'no-dupe-else-if': 'error' },
+  },
+  {
     ignores: ['e2e/**/test-results/**', 'e2e/**/playwright-report/**', 'e2e/**/blob-report/**', 'e2e/.auth/**'],
   },
   {

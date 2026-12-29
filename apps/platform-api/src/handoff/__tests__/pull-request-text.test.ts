@@ -31,7 +31,7 @@ const [GITHUB, AZURE] = [BODY_LIMITS.github!, BODY_LIMITS.azure_devops!]
 describe('where there is room', () => {
   test('all of it: the picture, each line with its test and its place in the video, what was seen, what was found, and what stood there', () => {
     const text = withBothParts(BODY, { tried: tried(3), left: left(2) }, GITHUB, details(3))
-    expect(text).toStartWith(`${TRY_LINES_BEGIN}\n**Tried out** in the running application, also in the window of a phone: 1 of 3 "Done when" lines holds. [Watch the agent use it](${LINK})\n\n[![What the agent saw](${PICTURE})](${LINK})\n\n| "Done when" | Result | Test | In the video |\n`)
+    expect(text).toStartWith(`${TRY_LINES_BEGIN}\n**Tried out** in the running application, also in the window of a phone: 1 of 3 "Done when" lines holds. [Watch the agent use it](${LINK})\n\n[![What the agent saw](${PICTURE})](${LINK})\n\n| "Done when" | Result | Test case | In the video |\n`)
     expect(rows(text)).toEqual([1, 2, 3].map((n) => `| The basket holds what was put into it on the other device (${n}) | ${['Holds', '**Does not hold**', 'Not tried'][n - 1]} | TC-${n} | [0:${String((n - 1) * 9).padStart(2, '0')}](${LINK}&at=${(n - 1) * 9}) |`))
     expect(text).toContain('It showed 2 things and then the page said that they are gone.')
     expect(text).toContain('What was found, number 2')

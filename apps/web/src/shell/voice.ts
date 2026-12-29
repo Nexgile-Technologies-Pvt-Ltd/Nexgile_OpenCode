@@ -49,34 +49,45 @@ export function wordsOf(place: Element): string {
   return lines.length < 2 ? lines.join('') : lines.map((line) => (/[.!?:…؟。]["”“»«]?$/.test(line) ? line : `${line}.`)).join(' ')
 }
 
-/** The box that is read out. Its words are in no other place of the page, neither for a search in it nor for whoever goes through it. */
+/**
+ * The box that is read out. Its words are in no other place of the page, neither for a search in it nor for whoever goes through it. It has two
+ * places that take turns, so that a sentence still stands when the next one comes: after a dialog over a long document Orca needs more than a
+ * second for all that came back to the page. What is gone by then it leaves out, and of two that came into one place it reads the second alone.
+ */
 function makeBox(): { host: HTMLElement; show(words: string): void } {
   const host = document.createElement('div')
   host.dataset.voice = ''
   host.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
-  const box = document.createElement('div')
-  box.setAttribute('role', 'status')
-  host.attachShadow({ mode: 'closed' }).append(box)
+  const places = [0, 1].map(() => {
+    const place = document.createElement('div')
+    place.setAttribute('role', 'status')
+    return place
+  })
+  host.attachShadow({ mode: 'closed' }).append(...places)
   let isSecond = false
+  let before = ''
   return {
     host,
     show(words) {
       // For whoever tests what is read out
       host.dataset.voice = words
-      if (words === '') return box.replaceChildren()
+      const isSame = words === before
+      before = words
+      if (words === '') return places.forEach((place) => place.replaceChildren())
       // A new element, so that the same words are read out again. Orca leaves out a sentence that it has just been given, and it was: by its
       // place, or by this box. A space at the end makes it another one
       isSecond = !isSecond
       const line = document.createElement('p')
       line.textContent = `${words}${isSecond ? '\u00a0\u00a0' : '\u00a0'}`
-      box.replaceChildren(line)
+      places[isSecond ? 1 : 0]!.replaceChildren(line)
+      if (isSame) places[isSecond ? 0 : 1]!.replaceChildren()
     },
   }
 }
 
 /** Reads out what the places in `area` say from now on. What stands there already is no news. Returns its end. */
 export function speakFor(area: HTMLElement): () => void {
-  const { host, show } = makeBox()
+  let { host, show } = makeBox()
   document.body.append(host)
   /** What each place said last. */
   const last = new WeakMap<Element, string>()
@@ -88,6 +99,8 @@ export function speakFor(area: HTMLElement): () => void {
   /** What has the focus, and what had it before. */
   let focused = document.activeElement
   let before: Element | null = null
+  /** A dialog or a menu was open when the box was looked at last. */
+  let wasAway = false
 
   /** A dialog or a menu is open. Nobody hears what is outside of it, and so the box too. */
   const isAway = () => document.querySelector('dialog:modal') !== null || host.matches(IS_BEHIND)
@@ -102,9 +115,12 @@ export function speakFor(area: HTMLElement): () => void {
 
   const read = () => {
     if (isAway()) {
+      wasAway = true
       for (const place of waiting.keys()) waiting.set(place, performance.now())
       return wait()
     }
+    // A new box needs a moment before its first sentence: Firefox says nothing of a place that comes together with one
+    if (wasAway) return comeBack()
     const { activeElement } = document
     const wasRead = activeElement !== null && !isFocusLost() && !goesOnInSilence(before)
     const news = [...waiting.keys()].filter((place) => {
@@ -168,17 +184,41 @@ export function speakFor(area: HTMLElement): () => void {
     if (begun && performance.now() < begun.until && !isAway()) for (const place of begun.places) if (!waiting.has(place)) waiting.set(place, performance.now())
     begun = null
     if (waiting.size > 0) wait()
-    if (isAway()) forget()
+    if (isAway()) leave()
+    else comeBack()
   }
   /** What the box says is new to a browser when the dialog closes, and would be read out once more. */
-  const forget = () => { if (host.dataset.voice) show('') }
-  const hidden = new MutationObserver(() => { if (isAway()) forget() })
+  const leave = () => {
+    wasAway = true
+    if (host.dataset.voice) show('')
+  }
+  const hidden = new MutationObserver(() => (isAway() ? leave() : comeBack()))
+  const watch = () => hidden.observe(host, { attributeFilter: ['aria-hidden', 'inert'] })
+  /**
+   * A new box after a dialog. While one is open the browser takes all that is behind it out of what a screen reader sees, and puts it back
+   * afterwards. Orca may go on with what it knew of the old box, finds it in no page any more, and leaves out what comes in it.
+   */
+  const renew = () => {
+    wasAway = false
+    hidden.disconnect()
+    host.remove()
+    ;({ host, show } = makeBox())
+    document.body.append(host)
+    watch()
+  }
+  /** A dialog that is taken off the page does not say that it closes. The focus goes back then, or the next look finds it gone. */
+  const comeBack = () => {
+    if (!wasAway || isAway()) return
+    renew()
+    if (waiting.size > 0) wait()
+  }
   /** Whoever goes on by themselves does not want to hear the rest. */
   const onPress = () => { begun = null }
   inside(area).forEach(know)
-  hidden.observe(host, { attributeFilter: ['aria-hidden', 'inert'] })
+  watch()
   observer.observe(area, { childList: true, subtree: true, characterData: true })
   document.addEventListener('focusin', onFocus)
+  document.addEventListener('close', comeBack, true)
   document.addEventListener('keydown', onPress, true)
   document.addEventListener('pointerdown', onPress, true)
   return () => {
@@ -186,6 +226,7 @@ export function speakFor(area: HTMLElement): () => void {
     observer.disconnect()
     hidden.disconnect()
     document.removeEventListener('focusin', onFocus)
+    document.removeEventListener('close', comeBack, true)
     document.removeEventListener('keydown', onPress, true)
     document.removeEventListener('pointerdown', onPress, true)
     for (const place of inside(area)) place.removeAttribute('aria-live')

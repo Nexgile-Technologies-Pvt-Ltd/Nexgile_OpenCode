@@ -4,6 +4,7 @@ import { a2aRoutes } from './a2a.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
+import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
@@ -31,9 +32,11 @@ import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
+import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -49,6 +52,7 @@ import { repeatRunRoutes } from './repeat-runs.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
+import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
@@ -83,6 +87,7 @@ export const ROUTES: readonly Route[] = [
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...alertRoutes,
   ...usageRoutes,
   ...qualityRoutes,
   ...caseTestRoutes,
@@ -98,8 +103,10 @@ export const ROUTES: readonly Route[] = [
   ...pageRoutes,
   ...knowledgeBaseRoutes,
   ...knowledgeQuestionRoutes,
+  ...knowledgeSourceRoutes,
   ...memoryRoutes,
   ...memoryProposalRoutes,
+  ...memoryServiceRoutes,
   ...keptValueRoutes,
   ...boxRoutes,
   ...calculationRoutes,
@@ -109,6 +116,7 @@ export const ROUTES: readonly Route[] = [
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
+  ...scheduleRoutes,
   ...fileRoutes,
   ...filePageRoutes,
   ...fileVersionRoutes,

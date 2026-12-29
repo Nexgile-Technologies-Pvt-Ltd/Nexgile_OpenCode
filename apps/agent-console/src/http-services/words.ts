@@ -2,7 +2,7 @@
 import type { SignInWay } from '@nexgile/agent-connectors/settings'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
-import { CERTIFICATE } from './form.ts'
+import { CERTIFICATE, type Draft, isShown } from './form.ts'
 
 /** `text`: null where only the settings have a name for it, because the Runtime is newer than these words. */
 export interface Words {
@@ -123,6 +123,7 @@ const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>
   written: { hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   key_is: { text: 'connect.choice.key_is.text', hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   time_as: { seconds: 'connect.choice.time_as.seconds', milliseconds: 'connect.choice.time_as.milliseconds', iso: 'connect.choice.time_as.iso' },
+  search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
   password_as: { digest: 'connect.choice.password_as.digest', text: 'connect.choice.password_as.text' },
 }
 /** Undefined: these words do not know it. */
@@ -151,6 +152,10 @@ export interface FormWords {
   part(part: { name: string; isLong: boolean }): Words
   /** Over the fields of a group that nobody has to fill in. */
   more?(place: string): TextKey | null
+  /** Where a field stands that nobody has to fill in: at once, or behind "More", as they usually do. Null: nowhere, because it says nothing beside what is chosen. */
+  stands?(place: string, draft: Draft): 'first' | 'more' | null
+  /** What a choice is called when nothing is chosen. */
+  none?(place: string): TextKey | null
 }
 export const OF_SERVICE: FormWords = { way: wayWords, field: fieldWords, part: partWords }
 /** SharePoint finds nothing without a right to read, and it must not ask for more. */
@@ -184,4 +189,34 @@ export const OF_APP: FormWords = {
   way: (way) => (Object.hasOwn(WAYS_OF_APP, way) ? WAYS_OF_APP[way as SignInWay] : NO_WORDS),
   field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.app.client') : fieldWords(place)),
 }
-export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : OF_SERVICE)
+const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
+  search: words('connect.field.search', 'connect.field.search.hint'),
+  model: words('connect.field.model', 'connect.field.model.hint'),
+  url: words('connect.field.url.search', 'connect.field.url.search.hint'),
+  sites: words('connect.field.sites.web', 'connect.field.sites.web.hint'),
+  never: words('connect.field.never', 'connect.field.never.hint'),
+  inside: words('connect.field.inside', 'connect.field.inside.hint'),
+  country: words('connect.field.country', 'connect.field.country.hint'),
+  language: words('connect.field.language', 'connect.field.language.hint'),
+  browser: words('connect.field.browser', 'connect.field.browser.hint'),
+  forms: words('connect.field.forms', 'connect.field.forms.hint'),
+  hide: words('connect.web.hide'),
+  at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
+  per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
+}
+const BY_MODEL = ['anthropic', 'openai']
+const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
+/** Of the web. Who searches is asked at once, although pages can be opened without a search. */
+export const OF_WEB: FormWords = {
+  ...OF_SERVICE,
+  field: (place) => PLACES_OF_WEB[place] ?? fieldWords(place),
+  none: (place) => (place === 'search' ? 'connect.choice.search.none' : null),
+  stands(place, { values }) {
+    const search = values.search ?? ''
+    if (place === 'search' || place === 'browser') return 'first'
+    if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
+    if (place === 'forms') return isShown({ values }, 'browser') ? 'first' : null
+    return search === '' && OF_SEARCH.includes(place) ? null : 'more'
+  },
+}
+export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : kind === 'web' ? OF_WEB : OF_SERVICE)

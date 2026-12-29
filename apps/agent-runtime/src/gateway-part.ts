@@ -72,7 +72,11 @@ export async function createGateway({ settings, store, releases, record, approva
 /** What comes with the answer of an agent of another platform is looked at like every other file, and an area without files gets none. */
 function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & { files: FileDesk }): NonNullable<GatewayParts['cameAlong']> {
   const stored = new StoredCameAlong(options)
-  return { keep: async (scope, from, files, signal) => (options.files.isOn(scope.areaId) ? stored.keep(scope, from, files, signal) : files.map(() => ({ why: 'Files are switched off in this area.' }))) }
+  const isOff = { why: 'Files are switched off in this area.' }
+  return {
+    keep: async (scope, from, files, signal) => (options.files.isOn(scope.areaId) ? stored.keep(scope, from, files, signal) : files.map(() => isOff)),
+    take: async (areaId, ...file) => (options.files.isOn(areaId) ? stored.take(areaId, ...file) : isOff),
+  }
 }
 
 interface Sweeping {

@@ -1,6 +1,6 @@
 /** What a test of a model says something about: the connection, the model and the values that it gets. After a change of one of them, another test is needed. */
 import { createHash } from 'node:crypto'
-import type { ConnectionSettings, ModelChoice } from './settings.ts'
+import { type ConnectionSettings, EMBEDDING_ROLE, type ModelChoice, SORTING_ROLE } from './settings.ts'
 
 /** What may change without a new test: how long somebody waits, and what the customer says about the connection. */
 const SAYS_NOTHING = new Set(['firstAnswerWithin', 'nextPieceWithin', 'labels', 'processes'])
@@ -13,6 +13,10 @@ const placeOf = (connection: ConnectionSettings): object => Object.fromEntries(O
 /** The same for two connections of which a test of one says everything about the other: they lead to the same place and sign in there in the same way. Each stored key is another one. */
 export const placeOfTest = (connection: ConnectionSettings): string => JSON.stringify(inOrder(placeOf(connection)))
 
-export function digestOfTest(connection: ConnectionSettings, { model, thinking, temperature, topP }: Pick<ModelChoice, 'model' | 'thinking' | 'temperature' | 'topP'>): string {
-  return createHash('sha256').update(JSON.stringify(inOrder({ place: placeOf(connection), model, thinking, temperature: temperature ?? null, topP: topP ?? null }))).digest('hex')
+/** What the model does. One name on one server can be a model that writes and one that sorts, and each is tested in its own way. */
+export type TestedAs = 'writes' | 'vectors' | 'sorts'
+export const testedAs = (role: string): TestedAs => (role === EMBEDDING_ROLE ? 'vectors' : role === SORTING_ROLE ? 'sorts' : 'writes')
+
+export function digestOfTest(connection: ConnectionSettings, { model, thinking, temperature, topP }: Pick<ModelChoice, 'model' | 'thinking' | 'temperature' | 'topP'>, as: TestedAs = 'writes'): string {
+  return createHash('sha256').update(JSON.stringify(inOrder({ place: placeOf(connection), model, thinking, temperature: temperature ?? null, topP: topP ?? null, ...(as !== 'writes' && { as }) }))).digest('hex')
 }

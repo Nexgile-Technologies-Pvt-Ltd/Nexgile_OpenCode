@@ -49,7 +49,7 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { documentLoading, ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
+import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -305,7 +305,7 @@ function LoadingBelowBar({ orgSlug, projectKey }: { orgSlug: string; projectKey:
 }
 
 /** The project's page while it loads or when it failed (the key is known, the project not yet). */
-export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+export function ProjectLoading({ orgSlug, projectKey, problem, onRetry, comesBack }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void; comesBack?: () => Promise<unknown> }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const placeholder = useContext(ProjectPlaceholder)
@@ -319,7 +319,7 @@ export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgS
         </nav>
         <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
       </div>
-      {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
+      {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} comesBack={comesBack} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
     </div>
   )
 }
@@ -329,6 +329,12 @@ export interface ProjectControls {
   reload(): Promise<void>
   /** Shows the project as a change answered it. */
   replace(project: SpecProjectDetail): void
+}
+
+/** The first document of a tab: its page arrives while this stands there already, so it is asked for each time this is drawn. */
+function DocumentWaits(props: DocumentLoadingProps) {
+  const Page = documentLoading.Page
+  return Page ? <Page {...props} /> : <ProjectFrame orgSlug={props.orgSlug} project={props.project} current={props.current} loading whole />
 }
 
 /** A 403 is a project the person can no longer see: the not-found page, as for anything else hidden. */
@@ -357,9 +363,9 @@ export function WithProject({ projectKey, client = platform, render }: { project
       org,
       key: project.key,
       project,
-      render: (current, isDocument) => isDocument && documentLoading.Page
-        ? <documentLoading.Page client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
-        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading whole={isDocument} />,
+      render: (current, isDocument) => isDocument
+        ? <DocumentWaits client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
+        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
@@ -367,7 +373,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     if (isHidden(problem)) return <NotFoundPage />
-    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} />
+    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} comesBack={reload} />
   }
   return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
 }

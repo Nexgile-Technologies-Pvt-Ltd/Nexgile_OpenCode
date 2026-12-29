@@ -10,6 +10,7 @@ import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person
 import { aSpec, aWorkItem } from '../../handover/__tests__/world.ts'
 import { aCloudRun, aWorkspace } from '../agents-at-work/__tests__/world.ts'
 import { aBlockedItem, aComment, anApproval, aSuggestion, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { ensurePrivateArea } from '../private-areas/store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
@@ -55,11 +56,21 @@ const newProject = () =>
   })
 const forMia = (projectId: string): WaitsFor => ({ orgId: A, projectId, person: P.mia.userId, other: P.editor.userId, now: w.clock.now })
 const ask = (who: Person | null, projectId: string, query: string, orgId = A) => w.call(who, 'GET', `/api/v1/orgs/${orgId}/spec-projects/${projectId}/opened${query}`)
-async function opened(who: Person, projectId: string, documents: string[], workItems: string[] = []): Promise<ProjectOpened> {
-  const res = await ask(who, projectId, `?documents=${documents.join(',')}&workItems=${workItems.join(',')}`)
+async function opened(who: Person, projectId: string, documents: string[], workItems: string[] = [], files: string[] = []): Promise<ProjectOpened> {
+  const res = await ask(who, projectId, `?documents=${documents.join(',')}&workItems=${workItems.join(',')}&files=${files.join(',')}`)
   expect([res.status, res.body?.error?.code]).toEqual([200, undefined])
   return ProjectOpened.parse(res.body)
 }
+
+/** A file that was read, in a project (null: the organisation's own). */
+async function aFile(projectId: string | null, name: string): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await sql()`insert into knowledge_files (id, org_id, project_id, name, kind, status) values (${id}, ${A}, ${projectId}, ${name}, 'file', 'ready')`
+  return id
+}
+/** What `who` keeps for themselves in the project. */
+const areaOf = (who: Person, projectId: string) =>
+  w.t.db.withOrg(A, async (tx) => (await ensurePrivateArea(tx, { projectId, userId: who.userId, now: new Date(w.clock.now) })).id, { userId: who.userId }) as Promise<string>
 
 describe('what was opened last', () => {
   test('a document: its kind and its names now, and what waits in it for the one who asks', async () => {
@@ -106,15 +117,65 @@ describe('what was opened last', () => {
     const item = await aWorkItem(sql(), { orgId: A, projectId: other, assignee: null })
     await sql()`update spec_documents set deleted_at = now() where id = ${gone.documentId}`
     await sql()`update specs set deleted_at = now() where id = ${specGone.id}`
-    expect(await opened(P.mia, p, [gone.documentId, specGone.documentId, elsewhere.documentId, Bun.randomUUIDv7()], [item, Bun.randomUUIDv7()])).toEqual({ documents: [], workItems: [] })
-    expect((await ask(P.mia, p, '')).body).toEqual({ documents: [], workItems: [] })
+    expect(await opened(P.mia, p, [gone.documentId, specGone.documentId, elsewhere.documentId, Bun.randomUUIDv7()], [item, Bun.randomUUIDv7()])).toEqual({ documents: [], workItems: [], files: [] })
+    expect((await ask(P.mia, p, '')).body).toEqual({ documents: [], workItems: [], files: [] })
+  })
+
+  test('a file of Knowledge: its name now, of the project and of the organisation; not a deleted one, nor one of another project', async () => {
+    const [p, other] = [await newProject(), await newProject()]
+    const [talk, rules, gone, elsewhere] = [await aFile(p, 'Kick-off.md'), await aFile(null, 'House rules.pdf'), await aFile(p, 'Old.md'), await aFile(other, 'Elsewhere.md')]
+    await sql()`update knowledge_files set status = 'deleted' where id = ${gone}`
+    const names = async (who: Person) => (await opened(who, p, [], [], [talk, rules, gone, elsewhere, Bun.randomUUIDv7()])).files.map((f) => f.name).sort()
+    expect(await names(P.mia)).toEqual(['House rules.pdf', 'Kick-off.md'])
+    await sql()`update knowledge_files set name = 'First talk.md' where id = ${talk}`
+    expect(await names(P.viewer)).toEqual(['First talk.md', 'House rules.pdf'])
+  })
+
+  test('what somebody keeps for themselves in the project is theirs to go on with, a file and a page, and nobody else is told of it', async () => {
+    const [p, other] = [await newProject(), await newProject()]
+    const area = await areaOf(P.mia, p)
+    const file = await aFile(area, 'My notes.pdf')
+    const page = await w.call(P.mia, 'POST', `/api/v1/orgs/${A}/spec-projects/${area}/knowledge/notes`, { name: 'My thoughts', markdown: 'Not yet for others.' })
+    expect(page.status).toBe(201)
+    const documentId = page.body.file.documentId as string
+    expect(documentId).toBeString()
+    expect(await opened(P.mia, p, [documentId], [], [file])).toMatchObject({ documents: [{ documentId, kind: 'knowledge', title: 'My thoughts' }], files: [{ fileId: file, name: 'My notes.pdf' }] })
+    // not in another project of hers, and not for the project's Owner
+    expect(await opened(P.mia, other, [documentId], [], [file])).toEqual({ documents: [], workItems: [], files: [] })
+    expect(await opened(P.owner, p, [documentId], [], [file])).toEqual({ documents: [], workItems: [], files: [] })
+  })
+
+  test("a page of the organisation's own knowledge, opened in the project", async () => {
+    const p = await newProject()
+    const page = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge/notes`, { name: 'House style', markdown: 'Short words.' })
+    expect(page.status).toBe(201)
+    expect((await opened(P.mia, p, [page.body.file.documentId])).documents).toMatchObject([{ kind: 'knowledge', title: 'House style' }])
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/knowledge/${page.body.file.id}`)).status).toBeLessThan(300)
+    expect((await opened(P.mia, p, [page.body.file.documentId])).documents).toEqual([])
+  })
+
+  test('a file and a page that stand on a list for named people are named to nobody else', async () => {
+    const p = await newProject()
+    const file = await aFile(p, 'Contract.pdf')
+    const page = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${p}/knowledge/notes`, { name: 'What it costs', markdown: 'Much.' })
+    const { id: pageFile, documentId } = page.body.file
+    const seen = async (who: Person) => {
+      const { documents, files } = await opened(who, p, [documentId], [], [file])
+      return [documents.length, files.length]
+    }
+    expect(await seen(P.mia)).toEqual([1, 1])
+    const list = Bun.randomUUIDv7()
+    await sql()`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${list}, ${A}, ${p}, 'Contract', 'contract', true, ${`{${file},${pageFile}}`}::uuid[])`
+    await sql()`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${list}, ${P.editor.userId})`
+    expect(await seen(P.mia)).toEqual([0, 0])
+    expect(await seen(P.editor)).toEqual([1, 1])
   })
 
   test('ids that are none, too many of them and a question of another kind answer 400', async () => {
     const p = await newProject()
     const ten = Array.from({ length: 10 }, () => Bun.randomUUIDv7())
     expect((await ask(P.mia, p, `?documents=${ten.join(',')}`)).status).toBe(200)
-    for (const query of [`?documents=${[...ten, Bun.randomUUIDv7()].join(',')}`, '?documents=1', "?workItems=');--", '?ids=1']) expect([query, (await ask(P.mia, p, query)).status]).toEqual([query, 400])
+    for (const query of [`?documents=${[...ten, Bun.randomUUIDv7()].join(',')}`, '?documents=1', "?workItems=');--", '?ids=1', `?files=${[...ten, Bun.randomUUIDv7()].join(',')}`]) expect([query, (await ask(P.mia, p, query)).status]).toEqual([query, 400])
   })
 })
 
@@ -140,7 +201,7 @@ describe('who gets what', () => {
   test('another organisation, a stranger to a private project and signed out get nothing', async () => {
     const p = await newProject()
     const spec = await aSpec(sql(), { orgId: A, projectId: p, title: 'Private plan' })
-    const query = `?documents=${spec.documentId}`
+    const query = `?documents=${spec.documentId}&files=${await aFile(p, 'Private plan.md')}`
     expect((await ask(null, p, query)).status).toBe(401)
     for (const [who, orgId] of [[P.outsider, A], [P.stranger, A], [P.outsider, c.orgB.id]] as const) {
       const res = await ask(who, p, query, orgId)

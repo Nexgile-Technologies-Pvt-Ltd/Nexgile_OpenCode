@@ -356,7 +356,11 @@ describe('what is told, and what is not', () => {
     for (const who of [P.mia, P.owner, P.viewer]) {
       for (const path of ['/agents-at-work', '/home']) {
         const res = await w.call(who, 'GET', at(p, path))
-        expect([res.status, path, res.text.includes(SECRET)]).toEqual([200, path, false])
+        // One thing has it: the name of a chat of the person's own, on their own home, when its answer asks them something (QAL-1)
+        const own = ((res.body.waits?.items ?? []) as { kind: string; title: string | null }[]).filter((wait) => wait.kind === 'chat_question')
+        expect([path, own.length]).toEqual([path, who === P.mia && path === '/home' ? 1 : 0])
+        for (const wait of own) wait.title = null
+        expect([res.status, path, JSON.stringify(res.body).includes(SECRET)]).toEqual([200, path, false])
       }
     }
   })

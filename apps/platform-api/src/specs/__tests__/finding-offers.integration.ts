@@ -6,9 +6,10 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb, type Db } from '@nexgile/db'
-import { OFFERS_AT_ONCE, SpecCommentThreadList, SUGGESTION_LIMITS, TakenBack, TakenOffers, type CommentOffer, type CommentPlaceInput, type FindingKind, type OfferSide } from '@nexgile/platform-client'
+import { OFFERS_AT_ONCE, RequirementSourceList, SpecCommentThreadList, SUGGESTION_LIMITS, TakenBack, TakenOffers, type CommentOffer, type CommentPlaceInput, type FindingKind, type OfferSide } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { PLANTED_FINDINGS, REVIEWED_DOCUMENTS } from '@nexgile/spec-model/skills/examples/review-findings'
+import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { loadSkillFixture } from '../../../test/skill-harness/fixtures.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -952,6 +953,144 @@ describe('who may, and what is asked wrong', () => {
     } finally {
       await flag('specs.agent_drafting', true)
     }
+  })
+})
+
+describe('what contradicts a file of the project', () => {
+  const SHOP = `# Requirements
+
+## Requirement 1: Refunds
+
+### Acceptance Criteria
+
+1. WHEN a shopper asks within 30 days THE SYSTEM SHALL refund the order
+2. WHEN the parcel was opened THE SYSTEM SHALL refund half of the price
+`
+  const SAID = 'We give everybody 60 days from now on.'
+  let meetings = 0
+  const meeting = () => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: `Meeting ${++meetings}.vtt`, createdBy: P.owner.userId, chunks: [{ path: ['0:42 Olivia'], text: `${SAID} The rest stays.` }] })
+  const against = (doc: Doc, fileId: string, exact = 'within 30 days', offer: CommentOffer | null = say('within 60 days', 'Take what was decided')) =>
+    finding(doc, exact, offer, { kind: 'contradicts', other: { type: 'file', fileId, quote: SAID }, by: P.owner })
+  const sourcesOf = async (doc: Doc) => {
+    const res = await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${doc.id}/sources`)
+    expect(res.status).toBe(200)
+    return RequirementSourceList.parse(res.body).items
+  }
+  /** Where each source stands, whether it counts already, and its words. */
+  const named = async (doc: Doc) =>
+    (await w.t.admin`select anchor, anchor_text as text, activated_at is not null as active, quote from requirement_sources where document_id = ${doc.id} and removed_at is null order by id`.then((rows) => (rows as Array<{ anchor: string; text: string; active: boolean; quote: string }>).map((r) => [r.anchor, r.text, r.active, r.quote])))
+
+  test('and is changed to what the file says keeps those words as its source: with the suggestion it waits, accepted it counts, taken back it is gone', async () => {
+    const doc = await newSpec({ requirements: SHOP })
+    const file = await meeting()
+    const id = await against(doc, file)
+    const [waiting] = await take(P.ana, doc, id)
+    expect(waiting).toMatchObject({ state: 'waits' })
+    const now = 'WHEN a shopper asks within 60 days THE SYSTEM SHALL refund the order'
+    expect(await named(doc)).toEqual([['1.1', now, false, SAID]])
+    // the same press again names it once
+    await take(P.editor, doc, id)
+    expect(await take(P.editor, doc, id, { accept: true })).toMatchObject([{ state: 'accepted', suggestionId: waiting!.suggestionId }])
+    expect(await named(doc)).toEqual([['1.1', now, true, SAID]])
+    const [source] = await sourcesOf(doc)
+    expect(source).toMatchObject({ kind: 'knowledge', fileId: file, name: `Meeting ${meetings}.vtt` })
+    // the text of before does not rest on it
+    expect(await takeBack(P.editor, doc, [waiting!.suggestionId])).toEqual(['taken_back'])
+    expect(await markdownOf(doc)).toBe(SHOP)
+    expect(await named(doc)).toEqual([])
+    expect(await sourcesOf(doc)).toEqual([])
+    expect((await threadOf(P.viewer, id)).status).toBe('open')
+    // and the finding stands on all of its words again, and offers its change as before
+    const { anchor } = await threadOf(P.viewer, id)
+    expect(await readLiveDocument(A, doc.id, ({ doc: live, adapter, kind }) => { const at = adapter.resolveAnchor(live, kind, anchor as never)!; return adapter.read(live, kind).textBetween(at.from, at.to) })).toBe('within 30 days')
+    expect(await take(P.editor, doc, id, { accept: true })).toMatchObject([{ state: 'accepted' }])
+    expect(await named(doc)).toEqual([['1.1', now, true, SAID]])
+  })
+
+  test('taken back, an older source of the same place that had given way to it counts again; one of another place stays as it is', async () => {
+    const doc = await newSpec({ requirements: SHOP })
+    const file = await meeting()
+    const add = async (anchor: string) => {
+      const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/sources`, { anchor, target: { kind: 'knowledge', fileId: file, quote: 'The rest stays.' } })
+      expect([res.status, res.body?.error ?? null]).toEqual([201, null])
+      return res.body.id as string
+    }
+    const [older, other] = [await add('1.1'), await add('1.2')]
+    // the file says something else since at the place of the older one, and that is what the meeting's decision names
+    await w.t.admin`insert into requirement_source_files (source_id, org_id, project_id, file_id, state, was, now_file_id, now_version, now_heading_path, now_passage, now_quote, now_key, changed_at)
+      values (${older}, ${A}, ${projectId}, ${file}, 'changed', 'The rest stays.', ${file}, 1, '{}', ${SAID}, ${SAID}, ${'0'.repeat(64)}, now())`
+    const id = await against(doc, file)
+    const [taken] = await take(P.editor, doc, id, { accept: true })
+    const counting = async () => (await sourcesOf(doc)).map((s) => [s.anchor, s.quote, s.anchorGone]).sort()
+    expect(await counting()).toEqual([['1.1', SAID, false], ['1.2', 'The rest stays.', false]])
+    expect(await takeBack(P.editor, doc, [taken!.suggestionId])).toEqual(['taken_back'])
+    expect((await sourcesOf(doc)).map((s) => [s.anchor, s.id, s.anchorGone]).sort()).toEqual([['1.1', older, false], ['1.2', other, false]])
+  })
+
+  test('rejected, nothing rests on it; the change that is taken again names it again', async () => {
+    const doc = await newSpec({ requirements: SHOP })
+    const id = await against(doc, await meeting())
+    const [first] = await take(P.editor, doc, id)
+    expect(await decide(P.editor2, first!.suggestionId, 'reject')).toBe(200)
+    expect(await named(doc)).toEqual([])
+    await take(P.editor, doc, id, { accept: true })
+    expect((await named(doc)).map(([anchor, , active]) => [anchor, active])).toEqual([['1.1', true]])
+  })
+
+  test('the place is what the words stand in: a criterion of two with one number, a rule by its id, the section of a design; a rule without an id has none', async () => {
+    const twice = await newSpec({ requirements: SHOP.replace('2. WHEN the parcel', '1.1 WHEN the parcel') })
+    await take(P.editor, twice, await against(twice, await meeting(), 'half of the price', say('the whole price')), { accept: true })
+    expect((await named(twice)).map(([, text]) => text)).toEqual(['WHEN the parcel was opened THE SYSTEM SHALL refund the whole price'])
+
+    const design = await newDoc('## Refunds\n\nA shopper can ask for 30 days.\n\n## Cards\n\nRefunds go to the card.')
+    await take(P.editor, design, await against(design, await meeting(), '30 days', say('60 days')), { accept: true })
+    expect(await named(design)).toEqual([['#refunds', 'Refunds', true, SAID]])
+
+    const feature = async (rules: string): Promise<Doc> =>
+      w.t.db.withOrg(A, async (tx) => ({ id: (await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { kind: 'feature', name: `refunds-${++specs}`, title: 'Refunds', markdown: `# Refunds\n\nWhat a shopper gets back.\n\n## Behaviour and rules\n\n${rules}\n` })).id, specId: '', kind: 'feature' as const }), { userId: P.owner.userId })
+    const withId = await feature('- REQ-REF-001: A shopper has 30 days to ask for a refund.\n- REQ-REF-002: A refund goes to the card.')
+    await take(P.editor, withId, await against(withId, await meeting(), '30 days', say('60 days')), { accept: true })
+    expect(await named(withId)).toEqual([['REQ-REF-001', 'A shopper has 60 days to ask for a refund.', true, SAID]])
+    const without = await feature('- A shopper has 30 days to ask for a refund.\n- A refund goes to the card.')
+    expect(await take(P.editor, without, await against(without, await meeting(), '30 days', say('60 days')), { accept: true })).toMatchObject([{ state: 'accepted' }])
+    expect(await named(without)).toEqual([])
+    expect(await markdownOf(without)).toContain('A shopper has 60 days')
+  })
+
+  test('whoever may not open the file, a file that is gone or says it no more, and the switch for sources: the change goes in without a source', async () => {
+    const off = async (denyOrgs: string[]) => {
+      await changeFlag(w.t.db, 'specs.requirement_sources', (before) => ({ ...(before ?? {}), enabled: true, percent: 100, denyOrgs }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'QAL-2 test' })
+      await w.deps.flags.refresh()
+    }
+    const cases: Record<string, { before: (file: string) => Promise<unknown>; after?: () => Promise<unknown> }> = {
+      'only Ben opens it': { before: (fileId) => readByOnly(w.t.admin, { orgId: A, projectId, fileId, people: [P.ben.userId] }) },
+      'it is gone': { before: (file) => w.t.admin`update knowledge_files set status = 'deleted' where id = ${file}` },
+      'it says something else now': { before: (file) => w.t.admin`update knowledge_chunks set text = 'We keep the 30 days.' where file_id = ${file}` },
+      'no sources in this organisation': { before: () => off([A]), after: () => off([]) },
+    }
+    for (const [why, { before, after }] of Object.entries(cases)) {
+      const doc = await newSpec({ requirements: SHOP })
+      const file = await meeting()
+      const id = await against(doc, file)
+      await before(file)
+      try {
+        const [taken] = await take(P.editor, doc, id, { accept: true })
+        expect([why, taken!.state]).toEqual([why, 'accepted'])
+      } finally {
+        await after?.()
+      }
+      expect([why, await named(doc)]).toEqual([why, []])
+      expect(await markdownOf(doc)).toContain('within 60 days')
+    }
+  })
+
+  test('another kind of finding that names a file, and one that contradicts a document, name no source', async () => {
+    const doc = await newSpec({ requirements: SHOP })
+    const twice = await finding(doc, 'half of the price', say('50 % of the price'), { kind: 'twice', other: { type: 'file', fileId: await meeting(), quote: SAID }, by: P.owner })
+    const page = await newDoc('A shopper can ask for 60 days.')
+    const document = await finding(doc, 'within 30 days', say('within 60 days'), { kind: 'contradicts', other: { type: 'document', documentId: page.id, quote: '60 days' }, by: P.owner })
+    expect((await take(P.editor, doc, [twice, document], { accept: true })).map((i) => i.state)).toEqual(['accepted', 'accepted'])
+    expect(await named(doc)).toEqual([])
   })
 })
 

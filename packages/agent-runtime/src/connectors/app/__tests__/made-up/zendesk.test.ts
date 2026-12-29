@@ -26,9 +26,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('zendesk', 'change', { person: 'eddie', ticket: fire(apps.state('zendesk')), priority: 'low' }),
     holdsVersion: true,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
-    note: (state, text) => ['write-note', { ticket: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { ticket: fire(state), text }], all: (state) => state.tickets.flatMap((one: any) => one.comments.filter((comment: any) => !comment.isPublic).map((comment: any) => comment.body)) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.tickets.flatMap((one: any) => one.comments.filter((comment: any) => !comment.isPublic).map((comment: any) => comment.body)),
     own: {
       group: 'more', fields: { [zendeskField('contract')]: { type: 'string' }, [zendeskField('serial')]: { type: 'string', maxLength: 40 }, [zendeskField('printers')]: { type: 'integer' }, [zendeskField('visit')]: { type: 'string', nullable: true } },
       values: { [zendeskField('contract')]: 'contract_gold', [zendeskField('serial')]: 'DR-4711', [zendeskField('printers')]: 3, [zendeskField('visit')]: null },
@@ -100,6 +99,9 @@ describe('only Zendesk', () => {
       const asked = await connector.happened({ areaId: 'office', connection: 'mine', app: 'zendesk', start, version: '1', chosen: {}, since: new Date('2027-03-31T08:59:30Z'), until: time })
       return asked.ok ? asked.entries.map(({ output }) => (output as JsonObject).subject) : asked.code
     }
+    // the right alone does not help, so whoever reads this has to know whose account it takes
+    const refused = await connector.happened({ areaId: 'office', connection: 'mine', app: 'zendesk', start: 'ticket-made', version: '1', chosen: {}, since: time, until: time })
+    expect(refused).toMatchObject({ ok: false, code: 'not_allowed', message: expect.stringMatching(/"Forbidden" Only the account of an administrator gets the list of new and changed tickets from Zendesk\. It needs the right "Read tickets" \(tickets:read\)\./) })
     expect(await happened('ticket-made')).toBe('not_allowed')
     secret = ADAM
     // the moment in which somebody turns it on

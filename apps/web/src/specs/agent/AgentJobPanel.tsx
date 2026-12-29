@@ -28,6 +28,7 @@ import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
 import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, namedSourceProblem, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
 import { AgentSetupCard } from './AgentSetupCard'
+import { OrConnectAi } from './missing-ai'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, useSetupInChat } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
 import { useJobEvents } from './useJobEvents'
@@ -149,7 +150,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
   const composerOpen = composing !== null && !props.setup
   const problem = props.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(props.problem.key)) && (
     <div data-agent-problem={props.problem.key}>
-      <Notice>{t(props.problem.key, props.problem.values)}</Notice>
+      <OrConnectAi problem={props.problem}><Notice>{t(props.problem.key, props.problem.values)}</Notice></OrConnectAi>
     </div>
   )
   const submit = (event: FormEvent) => {

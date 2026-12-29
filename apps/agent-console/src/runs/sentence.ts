@@ -9,6 +9,8 @@ import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
+import { scoredFacts } from './scored.ts'
+import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import type { Fact, Words } from './words.ts'
@@ -156,7 +158,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'step.finished': {
       const step = words.step(event.step)
       switch (event.result) {
-        case 'done': return say('good', sentence('runs.story.stepDone', { step }), fact('runs.fact.output', event.output))
+        case 'done': return say('good', sentence('runs.story.stepDone', { step }), scoredFacts(event.step, event.output, words) ?? fact('runs.fact.output', event.output))
         case 'failed': return say('bad', sentence('runs.story.stepFailed', { step, problem: words.problem(event.problem) }), words.problemFacts(event.problem), fact('runs.fact.output', event.output))
         case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
         case 'canceled': return say('plain', sentence(goesBack(event) ? 'runs.story.stepBack' : 'runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
@@ -212,6 +214,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (facts.length === 0) return say('plain', sentence('runs.story.proposedNothing', { agent }))
       return say(facts.some(({ as }) => as === 'waits') ? 'waiting' : 'plain', sentence('runs.story.proposed', { agent, count: facts.length }), ...facts.map((one, at) => proposedFact(words, one, ((event.output as { facts?: Json[] } | null)?.facts)?.[at] ?? null)))
     }
+    case 'sentences.checked':
+      return say(event.became === 'asks' ? 'waiting' : event.became === 'stopped' ? 'bad' : 'plain', sentencesText(event, words.agent('id' in actor ? actor.id : ''), words), ...sentenceFacts(event, words))
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])
@@ -249,8 +253,16 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
         return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
+      if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+    }
+    case 'model.level': {
+      if (event.by === 'again') return say('plain', sentence('runs.story.level.again'))
+      const key = keyNamed(`runs.story.levelWhy.${event.why}`)
+      const values = { agent: 'id' in actor ? words.agent(actor.id) : '', why: key ? words.t(key) : event.why }
+      if (event.by === 'moved') return say('plain', sentence('runs.story.level.moved', values))
+      return say('plain', event.level === 'normal' ? sentence('runs.story.level.normal', values) : sentence(`runs.story.level.${event.level}`, { ...values, sure: words.percent(event.sure ?? '1') }))
     }
     case 'action.asked': {
       const tool = words.tool(event.tool)
@@ -541,7 +553,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
   if (!found) return null
   const count = found.words + found.both
   if (why === undefined) return t('runs.memory.found', { meaning: found.meaning + found.both, words: count })
-  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' ? why : 'away'}`) })
+  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
 }
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>

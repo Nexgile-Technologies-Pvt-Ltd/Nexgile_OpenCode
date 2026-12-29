@@ -1,7 +1,7 @@
 /**
  * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
  *
- * - One of each of the 16 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ * - One of each kind: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
  * - In real documents: the open comment, the two sides of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
@@ -68,6 +68,15 @@ const aMeetingFile = (team: SpecsTeam, projectId: string) => uploadFile({ team, 
 /** The Owner suggests other words at the end of the design. */
 const suggestHourly = (team: SpecsTeam, design: string) =>
   clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'The job runs every night.' } }, text: 'The job runs every hour.' } })
+
+/** Says that there is nothing to decide about the open point that is shown. */
+async function dismiss(page: Page): Promise<void> {
+  await page.locator('[data-point-action="dismiss"]').click()
+  const dialog = page.getByRole('dialog', { name: en('specs.openPoints.dismiss.title', { key: (await page.locator('[data-open-point]').getAttribute('data-open-point'))! }) })
+  await dialog.locator('textarea').fill('Both say the same.')
+  await dialog.getByRole('button', { name: en('specs.openPoints.dismiss.submit') }).click()
+  await expect(page.locator('[data-open-point-state="dismissed"]')).toBeVisible()
+}
 
 /** What each button opens, and how the thing is done there by hand. */
 /** The question beside the document, with its **Approve** (PGE-2). */
@@ -162,6 +171,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-approve-confirm]')).toHaveCount(0)
     },
   },
+  open_point: {
+    // REG-1: the page of the point
+    opens: (page) => page.locator('[data-open-point] [data-point-heading]').filter({ hasText: 'Is a basket kept for 30 or for 90 days?' }),
+    does: (page) => dismiss(page),
+  },
   difference: {
     opens: (page) => page.locator('[data-difference-page] [data-difference-press="code_wrong"]'),
     async does(page) {
@@ -169,10 +183,29 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-difference-result]')).toBeVisible()
     },
   },
+  chat_question: {
+    // GRN-2: the card of the chat, on the page of the agent
+    opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
+    async does(page) {
+      await page.locator('[data-questions-form] textarea').first().fill('For 30 days.')
+      await page.locator('[data-questions-submit]').click()
+      await expect(page.locator('[data-questions-form]')).toHaveCount(0)
+    },
+  },
   page_alert: {
     // PGE-6: the page with the card of what is not finished
     opens: (page) => alertCard(page, 'untested'),
     does: (page) => putAside(page, 'untested', 'not_a_problem'),
+  },
+  old_system: {
+    // OLD-1: the old system with the step that is next; what is no old system after all is taken away
+    opens: (page) => page.locator('[data-old-step-work="read"]'),
+    async does(page) {
+      await page.locator('[data-page-bar-menu]').click()
+      await page.locator('[data-bar-entry="delete"]').click()
+      await page.locator('dialog[open]').getByRole('button', { name: en('specs.oldSystem.delete.save') }).click()
+      await expect(page.locator('[data-old-system]')).toHaveCount(0)
+    },
   },
   status_proposal: {
     opens: (page) => page.locator('[data-proposal-reject]'),
@@ -197,6 +230,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(sheet.locator('[data-proposal-decided]')).toBeVisible()
     },
   },
+  proposed_point: {
+    // REG-1.2: the page of the one that there is
+    opens: (page) => page.locator('[data-open-point] [data-point-heading]').filter({ hasText: 'Who may empty a basket?' }),
+    does: (page) => dismiss(page),
+  },
   suggestion: {
     opens: (page) => page.locator('[data-suggestion-id]').getByText(/every hour|take gift cards/).first(),
     async does(page) {
@@ -206,11 +244,12 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
-test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
+test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'EACH')
   const real = await savedBasket(team, project.id)
@@ -616,15 +655,17 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
     ['aBlockedItem', { title: `${long}${long}${long}`, reason: `${long} ${long} أهلا بالعالم`, dueOn: '2026-01-05', priority: 'urgent' }],
   ])
   await suggestHourly(team, real.design)
+  // one of each kind, and the work item
+  const all = PROJECT_WAIT_KINDS.length + 1
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
-    await openShown(page, team, url, read(page, 17))
+    await openShown(page, team, url, read(page, all))
     expect(await wrongIn(card(page), width < 640), `the home at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await expectNoSeriousViolations(page, { include: 'section[data-waits]' })
     }
-    await openShown(page, team, `${url}/waits`, rows(page).nth(16))
+    await openShown(page, team, `${url}/waits`, rows(page).nth(all - 1))
     expect(await wrongIn(page.locator('[data-waits-page]'), false), `the list at ${width} pixels`).toEqual([])
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -636,7 +677,7 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   expect(new Set(await kinds(page)), 'every kind is on it').toEqual(new Set(PROJECT_WAIT_KINDS))
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openShown(page, team, url, read(page, 17))
+  await openShown(page, team, url, read(page, all))
   // by keyboard: the two buttons of each line, in their order
   await rows(page).first().locator('[data-wait-put]').focus()
   for (let i = 0; i < 5; i++) {
@@ -655,10 +696,10 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   const box = page.locator('[data-agent-drawer] [data-chat-question]')
   await expect(box).toHaveValue(w('walk.prompt_other', { count: 5 }))
   await expect(box).toBeFocused()
-  await holds(async () => (await chats()).length, 0, 1_000, 'the chats with the agent')
+  await holds(async () => (await chats()).length, 1, 1_000, 'the chats with the agent')
   await page.keyboard.press('Control+Enter')
-  await expect.poll(async () => (await chats()).length, soon).toBe(1)
+  await expect.poll(async () => (await chats()).length, soon).toBe(2)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
-  await expect(read(page, 17)).toBeVisible()
+  await expect(read(page, all)).toBeVisible()
 })

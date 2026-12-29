@@ -505,15 +505,18 @@ describe('no', () => {
 })
 
 describe('who hears of it', () => {
+  /** What came since the last question. Nothing is deleted: a notice with the key of an older one would come to nobody. */
+  const known = new Set<string>()
+  const newOf = <T extends { id: string }>(rows: readonly T[]): T[] => rows.filter(({ id }) => !known.has(id) && known.add(id))
   const heard = async () => {
     const names = new Map(Object.entries(A).map(([name, { userId }]) => [userId, name]))
-    const rows = (await db()`select type, user_id, payload from notifications where type like 'studio.rules.%' order by created_at, id`) as Array<{ type: string; user_id: string; payload: { number: number; what?: string } }>
-    const mails = (await db()`select template, user_id from email_outbox where template like 'studio.rules.%'`) as Array<{ user_id: string }>
+    const rows = newOf((await db()`select id::text, user_id, payload from notifications where type like 'studio.rules.%'`) as Array<{ id: string; user_id: string; payload: { number: number; what?: string } }>)
+    const mails = newOf((await db()`select id::text, user_id from email_outbox where template like 'studio.rules.%'`) as Array<{ id: string; user_id: string }>)
     expect(mails.map((mail) => mail.user_id).sort()).toEqual(rows.map((row) => row.user_id).sort())
-    await db()`delete from notifications`
-    await db()`delete from email_outbox`
+    s.r.m.w.clock.now += 1_000
     return rows.map(({ user_id: id, payload }) => `${names.get(id)}: ${payload.what ?? 'waits'} ${payload.number}`).sort()
   }
+  beforeEach(async () => void (await heard()))
   test('those who may approve it, then those who had a hand in it, and never whoever pressed', async () => {
     await s.save(NAMES, A.admin)
     expect(await heard()).toEqual([])
@@ -533,7 +536,6 @@ describe('who hears of it', () => {
     for (const words of ['Not yet.', 'Still not.']) {
       await s.step(A.bea, 'ask')
       expect(await heard()).toEqual(['owner: waits 1'])
-      s.r.m.w.clock.now += 1_000
       await s.step(A.owner, 'refuse', { words })
       expect(await heard()).toEqual(['admin: refused 1', 'bea: refused 1'])
     }

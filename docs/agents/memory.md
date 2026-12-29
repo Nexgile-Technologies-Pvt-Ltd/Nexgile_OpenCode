@@ -27,7 +27,6 @@ memory:
 | `about` | The field of the input that says whom or what the memory is about: a text or a whole number that is in every input. Without `about`, all cases of the area share one memory |
 | `what` | What the agent keeps, and what it does not. The model reads this sentence |
 | `keep` | For how long. The time begins again when an entry is written anew. After it the entry is deleted with its history |
-
 | `propose` | What is worth keeping: a model looks for it [after each case](#what-is-worth-keeping-proposed-after-a-case), and a person says yes. Without it, only the agent itself keeps something |
 
 The agent gets two tools. They do not stand in `tools`, and they count for `max_tool_calls` like the others:
@@ -173,13 +172,71 @@ An operator can say, with a reason, that a memory has to stay for a legal case. 
 
 The page says who wanted it, when and why. Whoever the entries are about reads that they have to stay. An operator ends it with a reason. What is past its time goes in the next night.
 
+## A memory service of another company
+
+The memory of an area is in the database of this Runtime. A company that has a memory service already can keep it there instead: today that is **Mem0** (its platform, version 3 of the interface). It works the same for agents: the same rules, limits, approvals and record.
+
+**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why.
+
+This was tried with a made-up service that refuses what the documentation of the real one refuses, and not with a real account yet.
+
+### Connect one
+
+On the page Memory, the card **Where memory is kept** has the button **Connect**. It needs `features: [memory, settings]` in the area.
+
+1. Make a key at the service. Take a project of its own there, and switch off everything that makes other texts out of what it is given.
+2. Let the Runtime reach the address over https: `api.mem0.ai`, or the one of your own installation. An address inside of your network has to stand under `connectionHosts` of the area.
+3. Press **Connect**, and give the address and the key. The key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
+4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left.
+5. Then the entries go there. Until all of them are there, agents read from the database. The page counts along.
+
+The settings file cannot name a memory service, because then nobody would have said yes with their name. It can ask for a second administrator: `twoPeople: [memoryServices]`. It can also forbid it: `locked: [memoryServices]`.
+
+### What holds then
+
+- **This database keeps the book and a copy of every text**: who has written what, out of which case, and until when. So nothing is lost while the service is away, and the way back is always open.
+- **Agents get only what stands there.** An entry that somebody has deleted in the service is given to no agent. Which entries fit a question, the service says.
+- **What the [rules of the area](content-checks.md) hide from systems outside stays here.** Such an entry is not sent, not even in part, and agents get it from the database. The page says how many these are.
+- **It costs a step at most two seconds.** When the service has not answered by then, the step goes on with the copy, compared by words, and the record says `service_away`. For the next 30 seconds nobody who waits asks it.
+- **Each area has a name of its own there**, which nobody can guess, and no request goes out without it. Two areas never see the entries of each other, also with the same key.
+- What is new, corrected or deleted goes to the service within seconds. It is written down in the same transaction, so a program that ends at any place leaves the rest to the next one, and nothing is there twice.
+- **To forget somebody means to forget them there too**: whoever deletes an entry, everything about a customer or the personal data of a case, deletes it in the service. The Runtime then asks the service again whether anything is left, and only then the entry counts as deleted. When the service goes on showing it, the operators have a problem with the code `memory.service_keeps`.
+- **What is kept about me** says that the entries are also at this company.
+
+### When it is away, or somebody changes something there
+
+| What the page Problems says | What it means | What to do |
+| --- | --- | --- |
+| Memory service away | It has not answered for a while, or does not take the key. Agents go on with the database, and what is new waits | Give another key on the card, or wait. Nothing is lost |
+| Changed in the memory service | Somebody has changed or deleted entries there, and not here | **Look at them** on the card. An administrator writes them there again, or deletes them here too |
+| Memory service does not delete | It still shows what it was told to delete | Ask the company behind it. The Runtime goes on asking |
+
+The Runtime looks at each entry again when an agent asks for it, and at least once a week.
+
+### Bring it back
+
+**Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries may still be there.
+
+Another service, or another address of the same one, comes after the way back: bring the memory back first, and connect the other one then.
+
+### How a second service is made
+
+Everything but the talk with the service is there already. `packages/agent-runtime/src/agent-memory/service` has it:
+
+1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`. Write a class for it, as `mem0.ts` is one. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`.
+2. `kinds.ts` gets a line: its name on the page, its public address, and where its key is found. The setting, the form and the routes follow from that.
+3. `src/testing/made-up-memory-service.ts` is how a made-up service looks. Make one that refuses what the real one refuses.
+4. `__tests__/both.integration.ts` asks the same of the database and of a service. Give it yours: when it passes, it can take the place of the other.
+
+A service that cannot delete, or that makes sentences of its own out of a text, does not pass the trial and cannot be used.
+
 ## Personal data
 
 - **An employee asks what you know about them**: they find it themselves, under [What is kept about me](#what-is-kept-about-me).
 - **A customer asks what you know about them, or wants it deleted**: search for their number on the page Memory, once in each area, and delete it with every agent. This is beside the record of their cases, which has [its own way](record.md).
 - When the personal data of a case is deleted, what agents have kept out of this case goes with it, and so does what waits for a yes. An entry that a later case has written anew stays, without the version from this case.
 - When a run is deleted because its time is over, the entry stays until its own `keep` is over. Choose a `keep` that is not longer than you need.
-- The entries are in the database as they are written, like the rows of a run. They are in its backups too.
+- The entries are in the database as they are written, like the rows of a run. They are in its backups too: what is deleted today is really gone when the last backup from before today is deleted. After a [restore](restore.md#what-else-is-older-now) it is back, so delete it once more.
 
 ## Tests and tries
 
@@ -202,11 +259,13 @@ A [try](try-a-draft.md) has a memory of its own too. It is empty at the start an
 
 Each look and each entry is the event `memory.used` of the [record](record.md): which memory, which entries, and why something was not kept. Who may not see personal data sees that it happened, without the texts. The page of a run says the same in a sentence.
 
-When an agent has asked with words in an area that finds entries by their meaning, the event also has `found`: how many of the entries were found by `words`, by `meaning` or by `both`. `only_words` says why the meaning was not compared: `no_model`, `not_ready` (nobody has read the entries yet), `away`, `late`, `kept` (the rules of the area kept the question from the model), `no_vector` or `only_codes` (the question has only numbers). `model` names the model.
+When an agent has asked with words in an area that finds entries by their meaning, the event also has `found`: how many of the entries were found by `words`, by `meaning` or by `both`. `only_words` says why the meaning was not compared: `no_model`, `not_ready` (nobody has read the entries yet), `away`, `late`, `kept` (the rules of the area kept the question from the model), `no_vector`, `only_codes` (the question has only numbers) or `service_away` (the [memory service](#a-memory-service-of-another-company) did not answer in time). `model` names the model.
 
 What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) is the event `memory.proposed`: for each fact whether it `waits`, was `kept`, is `known`, has `waited` already, or was `left_out` and `why`, such as `no_sentence`, `other_number` or `said_no`. `without` says why nothing was looked for or found at all, such as `limit` or `away`. The facts and their sentences are personal data in it.
 
 What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
+
+Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) and `memory.service_given_up`. None has the key or a text.
 
 ## For developers
 
@@ -215,3 +274,5 @@ What people do is in the record of the area: `memory.proposal_kept` and `memory.
 What is proposed: `src/agent-step/propose-step.ts` asks the model, `src/agent-memory/facts.ts` finds the sentence and says what contradicts what, `propose.ts` says what becomes of each fact, and `proposal-desk.ts` takes the answer of a person. The table is `agent_memory_proposals` of `migrations/0130_memory_proposals.sql`.
 
 What finds entries: `src/agent-memory/search.ts` asks (`MemorySearch`, in one memory for an agent and in all of them for people), `choose.ts` puts the entries of one memory into their order, and `reader.ts` (`MemoryReader`) writes the words and vectors that are missing. Its table is `agent_memory_search` of `migrations/0129_memory_by_meaning.sql`, its queries are in `src/store/memory-search.ts`. Several programs share the work. In the program, all of it is `apps/agent-runtime/src/search-part.ts`.
+
+What brings entries to a memory service and back: `src/agent-memory/service/carrier.ts` works through `memory_outside`, which triggers of `migrations/0135_memory_service.sql` fill in the transaction of each change. `services.ts` asks for those who read, `forget.ts` deletes with the proof, and `trial.ts` tries a service. In the program, it is `apps/agent-runtime/src/memory-services.ts`.

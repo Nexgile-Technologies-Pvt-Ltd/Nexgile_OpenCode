@@ -8,7 +8,7 @@ import { filePath, partOfPath, type Json, type PartName, type StepPath } from '@
 import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
-import { fieldOfKind, isOfBases, isOfContentRules, isOfOtherKind } from '../form/labels'
+import { fieldOfKind, isOfBases, isOfContentRules, isOfOtherKind, isOfSentFiles } from '../form/labels'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
@@ -113,7 +113,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
     <FieldForm
       field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} hasFiles={hasFiles} hasQuestions={hasQuestions} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNewFor} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
-      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
+      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (!hasFiles && isOfSentFiles(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at, one) => (writesFile(at, one) ? placesBelow(at) : part === 'agents' && at.join('.') === 'tools' ? <>{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}</> : one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />)}
       problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
     />

@@ -93,13 +93,14 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
 
 /**
- * Whether place `x` of the project can still be looked at: its document and its passage are there, or its repository is connected.
- * The project's documents and repositories are each read once for a query, not for each place. A guest of the project (SGN-10)
- * sees none of its repositories: for them a place in the code counts as there.
+ * Whether place `x` of the project is still one of its sides: its document and its passage are there, or its repository is connected to the
+ * project. One that Nexgile cannot read now (repo-sync/unread.ts: the app was taken away from it, or is suspended) stays one: nobody changed
+ * the code or the document, and a list that empties itself would say that both agree. It ends when a person takes the repository out of the
+ * project. The project's documents and repositories are each read once for a query, not for each place. A guest of the project (SGN-10) sees
+ * none of its repositories: for them a place in the code counts as there.
  */
 const liveSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`(case when x.kind = 'code'
-    then coalesce(x.repository_id in (select c.git_repository_id from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-                     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null), false)
+    then coalesce(x.repository_id in (select c.git_repository_id from spec_project_repositories c where c.org_id = ${tx.orgId} and c.project_id = ${projectId}), false)
       or ${projectId}::uuid in (select o.id from guest_own_projects() o (id))
     else x.gone_at is null and x.document_id in (select t.id from spec_documents t left join specs s on s.org_id = t.org_id and s.id = t.spec_id
                      where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.deleted_at is null and (t.spec_id is null or s.deleted_at is null)) end)`

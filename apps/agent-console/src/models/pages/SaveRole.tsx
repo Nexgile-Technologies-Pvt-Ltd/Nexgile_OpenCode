@@ -1,6 +1,7 @@
 /** Saves what a person has changed about a role: with a reason, and never over the change of another person that they have not seen. */
 import { useRef } from 'react'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { useKnown } from '../../settings/pages/known.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -8,6 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { asksForTests, draftOf, keyOf, type ModelsOfArea, type Role, valueOf } from '../draft.ts'
+import { levelsAskForTests } from '../levels.ts'
 import type { Line } from '../standing.ts'
 import type { Edit, Saved } from './RoleCard.tsx'
 
@@ -34,6 +36,8 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
   const isBehind = number !== edit.base
   const done = useRef<Saved | null>(null)
   const sent = useRef<number | null>(null)
+  /** Such as that the model calls no tools, and agents need them. */
+  const doubts = useKnown()
   const other = isBehind && change && (
     <Notice title={t('models.behind', { who: visible(change.by.name ?? change.by.id), at: momentIn(language, Date.parse(change.at), known.data?.timeZone) })}>
       <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(change.reason) })}</p>
@@ -56,16 +60,19 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
           title={t('models.save.title', { role: visible(role.role) })}
           confirm={t('models.save.now')}
           reasonLabel={t('changes.reason')}
-          onOpen={() => (done.current = null)}
+          onOpen={() => {
+            done.current = null
+            doubts.begin()
+          }}
           send={async (reason) => {
             // the one that stands on the page now: whoever has read that somebody was faster saves over it
             sent.current = number
             done.current = null
-            done.current = await client('settings.set', { params: { area, name: `models.${role.role}` }, body: { value: valueOf(edit.draft), replaces: number, reason } })
+            done.current = await client('settings.set', { params: { area, name: `models.${role.role}` }, body: { value: valueOf(edit.draft), replaces: number, reason, ...doubts.knows() } })
           }}
           failed={(failure) => (
             <div className="space-y-3">
-              <Refused failure={failure} />
+              {doubts.asks(failure) ?? <Refused failure={failure} />}
               {other}
             </div>
           )}
@@ -101,6 +108,7 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
           <ul className="list-disc space-y-1 ps-5 text-label">
             <li>{t('models.save.when')}</li>
             {waits.length > 0 && <li className="wrap-anywhere">{t('models.save.untested', { models: new Intl.ListFormat(language).format(waits.map(({ one }) => `${visible(one.model)} (${visible(one.connection)})`)), count: waits.length })}</li>}
+            {levelsAskForTests(edit.draft, setting.value) && <li className="wrap-anywhere">{t('models.levels.save.tests', { model: visible(edit.draft.models[0]!.model) })}</li>}
             {asksForTests(edit.draft, setting.value) && role.agents > 0 && <li>{t('models.save.tests', { count: role.agents })}</li>}
           </ul>
         </ReasonDialog>

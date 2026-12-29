@@ -5,7 +5,7 @@ import { Glob } from 'bun'
 import { readPackage } from '../../files/index.ts'
 import { digestPackage } from '../../release/index.ts'
 import type { AgentPackage, PackageTest } from '../../schema/index.ts'
-import { makeReport, type PartInput, type ReportInput, type TestedRun, type TestReportFile } from '../index.ts'
+import { type LevelsInput, makeReport, type PartInput, type ReportInput, type TestedRun, type TestReportFile } from '../index.ts'
 
 const FOLDER = join(import.meta.dir, '../../../fixtures/v1/refund')
 export const FILES: ReadonlyMap<string, Uint8Array> = new Map([...new Glob('**/*').scanSync({ cwd: FOLDER })].map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))]))
@@ -48,6 +48,8 @@ export const runsOf = (id: string, runs: Runs, costUsd: string | null = '0.01'):
 export const NOW = new Date('2026-12-25T10:00:00.000Z')
 export const MODELS = { main: { name: 'made-up-large-2', version: '2026-11-30' } }
 
+export const LEVEL_MODELS = { normal: MODELS.main, easy: { name: 'made-up-small-1', version: null } }
+
 /** Some cases like the ones that somebody would write: they all pass, in both versions. */
 export const good = (count: number, more: Partial<MadeUpCase> = {}): MadeUpCase[] => Array.from({ length: count }, (_, index) => ({ id: `${more.locked ? 'secret' : 'good'}-${index + 1}`, runs: '+++', before: '+++', ...more }))
 
@@ -59,6 +61,8 @@ export interface MadeUpReport extends Partial<Omit<ReportInput, 'parts' | 'packa
   isTeam?: boolean
   part?: Partial<PartInput>
   reserve?: { name: string; runs: (one: MadeUpCase) => Runs }
+  /** The same cases with the easy requests at a small model. */
+  levelled?: Partial<Omit<LevelsInput, 'results'>> & { runs?: (one: MadeUpCase) => Runs; cost?: string | null }
 }
 
 /** The package with a second agent in its workflow. */
@@ -74,13 +78,15 @@ export function teamOf(pkg: AgentPackage): AgentPackage {
 export const packageOf = (cases: readonly MadeUpCase[]): AgentPackage => ({ ...PACKAGE, tests: Object.fromEntries(cases.filter(({ locked }) => !locked).map((one) => [one.id, testOf(one)])) })
 export const lockedOf = (cases: readonly MadeUpCase[]): PackageTest[] => cases.filter(({ locked }) => locked).map(testOf)
 
-export function reportOf({ cases, isFirst = false, isTeam = false, part, reserve, ...more }: MadeUpReport): Promise<TestReportFile> {
+export function reportOf({ cases, isFirst = false, isTeam = false, part, reserve, levelled, ...more }: MadeUpReport): Promise<TestReportFile> {
   const before = isFirst ? null : { version: '1.3.0', digest: 'b'.repeat(64), results: cases.flatMap(({ id, runs, before: old = runs, cost, costBefore = cost }) => runsOf(id, old, costBefore)) }
   const main: PartInput = { models: MODELS, firstRunAt: new Date(NOW.getTime() - 600_000), lastRunAt: NOW, results: cases.flatMap(({ id, runs, cost }) => runsOf(id, runs, cost)), before, ...part }
   const parts = [main, ...(reserve ? [{ ...main, reserveFor: 'main', models: { main: { name: reserve.name, version: null } }, results: cases.flatMap((one) => runsOf(one.id, reserve.runs(one))) }] : [])]
+  const { runs: runsWith = ({ runs }: MadeUpCase) => runs, cost: costWith = '0.004', ...level } = levelled ?? {}
+  const levels = levelled ? [{ role: 'main', models: LEVEL_MODELS, sureFrom: 0.8, requests: { easy: 40, normal: 20, hard: 0 }, firstRunAt: main.firstRunAt, lastRunAt: NOW, results: cases.flatMap((one) => runsOf(one.id, runsWith(one), costWith)), ...level }] : undefined
   const alone = cases.filter((one) => one.alone !== undefined)
   const oneAgent = isTeam ? { oneAgent: { outcome: 'compared' as const, message: null, results: alone.flatMap(({ id, alone: runs, cost, costAlone = cost }) => runsOf(id, runs!, costAlone)) } } : {}
-  return makeReport({ package: isTeam ? teamOf(packageOf(cases)) : packageOf(cases), ...oneAgent, locked: lockedOf(cases), digest: DIGEST, parts, madeAt: NOW, madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, ...more })
+  return makeReport({ package: isTeam ? teamOf(packageOf(cases)) : packageOf(cases), ...oneAgent, ...(levels && { levels }), locked: lockedOf(cases), digest: DIGEST, parts, madeAt: NOW, madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, ...more })
 }
 
 export const outcomes = (report: TestReportFile): Record<string, string> => Object.fromEntries(report.parts[0]!.decision.rules.map(({ rule, outcome }) => [rule, outcome]))

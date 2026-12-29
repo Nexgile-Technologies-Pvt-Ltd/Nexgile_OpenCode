@@ -14,11 +14,12 @@ import { spelled } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type FoundBy, indexWords } from '../search/index.ts'
 import {
-  addMemoryEntry, addMemoryWords, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, noteMemoryUse, releaseOfRun, restsOnPerson, sha256, type Store,
+  aboutOfMemory, addMemoryEntry, addMemoryWords, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, noteMemoryUse, releaseOfRun, restsOnPerson, sha256, type Store,
 } from '../store/index.ts'
-import { chosenEntries } from './choose.ts'
+import { chosenEntries, type Meanings } from './choose.ts'
 import { type KnownBefore, Proposals, type ProposedAs, type ProposeFacts } from './propose.ts'
-import type { MemorySearch, OnlyWords } from './search.ts'
+import type { Asked, MemorySearch, OnlyWords } from './search.ts'
+import type { Looked, MemoryServices } from './service/services.ts'
 
 /** The most that one look gives. */
 export const MOST_RECALLED = 20
@@ -62,7 +63,7 @@ export interface HowFound {
   found: Record<FoundBy, number>
   /** Why only words were compared. Null: the meaning was, too. */
   without: OnlyWords | null
-  /** Whose vectors were compared, or would have been. */
+  /** Whose vectors were compared, or would have been: a model, or the memory service of the area. */
   model: string | null
 }
 
@@ -109,6 +110,8 @@ export interface AgentMemoryOptions {
   keys: RuntimeKeys
   /** Finds entries by their meaning. Without it, by their words alone. */
   search?: MemorySearch
+  /** The memory services of other companies that areas use (#2083). Without it, every memory is read from this database alone. */
+  services?: MemoryServices
   /** Hears that something new stands in the memory of this area. */
   onWritten?(areaId: string): void
 }
@@ -159,26 +162,35 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
   }
 
   async recall(place: MemoryPlace, words: string | null, signal?: AbortSignal): Promise<Recalled> {
-    const { store, clock, search } = this.options
+    const { store, clock, search, services } = this.options
     const { areaId } = place.scope
     const subject = await this.subjectOf(place)
-    // a model can take seconds, so it is asked before the memory is held, and not at all for an empty one or for the few entries of a try
-    const asker = words !== null && search?.isOn(areaId) === true ? await store.inArea(areaId, async (tx) => {
+    const isByMeaning = words !== null && search?.isOn(areaId) === true
+    // a model or a service can take seconds, so it is asked before the memory is held, and not at all for an empty one or for the few entries of a try
+    const asker = isByMeaning || services?.isOn(areaId) ? await store.inArea(areaId, async (tx) => {
       const owner = await this.ownerOf(tx, place, subject)
       const memory = owner.tryCase === null ? await holdMemory(tx, owner, null) : null
       if (memory === null || (await listMemoryEntries(tx, memory.id, clock.now())).length === 0) return null
-      return { areaId, forRelease: (await releaseOfRun(tx, place.scope.runId)) ?? undefined }
+      const open = (await services?.used(tx, areaId)) ?? null
+      const about = open && (await aboutOfMemory(tx, memory.id))
+      return { areaId, forRelease: (await releaseOfRun(tx, place.scope.runId)) ?? undefined, memory: memory.id, outside: open && about !== null ? { open, about } : null }
     }, 'memory.has_some') : null
-    const asked = asker && search && words !== null ? await search.asked(asker, words, signal) : null
+    let looked: Looked | 'service_away' | null = null
+    let asked: Asked | null = null
+    if (asker?.outside && services) looked = await services.look(areaId, asker.outside.open, { memory: asker.memory, about: asker.outside.about }, words, { ...(asker.forRelease !== undefined && { release: asker.forRelease }), ...(signal && { signal }) })
+    else if (asker && isByMeaning && search) asked = await search.asked(asker, words, signal)
     const found = await store.inArea(areaId, async (tx) => {
       const memory = await holdMemory(tx, await this.ownerOf(tx, place, subject), null)
       if (!memory) return null
       const now = clock.now()
-      const rows = await listMemoryEntries(tx, memory.id, now)
-      const meanings = asked && search ? await search.meaningsIn(tx, memory.id, asked) : null
+      const all = await listMemoryEntries(tx, memory.id, now)
+      const outside = (await services?.standing(tx, memory.id, looked)) ?? null
+      const rows = outside ? all.filter(({ number }) => !outside.not.has(number)) : all
+      const meanings = outside?.meanings ?? (asked && search ? await search.meaningsIn(tx, memory.id, asked) : null)
       const chosen = chosenEntries(rows, words, MOST_RECALLED, meanings !== null && 'likeness' in meanings ? meanings : null)
       await noteMemoryUse(tx, memory.id, chosen.map(({ entry }) => entry.number), now)
-      return { memory: memory.id, entries: chosen.map(({ entry }) => entryOf(entry)), all: rows.length, ...(asked && meanings && { how: howFound(chosen, asked, meanings) }) }
+      const model = asked && ('model' in asked ? asked.model.name : asked.named)
+      return { memory: memory.id, entries: chosen.map(({ entry }) => entryOf(entry)), all: rows.length, ...(meanings && words !== null && { how: howFound(chosen, meanings, asker?.outside ? asker.outside.open.title : model) }) }
     }, 'memory.recall')
     return found ?? { memory: null, entries: [], all: 0 }
   }
@@ -234,10 +246,10 @@ export async function writeEntry(tx: AreaTx, memoryId: string, entry: Parameters
   return place
 }
 
-function howFound(chosen: ReadonlyArray<{ by: FoundBy | null }>, asked: Awaited<ReturnType<MemorySearch['asked']>>, meanings: Awaited<ReturnType<MemorySearch['meaningsIn']>>): HowFound {
+function howFound(chosen: ReadonlyArray<{ by: FoundBy | null }>, meanings: Meanings | { without: OnlyWords }, model: string | null): HowFound {
   const found = { words: 0, meaning: 0, both: 0 }
   for (const { by } of chosen) if (by !== null) found[by]++
-  return { found, without: 'without' in meanings ? meanings.without : null, model: 'model' in asked ? asked.model.name : asked.named }
+  return { found, without: 'without' in meanings ? meanings.without : null, model }
 }
 
 /** Puts entries into the memory of an area for a test, as runs before would have done it. */

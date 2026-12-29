@@ -41,6 +41,8 @@ export interface RunOptions {
    * afterwards. The limits count for all of them together, and all of them are ended.
    */
   startsOthers?: boolean
+  /** What a library of the system looks for, such as `KRB5CCNAME`. It is no secret: other programs of this machine can see it. */
+  env?: Readonly<Record<string, string>>
 }
 
 /** A group of processes is how all that one has started can be ended at once. Windows has none. */
@@ -117,14 +119,14 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     else open--
   }
 
-  async function start(bytes: Uint8Array, { args = [], signal, startsOthers = false }: RunOptions): Promise<OwnProcessAnswer> {
+  async function start(bytes: Uint8Array, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer> {
     signal?.throwIfAborted()
     // a machine on which nobody may write has none, and then it starts nothing
     const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(() => null) : null
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
-      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
+      env: { ...env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
       stdin: bytes, stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
     const kill = () => {

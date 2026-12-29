@@ -68,7 +68,13 @@ const Difference = z.strictObject({
   amount: z.number().nullable().describe('The largest amount of money that is named.'),
   rule: z.uuid().nullable().describe('`rules[].id`. Null: it is about no rule, or about one that is not in this file.'),
   area: z.uuid().nullable(),
-  today: z.strictObject({ text: z.string().nullable(), code: z.array(Code.omit({ test: true })) }).describe('What the documents and the code say today.'),
+  today: z
+    .strictObject({
+      text: z.string().nullable(),
+      code: z.array(Code.omit({ test: true })),
+      changed: z.boolean().describe('The rule has other words by now, which are in `rules[].text`: these are the ones that were compared.'),
+    })
+    .describe('What the documents and the code said when they were compared.'),
   handbook: z.array(Handbook).describe('What the old handbook says. Empty: nothing, or it is left out.'),
   leftOut: z.boolean().describe('The handbook says it in files that whoever published this may not open.'),
   decision: z

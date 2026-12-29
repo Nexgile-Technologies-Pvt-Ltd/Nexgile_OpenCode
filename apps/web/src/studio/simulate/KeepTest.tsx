@@ -48,7 +48,7 @@ export function KeepTest({ client, params, model, version, talk, onClose, onMade
   }
   return (
     <SettingsDialog
-      name="keep-talk" wide="lg" scrollBody busy={busy !== null} title={t('studio.try.test.title')} onClose={onClose} onSubmit={save}
+      name="keep-talk" wide="lg" scrollBody busy={busy !== null} title={t('studio.rounds.keep.title')} onClose={onClose} onSubmit={save}
       description={<p>{t(talk.result === 'good' ? 'studio.rounds.keep.aboutGood' : 'studio.rounds.keep.about')}</p>}
       actions={
         <>
@@ -58,7 +58,7 @@ export function KeepTest({ client, params, model, version, talk, onClose, onMade
       }
     >
       <TextField id={`${id}-title`} label={t('studio.try.test.name')} dir="auto" maxLength={L.title} value={title} disabled={busy !== null} onChange={(event) => setTitle(event.target.value)} error={isWithout ? t('studio.try.test.nameMissing') : null} data-test-title="" />
-      <p className="text-label-sm">{t('studio.try.test.personal')}</p>
+      <p className="text-label-sm">{t('studio.rounds.keep.personal')}</p>
       {made?.file.ok && (
         <div className="flex min-w-0 flex-col gap-1">
           <p id={`${id}-file`} className="text-label-sm font-medium wrap-anywhere" data-test-path={made.path}>{made.path}</p>

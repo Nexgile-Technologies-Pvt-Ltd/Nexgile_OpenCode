@@ -5,7 +5,7 @@ import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
-import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
+import { type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
 export interface TestedRun {
@@ -32,6 +32,17 @@ export interface PartInput {
   before: { version: string; digest: string; results: readonly TestedRun[] } | null
 }
 
+/** The same cases once more, with the easy requests of a role at a cheaper model (MDL-3). */
+export interface LevelsInput {
+  role: string
+  models: LevelsPart['models']
+  sureFrom: number
+  requests: LevelsPart['requests']
+  firstRunAt: Date
+  lastRunAt: Date
+  results: readonly TestedRun[]
+}
+
 export interface ReportInput {
   package: AgentPackage
   /** The digest of the files of the package. */
@@ -41,6 +52,8 @@ export interface ReportInput {
   parts: readonly PartInput[]
   /** One agent alone with the same models, or why it did not run. Only for a package in which several agents work on a case. */
   oneAgent?: { outcome: OneAgentPart['outcome']; message: string | null; results?: readonly TestedRun[] }
+  /** One for each role whose easy requests another model may answer. */
+  levels?: readonly LevelsInput[]
   rules?: GateRules
   madeAt: Date
   /** The person or the program that let the cases run. */
@@ -49,7 +62,7 @@ export interface ReportInput {
   seed?: number
 }
 
-export async function makeReport({ package: pkg, digest, locked = [], parts, oneAgent, rules = START_RULES, madeAt, madeBy, program, seed = COMPARE_DEFAULTS.seed }: ReportInput): Promise<TestReportFile> {
+export async function makeReport({ package: pkg, digest, locked = [], parts, oneAgent, levels = [], rules = START_RULES, madeAt, madeBy, program, seed = COMPARE_DEFAULTS.seed }: ReportInput): Promise<TestReportFile> {
   const set = casesOf(pkg, locked)
   const twice = locked.find(({ id }) => Object.hasOwn(pkg.tests, id))
   if (twice) throw new RangeError(`The case "${twice.id}" is in the package and locked too.`)
@@ -67,21 +80,27 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
     const runs = runsOf(results)
     return { outcome, message: message === null ? null : cut(message, 2_000), cases: set.flatMap(({ test }) => (runs.has(test.id) ? [{ id: names.get(test.id)!, runs: runs.get(test.id)!.map(bare) }] : [])) }
   }
-  const partOf = ({ reserveFor, models, firstRunAt, lastRunAt, results, before }: PartInput): ReportPart => {
+  const casesWith = (results: readonly TestedRun[]): ReportCase[] => {
     const mine = runsOf(results)
-    const old = before && runsOf(before.results)
-    const cases = set.map(({ test, locked: isLocked }) => ({
+    return set.map(({ test, locked: isLocked }) => ({
       id: names.get(test.id)!,
       title: isLocked ? null : test.title,
       must: test.must ?? true,
       locked: isLocked,
       runs: (mine.get(test.id) ?? []).map((run) => runOf(run, isLocked)),
     }))
+  }
+  const partOf = ({ reserveFor, models, firstRunAt, lastRunAt, results, before }: PartInput): ReportPart => {
+    const old = before && runsOf(before.results)
     const part = {
-      cases,
+      cases: casesWith(results),
       before: before && { version: before.version, digest: before.digest, cases: set.map(({ test }) => ({ id: names.get(test.id)!, runs: (old!.get(test.id) ?? []).map(bare) })) },
     }
     return { reserve_for: reserveFor ?? null, models, first_run_at: firstRunAt.toISOString(), last_run_at: lastRunAt.toISOString(), ...part, decision: decide(part, rules, [], seed, reserveFor === undefined ? alone : undefined) }
+  }
+  const levelsOf = ({ role, models, sureFrom, requests, firstRunAt, lastRunAt, results }: LevelsInput): LevelsPart => {
+    const cases = casesWith(results)
+    return { role, models, sure_from: sureFrom, requests, first_run_at: firstRunAt.toISOString(), last_run_at: lastRunAt.toISOString(), cases, decision: decide({ cases, before: null }, rules, [], seed) }
   }
   const made = parts.map(partOf)
   return ReportSchema.parse({
@@ -98,7 +117,8 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
     exceptions: [],
     parts: made,
     ...(alone && { one_agent: alone }),
-  } satisfies Record<Exclude<keyof TestReportFile, 'one_agent'>, unknown>)
+    ...(levels.length > 0 && { levels: levels.map(levelsOf) }),
+  } satisfies Record<Exclude<keyof TestReportFile, 'one_agent' | 'levels'>, unknown>)
 }
 
 /** What a run was, without what failed in it. */

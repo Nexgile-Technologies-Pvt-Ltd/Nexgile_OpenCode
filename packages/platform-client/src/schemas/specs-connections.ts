@@ -106,13 +106,13 @@ export const ConnectionNode = z.union([
   z.strictObject({
     ref: Ref,
     kind: z.enum(CONNECTION_KINDS),
-    /** `SHOP-2`, `TC-1`, `THM-3`, `1.2`, `#219`; null for a thing without one. */
+    /** `SHOP-2`, `TC-1`, `THM-3`, `OP-7`, `1.2`, `#219`; null for a thing without one. */
     key: z.string().max(200).nullable(),
     title: z.string().max(1200),
     /**
      * A proof (`PROOF_STATES`) for a requirement, a criterion and a test; the status of a work item, a theme, a feedback item
      * and a pull request; `open`, `approved`, `empty` (nothing is written yet) or `retired` for a document, `open` or `finished` for a
-     * spec; `ok`, `unchecked`, `changed` or `gone` for code; `here`, `withdrawn`, `deleted`, `removed` or `not_in_project` for a knowledge file.
+     * spec; `ok`, `unchecked`, `earlier` (named for words that the rule no longer has), `changed` or `gone` for code; `here`, `withdrawn`, `deleted`, `removed` or `not_in_project` for a knowledge file.
      */
     state: z.string().max(40).nullable(),
     fact: ConnectionFact.nullable(),

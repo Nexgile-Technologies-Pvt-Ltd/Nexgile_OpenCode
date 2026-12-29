@@ -131,7 +131,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   if (whole) return (
     <PlaceWordContext.Provider value={about}>
       <div className="project-page-whole" data-project-page={project.key}>
-        {children}
+        {children ?? (loading && <div className="p-4 sm:p-6"><SkeletonRows rows={8} label={t('specs.project.loadingProject')} /></div>)}
         {sheet}
       </div>
     </PlaceWordContext.Provider>

@@ -36,23 +36,26 @@ export interface SendDeps {
   withinMs?: number
 }
 
-export async function sendSigned({ fetch, inside, now, withinMs = ANSWER_WITHIN_MS }: SendDeps, { id, url, body, keys, headers: more }: SignedCall, signal?: AbortSignal): Promise<Answered> {
+export async function sendSigned(deps: SendDeps, { id, url, body, keys, headers }: SignedCall, signal?: AbortSignal): Promise<Answered> {
+  const bytes = new TextEncoder().encode(body)
+  const timestamp = String(Math.floor(deps.now().getTime() / 1000))
+  const signature = keys.map((key) => signatureOf(key, { id, timestamp, body: bytes })).join(' ')
+  return await sendOutside(deps, { url, body: bytes, headers: { ...headers, 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signature } }, signal)
+}
+
+/** One call with a body as JSON to an address that somebody typed. Whoever has the address may call it, as with the chat programs, so nothing is signed. */
+export async function sendOutside({ fetch, inside, withinMs = ANSWER_WITHIN_MS }: Omit<SendDeps, 'now'>, { url, body, headers: more }: { url: URL; body: string | Uint8Array<ArrayBuffer>; headers?: Record<string, string> }, signal?: AbortSignal): Promise<Answered> {
   const began = performance.now()
   const failed = (code: string, status: number | null = null): Answered => ({ status, code, tookMs: Math.round(performance.now() - began), isTaken: false, isGone: status === 410, waitMs: null })
   const way = await wayTo(url, inside)
   if (way.kind === 'closed') return failed(way.why === 'unknown' ? 'no_such_host' : way.why === 'inside' ? 'host_inside' : 'host_never')
-  const bytes = new TextEncoder().encode(body)
-  const timestamp = String(Math.floor(now().getTime() / 1000))
   const time = AbortSignal.timeout(withinMs)
   let response: Response
   try {
     response = await fetch(way.url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json', ...more, ...way.init.headers, 'user-agent': 'nexgile-agent-runtime',
-        'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': keys.map((key) => signatureOf(key, { id, timestamp, body: bytes })).join(' '),
-      },
-      body: bytes,
+      headers: { 'content-type': 'application/json', ...more, ...way.init.headers, 'user-agent': 'nexgile-agent-runtime' },
+      body,
       // the other end could name a system inside
       redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, time]) : time,

@@ -437,7 +437,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
         : <h2 id={titleId} tabIndex={-1} className="sr-only" data-agent-drawer-title="">{t('specs.agent.drawer.title')}</h2>}
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
         <AskAgent
           store={store}
           place={place}

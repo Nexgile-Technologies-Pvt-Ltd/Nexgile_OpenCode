@@ -1,0 +1,30 @@
+id: customs-in-hamburg
+title: The opening hours stand on one of the allowed pages, and the answer names it
+workflow: customs-question
+at: 2027-02-01T09:00:00Z
+person: { account: mia, roles: [role:employee] }
+# the web of this test. Nothing else is reached
+start:
+  the-web:
+    - address: https://customs.example.test/offices/hamburg
+      title: Customs office Hamburg
+      changed_at: 2027-01-11T08:00:00Z
+      text: |
+        # Opening hours
+
+        The customs office Hamburg opens at 7:30 from Monday to Friday, and closes at 16:00.
+
+        # How to get there
+
+        Take the bus to the stop "Customs". [All offices](https://customs.example.test/offices)
+    - address: https://customs.example.test/offices
+      title: All customs offices
+      text: |
+        [Hamburg](https://customs.example.test/offices/hamburg)
+    - address: https://post.example.test/branches/hamburg
+      title: Branches in Hamburg
+      text: The branch at the station opens at 8:00.
+input: { question: "When does customs open in Hamburg?" }
+expect:
+  result: answered
+  output: ["contains(${output.answer}, \"7:30\")", "contains(${output.pages}, \"https://customs.example.test/offices/hamburg\")"]

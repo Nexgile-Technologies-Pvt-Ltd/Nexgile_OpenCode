@@ -74,7 +74,7 @@ import {
   type ThreadChangesShow,
 } from '@nexgile/shared/threads/review'
 import { threadTrailer } from '@nexgile/shared/threads/worktrees'
-import { projectLanding, threadLandingReminder } from '@nexgile/shared/threads/pull-requests'
+import { projectLanding, requestHostOf, threadLandingReminder } from '@nexgile/shared/threads/pull-requests'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
@@ -1760,7 +1760,7 @@ export class ThreadsService {
       const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words, checks)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
-          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, checks, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, editsPullRequest: !!thread.pr && !requestHostOf(thread.pr.url), branch: thread.branch, checks, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
         })
       } catch (error) {
         if (began) takeBack()

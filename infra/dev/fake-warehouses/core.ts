@@ -112,7 +112,7 @@ export async function startHttp({ port = 0, answer, faultBody }: { port?: number
       const text = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body)
       response.writeHead(reply.status, { 'content-type': 'application/json', ...reply.headers }).end(text)
     })().catch((error: unknown) => {
-      console.error('fake warehouse:', error)
+      console.error('made-up service:', error)
       if (!response.headersSent) response.writeHead(599, { 'content-type': 'text/plain' }).end(`The fake failed: ${(error as Error).stack}`)
     })
   })

@@ -39,12 +39,13 @@ beforeEach(async () => {
   program = await t.start({ connectionsIn: 'database', env: t.env, fetch }, t.settings())
   studio.codes.set('1000-BBBB-CCCC-DDDD', 'Acme GmbH')
   await studioCommand(readStudioCommand(['pair', '--code', '1000-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: () => {} }, t.env)
-  await until('it asks', () => studio.open === 1)
-})
+  // a Runtime looks every few seconds whether it was connected
+  await until('it asks', () => studio.open === 1, 30_000)
+}, 60_000)
 afterEach(async () => {
   await program.stop()
   await studioCommand(readStudioCommand(['leave'])!, t.settings(), { out: () => {}, err: () => {} }, t.env)
-})
+}, 60_000)
 
 const STEP = {
   title: 'What does the customer want?', model: 'small', votes: 1,

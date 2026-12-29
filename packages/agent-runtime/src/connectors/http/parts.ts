@@ -2,12 +2,22 @@
  * An answer that brings files with it: MTOM and SOAP with attachments send several parts, and one of them is the message.
  * (https://www.w3.org/TR/soap12-mtom/, RFC 2387)
  */
+import { nameIn } from './file.ts'
+
 export interface RootPart {
   bytes: Uint8Array
   /** Its own content type, with the character set. */
   type: string | null
-  /** How many parts stand beside it. */
-  others: number
+  /** The parts that stand beside it. */
+  others: PartBeside[]
+}
+
+export interface PartBeside {
+  /** `Content-ID` without its brackets, by which the message names the part. */
+  id: string | null
+  type: string | null
+  name: string | null
+  bytes: Uint8Array
 }
 
 const valueOf = (type: string, name: string): string | undefined => {
@@ -17,7 +27,7 @@ const valueOf = (type: string, name: string): string | undefined => {
 
 export function rootPartOf(bytes: Uint8Array, type: string | null): RootPart {
   const boundary = type !== null && /^\s*multipart\//i.test(type) ? valueOf(type, 'boundary') : undefined
-  if (type === null || boundary === undefined) return { bytes, type, others: 0 }
+  if (type === null || boundary === undefined) return { bytes, type, others: [] }
   const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const line = Buffer.from(`--${boundary}`, 'latin1')
   const places: number[] = []
@@ -37,6 +47,12 @@ export function rootPartOf(bytes: Uint8Array, type: string | null): RootPart {
   const start = valueOf(type, 'start')
   const root = parts.find(({ heads }) => start !== undefined && heads.get('content-id') === start) ?? parts[0]
   // what is no such message is told as what it is by whoever reads it
-  if (!root) return { bytes, type: null, others: 0 }
-  return { bytes: root.bytes, type: root.heads.get('content-type') ?? null, others: parts.length - 1 }
+  if (!root) return { bytes, type: null, others: [] }
+  return { bytes: root.bytes, type: root.heads.get('content-type') ?? null, others: parts.filter((part) => part !== root).map(besideOf) }
+}
+
+function besideOf({ heads, bytes }: { heads: ReadonlyMap<string, string>; bytes: Uint8Array }): PartBeside {
+  const type = heads.get('content-type') ?? null
+  const plain = !/base64/i.test(heads.get('content-transfer-encoding') ?? '') ? bytes : new Uint8Array(Buffer.from(Buffer.from(bytes).toString('latin1'), 'base64'))
+  return { id: heads.get('content-id')?.replace(/^<|>$/g, '') ?? null, type, name: nameIn(heads.get('content-disposition') ?? null) ?? (type === null ? null : (valueOf(type, 'name') ?? null)), bytes: plain }
 }

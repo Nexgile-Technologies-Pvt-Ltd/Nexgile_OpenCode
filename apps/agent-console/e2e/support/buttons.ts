@@ -270,6 +270,37 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/**
+ * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
+ * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
+ */
+async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory', isThere = true, isChanged = false, isLeft = false } = {}) {
+  const [area, text] = ['icehouse', `Wants mail, ${unique('mark')}.`]
+  const { address } = await bench.tell('memoryService', { fault: 'none' })
+  const opened = await at(bench, context, area, path, ['administrator', 'operator'], {
+    first: async (send, get) => {
+      const state = async (): Promise<string | null> => (await get('memory-service')).service?.state ?? null
+      const leave = async (): Promise<void> => send('POST', 'settings/memoryServices.mem0/back', { to: 0, replaces: (await get('memory-service')).offers[0].change, reason: 'For a test.' })
+      if (!['leaving', null].includes(await state())) await leave()
+      await expect.poll(state, { timeout: 60_000 }).toBeNull()
+      await bench.tell('remembered', { area, value: unique('C'), texts: [text] })
+      if (!isThere) return
+      await send('PUT', 'memory-service/mem0', { address, key: { value: 'm0-first' }, textsLeaveTheNetwork: true, replaces: null, reason: 'For a test.' })
+      await expect.poll(state, { timeout: 60_000 }).toBe('used')
+      if (isChanged) {
+        await bench.tell('memoryService', { take: [text] })
+        await bench.tell('lookAtMemoryService', { area })
+        await expect.poll(async () => (await get('memory-service-differences')).entries.length, { timeout: 60_000 }).toBe(1)
+      }
+      if (isLeft) {
+        await bench.tell('memoryService', { fault: { status: 503 } })
+        await leave()
+      }
+    },
+  })
+  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'Where memory is kept' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
+}
+
 /** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
 async function kept(bench: Bench, context: BrowserContext, what: { name: 'letters-of-customer' | 'seen'; value: unknown; key?: string }) {
   const { id } = await bench.tell('kept', what)
@@ -549,6 +580,60 @@ async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   /** How often the setting of a budget was changed. */
   const changes = async (budget: string): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((one: any) => one.name === `budgets.${budget}`).length
   return { ...opened, budgets, id, rows, changes, before: (await rows()).length, row: budgets.getByRole('row').filter({ has: opened.page.getByRole('rowheader').getByText(id ?? '') }) }
+}
+
+/** The schedules of an area of their own, with one that the area has made, open below the list. `isPaused`: and its time has come and gone since. */
+async function schedulesOf(bench: Bench, context: BrowserContext, { isPaused = false, isNew = false } = {}) {
+  const area = 'metronome'
+  const name = `_${unique('').replaceAll('-', '')}`
+  const id = `orders.returns.${name}`
+  const title = `Letters ${name.slice(1)}`
+  const opened = await at(bench, context, area, `starts/clock?${isNew ? 'new=yes' : `open=${id}`}`, ['administrator'], {
+    first: async (send) => {
+      // a release that is active is not made active again
+      await bench.tell('starts', { area, triggers: '- { id: desk, kind: manual }' })
+      if (isNew) return
+      await send('PUT', `settings/schedules.orders_returns_${name}`, { value: { title, at: ['0 7 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } }, case: 'each_time' }, replaces: null, reason: 'For the handbook' })
+      if (isPaused) await send('POST', `schedules/${id}/pause`)
+    },
+  })
+  const { page, get } = opened
+  const row = page.locator(`[data-schedule="${id}"]`)
+  const one = (): Promise<any> => get(`schedules/${id}`)
+  const changes = async (): Promise<number> => (await get('settings/changes?limit=200')).changes.filter((each: any) => each.name === `schedules.orders_returns_${name}`).length
+  await settled(page)
+  /** The dialog of a button of the list, which asks once and wants no reason. */
+  const asked = async (button: string): Promise<{ button(): Locator }> => {
+    await row.getByRole('button', { name: `${button}: ${title}` }).click()
+    await expect(dialog(page)).toBeVisible()
+    return { button: () => dialog(page).getByRole('button', { name: button, exact: true }) }
+  }
+  return { ...opened, id, title, row, one, changes, asked }
+}
+
+/** The alerts of an area of their own. `made`: a new one that tells a webhook, open beside the list. `told`: one of which somebody was told, on its own page. */
+async function alertsOf(bench: Bench, context: BrowserContext, made?: 'made' | 'told') {
+  const area = 'moidore'
+  const alert = unique('a').toLowerCase()
+  const opened = await at(bench, context, area, 'alerts', ['administrator'], {
+    first: async (send) => {
+      if (made) await send('PUT', `alerts/${alert}`, { rule: { when: { kind: 'runs_failed', percent: 5 }, tell: [{ by: 'webhook', address: `https://${alert}.acme.test/hook` }] }, secrets: { 0: `whsec_${btoa(alert.repeat(4))}` }, replaces: null, reason: 'For the handbook' })
+      if (made === 'told') await bench.tell('endedRuns', { area, state: 'failed', count: 5 })
+    },
+  })
+  const one = async (): Promise<any> => (await opened.get('alerts')).alerts.find((each: any) => each.alert === alert)
+  /** How often the setting of an alert was changed. */
+  const changes = async (): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((each: any) => each.name === `alerts.${alert}`).length
+  if (made === 'told') {
+    await expect.poll(async () => (await one()).now.length, { timeout: 20_000 }).toBe(1)
+    await opened.page.goto(`${bench.address}/areas/${area}/alerts/${(await one()).now[0].id}`)
+  } else if (made) await opened.page.goto(`${bench.address}/areas/${area}/alerts?open=${alert}`)
+  // with every proposal turned on there is no button on the page, only links and switches
+  await expect(main(opened.page).locator('[data-alert], button').first()).toBeVisible()
+  await opened.page.waitForTimeout(800)
+  const { page } = opened
+  const row = page.locator(`[data-alert="${alert}"]`)
+  return { ...opened, alert, one, changes, row, box: main(page).getByRole('region', { name: made ? 'More than 5 % of runs fail' : 'New alert', exact: true }) }
 }
 
 /** A change of another administrator that waits, open on the page. */
@@ -1083,6 +1168,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => judge.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(judge.getByRole('listitem')).toContainText('tools work'), count: async () => ((await saved()).models[0].test === null ? 0 : 1) }
     },
   },
+  'the test of a model of a search': {
+    route: 'models.test_search',
+    hears: /^The test is over: 1 of 1 is good\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'papyrus', 'models', ['operator'])
+      const card = main(page).getByRole('region', { name: 'Role “embedding”' })
+      await settled(page)
+      const at_ = async (): Promise<string> => (await get('models')).roles.find((one: any) => one.role === 'embedding').models[0].test?.at ?? ''
+      const before = await at_()
+      return { page, button: () => card.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(card.getByRole('listitem')).toContainText(/\d s, works/), count: async () => ((await at_()) === before ? 0 : 1) }
+    },
+  },
   'the models of a role': {
     route: 'settings.set',
     hears: /^Saved\./,
@@ -1428,6 +1526,154 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(row).toHaveCount(0), count: () => changes(id!) }
     },
   },
+  'a schedule that is started now': {
+    route: 'schedules.start',
+    // after an answer that got lost, the second press finds the run of the first
+    hears: /^“Letters \w+” is started\.|^Nothing new was started: the case of “Letters \w+” has a run already\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get, id, row, asked } = await schedulesOf(bench, context)
+      return { page, ...(await asked('Start now')), shows: () => expect(row).toContainText('by Pia'), count: async () => (await get(`schedules/${id}/starts`)).starts.length }
+    },
+  },
+  'a schedule that is paused': {
+    route: 'schedules.pause',
+    hears: /^“Letters \w+” is paused\./,
+    async open(bench, context) {
+      const { page, row, one, asked } = await schedulesOf(bench, context)
+      return { page, ...(await asked('Pause')), shows: () => expect(row).toContainText('Paused by Pia'), count: async () => ((await one()).schedule.paused === null ? 0 : 1) }
+    },
+  },
+  'a schedule that goes on': {
+    route: 'schedules.go_on',
+    hears: /^“Letters \w+” goes on\./,
+    async open(bench, context) {
+      const { page, row, one, asked } = await schedulesOf(bench, context, { isPaused: true })
+      return { page, ...(await asked('Go on')), shows: () => expect(row).not.toContainText('Paused'), count: async () => ((await one()).schedule.paused === null ? 1 : 0) }
+    },
+  },
+  'a schedule that gets another time': {
+    route: 'settings.set',
+    hears: /^Kept\. It holds from now on\./,
+    async open(bench, context) {
+      const { page, title, row, changes } = await schedulesOf(bench, context)
+      const its = main(page).getByRole('region', { name: `When “${title}” starts` })
+      await its.locator('input[type="time"]').fill('06:15')
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(row).toContainText('Every day at 06:15, Berlin'), count: changes }
+    },
+  },
+  'a new schedule': {
+    route: 'settings.set',
+    hears: /^The schedule is made\./,
+    async open(bench, context) {
+      const { page, get } = await schedulesOf(bench, context, { isNew: true })
+      const title = unique('Report')
+      const its = main(page).getByRole('region', { name: 'New schedule' })
+      await its.getByRole('combobox', { name: 'What starts' }).selectOption('Take back an order')
+      await its.getByRole('textbox', { name: 'Title' }).fill(title)
+      await its.getByRole('combobox', { name: 'order', exact: true }).selectOption('a value that goes with the time')
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.locator('[data-schedule]').filter({ hasText: title })).toHaveCount(1), count: async () => (await get(`schedules?search=${title}`)).schedules.length }
+    },
+  },
+  'a schedule that is taken away': {
+    route: 'settings.back',
+    hears: /^The schedule is taken away\./,
+    async open(bench, context) {
+      const { page, row, changes } = await schedulesOf(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: changes }
+    },
+  },
+  'the alerts that are proposed': {
+    route: 'alerts.turn_on',
+    hears: /^\d alerts? (is|are) on\./,
+    async open(bench, context) {
+      const { page, get } = await alertsOf(bench, context)
+      const count = async (): Promise<number> => (await get('alerts')).proposals.length === 0 ? 1 : 0
+      // whoever pressed before has them all. One that is taken away is proposed again
+      const [had] = (await get('alerts')).alerts.filter((one: any) => one.alert === 'score-falls')
+      if (had) {
+        await page.request.post(`${bench.address}/api/v1/areas/moidore/settings/alerts.score-falls/back`, { headers: { origin: new URL(bench.address).origin }, data: { to: 0, replaces: had.change, reason: 'For the handbook' } })
+        await page.reload()
+      }
+      const form = await inDialog(page, main(page).getByRole('button', { name: /^Turn (on all \d|it on)$/ }), 'Reason, for the record', 'Turn on now')
+      return { page, ...form, shows: () => expect(main(page).getByRole('link', { name: 'The score of an agent falls under 4.0' })).toBeVisible(), count }
+    },
+  },
+  'a new alert': {
+    route: 'alerts.save',
+    hears: /^The alert is kept, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, get, box } = await alertsOf(bench, context)
+      const name = unique('desk')
+      const those = async (): Promise<any[]> => (await get('alerts')).alerts.filter((one: any) => JSON.stringify(one.rule.tell).includes(name))
+      await main(page).getByRole('link', { name: 'New alert' }).click()
+      await box.getByLabel('And these people').fill(`${name}@acme.test`)
+      await settled(page)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it now')
+      return { page, ...form, shows: () => expect(page.getByRole('row').filter({ hasText: `${name}@acme.test` })).toBeVisible(), count: async () => (await those()).length }
+    },
+  },
+  'an alert that asks something else': {
+    route: 'alerts.save',
+    hears: /^The alert is kept, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, box, row, changes } = await alertsOf(bench, context, 'made')
+      await box.getByLabel('More than').fill('7')
+      const form = await inDialog(page, box.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it now')
+      return { page, ...form, shows: () => expect(row).toContainText('More than 7 % of runs fail'), count: async () => (await changes()) - 1 }
+    },
+  },
+  'the switch of an alert': {
+    route: 'alerts.save',
+    hears: /^The alert “More than 5 % of runs fail” is off\.$/,
+    async open(bench, context) {
+      const { page, row, one, changes } = await alertsOf(bench, context, 'made')
+      const form = await inDialog(page, row.getByRole('switch'), 'Reason, for the record', 'Switch it off now')
+      return { page, ...form, shows: () => expect(row.getByRole('switch')).not.toBeChecked(), count: async () => ((await one()).rule.on ? 0 : (await changes()) - 1) }
+    },
+  },
+  'an alert that is taken away': {
+    route: 'settings.back',
+    hears: /^The alert is taken away\.$/,
+    async open(bench, context) {
+      const { page, box, row, one } = await alertsOf(bench, context, 'made')
+      const form = await inDialog(page, box.getByRole('button', { name: 'Take the alert away' }), 'Reason, for the record', 'Take it away now')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await one()) ? 0 : 1) }
+    },
+  },
+  'the test of an alert': {
+    route: 'alerts.test',
+    isToldBySecond: true,
+    hears: /^The test has arrived everywhere\.$/,
+    async open(bench, context) {
+      const { page, box, alert } = await alertsOf(bench, context, 'made')
+      return { page, button: () => box.getByRole('button', { name: 'Send a test' }), shows: says(page, /^The test arrived/), count: async () => ((await bench.tell('saidAt', { host: `${alert}.acme.test` })).texts.length > 0 ? 1 : 0) }
+    },
+  },
+  'an alert that somebody takes': {
+    route: 'alerts.take',
+    hears: /^You look after it\./,
+    async open(bench, context) {
+      const { page, name, one } = await alertsOf(bench, context, 'told')
+      return { page, button: () => main(page).getByRole('button', { name: 'I take it' }), shows: () => expect(main(page)).toContainText(`Taken by ${name}`), count: async () => ((await one()).now[0].isTaken ? 1 : 0) }
+    },
+  },
+  'an alert that somebody gives back': {
+    route: 'alerts.give_back',
+    hears: /^Nobody looks after it now\. It is told again until somebody takes it\.$/,
+    async open(bench, context) {
+      const { page, one, get } = await alertsOf(bench, context, 'told')
+      const { id } = (await one()).now[0]
+      await main(page).getByRole('button', { name: 'I take it' }).click()
+      const button = (): Locator => main(page).getByRole('button', { name: 'Give it back' })
+      await expect(button()).toBeEnabled()
+      await settled(page)
+      return { page, button, shows: () => expect(main(page).getByRole('button', { name: 'I take it' })).toBeVisible(), count: async () => ((await get(`told-alerts/${id}`)).taken === null ? 1 : 0) }
+    },
+  },
   'more of a budget, for today': {
     route: 'budgets.give',
     hears: /^USD\s50\.00 more is there, only for this month\./,
@@ -1746,6 +1992,68 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Withdraw the approval' }), shows: says(page, 'The approval is withdrawn.'), count: async () => ((await get('pages')).pages.some((one: any) => one.page === name.page) ? 0 : 1) }
     },
   },
+  'a memory service that is connected': {
+    route: 'memory.connect_service',
+    hears: /^The service is connected\. The entries are on their way\.$/,
+    async open(bench, context) {
+      const { page, address, card, now } = await memoryPlace(bench, context, { isThere: false })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Connect' }), 'Reason, for the record', 'Try it and connect')
+      await dialog(page).getByLabel('Address').fill(address)
+      await dialog(page).getByLabel('Key', { exact: true }).fill('m0-first')
+      await dialog(page).getByRole('checkbox', { name: /^I agree/ }).check()
+      return { page, ...form, shows: () => expect(card).toContainText('leaves your network and goes to Mem0.'), count: async () => Number((await now()).service !== null) }
+    },
+  },
+  'the key of a memory service': {
+    route: 'memory.give_service_key',
+    hears: /^The key is saved\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context)
+      const before = (await now()).service.keyGivenAt
+      await card.getByRole('button', { name: 'Another key' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Key', { exact: true })
+      await written().fill('m0-again')
+      return { page, written, words: 'm0-again', button: () => dialog(page).getByRole('button', { name: 'Try it and save' }), shows: () => expect(dialog(page)).toHaveCount(0), count: async () => Number((await now()).service.keyGivenAt !== before) }
+    },
+  },
+  'a memory that comes back from a service': {
+    route: 'settings.back',
+    hears: /^Agents read from the database of this Runtime again\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Bring it back' }), 'Reason, for the record', 'Bring it back')
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').first()).toContainText('Used now'), count: async () => Number([undefined, 'leaving'].includes((await now()).service?.state)) }
+    },
+  },
+  'an entry that is written to a memory service again': {
+    route: 'memory.settle_differences',
+    hears: /^1 entry is written there again\.$/,
+    async open(bench, context) {
+      const { page, changed } = await memoryPlace(bench, context, { path: 'memory/service', isChanged: true })
+      await main(page).getByRole('checkbox', { name: 'This one' }).check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Write them there again' }), 'Reason, for the record', 'Write them there again')
+      return { page, ...form, shows: says(page, 'Everything stands there as it stands here.'), count: async () => 1 - (await changed()) }
+    },
+  },
+  'an entry that is deleted here as in a memory service': {
+    route: 'memory.settle_differences',
+    hears: /^1 entry is deleted here too\.$/,
+    async open(bench, context) {
+      const { page, changed } = await memoryPlace(bench, context, { path: 'memory/service', isChanged: true })
+      await main(page).getByRole('checkbox', { name: 'This one' }).check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete them here too' }), 'Reason, for the record', 'Delete them here too')
+      return { page, ...form, shows: says(page, 'Everything stands there as it stands here.'), count: async () => 1 - (await changed()) }
+    },
+  },
+  'a memory service that nobody asks to delete any more': {
+    route: 'memory.give_up_service',
+    hears: /^Nobody asks the service any more\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context, { isLeft: true })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Stop asking' }), 'Reason, for the record', 'Stop asking')
+      return { page, ...form, shows: () => expect(card).toContainText(/nobody asks for (it|them) any more\./), count: async () => Number((await now()).service === null) }
+    },
+  },
   'something found worth keeping that is kept': {
     route: 'memory.answer_proposal',
     hears: /^(Kept\. The agent reads it in later cases|It does not wait any more)\.$/,
@@ -1784,7 +2092,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, entries } = await memory(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
     },
   },
   'a memory that has to stay for a legal case': {
@@ -1819,7 +2127,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, 'annals', `memory/${id}`, ['operator'])
       await settled(page)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete with every agent' }), 'Why?', 'Delete everything about it')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
     },
   },
   'entries that nobody has used for a year, deleted together': {
@@ -1904,7 +2212,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
-      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
     },
   },
   'a changed source that is still right': {

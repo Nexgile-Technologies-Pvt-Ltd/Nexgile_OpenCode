@@ -5,6 +5,8 @@
  * task's thread and work item, or the code the webhook's endpoint answered. Read again every 5 seconds while it is
  * going. Nothing here shows a prompt, a webhook body or a header.
  *
+ * On the new screens (SHL-6) its status, when it was and the way to its automation stand in the page's bar (`AutomationRunBar`).
+ *
  * AUTO-1.3: an agent prompt run also shows its calls that waited for a person (Approve and Reject for the person it
  * runs as and the project's Admins and Owners) and its conversation, which the person it ran as reads here and
  * continues on the Agent page (`AgentRunParts`).
@@ -22,13 +24,15 @@ import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
+import { AutomationRunBar } from './AutomationBar'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -59,6 +63,8 @@ export interface RunDetailViewProps {
   /** AUTO-1.3: an agent prompt run's calls that waited for a person, and its conversation (null for another run). */
   calls?: PendingCallsProps | null
   conversation?: RunConversationProps | null
+  /** The page has its bar (new screens), which says the status and holds the way back. */
+  hasBar?: boolean
 }
 
 function Line({ label, children, field }: { label: string; children: ReactNode; field: string }) {
@@ -70,7 +76,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation, hasBar = false }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -87,15 +93,19 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const waitsToSend = webhookWaits(run, automation.action, serverNow())
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
-      <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">
-        {t('specs.automations.run.back', { name: automation.name })}
-      </ShellLink>
+      {!hasBar && (
+        <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">
+          {t('specs.automations.run.back', { name: automation.name })}
+        </ShellLink>
+      )}
       <PauseBanner pause={orgPause} orgSlug={orgSlug} />
-      <div className="flex flex-wrap items-center gap-2">
-        <RunStatusBadge status={run.status} />
-        {run.test && <TestRunBadge />}
-        <RunReason run={run} />
-      </div>
+      {(!hasBar || run.test || runReasonWords(run) !== null) && (
+        <div className={`flex flex-wrap items-center gap-2 ${hasBar ? 'text-label-sm' : ''}`}>
+          {!hasBar && <RunStatusBadge status={run.status} />}
+          {run.test && <TestRunBadge />}
+          <RunReason run={run} />
+        </div>
+      )}
       <dl className={`${SPECS_PANEL} divide-y divide-border px-4 py-1.5 sm:px-5`} aria-label={t('specs.automations.run.label')}>
         <Line label={t('specs.automations.run.fired')} field="fired">
           {t(fired.key, fired.values)}
@@ -210,6 +220,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   const { t } = useTranslation()
   const { session } = useSession()
   const me = session?.user.id ?? null
+  const isNewLook = useNewScreens()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [work, setWork] = useState<RunWork>(NO_WORK)
   const [chat, setChat] = useState<RunChat>({ status: 'loading' })
@@ -311,7 +322,22 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   const conversation = loaded.status === 'ready' ? agentChatOf(loaded.run, loaded.automation) : null
   const ownerName = loaded.status === 'ready' && conversation ? (conversation.ownerId === loaded.automation.runAs?.userId ? (loaded.automation.runAs?.name ?? null) : null) : null
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="automations"
+      title={title}
+      bar={isNewLook && (
+        <AutomationRunBar
+          org={org}
+          project={project}
+          title={title ?? t('specs.automations.run.label')}
+          run={loaded.status === 'ready' ? loaded.run : null}
+          automation={loaded.status === 'ready' ? loaded.automation : null}
+          now={serverNow()}
+        />
+      )}
+    >
       {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}
       {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
       {loaded.status === 'ready' && (
@@ -324,6 +350,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           orgPause={loaded.orgPause}
           repositories={repositories}
           work={work}
+          hasBar={isNewLook}
           calls={
             loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0
               ? {

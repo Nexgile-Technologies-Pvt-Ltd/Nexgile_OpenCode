@@ -49,7 +49,7 @@ When it could not be made because the object store, the database or a key servic
 | `failed` | Proven: nothing happened. Also when the system takes [no more calls for now](#when-a-system-takes-no-more-calls) | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 
-A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`.
+A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`. Two looks are no answer yet: one that the system turned away because it takes no more calls for now, and one of a [ready connection](ready-connections.md) that says that nobody can tell yet. After the first one the run waits and looks again. After the second one the `check` of the package can prove that it has happened, and never that it has not.
 
 A request that is sent again after a restart, with the same `requestKey`, gets what became of it, also when a stop or another policy came since. It is never told that something was refused which was done.
 

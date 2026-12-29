@@ -138,4 +138,18 @@ describe('what the systems answered', () => {
       handbook: [{ title: 'Returns', text: '# How long\nA lamp can go back within 30 days.\n\n# Broken goods\nWhat is broken can always go back.' }, { title: 'Prices', text: '# Prices\nA lamp costs 24.80.' }],
     } as never)
   })
+  test('of the web are its pages, told apart by their address, also those that a browser has seen', () => {
+    const { model, files } = HELPDESK.package
+    const connections = { ...model.connections!, connections: { ...model.connections!.connections, handbook: { ...model.connections!.connections.handbook!, kind: 'web' as const } } }
+    const page = (address: string, text: string, more: object = {}) => ({ title: 'Opening hours', address, text, ...more })
+    const [hamburg, bremen] = ['https://customs.example.com/hamburg', 'https://customs.example.com/bremen']
+    const one = { ...RULES, output: { value: [page(hamburg, 'From 7:30.', { place: 'Mornings', changed_at: '2026-10-01T08:00:00Z' }), page(bremen, 'From 8:00.'), page('http://10.0.0.7/', 'No page of the internet.')] } }
+    const seen = { ...RULES, key: 'browser', output: { value: { ...page('https://customs.example.com/calculator', 'Write the value.'), controls: [] } } }
+    const made = chatTestOf({ model: { ...model, connections } as never, files }, CHAT_OF, testedTurns([said1([one, seen] as never)]), new Map(), 'x', nothingKept)
+    if (!made.text.ok) throw new Error(made.text.problem)
+    expect(read(made.text.text).start).toEqual({ handbook: [
+      { address: hamburg, title: 'Opening hours', text: '# Mornings\nFrom 7:30.', changed_at: '2026-10-01T08:00:00Z' },
+      { address: bremen, title: 'Opening hours', text: 'From 8:00.' }, { address: 'https://customs.example.com/calculator', title: 'Opening hours', text: 'Write the value.' },
+    ] } as never)
+  })
 })

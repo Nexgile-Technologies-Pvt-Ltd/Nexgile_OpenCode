@@ -13,6 +13,7 @@
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts rules      the rules of the whole organisation: which version holds, and one from a signed file (rules-command.ts)
  *     bun run src/main.ts test       runs the tests of a package, with settings and a database for nothing else (test-command.ts). "nexgile-agents test" starts it
+ *     bun run src/main.ts improve    writes and tries a change of an agent beside a Runtime with real work, which starts it (improve-command.ts)
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
  *     bun run src/main.ts check-map  checks the business map of a package in a folder against its databases, its systems and past cases (check-map.ts). It needs no settings either
@@ -27,6 +28,7 @@
 import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
 import { draftMap } from './draft-map.ts'
+import { IMPROVE_USAGE, improveCommand, readImproveCommand } from './improve-command.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { OFFICE_USAGE, officeCommand, readOfficeCommand } from './office-command.ts'
@@ -49,7 +51,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, boxes, office, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -123,6 +125,10 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
     return simulateCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+  }),
+  improve: withArguments(IMPROVE_USAGE, readImproveCommand, (command, settings, output, env) => {
+    const stopped = untilStopped(true)
+    return improveCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
   }),
 }
 

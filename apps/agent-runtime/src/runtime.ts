@@ -1,6 +1,7 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
+import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
@@ -24,6 +25,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -34,7 +36,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -49,10 +51,12 @@ import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
+import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
 import type { Programs } from './programs-part.ts'
+import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -89,6 +93,9 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** Where it is kept: in this database, or in a service of another company (MEM-3). */
+  readonly memoryServices: MemoryServicesInProgram
+  readonly memoryServicePages: MemoryServicePages
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */
@@ -99,6 +106,8 @@ export interface Runtime {
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
   readonly calculations: Pick<StoredCalculations, 'again'>
+  /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
+  readonly hasBrowser?: boolean
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */
@@ -144,6 +153,8 @@ export interface Runtime {
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
   readonly starts: Starts
+  /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
+  readonly schedules: ScheduleDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */
@@ -180,6 +191,9 @@ export interface Runtime {
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */
   readonly savedChannels: SavedChannels
+  /** What tells people that something is wrong (OBS-4), and where an administrator sets it up. */
+  readonly alerts: AlertDesk
+  readonly savedAlerts: SavedAlerts
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
@@ -189,6 +203,8 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** The websites that they read again by themselves. */
+  readonly sourcesOfBases: KnowledgeSources
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

@@ -123,10 +123,11 @@ export async function changeExample(env: ReleaseEnv, tx: OrgTx, actor: RulesActo
   return exampleJson((await db.findExample(tx, id))!, example)
 }
 
-/** A second press finds nothing, and that is fine. */
+/** One that is not there, or is another organisation's, is not found: as everywhere. A page takes that for deleted. */
 export async function deleteExample(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, id: string): Promise<void> {
   await lockRules(tx)
-  if (await db.deleteExample(tx, id)) await recordChange(env, tx, actor, { added: 0, changed: 0, deleted: 1, of: await db.countExamples(tx), beginning: null })
+  if (!(await db.deleteExample(tx, id))) throw gone()
+  await recordChange(env, tx, actor, { added: 0, changed: 0, deleted: 1, of: await db.countExamples(tx), beginning: null })
 }
 
 /**

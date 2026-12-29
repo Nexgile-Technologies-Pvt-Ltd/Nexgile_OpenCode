@@ -53,10 +53,13 @@ const reason = (ctx: RenderContext): Msg => ({
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
 const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
 
-/** `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>`, or the workspace page without a project. */
-export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null): string {
+/**
+ * `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`: the project's chat with the thread open beside
+ * it. The workspace page without a project.
+ */
+export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
-  return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}` : page
+  return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
 
 /**
@@ -94,7 +97,7 @@ const thread =
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.${type}.body` }],
-      action: { label: { key: `${P}.thread.action` }, href: threadPath(ctx, data.workspaceId, data.projectSlug) },
+      action: { label: { key: `${P}.thread.action` }, href: threadPath(ctx, data.workspaceId, data.projectSlug, data.threadId) },
       reason: reason(ctx),
     }
   }
@@ -730,6 +733,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
+  'studio.trial.ends': trialEndsEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1528,6 +1532,19 @@ function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrat
     heading: subject,
     paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
     action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** HST-1: the last day of the trial, what happens then, and what stays. */
+function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(data.endsAt) }
+  const subject: Msg = { key: `${P}.studio.trial.ends.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.trial.ends.body`, params }, { key: `${P}.studio.trial.ends.keep` }],
+    action: { label: { key: `${P}.studio.trial.ends.action` }, href: `${orgPath(ctx)}/studio/runtimes/trial` },
     reason: reason(ctx),
   }
 }

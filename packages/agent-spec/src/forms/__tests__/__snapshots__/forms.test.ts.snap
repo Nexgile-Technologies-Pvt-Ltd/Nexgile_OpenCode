@@ -65,6 +65,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "actions call.answer": [
     "json",
     "xml",
+    "file",
   ],
   "actions input.field": [
     "string",
@@ -137,6 +138,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents output.properties.lines.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.pages.items": [
     "string",
     "integer",
     "boolean",
@@ -249,6 +257,8 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "question",
     "search",
     "facts",
+    "page",
+    "browse",
     "function",
     "action",
   ],
@@ -257,6 +267,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "xml",
     "text",
     "csv",
+    "file",
   ],
   "reads call.answer.columns": [
     "map",
@@ -271,6 +282,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "list",
   ],
   "reads input.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads input.properties.steps.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads input.properties.steps.items.field": [
     "string",
     "integer",
     "boolean",
@@ -340,6 +365,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "reads output.properties.controls.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.controls.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "reads output.properties.facts.items": [
     "string",
     "integer",
@@ -348,6 +387,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.files.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.files.items.field": [
     "string",
     "integer",
     "boolean",
@@ -376,6 +422,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.pages.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.pictures.items": [
     "string",
     "integer",
     "boolean",

@@ -1,7 +1,7 @@
 /**
  * `areas/<area>/memory`: what agents remember from one case for the next one. `memory/<id>`: what one of them remembers about one subject (docs/agents/memory.md).
  * `memory/waiting`: what was found worth keeping in cases and waits for a yes. `memory/me`: what is kept about whoever looks at it. `memory/unused`: what
- * nobody has used for a year.
+ * nobody has used for a year. `memory/service`: what somebody has changed in the memory service of another company, and not here.
  * `memory/values` and `memory/values/<id>`: what workflows keep from one run for the next one (docs/agents/kept-values.md).
  */
 import { KeptList } from '../kept/pages/KeptList.tsx'
@@ -10,6 +10,7 @@ import { MemoryTabs } from '../kept/pages/MemoryTabs.tsx'
 import { MemoryList } from '../memory/pages/MemoryList.tsx'
 import { MemoryPage } from '../memory/pages/MemoryPage.tsx'
 import { MyMemory } from '../memory/pages/MyMemory.tsx'
+import { ServiceDifferences } from '../memory/pages/ServiceDifferences.tsx'
 import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
 import { WaitingPage } from '../memory/pages/WaitingPage.tsx'
 import { areaPath } from '../state/address.ts'
@@ -23,6 +24,7 @@ export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   if (id === undefined) return <MemoryList area={area} me={me} />
   if (hasParts && id === 'waiting') return <WaitingPage area={area} />
   if (hasParts && id === 'unused') return <UnusedPage area={area} />
+  if (hasParts && id === 'service') return <ServiceDifferences area={area} />
   if (id !== 'values' || !hasParts) return <MemoryPage key={id} area={area} id={id} />
   return kept === undefined ? <KeptList area={area} /> : <KeptPage key={kept} area={area} id={kept} />
 }

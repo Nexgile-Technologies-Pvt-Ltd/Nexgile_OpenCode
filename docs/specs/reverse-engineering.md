@@ -222,7 +222,9 @@ document or approves anything.
   named as what depends on it. Without a graph (the repository is too large for one, or the switch is off) the agent
   searches for the table's name and the design says so. You can ask the same question on the
   [Uses page](code-uses.md).
-- **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
+- **One design document per feature**: a system design document, titled "<feature> design", that becomes the
+  [design of the feature](features.md#how-a-feature-works-inside) (the agent proposes it with the scope Module; the
+  platform gives it the scope Feature when both are there, whichever is created first), names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
   [design-documents.md](design-documents.md)), written as plain text: a reference in backticks or a code block is not

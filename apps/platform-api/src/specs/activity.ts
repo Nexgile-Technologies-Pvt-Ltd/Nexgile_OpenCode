@@ -27,6 +27,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { VERBS_FOR_GUESTS } from './activity-for-guests.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
 
@@ -210,6 +211,7 @@ const CONTEXT_VERBS = ['specs.work_item.context_linked', 'specs.work_item.contex
 /**
  * The project's activity, newest first (by id, the order the rows were written). The id is read as text, so the
  * order names the column (`a.id`): a bare `order by id` would sort the text alias (99 before 100).
+ * A guest reads what happened in the places that are theirs, and what they did (`activity-for-guests.ts`).
  */
 export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ShownActivity[]; nextCursor: string | null }> {
   const before = decodeActivityCursor(page.cursor)
@@ -223,6 +225,8 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
              order by g.created_at desc limit 1) as "guestDomain"
     from spec_activity a left join users u on u.id = a.actor_user_id
     where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and (${before}::bigint is null or a.id < ${before}::bigint)
+      and ((select public.no_guest()) or a.verb = any(${`{${VERBS_FOR_GUESTS.join(',')}}`}::text[])
+        or a.actor_user_id = coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid)
     order by a.id desc
     limit ${page.limit + 1}`
   const more = rows.length > page.limit

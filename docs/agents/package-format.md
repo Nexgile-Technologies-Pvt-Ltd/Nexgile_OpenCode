@@ -281,6 +281,11 @@ timeout: 5m
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
 | `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
 | `chat.time_zone` | yes | text | What "today" is in a conversation, such as "Europe/Berlin". |
@@ -674,6 +679,11 @@ For `classify`, `rank`, `improve`:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `agent` | yes | text | A file in agents/. |
+| `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 
 **`kind: read`**
 
@@ -1493,9 +1503,13 @@ the system shows now, and compares.
 | `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
 | `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
 | `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
-| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written. |
+| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
 
 <!-- end -->
+
+When the answer was lost and the check shows that it has happened, later steps get what the read shows: the fields with the names that the `output` of
+the action has. A read that gives a list counts when exactly one entry is in it. With two or more, nobody can say which one it is, and a step that
+needs the number of the new record fails. So let the read look for this one record.
 
 ### Calls
 
@@ -1511,6 +1525,7 @@ the system shows now, and compares.
 | `path` | yes | text | The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}". |
 | `query` |  | by name: text | What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there. |
 | `headers` |  | by name: text | Headers with a fixed value. |
+| `as` |  | `multipart`, `file` | How "body" is sent when it holds a file. "multipart": a form with a part for each field, as a page sends it; there { file: "${input.letter}" } is a file. "file": the bytes of the one file that "body" names, and nothing else. Without it, the "Content-Type" says it. |
 | `body` |  | any value | What is sent. Without this field, each input that is not in the path is sent as a JSON object. |
 | `xml` |  | text | What is sent as XML, in place of "body": one element. A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". Without a value, the element is left out. The answer is XML too, unless "answer" says something else. |
 | `soap` |  | fields | What is sent with SOAP, in place of "body". The answer is what stands inside of "Body" there, and an error of SOAP is an error of the call. |
@@ -1522,6 +1537,8 @@ the system shows now, and compares.
 | `answer.kind` | yes | `json` | JSON. This is so without "answer" too, unless the call sends XML. |
 | `answer.kind` | yes | `xml` | XML. The names of the elements are the fields of the output, an attribute has "_" in front of its name. |
 | `answer.namespaces` |  | by name: text | Only for elements of the same name in two namespaces: a short name for a namespace. { bank: "http://bank.example/2024" } makes the field "bank_Id" of an "Id" there. Without it, the namespace of an element says nothing. |
+| `answer.kind` | yes | `file` | A file, such as a PDF. The output is this file: a text with "format: file", or an object with it in the field "file". That can have the fields "name", "type", "size" and "sha256" too. |
+| `answer.name` |  | text | What the file is called when the system does not say it: "contract-${input.contractId}.pdf". Without it, the end of the address. |
 | `is_error` |  | text | True when an answer with a good code is an error all the same: "${output.error} != ''". |
 
 <!-- end -->
@@ -1743,10 +1760,11 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
+| `connections.<name>.sites` |  | list: text | For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |

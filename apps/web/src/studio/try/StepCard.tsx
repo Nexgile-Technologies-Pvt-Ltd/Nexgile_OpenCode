@@ -29,6 +29,7 @@ import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOf
 import type { SaidToTry } from './try-store'
 import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
+import { asksTables, TableOfTool, tableIn } from './TableOfTool'
 import { lineOf, memoryWhy, modelWords, proposedWhy, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
@@ -115,7 +116,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
   const fields = fieldsOfStep(model, name)
   const isOne = step.kind === 'read' || step.kind === 'action'
   // Of a step that is one read or one action, the step itself says what went in and came out
-  const tools = step.tools.filter((tool) => !isOne || tool.problem !== null || tool.state === 'asked')
+  const tools = step.tools.filter((tool) => !isOne || tool.problem !== null || tool.state === 'asked' || asksTables(model, tool))
   const [open, over] = [step.asks.filter(({ state }) => state === 'open'), step.asks.filter(({ state }) => state !== 'open')]
   // an approval says what the action would get
   const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
@@ -168,9 +169,11 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
   )
 }
 
-export function Tool({ tool, model, files, pin, look = BOX }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin?: ReactNode; look?: Look }) {
+/** `hasTable`: the page shows the lines of this read above. */
+export function Tool({ tool, model, files, pin, look = BOX, hasTable = false }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin?: ReactNode; look?: Look; hasTable?: boolean }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
+  const table = tableIn(model, tool)
   const Icon = iconOf(tool.kind)
   const isBad = tool.state === 'refused' || tool.state === 'failed' || tool.state === 'unknown'
   return (
@@ -187,7 +190,8 @@ export function Tool({ tool, model, files, pin, look = BOX }: { tool: TryTool; m
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
           <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" files={files} />
-          <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" files={files} />
+          {table && !hasTable && <TableOfTool tool={tool} answer={table} model={model} />}
+          {!table && <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" files={files} />}
           {pin}
         </div>
       </details>

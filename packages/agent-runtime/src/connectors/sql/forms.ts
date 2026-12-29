@@ -30,7 +30,7 @@ export function databaseForms(): DatabaseForm[] {
       system: name,
       title,
       port: portOf({} as never),
-      signIn: (signIn?.enum ?? [usualWay(name)]).map((way) => ({ way, secret: partsOfKind('sql', { sign_in: way }), fields: all.flatMap((field) => { const needs = ofWays[way]?.[field.name]; return needs === undefined ? [] : [{ ...field, isRequired: needs }] }) })),
+      signIn: (signIn?.enum ?? [usualWay(name)]).map((way) => ({ way, secret: partsOfKind('sql', { system: name, sign_in: way }), fields: all.flatMap((field) => { const needs = ofWays[way]?.[field.name]; return needs === undefined ? [] : [{ ...field, isRequired: needs }] }) })),
       fields: all.filter((field) => !ofOneWay.includes(field.name)),
     }
   })

@@ -428,7 +428,7 @@ export function changesOf(b: MapBox): DesignMapBox['changes'] {
 const topOf = (box: MapBox): string => box.parent ?? box.id
 
 /** One level of the map with what is known of its boxes; null when there is no such part. */
-export function levelOf(map: SystemMap, level: string, known: KnownOfMap = knownOf(map)): DesignMap | null {
+export function levelOf(map: SystemMap, level: string, known: KnownOfMap = knownOf(map)): Omit<DesignMap, 'waiting'> | null {
   const { input } = map
   const byId = new Map(map.boxes.map((b) => [b.id, b]))
   const part = level === 'system' ? null : byId.get(level)

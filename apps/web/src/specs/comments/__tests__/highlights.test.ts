@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { ySyncPlugin } from '@tiptap/y-tiptap'
+import { ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { applyUpdate, encodeStateAsUpdate, XmlElement, XmlText, type XmlFragment } from 'yjs'
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
@@ -136,6 +136,22 @@ describe('which threads are highlighted, and where', () => {
     expect(commentHighlightsKey.getState(view.state)).toBeUndefined()
   })
 
+  test('what somebody else writes comes as a whole block in the place of the one before: the highlight stays at its words', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    write(ydoc, 'five failed', 'the first ')
+    const now = yjsAdapter.read(ydoc, KIND)
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, now.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    const { placed, decorations } = commentHighlightsKey.getState(view.state)!
+    expect(view.state.doc.textContent).toContain('After the first five failed')
+    expect(textAt(view.state, placed.get(lock.id)!)).toBe('lock the account')
+    expect(decorations.find().filter((one) => one.from < one.to).map((one) => textAt(view.state, one))).toEqual(['lock the account'])
+  })
+
   test('when the mode changes the whole text is drawn anew before the highlights watch it again: they find their places', async () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account')
@@ -144,9 +160,10 @@ describe('which threads are highlighted, and where', () => {
     const { editor, view, plugins } = fakeEditor(state)
     installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
     // what ProseMirror does when a plugin is registered: the views are made again, the shared document's first, which
-    // replaces the text with the same text
+    // replaces the text with the same text: nothing moves
+    const before = commentHighlightsKey.getState(view.state)!.placed
     view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, view.state.doc.content))
-    expect(commentHighlightsKey.getState(view.state)!.placed.size).toBe(0)
+    expect(commentHighlightsKey.getState(view.state)!.placed).toEqual(before)
     const highlights = plugins().find((p) => p.spec.key === commentHighlightsKey)!
     const drawn = highlights.spec.view!(view as never)
     await Promise.resolve()
@@ -248,6 +265,50 @@ describe('RVW-4: a change whose words are others by now', () => {
     expect([told, [...store.outdated()]]).toEqual([1, [lock.id]])
     store.setPlaced(new Map())
     expect([told, store.outdated().size]).toEqual([2, 0])
+  })
+})
+
+describe('somebody types in a text with comments', () => {
+  test('a list of them is told once the places stand still, what stands beside a line at each key', async () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view, plugins } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const drawn = plugins()
+      .find((p) => p.spec.key === commentHighlightsKey)!
+      .spec.view!(view as never)
+    const told = { list: 0, line: 0 }
+    const off = [store.subscribe(() => told.list++), store.subscribePlaces(() => told.line++)]
+    const version = store.version()
+    const { from } = store.placed().get(lock.id)!
+    const put = (tr: typeof view.state.tr) => {
+      const before = view.state
+      view.dispatch(tr)
+      drawn.update!(view as never, before)
+    }
+    for (let i = 1; i <= 5; i++) {
+      put(view.state.tr.insertText('x', 1))
+      expect(store.placed().get(lock.id)!.from).toBe(from + i)
+      expect([told.list, told.line]).toEqual([0, i])
+    }
+    // below the last comment nothing moves
+    put(view.state.tr.insertText('x', view.state.doc.content.size - 1))
+    expect([told.list, told.line, store.version()]).toEqual([0, 5, version])
+    // what is read again says that they stand still: once, also where they are the same
+    const all = commentHighlightsKey.getState(view.state)!
+    store.setPlaced(all.placed, all.outdated, false)
+    store.setPlaced(new Map(all.placed), all.outdated, false)
+    expect([told.list, told.line, store.version()]).toEqual([1, 6, version + 1])
+    // the words of a comment go: the list hears of it at once
+    const { from: start, to } = store.placed().get(lock.id)!
+    put(view.state.tr.delete(start, to))
+    expect([told.list, store.placed().size]).toEqual([2, 0])
+    for (const stop of off) stop()
+    put(view.state.tr.insertText('x', 1))
+    expect([told.list, told.line]).toEqual([2, 7])
+    drawn.destroy!()
   })
 })
 

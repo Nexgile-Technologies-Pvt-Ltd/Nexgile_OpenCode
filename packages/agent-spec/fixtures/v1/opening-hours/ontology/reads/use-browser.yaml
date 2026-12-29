@@ -1,0 +1,43 @@
+id: use-browser
+title: Open a page in a browser
+connection: the-web
+# each call begins with a new browser, so the agent says all steps from the beginning
+call: { browse: "${input.address}", steps: "${input.steps}" }
+input:
+  type: object
+  properties:
+    address: { type: string, title: Address with which it begins, format: uri }
+    steps:
+      type: array
+      title: What it does there
+      maxItems: 20
+      items:
+        type: object
+        properties:
+          do: { type: string, title: What it does, enum: [open, click, fill, choose, enter] }
+          on: { type: string, title: The button or the field, maxLength: 300 }
+          with: { type: string, title: The text or the entry, maxLength: 2000 }
+        required: [do]
+  required: [address]
+output:
+  type: object
+  properties:
+    title: { type: string }
+    address: { type: string, format: uri }
+    text: { type: string }
+    controls:
+      type: array
+      items:
+        type: object
+        properties:
+          kind: { type: string }
+          name: { type: string }
+          value: { type: string }
+        required: [kind, name]
+    stopped: { type: string }
+    pictures: { type: array, items: { type: string, format: file } }
+  required: [title, address, text, controls]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:logistics-lead
+valid: { from: 2027-01-01, until: null }

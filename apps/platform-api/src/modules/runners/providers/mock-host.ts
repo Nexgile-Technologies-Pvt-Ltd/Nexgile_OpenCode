@@ -10,7 +10,7 @@
  * - `lateDeletes` keeps deleted objects listed for that many more reads (a host that deletes asynchronously).
  *
  * `requests` records every call with its payload (JSON copies), so a test can search everything the adapter sent.
- * A running sandbox answers `GET /health` on its own 127.0.0.1 port, which `healthAddress` names.
+ * A running sandbox answers `GET /health` on its own 127.0.0.1 port, which `healthAddress` names; with `program`, something else runs in it.
  * Volumes hold files (`writeFile`, `readFile`), so the provider and snapshot contract suites check real bytes.
  */
 import type { HostCall, HostSandbox, HostSandboxRequest, HostSecretFiles, HostSnapshot, HostVolume, RunnerHost } from './runner-host.ts'
@@ -45,12 +45,18 @@ interface MockSandbox {
   startedAt?: string
   exitCode?: number
   reason?: string
-  server?: ReturnType<typeof Bun.serve>
+  server?: MockProgram
   startTimer?: ReturnType<typeof setTimeout>
 }
 
 interface MockSnapshot extends HostSnapshot {
   files: Map<string, Uint8Array>
+}
+
+/** What runs in a sandbox. Its port is that of `healthAddress`. */
+export interface MockProgram {
+  port?: number
+  stop(closeActiveConnections?: boolean): unknown
 }
 
 export interface MockRunnerHostOptions {
@@ -61,6 +67,8 @@ export interface MockRunnerHostOptions {
   maxVolumes?: number
   /** Reads that still list an object after its deletion was accepted (default 0). */
   lateDeletes?: number
+  /** Starts what runs in a sandbox, with the secret files that it reads. */
+  program?(request: HostSandboxRequest, secrets: Record<string, string>): MockProgram
 }
 
 export class MockRunnerHost implements RunnerHost {
@@ -183,7 +191,7 @@ export class MockRunnerHost implements RunnerHost {
     s.reason = undefined
     s.startTimer = setTimeout(() => {
       if (s.phase !== 'starting') return
-      s.server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (req) => (new URL(req.url).pathname === '/health' ? new Response('ok') : new Response('not found', { status: 404 })) })
+      s.server = this.o.program?.(s.request, Object.assign({}, ...s.request.secrets.names.map((one) => this.secrets.get(one)?.files))) ?? Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: (req) => (new URL(req.url).pathname === '/health' ? new Response('ok') : new Response('not found', { status: 404 })) })
       s.phase = 'running'
       s.startedAt = new Date().toISOString()
     }, this.startDelayMs)

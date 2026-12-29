@@ -584,6 +584,29 @@ test('with words alone the page says why a lower score can stand higher', async 
   await expect(main(page)).toContainText(why)
 })
 
+test('a name without a space, letters from right to left and marks of a page: shown as they were typed, and nothing goes over the edge of a small phone', async ({ page, context, bench }) => {
+  const title = `<b>Übergrößen</b> 🚲 שלום ${'Donaudampfschifffahrtsgesellschaft'.repeat(5)}`.slice(0, 200)
+  const question = `<img src=x> 🚲 مرحبا ${'Rechtsschutzversicherungsgesellschaften'.repeat(8)} kostet?`
+  const { at, send, search } = await testOf(bench, context, page, { title, changes: [[{ key: `rules/${'x'.repeat(150)}`, title, text: `# ${title}\n\n<script>x</script> ${'ü'.repeat(300)} kostet 5 €` }]] })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await send('POST', '/questions', { question, right: [{ document: `rules/${'x'.repeat(150)}` }] })
+  await send('POST', '/measurements')
+  const fits = async (): Promise<void> => {
+    await expect(main(page)).toContainText(title)
+    await expect(main(page).locator('b, img, script')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  await search('kostet')
+  await expect(part(page, 1)).toContainText(title)
+  await fits()
+  for (const place of ['/test/questions', '/test/1']) {
+    await page.goto(at + place)
+    await expect(main(page)).toContainText(question)
+    await settled(page)
+    await fits()
+  }
+})
+
 test('with the keyboard alone: a question, what is right, and the measurement', async ({ page, context, bench }) => {
   await testOf(bench, context, page)
   const onto = async (field: Locator): Promise<void> => {

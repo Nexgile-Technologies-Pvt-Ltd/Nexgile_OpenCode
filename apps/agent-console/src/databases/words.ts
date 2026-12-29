@@ -51,6 +51,19 @@ const EVERYWHERE: Required<OfSystem> = {
   },
 }
 const OF_SYSTEMS: Readonly<Record<string, OfSystem>> = {
+  sqlserver: {
+    fields: {
+      client_id: words('connect.field.client_id', 'database.field.identity.hint'),
+      sign_in_url: words('database.field.sign_in_url', 'database.field.sign_in_url.hint'),
+      service_name: words('database.field.service_name', 'database.field.service_name.hint'),
+    },
+    ways: {
+      machine: words('database.way.entra', 'database.way.entra.more'),
+      oauth: words('database.way.entra.secret', 'database.way.entra.secret.more'),
+      certificate: words('database.way.entra.certificate', 'database.way.entra.certificate.more'),
+      kerberos: words('database.way.kerberos', 'database.way.kerberos.more'),
+    },
+  },
   oracle: { fields: { database: words('database.field.service', 'database.field.service.hint') } },
   snowflake: {
     fields: {
@@ -101,7 +114,11 @@ export const databasePart = (system: string, name: string): Words | null => inSy
 
 /** The limits of one question. They stand together in one place of the form, each with its unit behind it. */
 export const LIMITS: Readonly<Record<string, TextKey>> = { most_seconds: 'database.limit.seconds.unit', most_megabytes: 'database.limit.megabytes.unit', most_rows: 'database.limit.rows.unit' }
-/** Those that nobody has tried with a real account yet. The page says so. */
-export const TRIED_WITH_MADE_UP: readonly string[] = ['snowflake', 'databricks', 'bigquery', 'redshift']
+/** What nobody has tried with a real account yet: all ways of a system, or some of them. The page says so. */
+const TRIED_WITH_MADE_UP: Readonly<Record<string, 'every way' | readonly string[]>> = { sqlserver: ['machine', 'oauth', 'certificate', 'kerberos'], snowflake: 'every way', databricks: 'every way', bigquery: 'every way', redshift: 'every way' }
+export function isTriedWithMadeUp(system: string, way: string): 'system' | 'way' | null {
+  const ways = Object.hasOwn(TRIED_WITH_MADE_UP, system) ? TRIED_WITH_MADE_UP[system]! : []
+  return ways === 'every way' ? 'system' : ways.includes(way) ? 'way' : null
+}
 /** What nobody has to fill in and most people want: it stands beside the needed fields. The others are behind "More". */
 export const USUALLY_ASKED: Readonly<Record<string, readonly string[]>> = { snowflake: ['role'], databricks: ['schema'], bigquery: ['dataset'], redshift: ['schema'] }

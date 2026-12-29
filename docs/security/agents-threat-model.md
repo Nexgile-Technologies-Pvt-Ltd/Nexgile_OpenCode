@@ -452,6 +452,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The vendor gets the texts that an area sends there, with everything in them that the area does not hide. What its filter misses, nobody here can see. Pictures are not sent.
 - **Owner:** GTW-1, SHP-3
 
+#### S9. What agents remember goes to a memory service that should not have it, or somebody changes it there
+
+- **Who:** A4, A1, A6
+- **Holds it back:** The memory of an area is in its own database. Only an administrator brings it to a service of another company, with a reason and a yes to exactly that, and an area can ask for a second person; no settings file can say that yes. What our own checks hide does not go there, not even in part. Each area has a name of its own there that nobody can guess, and its own database says which entries belong to an agent: what somebody else writes into the service is never given to one. An entry that somebody changed there does not count, and one that they deleted is given to nobody, until an administrator has looked. The address is sealed with the key of the Runtime, so whoever writes into the database alone cannot lead the key or the texts elsewhere. "Forgotten" is said only when the service was asked again and shows nothing.
+- **Tested by:** [service](../../packages/agent-runtime/src/agent-memory/service/__tests__/service.integration.ts) "what the rules hide by now does not leave, agents still read it here, and it goes when it was there"; [service](../../packages/agent-runtime/src/agent-memory/service/__tests__/service.integration.ts) "what somebody else writes in our space is no memory of an agent"; [service](../../packages/agent-runtime/src/agent-memory/service/__tests__/service.integration.ts) "whoever can only write into the database leads the key and the texts nowhere else"; [service](../../packages/agent-runtime/src/agent-memory/service/__tests__/service.integration.ts) "one that keeps what it was told to delete is asked again and again, and the operators hear of it"; [service](../../packages/agent-runtime/src/agent-memory/service/__tests__/service.integration.ts) "two areas stand in two spaces, and nobody finds what is of the other one"; [program](../../apps/agent-runtime/src/__tests__/memory-services.integration.ts) "where the settings file asks for two, another administrator agrees first, and then somebody gives the key"
+- **Left:** The company behind the service can read what is there, and keep a copy that it does not show. Nobody here can see that.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

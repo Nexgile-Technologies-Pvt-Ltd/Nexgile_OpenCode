@@ -4,6 +4,7 @@ import {
   beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, withinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
+import { runRoundNote } from '../run-steps-prompt.ts'
 import type { TryOut } from '../try-out.ts'
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 10, 0, seconds)).toISOString()
@@ -126,6 +127,20 @@ describe('time and cost', () => {
     beginRunStep(r, 'tests', at(5))
     expect(states(r)).toMatchObject({ plan: 'stopped', tests: 'running' })
     expect(r.steps.filter(s => s.state === 'running')).toHaveLength(1)
+  })
+
+  test('a step that is begun again while a later one is at work: the later one waits for its turn, and keeps the time it took', () => {
+    const r = first()
+    for (const [i, step] of (['plan', 'build', 'tests'] as const).entries()) endRunStep(r, step, { state: 'done' }, at(i))
+    beginRunStep(r, 'pull_request', at(10))
+    beginRunStep(r, 'tests', at(20))
+    expect(states(r)).toMatchObject({ tests: 'running', pull_request: 'waits' })
+    expect(runStepOf(r, 'pull_request')).toMatchObject({ ms: 10_000 })
+    expect(runStepOf(r, 'pull_request')!.endedAt).toBeUndefined()
+    endRunStep(r, 'tests', { state: 'done' }, at(30))
+    beginRunStep(r, 'pull_request', at(30))
+    endRunStep(r, 'pull_request', { state: 'done' }, at(35))
+    expect(runStepOf(r, 'pull_request')).toMatchObject({ state: 'done', ms: 15_000 })
   })
 
   test('what is spent goes to the step at work, else to the one that ended last; together it is what the thread spent', () => {
@@ -286,5 +301,19 @@ describe('what the platform is told', () => {
     expect(size(without)).toBeLessThanOrEqual(8_192)
     expect(without.steps).toEqual(base.steps)
     expect(without.plan).toBeTruthy()
+  })
+})
+
+describe('the note of a later round', () => {
+  const note = (more: Partial<Parameters<typeof runRoundNote>[0]> = {}) => runRoundNote({ round: 2, askedBy: 'Olivia Owner', opensPullRequest: true, hasPullRequest: true, ...more })
+  test('the description of the pull request has to stay true, where the agent can change it', () => {
+    expect(note({ editsPullRequest: true })).toMatch(/push to the same branch.*it has to say what the pull request changes now.*gh pr edit --body-file -.*which the app writes/)
+    // On another host the app opened it, and there is no `gh`
+    expect(note()).toContain('push to the same branch')
+    for (const without of [note(), note({ hasPullRequest: false }), note({ opensPullRequest: false, hasPullRequest: false })]) expect(without).not.toContain('gh pr')
+  })
+  test('the push is written out, because one without the branch waits for a person', () => {
+    expect(note({ branch: 'nexgile/shop-1' })).toContain('git push origin nexgile/shop-1')
+    expect(note()).not.toContain('git push origin')
   })
 })

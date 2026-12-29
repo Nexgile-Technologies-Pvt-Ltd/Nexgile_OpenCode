@@ -269,6 +269,33 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       notUsed: personal(z.array(z.strictObject({ title: words, address: words, version: name, changedAt: time.nullable(), why: z.enum(LEFT_OUT) })).max(1_000)),
     }),
   },
+  'sentences.checked': {
+    1: z.strictObject({
+      type: z.literal('sentences.checked'),
+      v: v1,
+      step: name,
+      answer: count,
+      claims: count,
+      held: count,
+      percent: count,
+      least: decimal,
+      below: z.enum(['person', 'say_so', 'try_again']),
+      became: z.enum(['enough', 'said', 'again', 'asks', 'let_go', 'taken_out', 'stopped']),
+      person: name.nullable(),
+      without: name.nullable(),
+      output: personal(
+        z.strictObject({
+          texts: z.array(z.strictObject({ field: name, text: z.string() })),
+          sentences: z.array(z.strictObject({ field: name, start: count, end: count, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(words), by: z.array(count), says: words.optional() })),
+          passages: z.array(z.strictObject({ source: count, place: words, quote: words, mark: name })),
+          sources: z.array(z.strictObject({
+            kind: z.enum(['input', 'file', 'person', 'earlier', 'read', 'action', 'rule', 'calculation', 'memory', 'know_how', 'package']), title: words, tool: name.nullable(), receipt: name.nullable(),
+            document: z.strictObject({ page: name, version: name, address: words }).optional(), number: count.optional(),
+          })),
+        }),
+      ),
+    }),
+  },
   'code.asked': {
     1: z.strictObject({
       type: z.literal('code.asked'),
@@ -308,6 +335,13 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       v: z.literal(2),
       ...modelCalled,
       passedOver: z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10),
+    }),
+    3: z.strictObject({ type: z.literal('model.called'), v: z.literal(3), ...modelCalled, level: z.enum(['easy', 'hard', 'decides']), normalUsd: decimal.nullable() }),
+  },
+  'model.level': {
+    1: z.strictObject({
+      type: z.literal('model.level'), v: v1, step: name, role: name,
+      level: z.enum(['easy', 'normal', 'hard']), by: z.enum(['rule', 'model', 'moved', 'again']), why: name, sure: decimal.nullable(), lostUsd: decimal.nullable(),
     }),
   },
   'action.asked': {
@@ -778,7 +812,7 @@ export function newerEvent({ type, v, ...fields }: JsonObject, personal: JsonObj
 export const asWritten = (event: RunEvent | NewerEvent): JsonObject =>
   event.type === 'newer' ? joined({ ...event.wrote, ...event.fields }, event.personal ?? {}) : (event as unknown as JsonObject)
 
-const EMPTY: readonly Json[] = [null, '', [], {}]
+const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }]
 
 /** Each personal field with its emptiest value. One that may be missing is left out. */
 function emptyPersonal(type: string, v: number): JsonObject {

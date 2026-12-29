@@ -347,8 +347,8 @@
 /* Whoever fills in what the agent has to do sees the whole form with its button */
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
-/* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
-.frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
+/* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
+.frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
 .frame-agent-job {
   position: relative;

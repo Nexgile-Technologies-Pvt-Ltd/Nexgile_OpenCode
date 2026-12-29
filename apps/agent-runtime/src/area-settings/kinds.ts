@@ -11,21 +11,25 @@ import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
+import { modelUsers } from './model-users.ts'
+import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -58,6 +62,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
     })
 
   return {
+    alerts: alertsKind({ areas, development, network }, clock),
     // nobody has to ask for more or less: a budget gives no right, and whoever changes one says why
     budgets: keyedKind<Budget>({
       key: BUDGET_ID,
@@ -107,6 +112,25 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
+    improvesIn: oneKind<string | false>({
+      // in development every area is one for tests, those with work of their own too
+      isThere: (id) => (byId.get(id)?.features.includes('quality') ?? false) && (Boolean(development) || !byId.get(id)?.forTests),
+      console: { how: 'free' },
+      looser: (from, to) => (to !== false && to !== from ? [{ path: [], message: `lets a change be tried in the area "${to}" with what went wrong here` }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('improvesIn'),
+      isInFile: isInFile('improvesIn'),
+      read(id, value) {
+        const reading = readValue(AREA_VALUES.improvesIn, value)
+        const wrong = reading.ok ? problemOfImproving(areas, id, reading.value) : null
+        return wrong ? { ok: false, problems: [{ path: [], message: wrong }] } : reading
+      },
+      write: (value) => value,
+      needs: (_id, would, now) => (would !== false && !(JUDGE in (now('models') as object)) ? [{ path: [], message: 'needs a model that says what cases have in common: "models.judge"' }] : []),
+    }),
+    memoryServices: memoryServicesKind({ areas }, clock, rules),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
     models: keyedKind<ModelChoice>({
       key: /^[a-z0-9][a-z0-9-]{0,63}$/,
@@ -123,6 +147,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
       fits: (id, value, now, key) => problemsWith(now('modelConnections') as ModelSettings['connections'], key!, value, byId.get(id)?.modelLabels ?? []),
       write: (value) => withoutMissing(value),
+      ...(around?.activeReleases && { users: modelUsers(around.activeReleases) }),
       needs(_id, would, now, key) {
         if (isSameReserve(would)) return [{ path: [], message: key === 'main' ? 'is the same model on the same connection as the reserve, so both would be down at the same time' : SAME_RESERVE }]
         return key === JUDGE && !would.judge && (now('content') as ContentPolicy).topics.length > 0 ? [{ path: [], message: 'is needed by the subjects of "content", which it looks for in texts' }] : []
@@ -157,6 +182,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         ]
       },
     }),
+    schedules: schedulesKind({ areas }, aroundSchedules),
     // a file that says no is meant for good: no page lets a case out then
     testsFromCases: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },

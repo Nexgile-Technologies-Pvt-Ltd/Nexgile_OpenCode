@@ -22,7 +22,7 @@ import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@n
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { navigateShell, useShellPath } from '../../shell/router'
+import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import type { ChatPlace } from '../agent/chat/answer'
 import { outcomeWords } from '../agent/chat/changes'
@@ -32,8 +32,9 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
-import { differencesPath, projectOfPath, suggestionOf } from '../paths'
+import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
@@ -440,7 +441,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setCurrent({ id, from: m?.from ?? 0 })
     sightNext.current = id
     if (how.focus) focusNext.current = { id, on: how.focus }
-    if (how.select && m && editor && !editor.isDestroyed) editor.chain().setTextSelection({ from: m.from, to: m.to }).focus(undefined, { scrollIntoView: false }).run()
+    if (how.select && m && editor && !editor.isDestroyed) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
   }
   useEffect(() => {
     if (sightNext.current !== null && sightNext.current === shownId && host?.isConnected) {
@@ -476,6 +477,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
 
   // ── the other documents ────────────────────────────────────────────────────
+  const search = useShellSearch()
   const place: ChatPlace | null = useMemo(() => {
     const p = typeof window === 'undefined' ? null : projectOfPath(window.location.pathname)
     return p ? { orgSlug: p.orgSlug, projectKey: p.key } : null
@@ -671,6 +673,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
 
   // ── going on ───────────────────────────────────────────────────────────────
+  const oldSystem = place && backToOldSystemPath(place.orgSlug, place.projectKey, search)
+  const back = !place ? null : filters.job !== null ? { name: t('specs.differences.title'), href: differencesPath(place.orgSlug, place.projectKey) } : oldSystem ? { name: t('specs.oldSystem.title'), href: oldSystem } : null
   const goNext = () => {
     if (isLeaving || place === null) return
     setLeaving(true)
@@ -682,7 +686,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         if (!canRead.current) return
         // somebody decided the rest meanwhile
         if (!doc) return announce(t('specs.suggestions.dock.allDecided'))
-        const href = nextDocumentHref(doc, place, filters)
+        const href = nextDocumentHref(doc, place, filters, keepOldSystem(search))
         if (href === null) return failed()
         goThrough(doc.documentId)
         navigate(href)
@@ -804,7 +808,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         nextBusy={isLeaving}
         place={ahead?.place ?? null}
         next={nextDocument ? { name: changedDocumentName(nextDocument, t) } : null}
-        back={place !== null && filters.job !== null ? t('specs.differences.title') : null}
+        back={back?.name ?? null}
         decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
@@ -819,7 +823,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         onStep={(delta) => step(delta, 'bar')}
         onDecideAll={decideAll}
         onNext={goNext}
-        onBack={() => place && navigate(differencesPath(place.orgSlug, place.projectKey))}
+        onBack={() => back && navigate(back.href)}
         onUndo={() => undo(last)}
         onApprove={() => approvePhase && ctx.specId && requestApprove(ctx.specId, approvePhase)}
         onShowAll={() => filterStore.set(NO_REVIEW_FILTERS)}

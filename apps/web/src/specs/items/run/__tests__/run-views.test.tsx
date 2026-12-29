@@ -177,6 +177,15 @@ describe('the page of a run', () => {
     expect(text(viewer)).not.toContain('$')
     expect(text(viewer)).toContain('Readers: Recommended model Builder: Strong model')
   })
+  test('a model without a price: the page and the box say that the cost is not known, never "$0 of $5"', () => {
+    for (const html of [page(finishedRun({ spentUsd: 0 })), box(finishedRun({ spentUsd: 0 }))]) {
+      expect(text(html)).toContain('cost not known')
+      expect(text(html)).not.toContain('$0 of')
+    }
+    expect(page(finishedRun({ spentUsd: 0 }))).toContain('data-run-cost="unknown"')
+    expect(text(page(finishedRun({ spentUsd: 0 })))).toContain('Not known: nobody entered a price for this model, so the limit does not stop the run.')
+    expect(page(finishedRun())).toContain('data-run-cost=""')
+  })
   test('CWK-7: a model that is gone is said once for the run, before a step ran and after; a run that names none is as it was', () => {
     const replacedModels = [{ model: 'gpt-5.5', insteadOf: 'gpt-5.5-pro' }]
     const html = page(cloudRun({ replacedModels }))

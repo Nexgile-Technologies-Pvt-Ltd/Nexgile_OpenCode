@@ -83,7 +83,6 @@ export async function classifyCases({ set_right: _, ...step }: Deciding, cases: 
   let next = 0
   const worker = async (): Promise<void> => {
     for (let index = next++; index < cases.length; index = next++) {
-      signal.throwIfAborted()
       const one = cases[index]!
       const said = await once(one).catch((error: unknown) => {
         signal.throwIfAborted()

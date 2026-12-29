@@ -303,6 +303,14 @@
               },
               "description": "Headers with a fixed value."
             },
+            "as": {
+              "type": "string",
+              "enum": [
+                "multipart",
+                "file"
+              ],
+              "description": "How \"body\" is sent when it holds a file. \"multipart\": a form with a part for each field, as a page sends it; there { file: \"${input.letter}\" } is a file. \"file\": the bytes of the one file that \"body\" names, and nothing else. Without it, the \"Content-Type\" says it."
+            },
             "body": {
               "description": "What is sent. Without this field, each input that is not in the path is sent as a JSON object."
             },
@@ -348,6 +356,26 @@
                         "maxLength": 1000
                       },
                       "description": "Only for elements of the same name in two namespaces: a short name for a namespace. { bank: \"http://bank.example/2024\" } makes the field \"bank_Id\" of an \"Id\" there. Without it, the namespace of an element says nothing."
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "file",
+                      "description": "A file, such as a PDF. The output is this file: a text with \"format: file\", or an object with it in the field \"file\". That can have the fields \"name\", \"type\", \"size\" and \"sha256\" too."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000,
+                      "description": "What the file is called when the system does not say it: \"contract-${input.contractId}.pdf\". Without it, the end of the address."
                     }
                   },
                   "required": [
@@ -913,7 +941,7 @@
         "late": {
           "type": "string",
           "pattern": "^([1-9][0-9]{0,6})([smhd])$",
-          "description": "How long the system may need until the read shows the change. 5 minutes when nothing is written."
+          "description": "How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it."
         }
       },
       "required": [

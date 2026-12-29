@@ -29,9 +29,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('salesforce', 'change', { record: fire(apps.state('salesforce')), fields: { Priority: 'Low' } }),
     holdsVersion: true,
     answer: (state, text) => ['answer-case', { case: fire(state), text }],
-    note: (state, text) => ['write-note-on-case', { case: fire(state), text }],
+    note: { write: (state, text) => ['write-note-on-case', { case: fire(state), text }], all: (state) => state.comments.filter((one: any) => one.IsPublished === false).map((one: any) => one.CommentBody) },
     sentOut: (state) => state.mails.map(({ text }: any) => text),
-    inside: (state) => state.comments.filter((one: any) => one.IsPublished === false).map((one: any) => one.CommentBody),
     own: {
       group: 'more',
       fields: {
@@ -398,6 +397,8 @@ describe('only Salesforce', () => {
     expect(found.fields.slice(0, 5).map(({ name }: any) => name).every((name: string) => name.endsWith('__c'))).toBeTrue()
     expect(found.fields.find(({ name }: any) => name === 'Margin__c')).toBeUndefined()
     expect(found.fields.find(({ name }: any) => name === 'CaseNumber')).toMatchObject({ isFixed: true })
+    // whose number goes in there
+    expect(found.fields.find(({ name }: any) => name === 'Machine__c')).toMatchObject({ type: 'record', to: [{ kind: 'Machine__c', key: 'Machine__c' }] })
     expect(await connector.fields('office', 'mine', null, 'Nothing__c')).toMatchObject({ ok: false })
   })
 })

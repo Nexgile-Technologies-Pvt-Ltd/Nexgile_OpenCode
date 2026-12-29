@@ -54,7 +54,7 @@ const PARTS_OF_TAB = {
   connections: ['connected', 'work', 'connections', 'about'],
   history: ['steps', 'aside', 'history', 'published'],
 } as const satisfies Record<SideTab, readonly string[]>
-const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
+const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', 'said', ...Object.values(PARTS_OF_TAB).flat()] as const
 export type FrameSlot = (typeof FRAME_SLOTS)[number]
 /** The heading that the tree writes into its head (`tree`) names that part of the page. */
 export const TREE_TITLE_ID = 'document-tree-title'
@@ -100,6 +100,13 @@ export function InFrame({ part, isLazy = false, children }: { part: FrameSlot; i
   return slot ? createPortal(children, slot) : null
 }
 
+/** What became of a press, for who only hears the page. It stands beside the parts, so that it is heard whichever tab is open, or none. */
+export function Said({ children }: { children: string }) {
+  const isInFrame = useContext(FrameContext) !== null
+  const said = <p role="status" className="sr-only">{children}</p>
+  return isInFrame ? <InFrame part="said">{said}</InFrame> : said
+}
+
 // ── the frame ─────────────────────────────────────────────────────────────────
 
 /** How far the tree was scrolled on the page before. */
@@ -133,10 +140,12 @@ export interface DocumentFrameProps {
   isTreeEmpty?: boolean
   /** Nothing is open yet, so not every tab has something to say. The panel is folded where the tab of before has nothing here, and only these have a button beside the page. */
   tabsWithWords?: readonly SideTab[]
+  /** Nobody can comment here: where the person keeps Comments open beside every document, this page opens at Connections. */
+  isWithoutComments?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, isTreeEmpty = false, tabsWithWords, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, isTreeEmpty = false, tabsWithWords, isWithoutComments = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const treeWords = TREE_WORDS[treeOf]
   const id = useId()
@@ -153,7 +162,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
   /** The person opened a tab on this page: it stays, also one that has nothing here. */
   const [isTabChosen, setTabChosen] = useState(false)
-  useBeforePaint(() => setTabChosen(false), [tabsWithWords])
+  useBeforePaint(() => setTabChosen(false), [tabsWithWords, isWithoutComments])
 
   useBeforePaint(() => {
     if (!frame.current) return
@@ -187,7 +196,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useBeforePaint(() => {
     if (isTreeFirst && isTreeEmpty && isPhone) setOver((part) => (part === 'tree' ? null : part))
   }, [isTreeFirst, isTreeEmpty, isPhone, isMeasured])
-  const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
+  const kept = isWithoutComments && !isTabChosen && choice.tab === 'comments' ? 'connections' : choice.tab
+  const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : kept)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
   // Hidden from the start it is not read; hidden later it stays as it is
@@ -283,7 +293,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useEffect(
     () =>
       onUncoverText(() => {
-        if (now.current.over === null) return
+        // a part that was asked for a moment ago and is not drawn yet does not come either
+        if (now.current.over === null) return setOver(null)
         focusNext.current ??= now.current.over === 'panel' ? 'panelToggle' : 'treeToggle'
         flushSync(() => setOver(null))
       }),
@@ -315,10 +326,16 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     else if (next === 'treeToggle') focusFirst(frame.current, ['[data-frame-open-tree]'])
     else focusPart(frame.current, next)
   })
-  /** On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part. */
+  /**
+   * On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part, and who
+   * asked for a new comment in its field.
+   */
   const isTextBehind = isPhone && over !== null
   useBeforePaint(() => {
-    if (isTextBehind && frame.current && (isFocusLost() || document.activeElement?.closest('[data-frame-part="text"]'))) focusPart(frame.current, now.current.over!)
+    if (isTextBehind && frame.current && (isFocusLost() || document.activeElement?.closest('[data-frame-part="text"]'))) {
+      if (now.current.over === 'tree') focusPart(frame.current, 'tree')
+      else focusFirst(frame.current, ['[data-wants-focus]', OPEN_TAB])
+    }
   }, [isTextBehind])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -452,7 +469,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const isPressed = pressed.current === shownTab
     pressed.current = null
     if (before === undefined || before === shownTab) return
-    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
+    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t(now.current.fit.panel.place === 'over' ? 'specs.frame.tabShownOver' : 'specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
   }, [shownTab, t])
 
   return (
@@ -564,6 +581,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           ))}
         </aside>
         <p role="status" className="sr-only" data-frame-said="">{said}</p>
+        <div ref={slotRefs.said} className="contents" />
       </div>
     </DocumentAlertsContext.Provider>
     </DocumentMenuContext.Provider>

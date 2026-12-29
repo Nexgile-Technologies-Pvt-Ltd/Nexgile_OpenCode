@@ -38,12 +38,20 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/waiting-texts`
     case 'contract_clause':
       return `${project}/demands?${new URLSearchParams({ list: wait.listId, demand: wait.demandId })}`
+    case 'open_point':
+      return `${project}/open-points/OP-${wait.number}`
+    case 'proposed_point':
+      return `${project}/open-points${wait.number === null ? '?state=proposed' : `/OP-${wait.number}`}`
     case 'difference':
       return `${project}/differences/${wait.number}`
     case 'meeting':
       return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
+    case 'chat_question':
+      return `${project}/ask?chat=${enc(wait.chatId)}`
     case 'page_alert':
       return `${at(wait.document)}?alert=${wait.alert}`
+    case 'old_system':
+      return `${project}/old-system?${new URLSearchParams({ system: wait.systemId, step: wait.step })}`
     case 'suggestion':
       return `${at(wait.document)}?suggestion=${enc(wait.suggestionId)}`
     case 'status_proposal':

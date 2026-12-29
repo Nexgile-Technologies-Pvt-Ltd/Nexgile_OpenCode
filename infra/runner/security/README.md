@@ -194,7 +194,8 @@ interception, which RUN-09 does not do.
 
 The gateway starts from the engine's `DEFAULT_ALLOWED_DOMAINS` (the package registries, `github.com` and
 `*.githubusercontent.com`) plus `api.github.com` and `api.anthropic.com`; RUN-11 adds the other AI providers.
-`NEXGILE_EGRESS_ALLOWED_DOMAINS` (comma separated) adds to it.
+`NEXGILE_EGRESS_ALLOWED_DOMAINS` (comma separated) adds to it. With `NEXGILE_EGRESS_ONLY_LISTED=1` that variable is the
+whole list: the machine of a trial Runtime reaches Studio and nothing else ([trial-runtime.md](../../../docs/agents/trial-runtime.md)).
 
 | Entry | Matches |
 |---|---|

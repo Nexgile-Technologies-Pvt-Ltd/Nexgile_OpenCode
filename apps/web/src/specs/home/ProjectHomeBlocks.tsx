@@ -204,7 +204,7 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
               {shown.map(entry => (
                 <li key={`${entry.kind}:${entry.id}`} className="min-w-0 text-label-sm" data-home-recent={entry.kind}>
                   <ShellLink href={entry.href} className="-mx-2 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 text-accent transition-colors hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:ring-2 focus-visible:ring-accent" data-home-recent-link="">
-                    <span className="sr-only">{t(entry.kind === 'document' ? 'specs.project.continue.document' : 'specs.project.continue.workItem')}: </span>
+                    <span className="sr-only">{t(entry.kind === 'workItem' ? 'specs.project.continue.workItem' : 'specs.project.continue.document')}: </span>
                     <span className="min-w-0 wrap-anywhere font-medium" {...nameProps(entry.label, 300)} />
                     <time className="text-foreground/65 tabular-nums" dateTime={new Date(entry.at).toISOString()}>{relativeTime(new Date(entry.at).toISOString(), now, locale) ?? ''}</time>
                   </ShellLink>

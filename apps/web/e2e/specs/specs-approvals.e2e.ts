@@ -9,13 +9,14 @@
  *   the second does, and the bar names both.
  * - AC6: on an approved document, accepting a suggestion asks first ("Accepting reopens it…"), then reopens the phase
  *   and accepts it.
+ * - The last approval: the page stays at the tasks, and says how many work items were made from them.
  * - Accessibility: the bar and its dialogs have no serious or critical axe issue; the bar is used with the keyboard.
  */
 import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, focusStep, inDocumentMenu, isNewPage, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { commentsBeside, openPanel } from './support/side-panel.ts'
@@ -221,6 +222,49 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   const names = view.phases[0]!.approvals.map(a => a.displayName).join(', ')
   await expect(stepWords(owner, 'requirements')).toContainText(names)
   await expect(approvedNotice(admin)).toContainText(names, { timeout: 5_000 })
+})
+
+test('the last approval: the page stays at the tasks, says how many work items were made from them, and leads there', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }])
+  const target = await setUp(team, { [ADMIN]: 'admin' })
+  const phases = [['requirements', null], ['design', '# Design Document\n\n## Overview\n\nA link has a date.\n'], ['tasks', '# Implementation Plan\n\n- [ ] 1. Send the link\n  - _Requirements: 1.1_\n- [ ] 2. Refuse an old one\n  - _Requirements: 1.1_\n']] as const
+  for (const [phase, text] of phases) {
+    if (text) await seedDocument(team, target.documents[phase]!, text)
+    if (phase === 'tasks') break
+    const status = (await approvalsOf(team, target)).phases.find((p) => p.phase === phase)
+    await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId: target.spec.id, phase }, body: { revision: status!.revision! } })
+  }
+  const page = team.owner.page
+  const admin = team.people[ADMIN]!.page
+  // the address of the spec names no document: it opens on the one that waits
+  const address = specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug)
+  await openSpec(page, team, target.project.key, target.spec.slug)
+  await openDocument(admin, team, target, 'tasks')
+  const tasks = (on: Page) => editorContent(on).getByText('Refuse an old one', { exact: true })
+  await expect(tasks(page)).toBeVisible()
+  await pressStep(page, 'tasks', 'approve')
+  await page.locator('[data-settings-dialog="approve-phase"] [data-approve-confirm]').click()
+  await expect(step(page, 'tasks')).toHaveAttribute('data-state', 'approved')
+  await expect(tasks(page)).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe(address)
+
+  const isNew = await isNewPage(page)
+  const said = page.getByRole('group', { name: en('specs.frame.alert.agreed.title') })
+  if (isNew) {
+    await expect(said).toContainText(en('specs.frame.alert.agreed.text_other', { count: 2 }), { timeout: 15_000 })
+    await expectNoSeriousViolations(page)
+  }
+  await (isNew ? said.getByRole('link', { name: en('specs.approvals.build.open') }) : page.locator('[data-build-open]')).click()
+  await expect(page.getByText('Refuse an old one').first()).toBeVisible()
+  expect(new URL(page.url()).pathname).not.toBe(address)
+
+  // who did not approve is told nothing, and coming back it is not said again
+  await expect(step(admin, 'tasks')).toHaveAttribute('data-state', 'approved')
+  await expect(tasks(admin)).toBeVisible()
+  await expect(admin.getByRole('group', { name: en('specs.frame.alert.agreed.title') })).toHaveCount(0)
+  await openDocument(page, team, target, 'tasks')
+  await expect(step(page, 'tasks')).toHaveAttribute('data-state', 'approved')
+  await expect(said).toHaveCount(0)
 })
 
 test('AC6: on an approved document, rejecting a suggestion keeps the approval; accepting one asks first, then reopens the phase', async ({ browser, specsTeam }) => {

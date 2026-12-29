@@ -83,7 +83,7 @@ export interface ItemParts {
   /** Null until it is read. */
   item: WorkItemDetail | null
   /** 'missing': it does not exist, or this person may not see it. */
-  is: 'loading' | 'ready' | 'missing' | { problem: WorkItemProblem; onRetry(): void }
+  is: 'loading' | 'ready' | 'missing' | { problem: WorkItemProblem; onRetry(): void; comesBack(): Promise<unknown> }
   /** What can be done with the item as a whole: Work on this, Start agent chat, Urgent fix, Run in cloud. On the new screens that is `menu`. */
   buttons: ReactNode
   /** On the new screens: the state, for the line above the item, where it is changed too. Null until the item is read. */
@@ -625,6 +625,6 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   let is: ItemParts['is'] = 'ready'
   if (gone) is = 'missing'
   else if (state.status === 'loading') is = 'loading'
-  else if (state.status === 'error') is = { problem: workItemProblem(state.error), onRetry: () => void load() }
+  else if (state.status === 'error') is = { problem: workItemProblem(state.error), onRetry: () => void load(), comesBack: load }
   return <>{children({ item, is, buttons, body, state: shownState, menu })}</>
 }

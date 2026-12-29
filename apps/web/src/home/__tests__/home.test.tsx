@@ -39,7 +39,7 @@ describe('what waits', () => {
     expect(words(WAITING.approval)).toEqual({ product: 'specs', title: 'Approve the design of Loyalty points', lines: ['Marco Ruiz asked you 2 hours ago', 'In Checkout revamp'], action: 'Read and approve', href: '/o/acme/specs/CHK/s/loyalty/design' })
     expect(words(WAITING.release)).toEqual({ product: 'studio', title: 'Approve the release of Refund a customer', lines: ['Lena Fischer asked you 1 hour ago', 'Release 1.2.0'], action: 'Look at the release', href: `/o/acme/studio/projects/${id(5)}/releases` })
     expect(words(WAITING.pull_request)).toMatchObject({ product: 'agents', lines: ['Every check has passed', 'Somebody approved it', 'Checkout revamp, finished 20 minutes ago'], href: 'https://github.com/acme/shop/pull/1' })
-    expect(words(WAITING.run)).toMatchObject({ product: 'agents', action: 'Answer', href: `/o/acme/agents/w/${id(9)}?route=projects%2Fproject%2Fp1` })
+    expect(words(WAITING.run)).toMatchObject({ product: 'agents', action: 'Answer', href: `/o/acme/agents/w/${id(9)}?route=projects%2Fproject%2Fp1&thread=t1` })
     expect(words(WAITING.join_requests)).toEqual({ product: 'people', title: 'Priya Rao and 2 other people ask to join', lines: ['Waiting since yesterday', 'With an address at your verified domain'], action: 'Decide', href: '/o/acme/settings/members' })
     expect(words({ ...WAITING.join_requests, people: 1, name: null } as OrgHomeWaitingEntry).title).toBe('priya@acme.test asks to join')
     expect(words(WAITING.role_requests)).toEqual({ product: 'people', title: 'Victor Viewer asks for the role Editor', lines: ['Waiting since yesterday', 'They can only read now'], action: 'Decide', href: '/o/acme/settings/members' })
@@ -83,6 +83,8 @@ describe('what waits', () => {
     const chat = { workspaceId: 'w', runnerProjectId: 'p' }
     expect(chatPath('acme', { ...chat, sessionId: 's 1' })).toBe(`/o/acme/agents/w/w?route=${encodeURIComponent('allSessions/session/s 1')}`)
     expect(chatPath('acme', chat)).toBe('/o/acme/agents/w/w?route=projects%2Fproject%2Fp')
+    // a thread that waits is open beside its project's chat, not somewhere further up in it
+    expect(chatPath('acme', { ...chat, threadId: 'thr/1' })).toBe('/o/acme/agents/w/w?route=projects%2Fproject%2Fp&thread=thr%2F1')
     expect(chatPath('acme', { workspaceId: 'w', runnerProjectId: null })).toBe('/o/acme/agents/w/w')
   })
 })

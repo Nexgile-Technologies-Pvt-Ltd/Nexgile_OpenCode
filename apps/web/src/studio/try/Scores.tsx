@@ -50,7 +50,7 @@ const ON_CARD = 5
 /** The scores of these answers in their order. Where there are too many, the best ones, and of two that are the same the earlier one. */
 export function scoresOnCard(answers: readonly Fields[]): { shown: { number: number; score: string; isBest: boolean }[]; more: number } {
   const scored = answers.map((one) => ({ number: Number(one.number), score: textOf(one.score) })).filter(({ score }) => score !== '')
-  const best = [...scored].sort((one, other) => Number(other.score) - Number(one.score) || one.number - other.number)
+  const best = [...scored].sort((one, other) => Number(other.score) - Number(one.score))
   const kept = new Set(best.slice(0, ON_CARD))
   return { shown: scored.filter((one) => kept.has(one)).map((one) => ({ ...one, isBest: one === best[0] })), more: scored.length - kept.size }
 }

@@ -11,6 +11,7 @@ export type Difference = Proposal['differences'][number]
 
 /** `{{key}}` is what stands behind the dot: `main` of `models.main`. */
 const NAMES: Readonly<Record<string, TextKey>> = {
+  alerts: 'setting.alerts',
   budgets: 'setting.budgets',
   channels: 'setting.channels',
   checks: 'setting.checks',
@@ -18,11 +19,14 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   connections: 'setting.connections',
   content: 'setting.content',
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
+  improvesIn: 'setting.improvesIn',
+  memoryServices: 'setting.memoryServices',
   modelConnections: 'setting.modelConnections',
   models: 'setting.models',
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
   quality: 'setting.quality',
+  schedules: 'setting.schedules',
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
   work: 'setting.work',
@@ -58,6 +62,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }
     if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
+  }
+  if (name.startsWith('memoryServices.')) {
+    const { address } = value as { address?: unknown }
+    if (typeof address === 'string') return visible(address)
   }
   if (name.startsWith('modelConnections.')) {
     const { address, region, project, location } = value as Partial<Record<string, unknown>>

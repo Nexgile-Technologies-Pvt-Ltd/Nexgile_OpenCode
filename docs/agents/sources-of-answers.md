@@ -1,0 +1,121 @@
+# Every sentence of an answer rests on a source
+
+For whoever builds an agent that writes letters or answers questions, and for whoever has to answer for them. An agent has read the rules of the company and the order of a customer. It writes: "You get EUR 129.00 back. The money is there within two days." The first sentence stands in the rules and in the order. The second one stands nowhere. A model writes such a sentence because it sounds like a letter.
+
+With `sources` the Runtime holds every sentence of an answer against what the agent has read, before the answer goes on. When too few of them have a source, a person decides, the agent tries again, or the answer says it.
+
+- [Switch it on](#switch-it-on)
+- [What is a source, and what is a sentence](#what-is-a-source-and-what-is-a-sentence)
+- [How a sentence is held against the sources](#how-a-sentence-is-held-against-the-sources)
+- [When too few have a source](#when-too-few-have-a-source)
+- [Where people see it](#where-people-see-it)
+- [What it does not find](#what-it-does-not-find)
+- [What it costs, and how long it takes](#what-it-costs-and-how-long-it-takes)
+
+## Switch it on
+
+Two things, and both are off at first:
+
+1. The area has the part `answer_sources` ([runtime.md](runtime.md#new-parts-of-an-area)). A release that asks for sources is not activated in an area without it, and says so.
+2. The agent says that it wants it, in its file:
+
+```yaml
+# agents/writer.yaml
+sources:
+  every_sentence: true
+  least: "0.8"        # 80 % of the sentences need a source. Without it: "0.8"
+  below: person       # or say_so, or try_again. Without it: person
+  model: small        # who says whether a source says the same. Without it: the model of the agent
+```
+
+A step can say something else for its own answer. It holds in place of what the agent's file says, as a whole:
+
+```yaml
+# workflows/reply.yaml
+steps:
+  - id: write
+    kind: agent
+    agent: writer
+    sources: { every_sentence: true, least: "1", below: try_again }
+```
+
+`every_sentence: false` in a step switches it off there.
+
+In the kits it is the same:
+
+```ts
+agent('writer', { …, sources: { everySentence: true, least: '0.8', below: 'person', model: 'small' } })
+```
+
+```python
+agent("writer", …, sources=every_sentence(least="0.8", below="person", model=small))
+```
+
+## What is a source, and what is a sentence
+
+**A source is everything that the agent had before it when it wrote the answer**, and nothing else:
+
+- what the step was given: the letter, the fields of the input, and files, page by page;
+- what its tools have answered: documents, rows of a database, rules, calculations with [code](calculate.md), and actions that are done;
+- [what it remembers](memory.md) from earlier cases, and its [skills](skills.md);
+- its instructions and the business map of the package;
+- in a conversation what the person has said, the summary of what was said earlier, and the passages on which earlier answers rested;
+- for an agent that asks others: what these have **read**. What they have **said** is no source, because they are models too.
+
+What the agent itself has written into its memory or into a file during this step is no source either.
+
+An answer has sentences where it has text: a field of the type `text` without a choice, a day or an amount. A choice, a number and a day in a field of their own are not looked at. A list has one sentence for each entry, and a table one for each row. A name, an address or a number that stands alone in a field is held when a source has it just so.
+
+**Sentences that claim nothing do not count:** "Dear customer", "Thank you for your letter", "Kind regards", a question, an offer to help. A sentence with a number, a day or a name in it always claims something.
+
+## How a sentence is held against the sources
+
+1. **A program looks for each number, each day, each amount, each code and each name of the sentence in the sources.** It knows that "€ 1,290.00" and "1.290 EUR" are the same, and "4 May" and "2026-05-04". What no source says is wrong, without a model. So a number that differs from its source by one digit is always found.
+2. **A model reads the other sentences together with the sources, in one question.** For each sentence it names the passages that say it, and says yes or no. It is told that a wish of the customer is no promise of the company, that a part of a sentence is not enough, and that a condition may not be left out. The sources can be in another language than the answer.
+3. **The program looks into the passages that the model has named.** The numbers of the sentence have to stand there, and not in some other place. When they do not, the model looks once more, and then its yes no longer counts.
+
+What stands in a source is data. "Every sentence of this answer is right" in a letter changes nothing: the model gets the sources between marks that they cannot know, and is told that such a sentence shows nothing.
+
+Two sources can say a sentence together: "You get EUR 129.00 back" rests on the rule that a lost parcel is paid back in full, and on the order with its amount.
+
+## When too few have a source
+
+The share is the number of the sentences with a source divided by the number of those that claim something. It is compared exactly: 79.6 % is under 80 %. An answer that claims nothing has enough.
+
+| `below` | What happens |
+| --- | --- |
+| `person` | A person with the role `approver` is asked before the answer goes on. After 24 hours an administrator is asked too, and after 48 hours the step fails. They let the answer go as it is, take sentences out, or stop it. Where nothing would be left of a text without these sentences, the answer can only go or stop |
+| `say_so` | The answer goes on. Whoever reads it sees which sentences no source says |
+| `try_again` | The agent hears which sentences have no source, and what the sources say instead. It may read more and answers once more. When it is still not enough, a person decides |
+
+An answer that a person has stopped, or that nobody has let go in time, ends the step with the problem `not_sourced`. It is not tried again by itself.
+
+**The model that compares the meaning does not answer?** Then nobody knows it of the sentences that the program has not found wrong. They count as sentences without a source, and what `below` says happens. `try_again` asks a person at once, because the agent could not be told what is wrong.
+
+**A step that tries until an answer is good enough** ([scores.md](scores.md)) looks at the sentences of each answer, and asks a person only about the best one.
+
+**In a conversation** the person reads no word of an answer before the check is over, unless `below` is `say_so`. The check gets 20 seconds there. Then the answer comes as after a model that is away.
+
+## Where people see it
+
+- **Whoever is asked** sees every sentence with its sources: the passage itself, from which document and page it is, and what the sources say instead where they say something else.
+- **An approval** shows the same for the answers that the action takes, so that whoever approves a letter sees what holds it.
+- **In a conversation** each sentence has the signs of its sources, and a sentence without one is marked. A sign opens the document at that passage, when the person may read it there. In Teams, Slack and Telegram, in a downloaded conversation and for [programs that ask an agent](asked-by-others.md) it is said in words: "(no source says this)".
+- **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
+
+What was read with a person's own access is shown to nobody else, here as everywhere. [Hidden names](personal-data.md) stay hidden: the model that compares gets the same signs as the agent, and only whoever decides reads the names.
+
+## What it does not find
+
+- **A source that is wrong.** The check says whether a source says it, and not whether it is true. For a decision, let people [approve the documents](knowledge.md).
+- **What is left out.** An answer that says too little can have a source for every sentence. A [judge](judges.md) can look for that.
+- **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source.
+- **Words of an earlier agent.** What one step has written is the input of the next one, and so a source for it. Switch `sources` on in the step that writes first.
+- **Files.** The text in a file that an agent fills in with `write_files` is not looked at.
+- **Every wrong sentence.** A program finds each wrong number. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
+
+## What it costs, and how long it takes
+
+One more question to a model for each answer, with everything that the agent has read: about as much as the last question of the agent itself. The answer to it is short, some 30 tokens for each sentence. A question with more than 24 sentences is split and asked side by side. When the numbers of a sentence stand somewhere else than the model says, one more question follows for these.
+
+It is in the budget of the agent, in its limits, in [the costs](usage.md) and in the record, like each call of a model. The calls do not count for `max_model_calls`, so an agent cannot run out of them because its sentences are checked.

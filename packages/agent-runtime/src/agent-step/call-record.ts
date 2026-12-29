@@ -1,5 +1,5 @@
 /** What a step writes down about its calls of a model: what they used, and what the rules of the area found in what went there. */
-import type { Actor, DurableContext, ModelAnswer, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
+import type { Actor, DurableContext, ModelAnswer, ModelRequest, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { ShownFile } from './pictures.ts'
 import { RECORD_OPTIONS } from './steps.ts'
@@ -22,7 +22,7 @@ export class CallRecord {
   constructor(private readonly of: CallRecordOf) {}
 
   /** `answer` null: no model was called. */
-  async call(callKey: string, role: string, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
+  async call(callKey: string, { role, level }: Pick<ModelRequest, 'role' | 'level'>, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
     const { step } = this.of
     const events: RunEvent[] = []
     const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
@@ -39,12 +39,12 @@ export class CallRecord {
     }
     if (answer) {
       const failure = answer.kind === 'failed' ? answer.code : null
-      const { model, usage, costUsd, left, passedOver } = answer
+      const { model, usage, costUsd, left, passedOver, normalUsd } = answer
       const of = { type: 'model.called', step, role } as const
       // a model that was left after it began to work has a line and a cost of its own
       if (left) events.push({ ...of, v: 1, model: left.model, usage: left.usage, costUsd: left.costUsd, failure: left.failure })
       const said = { ...of, model, usage, costUsd: left ? left.restUsd : costUsd, failure }
-      events.push(passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
+      events.push(level !== undefined ? { ...said, v: 3, level, normalUsd: normalUsd ?? null } : passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
     }
     if (events.length > 0) await this.write(`${callKey}/event`, events)
   }

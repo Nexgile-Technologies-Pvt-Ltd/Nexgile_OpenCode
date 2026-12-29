@@ -81,6 +81,24 @@ const tool = z.object({
   pinned: z.literal(true).optional(),
   /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
   ms: Milliseconds.optional(),
+  /** Of a question about tables: how the database was asked. Not there: it was not, or the Runtime is from before #2007. */
+  query: z.object({
+    system: z.string().max(40),
+    /** What ran, with a sign such as `$1` in the place of each value. A long one is only its beginning. */
+    sql: z.string().max(L.toolValueBytes),
+    /** The first of them, in the order of the signs. */
+    values: z.array(Text).max(L.perStep),
+    tables: z.array(Id).max(L.perStep),
+    /** The numbers with one meaning that it uses. */
+    numbers: z.array(Id).max(L.perStep),
+    /** The day that was "today" in it. */
+    today: z.iso.date(),
+    most: z.object({ rows: z.int().min(0), bytes: z.number().min(0).nullable() }),
+    /** Null until the answer is there, and where nobody has written it down. */
+    ms: Milliseconds.nullable(),
+    readBytes: z.number().min(0).nullable(),
+    statedBytes: z.number().min(0).nullable(),
+  }).optional(),
 })
 
 /** What a person is asked: whether an action may be done, or a question of the package. */
@@ -186,6 +204,25 @@ export const TryStep = z.object({
     /** `sentence`: of the case, which says it. `as`: what would become of it, such as `try` or `left_out` with `why`. */
     facts: z.array(z.object({ kind: Name, text: Text, sentence: Text, as: z.string().max(40), why: z.string().max(40).nullable() })).max(10),
   }).optional(),
+  /** Whether a source says each sentence of the newest answer of an agent. A Runtime from before #2037 does not say it. */
+  sentences: z.object({
+    /** Which answer of the step it is. */
+    answer: z.int().min(1),
+    claims: z.int().min(0),
+    held: z.int().min(0),
+    percent: z.int().min(0).max(100),
+    least: z.string().max(10),
+    /** `enough`, `said`, `again`, `asks`, `let_go`, `taken_out`, `stopped` */
+    became: z.string().max(40),
+    /** Why no model has compared the meaning. Null: one has, or a program was enough. */
+    without: z.string().max(100).nullable(),
+    lines: list(z.object({
+      field: Name, text: Text, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(Name).max(20), says: Text,
+      by: z.array(z.object({ kind: z.string().max(40), title: Name, tool: Name.nullable(), place: Name, quote: Text })).max(8),
+    })),
+    /** So many more sentences than those in `lines`. */
+    more: z.int().min(0),
+  }).optional(),
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
@@ -258,6 +295,7 @@ export type TryToldInput = z.infer<typeof TryToldInput>
 export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
+export type TrySentences = NonNullable<TryStep['sentences']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]
 export type TryAnswer = NonNullable<TryStep['answers']>[number]

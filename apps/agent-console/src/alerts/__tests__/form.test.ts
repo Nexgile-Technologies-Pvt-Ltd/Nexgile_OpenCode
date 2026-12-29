@@ -1,0 +1,161 @@
+/** What a person writes for an alert, and what becomes of it: the setting, the secrets of its ways, and what is still missing. */
+import { expect, test } from 'bun:test'
+import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
+import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
+
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'connection_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
+/** What a settings file has to say of an alert, and what it may leave out. */
+interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
+/** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
+const whole = ({ when, ...more }: Given) => ({ when: { ...('percent' in when && !('budget' in when) && { withinMinutes: 60, atLeast: 3 }), ...when }, forMinutes: 0, againMinutes: 240, on: true, ...more })
+const problemsOf = (draft: AlertDraft): Array<[string, string]> => {
+  const read = valueOf(draft)
+  return 'problems' in read ? [...(read.problems as Problems)] : []
+}
+const ruleFrom = (draft: AlertDraft) => {
+  const read = valueOf(draft)
+  if ('problems' in read) throw new Error(JSON.stringify([...read.problems]))
+  return read.value
+}
+const kept = { state: 'kept', changedBy: { id: 'p1', name: 'Ada' }, changedAt: '2026-12-28T07:00:00Z', oldUntil: null } as const
+const saved = (rule: Given, secrets: Alert['secrets'] = []): Pick<Alert, 'alert' | 'rule' | 'secrets'> => ({ alert: 'one', rule: whole(rule), secrets })
+
+test('a new alert of each kind is ready but for an amount that nobody can guess, and tells people by email', () => {
+  for (const kind of KINDS) {
+    const draft = withKind(emptyDraft('runs_failed', true), kind)
+    expect([kind, problemsOf(draft)]).toEqual([kind, kind === 'cost' ? [['usd', 'alerts.form.number.missing']] : []])
+    const { rule } = ruleFrom({ ...draft, usd: '50' })
+    expect([kind, rule.when.kind, rule.tell]).toEqual([kind, kind, [{ by: 'email', roles: ['operator', 'administrator'] }]])
+    expect([kind, rule.forMinutes > 0]).toEqual([kind, TIMED.has(kind) || kind === 'queue_long'])
+  }
+  // no way is on where nothing can send an email
+  expect(problemsOf(emptyDraft('runs_failed', false))).toEqual([['ways', 'alerts.form.ways.missing']])
+})
+
+test('an alert that is saved comes back the same, whatever is in it', () => {
+  const rules: Given[] = [
+    { when: { kind: 'runs_failed', package: 'refunds', agent: 'clerk', percent: 2.5, withinMinutes: 90, atLeast: 7 }, tell: [{ by: 'email', roles: ['finance-lead'], owner: true, people: ['a@acme.test'] }], againMinutes: null, on: false },
+    { when: { kind: 'run_slow', seconds: 95 }, tell: [{ by: 'teams', name: 'Finance' }, { by: 'slack', name: '#x', onlyIfFailed: true }], againMinutes: 45 },
+    { when: { kind: 'cost', usd: '12.345', per: 'month' }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'webhook', address: 'https://a.test/2' }] },
+    { when: { kind: 'budget', budget: 'area-day', percent: 80 }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'email', roles: ['operator'], onlyIfFailed: true }] },
+    { when: { kind: 'score', under: 3.5 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
+    { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
+    { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
+  ]
+  for (const language of ['en', 'de'] as const) {
+    for (const rule of rules) {
+      const one = saved(rule, [kept, kept])
+      const draft = draftOf(language, one, true)
+      const back = ruleFrom(draft)
+      expect(whole(back.rule) as object).toEqual(one.rule.when && (one.rule.when as { usd?: string }).usd === '12.345' ? { ...one.rule, when: { kind: 'cost', usd: '12.3450', per: 'month' } } : one.rule)
+      expect(back.secrets).toEqual({})
+      expect(isSame(draft, draftOf(language, one, true))).toBe(true)
+      // the three switches are always there
+      expect(new Set(draft.ways.map(({ kind }) => kind)).size).toBe(3)
+    }
+  }
+})
+
+test('the three ways stand where they always stand, unless one waits for the one before it', () => {
+  const kinds = (tell: object[]) => draftOf('en', saved({ when: { kind: 'queue_long', runs: 5 }, tell }, [kept, null, kept]), true).ways.map(({ kind, isOn, was }) => [kind, isOn, was?.place ?? null])
+  const [hook, mail, chat] = [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'email', roles: ['operator'] }, { by: 'teams', name: 'Finance' }]
+  expect(kinds([hook])).toEqual([['email', false, null], ['chat', false, null], ['webhook', true, 0]])
+  expect(kinds([hook, mail, chat])).toEqual([['email', true, null], ['chat', true, 2], ['webhook', true, 0]])
+  expect(kinds([hook, { ...mail, onlyIfFailed: true }])).toEqual([['webhook', true, 0], ['email', true, null], ['chat', false, null]])
+})
+
+test('a number as people write it, in both ways and never guessed', () => {
+  const draft = emptyDraft('runs_failed', true)
+  const percent = (text: string): unknown => problemsOf({ ...draft, percent: text })[0]?.[1] ?? (ruleFrom({ ...draft, percent: text }).rule.when.percent)
+  expect(['5', ' 2,5 ', '2.5', '0', '', 'five', '-1', '100', '1.250', '99999999999'].map(percent)).toEqual([
+    5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'inbox.field.unclear', 'alerts.form.number.wrong',
+  ])
+  expect(problemsOf({ ...draft, atLeast: '2.5' })).toEqual([['atLeast', 'alerts.form.number.whole']])
+  expect(problemsOf({ ...draft, within: { count: '2', unit: 'days' } })).toEqual([['within', 'alerts.form.span.wrong']])
+  expect(problemsOf({ ...draft, within: { count: '4', unit: 'minutes' } })).toEqual([['within', 'alerts.form.span.wrong']])
+  for (const usd of ['1 250,50', '1.250,50', '1,250.50', '1250.50']) expect(ruleFrom({ ...draft, kind: 'cost', usd }).rule.when).toEqual({ kind: 'cost', usd: '1250.50', per: 'day' })
+  expect(problemsOf({ ...draft, kind: 'cost', usd: '1.25,50' })).toEqual([['usd', 'alerts.form.number.wrong']])
+  expect(problemsOf({ ...draft, kind: 'cost', usd: '0' })).toEqual([['usd', 'alerts.form.number.wrong']])
+  expect(problemsOf({ ...draft, kind: 'score', under: '6' })).toEqual([['under', 'alerts.form.number.wrong']])
+  expect(problemsOf({ ...draft, kind: 'ends_soon', days: '15' })).toEqual([['days', 'alerts.form.number.whole']])
+})
+
+test('how long it lasts: nothing is at once, but where the time is the question', () => {
+  const lasts = (kind: Kind, count: string, unit: 'minutes' | 'hours' | 'days' = 'minutes') => ({ ...emptyDraft(kind, true), lasts: { count, unit } })
+  expect(ruleFrom(lasts('runs_failed', '')).rule.forMinutes).toBe(0)
+  expect(ruleFrom(lasts('runs_failed', '2', 'hours')).rule.forMinutes).toBe(120)
+  expect(problemsOf(lasts('connection_away', ''))).toEqual([['lasts', 'alerts.form.number.missing']])
+  expect(problemsOf(lasts('connection_away', '0'))).toEqual([['lasts', 'alerts.form.number.missing']])
+  expect(problemsOf(lasts('connection_away', '31', 'days'))).toEqual([['lasts', 'alerts.form.span.wrong']])
+  expect(problemsOf(lasts('connection_away', 'x'))).toEqual([['lasts', 'alerts.form.number.whole']])
+})
+
+test('each way says what it still lacks, and gives its secret beside the setting by its place', () => {
+  const [mail, chat, hook] = [newWay('email', { isOn: true, roles: [], people: 'a@acme.test, b@acme.test\nb@acme.test' }), newWay('chat', { isOn: true, name: ' Finance ', secret: ' https://x.test/1 ' }), newWay('webhook', { isOn: true, address: 'https://oncall.acme.test/hook', secret: 'whsec_x' })]
+  const draft = { ...emptyDraft('runs_failed', true), ways: [mail, newWay('chat', { name: 'off' }), chat, hook] }
+  expect(ruleFrom(draft)).toMatchObject({ rule: { tell: [{ by: 'email', people: ['a@acme.test', 'b@acme.test'] }, { by: 'teams', name: 'Finance' }, { by: 'webhook', address: 'https://oncall.acme.test/hook' }] as Way[] }, secrets: { 1: 'https://x.test/1', 2: 'whsec_x' } })
+  const lacks = [newWay('email', { isOn: true, roles: [] }), newWay('email', { isOn: true, people: 'nobody' }), newWay('chat', { isOn: true }), newWay('webhook', { isOn: true }), newWay('webhook', { isOn: true, address: 'oncall.acme.test', secret: 'x' })]
+  expect(problemsOf({ ...draft, ways: lacks })).toEqual([
+    [`way.${lacks[0]!.key}.who`, 'alerts.form.who.missing'], [`way.${lacks[1]!.key}.people`, 'alerts.form.people.wrong'], [`way.${lacks[2]!.key}.secret`, 'alerts.form.chat.missing'], [`way.${lacks[2]!.key}.name`, 'alerts.form.name.missing'],
+    [`way.${lacks[3]!.key}.secret`, 'alerts.form.secret.missing'], [`way.${lacks[3]!.key}.address`, 'alerts.form.address.missing'], [`way.${lacks[4]!.key}.address`, 'alerts.form.address.wrong'],
+  ])
+  expect(problemsOf({ ...draft, ways: Array.from({ length: MOST_WAYS + 1 }, (_, at) => newWay('webhook', { isOn: true, address: `https://a.test/${at}`, secret: 'x' })) })).toEqual([['ways', 'alerts.form.ways.many']])
+})
+
+test('a secret stays with its way, and another address asks for another one', () => {
+  const one = saved({ when: { kind: 'schedule_late' }, forMinutes: 15, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'teams', name: 'Finance' }] }, [kept, { ...kept, state: 'missing' }])
+  const draft = draftOf('en', one, true)
+  const [, chat, hook] = draft.ways as [AlertDraft['ways'][number], AlertDraft['ways'][number], AlertDraft['ways'][number]]
+  expect([isKept(hook), isKept(chat), isKept({ ...hook, address: 'https://a.test/2' }), isKept({ ...hook, address: ' https://a.test/1 ' })]).toEqual([true, false, false, true])
+  expect(problemsOf(draft)).toEqual([[`way.${chat.key}.secret`, 'alerts.form.chat.missing']])
+  // only another secret is a change too
+  expect(isSame(draft, { ...draft, ways: [{ ...chat, secret: 'https://x.test' }, { ...hook, secret: 'whsec_y' }] })).toBe(false)
+  // nothing is changed by looking at it
+  expect(isSame(draft, { ...draft, ways: draft.ways.map((way) => ({ ...way, isReplacing: true })) })).toBe(true)
+})
+
+test('the first way that is on has none before it', () => {
+  const [mail, hook] = [newWay('email', { isOn: false }), newWay('webhook', { isOn: true, onlyIfFailed: true, address: 'https://a.test/1', secret: 'x' })]
+  expect(waysOn([mail, hook]).map(({ onlyIfFailed }) => onlyIfFailed)).toEqual([false])
+  expect(waysOn([{ ...mail, isOn: true }, hook]).map(({ onlyIfFailed }) => onlyIfFailed)).toEqual([false, true])
+})
+
+test('quiet times have a beginning and an end, which are not the same', () => {
+  const draft = emptyDraft('runs_failed', true)
+  expect(problemsOf({ ...draft, quietFrom: '22:00' })).toEqual([['quiet', 'alerts.form.quiet.missing']])
+  expect(problemsOf({ ...draft, quietFrom: '22:00', quietTo: '22:00' })).toEqual([['quiet', 'alerts.form.quiet.same']])
+  expect(ruleFrom({ ...draft, quietFrom: '22:00', quietTo: '07:00' }).rule.quiet).toEqual({ from: '22:00', to: '07:00' })
+  expect(ruleFrom({ ...draft, weekends: true }).rule.quiet).toEqual({ weekends: true })
+})
+
+test('another question gets its own time, and no way that only an approval has', () => {
+  const draft = { ...emptyDraft('approval_waits', true), ways: [newWay('email', { isOn: true, group: true, roles: [] })] }
+  expect(draft.lasts).toEqual({ count: '1', unit: 'days' })
+  const other = withKind(draft, 'connection_away')
+  expect([other.lasts, problemsOf(other).map(([, problem]) => problem)]).toEqual([{ count: '10', unit: 'minutes' }, ['alerts.form.who.missing']])
+})
+
+test('the name of a new alert says what it is, fits, and is none that was there before', () => {
+  const none = new Set<string>()
+  expect(newName({ kind: 'runs_failed' }, none)).toBe('runs-fail')
+  expect(newName({ kind: 'runs_failed', package: 'help-desk', agent: 'triage' }, none)).toBe('runs-fail-help-desk-triage')
+  expect(newName({ kind: 'runs_failed' }, new Set(['runs-fail', 'runs-fail-2']))).toBe('runs-fail-3')
+  const long = newName({ kind: 'score', package: 'P_'.repeat(60), agent: 'a' }, new Set([newName({ kind: 'score', package: 'P_'.repeat(60), agent: 'a' }, none)]))
+  expect([long.length <= 64, /^[a-z0-9][a-z0-9-]*-2$/.test(long)]).toEqual([true, true])
+})
+
+test('what the Runtime says is wrong stands at the field where somebody wrote it', () => {
+  const draft = { ...emptyDraft('budget', true), ways: [newWay('email', { isOn: false }), newWay('chat', { isOn: true }), newWay('webhook', { isOn: true })] }
+  const [, chat, hook] = draft.ways
+  expect(['rule.when.percent', 'rule.when.budget', 'rule.when.kind', 'rule.forMinutes', 'rule.quiet.from', 'rule.againMinutes', 'rule.tell', 'rule.tell.1.address', 'rule.tell.0.name', 'rule.tell.7', 'tell', 'tell.1.address', 'secrets.0', 'secrets.1', 'secrets.7', 'reason'].map((field) => fieldOf(field, draft))).toEqual([
+    'budgetPercent', 'budget', 'kind', 'lasts', 'quiet', 'again', 'ways', `way.${hook!.key}.address`, `way.${chat!.key}.name`, 'ways', 'ways', `way.${hook!.key}.address`, `way.${chat!.key}.secret`, `way.${hook!.key}.secret`, null, null,
+  ])
+  expect(fieldOf('rule.when.percent', { ...draft, kind: 'runs_failed' })).toBe('percent')
+})
+
+test('a secret has the form of Standard Webhooks, and no two are the same', () => {
+  const made = Array.from({ length: 20 }, newSecret)
+  expect(new Set(made).size).toBe(20)
+  for (const one of made) expect([one.startsWith('whsec_'), Buffer.from(one.slice(6), 'base64').length]).toEqual([true, 32])
+})

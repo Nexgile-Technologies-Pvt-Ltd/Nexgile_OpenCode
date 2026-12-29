@@ -219,9 +219,9 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
 
 - Every link goes through `link()`, which accepts only `PLATFORM_PUBLIC_URL`'s origin and throws for anything else.
   The links are the paths WEB-15's link registry gives each type: the thread types open
-  `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>` (the workspace page when the payload has no
-  project), `workspace.failed` the workspace page, `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`,
-  and the invitation PLT-04's `acceptUrl`.
+  `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`, which opens the thread beside its
+  project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
+  `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.

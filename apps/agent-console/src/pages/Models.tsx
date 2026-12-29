@@ -1,6 +1,7 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
 import { useMemo, useState } from 'react'
-import { type Connection, type ModelsOfArea, savedDraft, type Tested, testOf } from '../models/draft.ts'
+import { type Connection, type ModelsOfArea, savedDraft, type Tested, testOfOne } from '../models/draft.ts'
+import { knownModels } from '../models/levels.ts'
 import { AddProvider } from '../models/pages/AddProvider.tsx'
 import { ProviderCard } from '../models/pages/ProviderCard.tsx'
 import { RoleCard } from '../models/pages/RoleCard.tsx'
@@ -49,6 +50,7 @@ export function Models({ area, me }: ConsolePageProps) {
     ]
   }, [data, search, texts])
   const uses = useMemo(() => usesOf(data), [data])
+  const toChoose = useMemo(() => knownModels(data), [data])
   const hasMainList = data?.roles.some(({ role, models }) => role === 'main' && models.length > 1) ?? false
   // first what somebody has just added, then what the roles work with, and last what the settings file has beside that
   const placeOf = ({ name, from }: Connection): number => (name === added?.name ? 0 : uses.has(name) ? 1 : from === 'page' ? 2 : 3)
@@ -81,7 +83,7 @@ export function Models({ area, me }: ConsolePageProps) {
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {count === 0 && search !== '' && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.nothing')}</p>}
             {found.slice(0, shown).map((role) => (
-              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} models={modelsOfConnection(data)} canAdd={data.canAdd} />
+              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} models={modelsOfConnection(data)} knownModels={toChoose} canAdd={data.canAdd} />
             ))}
             {found.length > shown && (
               <Button className="justify-self-start" onClick={() => setShown(shown + FIRST_ROLES)}>
@@ -143,11 +145,13 @@ function usesOf(data: ModelsOfArea | undefined): ReadonlyMap<Connection['name'],
   const seen = new Set<string>()
   for (const role of data?.roles ?? []) {
     const draft = savedDraft(role)
-    for (const [at, { connection }] of draft.models.entries()) {
+    const { easy, hard, decides } = draft.values.levels ?? {}
+    for (const one of [...draft.models, ...[easy, hard, decides].flatMap((one) => one ?? [])]) {
+      const { connection } = one
       const use = uses.get(connection) ?? { roles: [], tests: [] }
       uses.set(connection, use)
       if (!use.roles.includes(role.role)) use.roles.push(role.role)
-      const test = testOf(draft, at)
+      const test = testOfOne(one, draft.values)
       const key = JSON.stringify(test)
       if (!role.writes || seen.has(key)) continue
       seen.add(key)

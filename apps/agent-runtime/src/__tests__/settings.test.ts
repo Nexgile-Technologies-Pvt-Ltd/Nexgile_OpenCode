@@ -165,6 +165,12 @@ describe('what goes to other systems', () => {
   })
 })
 
+test('a name below localhost is this machine too, and one that only looks like it is not', () => {
+  const at = (address: string) => but('address: https://tools.example.com/agents', `address: ${address}`)
+  expect(read(at('http://one.trials.localhost:4100')).address).toMatchObject({ origin: 'http://one.trials.localhost:4100', secure: false })
+  for (const address of ['http://notlocalhost', 'http://localhost.example.com']) expect(problems(at(address))).toMatchObject([{ field: 'address' }])
+})
+
 describe('Studio', () => {
   const orders = (text: string) => but('  address: https://studio.example.com\n', `  address: https://studio.example.com/\n  orders: ${text}\n`)
   test('may tell of releases, and drafts only when the settings say so; or nothing', () => {
@@ -562,7 +568,7 @@ models:
   test('are read with their defaults, and may be left out', () => {
     const settings = read(SOUND + MODELS)
     expect(settings.folder).toBe(folder)
-    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], certificates: [] })
+    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], otherProxies: [], certificates: [] })
     expect(settings.models.connections.claude).toMatchObject({ kind: 'anthropic', address: 'https://api.anthropic.com', key: { env: 'CLAUDE_KEY' } })
     expect(settings.models.areas.finance!.main).toMatchObject({ connection: 'claude', model: 'made-up', thinking: 'off' })
     expect(read(SOUND)).toMatchObject({ network: { noProxy: [], insideHosts: [], certificates: [] }, models: { connections: {}, areas: {} } })
@@ -653,8 +659,8 @@ describe('the business systems of an area', () => {
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
     ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
     ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],

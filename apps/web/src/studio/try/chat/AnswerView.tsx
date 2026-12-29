@@ -11,11 +11,12 @@ import { Ask, askTitle } from '../Asks'
 import { CodeRuns } from '../CodeRuns'
 import { Memory, Opens, QUIET, Tool } from '../StepCard'
 import { isOpen } from '../steps'
+import { TableOfTool, tableIn } from '../TableOfTool'
 import type { Say } from '../use-saying'
 import { ASK_STATES, failureWords } from '../words'
 import { AnswerText } from './AnswerText'
 import { numbersOf } from './chat-words'
-import { answerIn, isOpenTry, type SeenAnswer } from './talk'
+import { answerIn, isOpenTry, namedOrLast, type SeenAnswer } from './talk'
 
 export interface AnswerViewProps {
   client: StudioClient
@@ -55,6 +56,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
   const [open, over] = [answer.asks.filter(isOpen), answer.asks.filter((ask) => !isOpen(ask))]
   const [memory, code] = [steps.flatMap((step) => step.memory ?? []), steps.flatMap((step) => step.code ?? [])]
   const has = answer.text !== '' || open.length > 0
+  const tables = answer.by === 'area' ? [] : namedOrLast(answer, isWritten, (tool) => tableIn(model, tool))
   return (
     <div className="flex min-w-0 flex-col gap-2" data-answer={tryId} data-answer-state={tried.state}>
       {over.map((ask) => (
@@ -64,6 +66,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
         </details>
       ))}
       {answer.text !== '' && <AnswerText text={answer.text} sources={answer.sources} isWritten={isWritten && open.length === 0} onSource={onSource} />}
+      {tables.map(({ tool, found }) => <TableOfTool key={tool.key} tool={tool} answer={found} model={model} />)}
       {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t('studio.try.chat.byArea')}</p>}
       {isWritten && !has && <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.thinks', { runtime: tried.runtime.name })} />}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={mayEdit && tried.state === 'running' ? say : null} />)}
@@ -78,7 +81,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
       {!isWritten && !has && !failure && !problem && tried.state === 'done' && <p className="text-secondary" data-answer-empty="">{t('studio.try.chat.empty')}</p>}
       {answer.tools.length + memory.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1 text-secondary" aria-label={t('studio.try.step.tools')}>
-          {answer.tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={answer.files} look={QUIET} />)}
+          {answer.tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={answer.files} look={QUIET} hasTable={tables.some((one) => one.tool.key === tool.key)} />)}
           {memory.map((used, index) => <Memory key={index} used={used} look={QUIET} />)}
         </ul>
       )}

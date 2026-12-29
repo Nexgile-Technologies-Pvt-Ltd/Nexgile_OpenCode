@@ -1,0 +1,1017 @@
+# What Jira of a data center gets and what it answers. Issues, people and numbers are made up.
+settings: { host: jira.acme.test/jira }
+account: { request: { method: GET, path: /myself }, answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }, name: Mia Member, id: mia }
+fields_of:
+  kinds:
+    asks:
+      - request: { method: GET, path: /project }
+        answer: [ { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false }, { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+      - request: { method: GET, path: /project/HELP }
+        answer:
+          id: "10016"
+          key: HELP
+          name: Help desk
+          projectTypeKey: service_desk
+          archived: false
+          components: []
+          issueTypes: [ { id: "10009", name: Incident, subtask: false }, { id: "10010", name: Service request, subtask: false } ]
+      - request: { method: GET, path: /project/PAY }
+        answer:
+          id: "10012"
+          key: PAY
+          name: Payments
+          projectTypeKey: software
+          archived: false
+          components: []
+          issueTypes:
+            - { id: "10001", name: Epic, subtask: false }
+            - { id: "10002", name: Story, subtask: false }
+            - { id: "10003", name: Bug, subtask: false }
+            - { id: "10004", name: Task, subtask: false }
+            - { id: "10005", name: Sub-task, subtask: true }
+    gives:
+      - { kind: issue, title: Issue }
+      - { kind: HELP/Incident, title: Incident (Help desk) }
+      - { kind: HELP/Service request, title: Service request (Help desk) }
+      - { kind: PAY/Epic, title: Epic (Payments) }
+      - { kind: PAY/Story, title: Story (Payments) }
+      - { kind: PAY/Bug, title: Bug (Payments) }
+      - { kind: PAY/Task, title: Task (Payments) }
+      - { kind: PAY/Sub-task, title: Sub-task (Payments) }
+  kind: issue
+  asks:
+    - request: { method: GET, path: /field }
+      answer:
+        - { id: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+        - { id: customfield_10008, name: Epic Link, custom: true, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 } }
+        - { id: customfield_10009, name: Epic Name, custom: true, schema: { type: string, custom: com.pyxis.greenhopper.jira:gh-epic-label, customId: 10009 } }
+        - { id: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: string, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+        - { id: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+        - { id: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+        - { id: customfield_10052, name: Machine, custom: true, schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 } }
+        - { id: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+        - { id: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+        - { id: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+        - { id: customfield_10056, name: Regions, custom: true, schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 } }
+        - { id: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+  gives:
+    - { name: customfield_10008, title: Epic Link, type: record, to: [ { kind: issue, key: issue } ] }
+    - { name: customfield_10009, title: Epic Name, type: text, most: 255 }
+    - { name: customfield_10020, title: Sprint, type: text }
+    - { name: customfield_10050, title: Severity, type: text }
+    - { name: customfield_10051, title: Customer, type: text, most: 255 }
+    - { name: customfield_10052, title: Machine, type: text }
+    - { name: customfield_10053, title: Story points, type: decimal }
+    - { name: customfield_10054, title: Release notes, type: text }
+    - { name: customfield_10055, title: Reviewer, type: text }
+    - { name: customfield_10056, title: Regions, type: text }
+    - { name: customfield_10057, title: Urgency, type: text }
+actions:
+  find-issues:
+    - input: { words: payment fails, project: [ PAY ], stage: open, assignee: mia, label: shop, changedSince: 2027-01-01T00:00:00Z }
+      own: { customfield_10050: { type: string, nullable: true }, customfield_10053: { type: integer, nullable: true } }
+      before:
+        - request: { method: GET, path: /field }
+          answer:
+            - { id: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+            - { id: customfield_10008, name: Epic Link, custom: true, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 } }
+            - { id: customfield_10009, name: Epic Name, custom: true, schema: { type: string, custom: com.pyxis.greenhopper.jira:gh-epic-label, customId: 10009 } }
+            - { id: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: string, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+            - { id: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+            - { id: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+            - { id: customfield_10052, name: Machine, custom: true, schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 } }
+            - { id: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+            - { id: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+            - { id: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+            - { id: customfield_10056, name: Regions, custom: true, schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 } }
+            - { id: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+      request:
+        method: POST
+        path: /search
+        body:
+          jql: project = "PAY" AND statusCategory = 2 AND assignee = "mia" AND labels = "shop" AND text ~ "payment fails" AND updated >= "-127382m" ORDER BY updated DESC
+          fields:
+            - summary
+            - description
+            - issuetype
+            - status
+            - priority
+            - assignee
+            - reporter
+            - labels
+            - components
+            - parent
+            - duedate
+            - resolution
+            - created
+            - updated
+            - project
+            - customfield_10050
+            - customfield_10053
+            - customfield_10008
+          maxResults: 100
+          startAt: 0
+      answer:
+        total: 1
+        maxResultWindow: 10000
+        issues:
+          - id: "10002"
+            key: PAY-2
+            fields:
+              summary: A payment over 1,000 € fails
+              description: The customer sees "Error 500" and tries again.It began on Monday.
+              issuetype: { id: "10003", name: Bug, subtask: false }
+              status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+              priority: { id: "50411", name: High }
+              assignee: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+              reporter: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+              labels: [ shop, urgent ]
+              components: [ { id: "39399", name: Checkout } ]
+              duedate: 2027-04-06
+              resolution: null
+              created: 2027-03-10T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false }
+              customfield_10050: { value: High }
+              customfield_10053: null
+              customfield_10008: PAY-1
+      output:
+        - issue: PAY-2
+          project: PAY
+          title: A payment over 1,000 € fails
+          text: The customer sees "Error 500" and tries again.It began on Monday.
+          kind: Bug
+          state: To Do
+          stage: open
+          priority: High
+          labels: [ shop, urgent ]
+          components: [ Checkout ]
+          assignee: mia
+          assigneeName: Mia Member
+          reporter: eddie
+          reporterName: Eddie Editor
+          parent: PAY-1
+          due: 2027-04-06
+          resolution: null
+          madeAt: 2027-03-10T11:00:01.000Z
+          changedAt: 2027-03-30T11:00:01.000Z
+          link: https://jira.acme.test/jira/browse/PAY-2
+          more: { customfield_10050: High, customfield_10053: null }
+    - title: Nothing fits a question in JQL
+      input: { jql: labels = nothing ORDER BY created }
+      before:
+        - request: { method: GET, path: /field }
+          answer:
+            - { id: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+            - { id: customfield_10008, name: Epic Link, custom: true, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 } }
+            - { id: customfield_10009, name: Epic Name, custom: true, schema: { type: string, custom: com.pyxis.greenhopper.jira:gh-epic-label, customId: 10009 } }
+            - { id: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: string, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+            - { id: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+            - { id: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+            - { id: customfield_10052, name: Machine, custom: true, schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 } }
+            - { id: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+            - { id: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+            - { id: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+            - { id: customfield_10056, name: Regions, custom: true, schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 } }
+            - { id: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+      request:
+        method: POST
+        path: /search
+        body:
+          jql: (labels = nothing) ORDER BY created
+          fields: [ summary, description, issuetype, status, priority, assignee, reporter, labels, components, parent, duedate, resolution, created, updated, project, customfield_10008 ]
+          maxResults: 100
+          startAt: 0
+      answer: { total: 0, maxResultWindow: 10000, issues: [] }
+      output: []
+  read-issue:
+    - input: { issue: PAY-2 }
+      own: { customfield_10050: { type: string, nullable: true }, customfield_10056: { type: array, items: { type: string } } }
+      before:
+        - request: { method: GET, path: /field }
+          answer:
+            - { id: summary, name: Summary, custom: false, schema: { type: string, system: summary } }
+            - { id: customfield_10008, name: Epic Link, custom: true, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 } }
+            - { id: customfield_10009, name: Epic Name, custom: true, schema: { type: string, custom: com.pyxis.greenhopper.jira:gh-epic-label, customId: 10009 } }
+            - { id: customfield_10020, name: Sprint, custom: true, schema: { type: array, items: string, custom: com.pyxis.greenhopper.jira:gh-sprint, customId: 10020 } }
+            - { id: customfield_10050, name: Severity, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 } }
+            - { id: customfield_10051, name: Customer, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 } }
+            - { id: customfield_10052, name: Machine, custom: true, schema: { type: option-with-child, custom: com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect, customId: 10052 } }
+            - { id: customfield_10053, name: Story points, custom: true, schema: { type: number, custom: com.atlassian.jira.plugin.system.customfieldtypes:float, customId: 10053 } }
+            - { id: customfield_10054, name: Release notes, custom: true, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textarea, customId: 10054 } }
+            - { id: customfield_10055, name: Reviewer, custom: true, schema: { type: user, custom: com.atlassian.jira.plugin.system.customfieldtypes:userpicker, customId: 10055 } }
+            - { id: customfield_10056, name: Regions, custom: true, schema: { type: array, items: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:multiselect, customId: 10056 } }
+            - { id: customfield_10057, name: Urgency, custom: true, schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10057 } }
+      request:
+        method: GET
+        path: /issue/PAY-2
+        query:
+          fields: summary,description,issuetype,status,priority,assignee,reporter,labels,components,parent,duedate,resolution,created,updated,project,issuelinks,attachment,customfield_10050,customfield_10056,customfield_10008
+      answer:
+        id: "10002"
+        key: PAY-2
+        fields:
+          summary: A payment over 1,000 € fails
+          description: The customer sees "Error 500" and tries again.It began on Monday.
+          issuetype: { id: "10003", name: Bug, subtask: false }
+          status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+          priority: { id: "50411", name: High }
+          assignee: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+          reporter: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+          labels: [ shop, urgent ]
+          components: [ { id: "39399", name: Checkout } ]
+          duedate: 2027-04-06
+          resolution: null
+          created: 2027-03-10T11:00:01.000+0000
+          updated: 2027-03-30T11:00:01.000+0000
+          project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false }
+          issuelinks:
+            - id: "10013"
+              type: { id: "10000", name: Blocks, inward: is blocked by, outward: blocks }
+              outwardIssue:
+                id: "10003"
+                key: PAY-3
+                fields:
+                  summary: Pay with an invoice
+                  status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                  priority: { id: "36440", name: Medium }
+                  issuetype: { id: "10002", name: Story, subtask: false }
+          attachment:
+            - id: "10015"
+              filename: error.log
+              author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+              created: 2027-03-11T11:00:01.000+0000
+              size: 13
+              mimeType: text/plain
+              content: https://jira.acme.test/jira/secure/attachment/10015/error.log
+          customfield_10050: { value: High }
+          customfield_10056: [ { value: Nord }, { value: West } ]
+          customfield_10008: PAY-1
+      output:
+        issue: PAY-2
+        project: PAY
+        title: A payment over 1,000 € fails
+        text: The customer sees "Error 500" and tries again.It began on Monday.
+        kind: Bug
+        state: To Do
+        stage: open
+        priority: High
+        labels: [ shop, urgent ]
+        components: [ Checkout ]
+        assignee: mia
+        assigneeName: Mia Member
+        reporter: eddie
+        reporterName: Eddie Editor
+        parent: PAY-1
+        due: 2027-04-06
+        resolution: null
+        madeAt: 2027-03-10T11:00:01.000Z
+        changedAt: 2027-03-30T11:00:01.000Z
+        link: https://jira.acme.test/jira/browse/PAY-2
+        more: { customfield_10050: High, customfield_10056: [ Nord, West ] }
+        links: [ { relation: blocks, issue: PAY-3, title: Pay with an invoice, state: To Do } ]
+        files: [ { file: "10015", name: error.log, type: text/plain, bytes: 13, addedAt: 2027-03-11T11:00:01.000Z } ]
+  read-comments:
+    - input: { issue: HELP-1 }
+      request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: created, expand: properties } }
+      answer:
+        total: 1
+        comments:
+          - id: "10017"
+            author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+            body: She has called twice.
+            created: 2027-03-29T11:00:01.000+0000
+            updated: 2027-03-29T11:00:01.000+0000
+            properties: [ { key: sd.public.comment, value: { internal: true } } ]
+      output: [ { comment: "10017", by: eddie, byName: Eddie Editor, text: She has called twice., at: 2027-03-29T11:00:01.000Z, changedAt: 2027-03-29T11:00:01.000Z, isInternal: true, onlyFor: null } ]
+    - title: Nobody has said anything
+      input: { issue: PAY-3 }
+      request: { method: GET, path: /issue/PAY-3/comment, query: { startAt: "0", maxResults: "100", orderBy: created, expand: properties } }
+      answer: { total: 0, comments: [] }
+      output: []
+  read-moves:
+    - input: { issue: PAY-1 }
+      request: { method: GET, path: /issue/PAY-1/transitions, query: { expand: transitions.fields } }
+      answer:
+        transitions:
+          - id: "21"
+            name: To Done
+            to: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+            fields:
+              resolution:
+                required: true
+                schema: { type: resolution, system: resolution }
+                name: Resolution
+                fieldId: resolution
+                hasDefaultValue: false
+                allowedValues: [ { id: "4518", name: Done }, { id: "53199", name: Won't Do }, { id: "717", name: Duplicate }, { id: "63727", name: Cannot Reproduce } ]
+          - { id: "31", name: To To Do, to: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }, fields: {} }
+      output:
+        - { move: "21", name: To Done, to: Done, stage: done, needs: [ { field: resolution, title: Resolution, choices: [ Done, Won't Do, Duplicate, Cannot Reproduce ] } ] }
+        - { move: "31", name: To To Do, to: To Do, stage: open, needs: [] }
+    - title: It is done, and nothing leads on
+      input: { issue: PAY-4 }
+      request: { method: GET, path: /issue/PAY-4/transitions, query: { expand: transitions.fields } }
+      answer: { transitions: [] }
+      output: []
+  read-file:
+    - input: { file: "10015" }
+      request: { method: GET, path: /attachment/10015 }
+      answer:
+        id: "10015"
+        filename: error.log
+        author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+        created: 2027-03-11T11:00:01.000+0000
+        size: 13
+        mimeType: text/plain
+        content: https://jira.acme.test/jira/secure/attachment/10015/error.log
+      output: { file: "10015", name: error.log, content: error.log }
+      kept: { error.log: { type: text/plain, text: "500 at 09:12\n" } }
+      then: [ { request: { method: GET, path: /secure/attachment/10015/error.log }, headers: { content-type: text/plain }, answer: "500 at 09:12\n" } ]
+  find-people:
+    - input: { words: member@acme.test }
+      request: { method: GET, path: /user/search, query: { username: member@acme.test, startAt: "0", maxResults: "100" } }
+      answer: [ { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member } ]
+      output: [ { person: mia, name: Mia Member, mail: member@acme.test } ]
+    - { title: Nobody has this name, input: { words: Zoe }, request: { method: GET, path: /user/search, query: { username: Zoe, startAt: "0", maxResults: "100" } }, answer: [], output: [] }
+  find-projects:
+    - input: { words: pay }
+      request: { method: GET, path: /project }
+      answer: [ { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false }, { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+      output: [ { project: PAY, name: Payments, isService: false } ]
+    - title: None is called so
+      input: { words: zoo }
+      request: { method: GET, path: /project }
+      answer: [ { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false }, { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+      output: []
+  read-project:
+    - input: { project: HELP }
+      request: { method: GET, path: /project/HELP/statuses }
+      answer:
+        - id: "10009"
+          name: Incident
+          subtask: false
+          statuses:
+            - { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+            - { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+            - { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+            - { name: Waiting for customer, id: "10011", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+        - id: "10010"
+          name: Service request
+          subtask: false
+          statuses:
+            - { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+            - { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+            - { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+            - { name: Waiting for customer, id: "10011", statusCategory: { id: 4, key: indeterminate, name: In Progress } }
+      output:
+        project: HELP
+        kinds: [ { kind: Incident, isPart: false, states: [ To Do, In Progress, Done, Waiting for customer ] }, { kind: Service request, isPart: false, states: [ To Do, In Progress, Done, Waiting for customer ] } ]
+  make-issue:
+    - input:
+        project: PAY
+        kind: Bug
+        title: The invoice is empty
+        text: |-
+          The customer sees **"Error 500"**.
+
+          - in the shop
+          - on the phone
+        priority: High
+        labels: [ shop ]
+        components: [ Invoices ]
+        assignee: mia
+        parent: PAY-1
+        due: 2027-04-15
+        more: { customfield_10050: High, customfield_10051: Kunde GmbH }
+      before:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            isLast: true
+            values:
+              - { id: "10001", name: Epic, subtask: false }
+              - { id: "10002", name: Story, subtask: false }
+              - { id: "10003", name: Bug, subtask: false }
+              - { id: "10004", name: Task, subtask: false }
+              - { id: "10005", name: Sub-task, subtask: true }
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10003, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 13
+            isLast: true
+            values:
+              - { required: true, schema: { type: issuetype, system: issuetype }, name: Issue Type, fieldId: issuetype, hasDefaultValue: false, allowedValues: [ { id: "10003", name: Bug, subtask: false } ] }
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                fieldId: project
+                hasDefaultValue: false
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, fieldId: summary, hasDefaultValue: false }
+              - { required: false, schema: { type: string, system: description }, name: Description, fieldId: description, hasDefaultValue: false }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, fieldId: reporter, hasDefaultValue: true }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                fieldId: priority
+                hasDefaultValue: true
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, fieldId: labels, hasDefaultValue: false }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, fieldId: assignee, hasDefaultValue: true }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, fieldId: duedate, hasDefaultValue: false }
+              - { required: false, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 }, name: Epic Link, fieldId: customfield_10008, hasDefaultValue: false }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                fieldId: components
+                hasDefaultValue: false
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+              - required: false
+                schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                name: Severity
+                fieldId: customfield_10050
+                hasDefaultValue: false
+                allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+              - { required: false, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }, name: Customer, fieldId: customfield_10051, hasDefaultValue: false }
+      request:
+        method: POST
+        path: /issue
+        body:
+          fields:
+            project: { key: PAY }
+            issuetype: { id: "10003" }
+            summary: The invoice is empty
+            priority: { id: "50411" }
+            labels: [ shop ]
+            assignee: { name: mia }
+            duedate: 2027-04-15
+            components: [ { id: "47107" } ]
+            customfield_10050: { id: "50411" }
+            customfield_10051: Kunde GmbH
+            description: |-
+              The customer sees {*}"Error 500"{*}.
+
+              * in the shop
+              * on the phone
+            customfield_10008: PAY-1
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 201
+      answer: { id: "10008", key: PAY-5 }
+      output: { issue: PAY-5, link: https://jira.acme.test/jira/browse/PAY-5 }
+      look:
+        request: { method: POST, path: /search, body: { jql: creator = currentUser() AND created >= "-63m" ORDER BY created DESC, fields: [ summary ], maxResults: 100, startAt: 0 } }
+        answer: { total: 1, maxResultWindow: 10000, issues: [ { id: "10008", key: PAY-5, fields: { summary: The invoice is empty } } ] }
+        then:
+          - request: { method: GET, path: /issue/PAY-5, query: { fields: summary, properties: nexgile } }
+            answer: { id: "10008", key: PAY-5, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { summary: The invoice is empty } }
+        output: { issue: PAY-5, link: https://jira.acme.test/jira/browse/PAY-5 }
+    - title: With the least
+      input: { project: PAY, kind: Task, title: Call the bank }
+      before:
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 5
+            isLast: true
+            values:
+              - { id: "10001", name: Epic, subtask: false }
+              - { id: "10002", name: Story, subtask: false }
+              - { id: "10003", name: Bug, subtask: false }
+              - { id: "10004", name: Task, subtask: false }
+              - { id: "10005", name: Sub-task, subtask: true }
+        - request: { method: GET, path: /issue/createmeta/PAY/issuetypes/10004, query: { startAt: "0", maxResults: "200" } }
+          answer:
+            total: 12
+            isLast: true
+            values:
+              - { required: true, schema: { type: issuetype, system: issuetype }, name: Issue Type, fieldId: issuetype, hasDefaultValue: false, allowedValues: [ { id: "10004", name: Task, subtask: false } ] }
+              - required: true
+                schema: { type: project, system: project }
+                name: Project
+                fieldId: project
+                hasDefaultValue: false
+                allowedValues: [ { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+              - { required: true, schema: { type: string, system: summary }, name: Summary, fieldId: summary, hasDefaultValue: false }
+              - { required: false, schema: { type: string, system: description }, name: Description, fieldId: description, hasDefaultValue: false }
+              - { required: true, schema: { type: user, system: reporter }, name: Reporter, fieldId: reporter, hasDefaultValue: true }
+              - required: false
+                schema: { type: priority, system: priority }
+                name: Priority
+                fieldId: priority
+                hasDefaultValue: true
+                allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+              - { required: false, schema: { type: array, items: string, system: labels }, name: Labels, fieldId: labels, hasDefaultValue: false }
+              - { required: false, schema: { type: user, system: assignee }, name: Assignee, fieldId: assignee, hasDefaultValue: true }
+              - { required: false, schema: { type: date, system: duedate }, name: Due date, fieldId: duedate, hasDefaultValue: false }
+              - { required: false, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 }, name: Epic Link, fieldId: customfield_10008, hasDefaultValue: false }
+              - required: false
+                schema: { type: array, items: component, system: components }
+                name: Components
+                fieldId: components
+                hasDefaultValue: false
+                allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+              - { required: false, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }, name: Customer, fieldId: customfield_10051, hasDefaultValue: false }
+      request: { method: POST, path: /issue, body: { fields: { project: { key: PAY }, issuetype: { id: "10004" }, summary: Call the bank }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ] } }
+      status: 201
+      answer: { id: "10008", key: PAY-5 }
+      output: { issue: PAY-5, link: https://jira.acme.test/jira/browse/PAY-5 }
+      look:
+        request: { method: POST, path: /search, body: { jql: creator = currentUser() AND created >= "-63m" ORDER BY created DESC, fields: [ summary ], maxResults: 100, startAt: 0 } }
+        answer: { total: 1, maxResultWindow: 10000, issues: [ { id: "10008", key: PAY-5, fields: { summary: Call the bank } } ] }
+        then:
+          - request: { method: GET, path: /issue/PAY-5, query: { fields: summary, properties: nexgile } }
+            answer: { id: "10008", key: PAY-5, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { summary: Call the bank } }
+        output: { issue: PAY-5, link: https://jira.acme.test/jira/browse/PAY-5 }
+  change-issue:
+    - input: { issue: PAY-2, priority: Low, addText: It is **only** in the shop., addLabels: [ known ], removeLabels: [ urgent ], due: null, more: { customfield_10050: Low } }
+      before:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "updated,description", properties: nexgile, expand: editmeta } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            editmeta:
+              fields:
+                summary: { required: true, schema: { type: string, system: summary }, name: Summary, fieldId: summary, hasDefaultValue: false }
+                priority:
+                  required: false
+                  schema: { type: priority, system: priority }
+                  name: Priority
+                  fieldId: priority
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                labels: { required: false, schema: { type: array, items: string, system: labels }, name: Labels, fieldId: labels, hasDefaultValue: false }
+                description: { required: false, schema: { type: string, system: description }, name: Description, fieldId: description, hasDefaultValue: false }
+                assignee: { required: false, schema: { type: user, system: assignee }, name: Assignee, fieldId: assignee, hasDefaultValue: true }
+                duedate: { required: false, schema: { type: date, system: duedate }, name: Due date, fieldId: duedate, hasDefaultValue: false }
+                customfield_10008: { required: false, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 }, name: Epic Link, fieldId: customfield_10008, hasDefaultValue: false }
+                components:
+                  required: false
+                  schema: { type: array, items: component, system: components }
+                  name: Components
+                  fieldId: components
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                customfield_10050:
+                  required: false
+                  schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                  name: Severity
+                  fieldId: customfield_10050
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                customfield_10051: { required: false, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }, name: Customer, fieldId: customfield_10051, hasDefaultValue: false }
+            properties: {}
+            fields: { updated: "${run.version}", description: The customer sees "Error 500" and tries again.It began on Monday. }
+      request:
+        method: PUT
+        path: /issue/PAY-2
+        body:
+          fields:
+            {
+              priority: { id: "63379" },
+              duedate: null,
+              customfield_10050: { id: "63379" },
+              description: 'The customer sees "Error 500" and tries again.It began on Monday.
+
+
+                It is {*}only{*} in the shop.'
+            }
+          update: { labels: [ { add: known }, { remove: urgent } ] }
+          properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: updated, properties: nexgile } }
+        answer: { id: "10002", key: PAY-2, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { updated: "${run.version}" } }
+        output: {}
+    - title: The whole text, and nobody has it any more
+      input:
+        {
+          issue: PAY-2,
+          text: The customer sees **"Error 500"**.
+
+
+            - in the shop
+
+            - on the phone,
+          assignee: null
+        }
+      before:
+        - request: { method: GET, path: /issue/PAY-2, query: { fields: "updated,description", properties: nexgile, expand: editmeta } }
+          answer:
+            id: "10002"
+            key: PAY-2
+            editmeta:
+              fields:
+                summary: { required: true, schema: { type: string, system: summary }, name: Summary, fieldId: summary, hasDefaultValue: false }
+                priority:
+                  required: false
+                  schema: { type: priority, system: priority }
+                  name: Priority
+                  fieldId: priority
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "54274", name: Highest }, { id: "50411", name: High }, { id: "36440", name: Medium }, { id: "63379", name: Low }, { id: "23641", name: Lowest } ]
+                labels: { required: false, schema: { type: array, items: string, system: labels }, name: Labels, fieldId: labels, hasDefaultValue: false }
+                description: { required: false, schema: { type: string, system: description }, name: Description, fieldId: description, hasDefaultValue: false }
+                assignee: { required: false, schema: { type: user, system: assignee }, name: Assignee, fieldId: assignee, hasDefaultValue: true }
+                duedate: { required: false, schema: { type: date, system: duedate }, name: Due date, fieldId: duedate, hasDefaultValue: false }
+                customfield_10008: { required: false, schema: { type: any, custom: com.pyxis.greenhopper.jira:gh-epic-link, customId: 10008 }, name: Epic Link, fieldId: customfield_10008, hasDefaultValue: false }
+                components:
+                  required: false
+                  schema: { type: array, items: component, system: components }
+                  name: Components
+                  fieldId: components
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "39399", name: Checkout }, { id: "47107", name: Invoices } ]
+                customfield_10050:
+                  required: false
+                  schema: { type: option, custom: com.atlassian.jira.plugin.system.customfieldtypes:select, customId: 10050 }
+                  name: Severity
+                  fieldId: customfield_10050
+                  hasDefaultValue: false
+                  allowedValues: [ { id: "63379", value: Low }, { id: "50411", value: High }, { id: "17021", value: Critical } ]
+                customfield_10051: { required: false, schema: { type: string, custom: com.atlassian.jira.plugin.system.customfieldtypes:textfield, customId: 10051 }, name: Customer, fieldId: customfield_10051, hasDefaultValue: false }
+            properties: {}
+            fields: { updated: "${run.version}", description: The customer sees "Error 500" and tries again.It began on Monday. }
+      request:
+        method: PUT
+        path: /issue/PAY-2
+        body:
+          {
+            fields:
+              {
+                assignee: null,
+                description: 'The customer sees {*}"Error 500"{*}.
+
+
+                  * in the shop
+
+                  * on the phone'
+              },
+            properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+          }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: updated, properties: nexgile } }
+        answer: { id: "10002", key: PAY-2, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { updated: "${run.version}" } }
+        output: {}
+  move-issue:
+    - input: { issue: PAY-1, to: Done, resolution: Done }
+      before:
+        - request: { method: GET, path: /issue/PAY-1, query: { fields: "updated,status", properties: nexgile } }
+          answer: { id: "10001", key: PAY-1, properties: {}, fields: { updated: "${run.version}", status: { name: In Progress, id: "10007", statusCategory: { id: 4, key: indeterminate, name: In Progress } } } }
+        - request: { method: GET, path: /issue/PAY-1/transitions, query: { expand: transitions.fields } }
+          answer:
+            transitions:
+              - id: "21"
+                name: To Done
+                to: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                fields:
+                  resolution:
+                    required: true
+                    schema: { type: resolution, system: resolution }
+                    name: Resolution
+                    fieldId: resolution
+                    hasDefaultValue: false
+                    allowedValues: [ { id: "4518", name: Done }, { id: "53199", name: Won't Do }, { id: "717", name: Duplicate }, { id: "63727", name: Cannot Reproduce } ]
+              - { id: "31", name: To To Do, to: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }, fields: {} }
+      request: { method: POST, path: /issue/PAY-1/transitions, body: { transition: { id: "21" }, fields: { resolution: { id: "4518" } }, properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ] } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /issue/PAY-1, query: { fields: status, properties: nexgile } }
+        answer: { id: "10001", key: PAY-1, properties: { nexgile: { attempts: [ "${run.attempt}" ] } }, fields: { status: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } } } }
+        output: {}
+  write-comment:
+    - input: { issue: HELP-1, text: We send **a colleague** today. }
+      request: { method: POST, path: /issue/HELP-1/comment, body: { body: "We send {*}a colleague{*} today.", properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ] } }
+      status: 201
+      answer:
+        id: "10019"
+        author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        body: We send {*}a colleague{*} today.
+        created: 2027-03-30T11:00:01.000+0000
+        updated: 2027-03-30T11:00:01.000+0000
+      output: { comment: "10019" }
+      look:
+        request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+        answer:
+          total: 2
+          comments:
+            - id: "10019"
+              author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+              body: We send {*}a colleague{*} today.
+              created: 2027-03-30T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+            - id: "10017"
+              author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+              body: She has called twice.
+              created: 2027-03-29T11:00:01.000+0000
+              updated: 2027-03-29T11:00:01.000+0000
+              properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        output: { comment: "10019" }
+  write-note:
+    - input: { issue: HELP-1, text: She is annoyed. }
+      before:
+        - request: { method: GET, path: /issue/HELP-1, query: { fields: project } }
+          answer: { id: "10005", key: HELP-1, fields: { project: { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false } } }
+      request: { method: POST, path: /issue/HELP-1/comment, body: { body: She is annoyed., properties: [ { key: nexgile, value: { attempts: [ "${run.attempt}" ] } }, { key: sd.public.comment, value: { internal: true } } ] } }
+      status: 201
+      answer:
+        id: "10019"
+        author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        body: She is annoyed.
+        created: 2027-03-30T11:00:01.000+0000
+        updated: 2027-03-30T11:00:01.000+0000
+      output: { comment: "10019" }
+      look:
+        request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+        answer:
+          total: 2
+          comments:
+            - id: "10019"
+              author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+              body: She is annoyed.
+              created: 2027-03-30T11:00:01.000+0000
+              updated: 2027-03-30T11:00:01.000+0000
+              properties: [ { key: sd.public.comment, value: { internal: true } }, { key: nexgile, value: { attempts: [ "${run.attempt}" ] } } ]
+            - id: "10017"
+              author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+              body: She has called twice.
+              created: 2027-03-29T11:00:01.000+0000
+              updated: 2027-03-29T11:00:01.000+0000
+              properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        output: { comment: "10019" }
+  add-file:
+    - input: { issue: PAY-2, file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: POST, path: /issue/PAY-2/attachments, headers: { x-atlassian-token: no-check }, body: { file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+      answer:
+        - id: "10019"
+          filename: plan.txt
+          author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+          created: 2027-03-30T11:00:01.000+0000
+          size: 15
+          mimeType: text/plain
+          content: https://jira.acme.test/jira/secure/attachment/10019/plan.txt
+      output: { file: "10019" }
+      look:
+        request: { method: GET, path: /issue/PAY-2, query: { fields: attachment } }
+        answer:
+          id: "10002"
+          key: PAY-2
+          fields:
+            attachment:
+              - id: "10015"
+                filename: error.log
+                author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                created: 2027-03-11T11:00:01.000+0000
+                size: 13
+                mimeType: text/plain
+                content: https://jira.acme.test/jira/secure/attachment/10015/error.log
+              - id: "10019"
+                filename: plan.txt
+                author: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+                created: 2027-03-30T11:00:01.000+0000
+                size: 15
+                mimeType: text/plain
+                content: https://jira.acme.test/jira/secure/attachment/10019/plan.txt
+        output: { file: "10019" }
+  delete-issue:
+    - input: { issue: PAY-4 }
+      request: { method: DELETE, path: /issue/PAY-4 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /issue/PAY-4, query: { fields: updated } }, status: 404, answer: { errorMessages: [ Issue does not exist or you do not have permission to see it. ], errors: {} }, output: {} }
+  remove-comment:
+    - input: { issue: PAY-2, comment: "10014" }
+      request: { method: DELETE, path: /issue/PAY-2/comment/10014 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /issue/PAY-2/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }, answer: { total: 0, comments: [] }, output: {} }
+  remove-file:
+    - input: { file: "10019" }
+      request: { method: DELETE, path: /attachment/10019 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /attachment/10019 }, status: 404, answer: { errorMessages: [ The attachment with id '10019' does not exist ], errors: {} }, output: {} }
+starts:
+  issue-made:
+    - input: { project: PAY, kind: Bug }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_created, issue: { id: "10008", key: PAY-5 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        then:
+          - request:
+              method: POST
+              path: /search
+              body:
+                jql: project = "PAY" AND issuetype = "Bug" AND created >= "-62m" ORDER BY created ASC
+                fields: [ summary, description, issuetype, status, priority, assignee, reporter, labels, components, parent, duedate, resolution, created, updated, project, creator, customfield_10008 ]
+                maxResults: 100
+                startAt: 0
+            answer:
+              total: 1
+              maxResultWindow: 10000
+              issues:
+                - id: "10008"
+                  key: PAY-5
+                  fields:
+                    summary: The shop is slow
+                    description: Since this morning.
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                    priority: { id: "36440", name: Medium }
+                    assignee: null
+                    reporter: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                    labels: [ shop ]
+                    components: []
+                    duedate: null
+                    resolution: null
+                    created: 2027-03-30T10:20:00.000+0000
+                    updated: 2027-03-30T10:20:00.000+0000
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false }
+                    creator: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                    customfield_10008: null
+        nothing: { issues: [], total: 0 }
+      output:
+        issue: PAY-5
+        project: PAY
+        title: The shop is slow
+        text: Since this morning.
+        kind: Bug
+        state: To Do
+        stage: open
+        priority: Medium
+        labels: [ shop ]
+        components: []
+        assignee: null
+        assigneeName: null
+        reporter: eddie
+        reporterName: Eddie Editor
+        parent: null
+        due: null
+        resolution: null
+        madeAt: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        link: https://jira.acme.test/jira/browse/PAY-5
+        more: {}
+  issue-changed:
+    - input: { project: PAY }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_updated, issue: { id: "10002", key: PAY-2 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        then:
+          - request:
+              method: POST
+              path: /search
+              body: { jql: project = "PAY" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, status, issuetype, project, updated ], maxResults: 100, expand: [ changelog ], startAt: 0 }
+            answer:
+              total: 1
+              maxResultWindow: 10000
+              issues:
+                - id: "10002"
+                  key: PAY-2
+                  changelog:
+                    total: 1
+                    histories:
+                      - id: "10019"
+                        author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                        created: 2027-03-30T10:20:00.000+0000
+                        items: [ { field: priority, from: null, fromString: High, to: null, toString: Highest } ]
+                  fields:
+                    summary: A payment over 1,000 € fails
+                    status: { name: To Do, id: "10006", statusCategory: { id: 2, key: new, name: To Do } }
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false }
+                    updated: 2027-03-30T10:20:00.000+0000
+        nothing: { issues: [], total: 0 }
+      output:
+        issue: PAY-2
+        project: PAY
+        kind: Bug
+        title: A payment over 1,000 € fails
+        change: "10019"
+        by: eddie
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://jira.acme.test/jira/browse/PAY-2
+        changes: [ { field: priority, from: High, to: Highest } ]
+  issue-moved:
+    - input: { project: PAY, state: Done }
+      event: { body: { timestamp: 1806402000000, webhookEvent: jira:issue_updated, issue: { id: "10002", key: PAY-2 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        then:
+          - request:
+              method: POST
+              path: /search
+              body: { jql: project = "PAY" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, status, issuetype, project, updated ], maxResults: 100, expand: [ changelog ], startAt: 0 }
+            answer:
+              total: 1
+              maxResultWindow: 10000
+              issues:
+                - id: "10002"
+                  key: PAY-2
+                  changelog:
+                    total: 1
+                    histories:
+                      - id: "10019"
+                        author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                        created: 2027-03-30T10:20:00.000+0000
+                        items: [ { field: status, from: "10006", fromString: To Do, to: "10008", toString: Done }, { field: resolution, from: null, fromString: null, to: null, toString: Done } ]
+                  fields:
+                    summary: A payment over 1,000 € fails
+                    status: { name: Done, id: "10008", statusCategory: { id: 3, key: done, name: Done } }
+                    issuetype: { id: "10003", name: Bug, subtask: false }
+                    project: { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false }
+                    updated: 2027-03-30T10:20:00.000+0000
+        nothing: { issues: [], total: 0 }
+      output:
+        issue: PAY-2
+        project: PAY
+        kind: Bug
+        title: A payment over 1,000 € fails
+        from: To Do
+        state: Done
+        change: "10019"
+        by: eddie
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://jira.acme.test/jira/browse/PAY-2
+  comment-written:
+    - input: { project: HELP }
+      event: { body: { timestamp: 1806402000000, webhookEvent: comment_created, comment: { id: "10019" }, issue: { id: "10005", key: HELP-1 } } }
+      ask:
+        request: { method: GET, path: /myself }
+        answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }
+        then:
+          - request: { method: POST, path: /search, body: { jql: project = "HELP" AND updated >= "-62m" ORDER BY updated ASC, fields: [ summary, project, issuetype, updated ], maxResults: 100, startAt: 0 } }
+            answer:
+              total: 1
+              maxResultWindow: 10000
+              issues:
+                - id: "10005"
+                  key: HELP-1
+                  fields:
+                    summary: The printer is on fire
+                    project: { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false }
+                    issuetype: { id: "10009", name: Incident, subtask: false }
+                    updated: 2027-03-30T10:20:00.000+0000
+          - request: { method: GET, path: /issue/HELP-1/comment, query: { startAt: "0", maxResults: "100", orderBy: -created, expand: properties } }
+            answer:
+              total: 2
+              comments:
+                - id: "10019"
+                  author: { name: kim, key: JIRAUSER11414, emailAddress: kim@kunde.test, displayName: Kim Kunde }
+                  body: It burns again.
+                  created: 2027-03-30T10:20:00.000+0000
+                  updated: 2027-03-30T10:20:00.000+0000
+                  properties: []
+                - id: "10017"
+                  author: { name: eddie, key: JIRAUSER11611, emailAddress: editor@acme.test, displayName: Eddie Editor }
+                  body: She has called twice.
+                  created: 2027-03-29T09:00:00.000+0000
+                  updated: 2027-03-29T09:00:00.000+0000
+                  properties: [ { key: sd.public.comment, value: { internal: true } } ]
+        nothing: { issues: [], total: 0 }
+      output:
+        issue: HELP-1
+        project: HELP
+        kind: Incident
+        title: The printer is on fire
+        comment: "10019"
+        by: kim
+        byName: Kim Kunde
+        text: It burns again.
+        at: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        isInternal: false
+        onlyFor: null
+        link: https://jira.acme.test/jira/browse/HELP-1?focusedCommentId=10019
+tasks:
+  - { language: en, text: report a bug, finds: make-issue }
+  - { language: de, text: einen Fehler melden, finds: make-issue }
+  - { language: en, text: create a ticket for the developers, finds: make-issue }
+  - { language: de, text: neues Ticket an die Entwicklung, finds: make-issue }
+  - { language: en, text: find open bugs in a project, finds: find-issues }
+  - { language: de, text: offene Tickets suchen, finds: find-issues }
+  - { language: en, text: search with JQL, finds: find-issues }
+  - { language: en, text: look at a ticket, finds: read-issue }
+  - { language: de, text: Status eines Vorgangs, finds: read-issue }
+  - { language: en, text: close an issue, finds: move-issue }
+  - { language: de, text: Ticket schließen, finds: move-issue }
+  - { language: en, text: which states are possible from here, finds: read-moves }
+  - { language: en, text: assign an issue to somebody, finds: change-issue }
+  - { language: de, text: Priorität eines Vorgangs ändern, finds: change-issue }
+  - { language: en, text: reply to the customer, finds: write-comment }
+  - { language: de, text: einen Vorgang kommentieren, finds: write-comment }
+  - { language: en, text: a comment that the customer does not see, finds: write-note }
+  - { language: de, text: interne Notiz schreiben, finds: write-note }
+  - { language: en, text: attach a file to a ticket, finds: add-file }
+  - { language: de, text: Bildschirmfoto hochladen, finds: add-file }
+  - { language: en, text: find the account of a colleague, finds: find-people }
+  - { language: de, text: welche Projekte gibt es, finds: find-projects }

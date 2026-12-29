@@ -487,4 +487,23 @@ describe('HLP-2: whether the first draft of a page comes from the chat that made
     for (const status of ['done', 'failed'] as const) expect(await states(answer({ proposals: [made], status, finishedAt: at(5) } as never))).toEqual([false, false, false])
     expect(await states(answer({ proposals: [{ ...made, applied: null }] } as never))).toEqual([false, false, false])
   })
+
+  test('so does an answer to a question that was asked on the page, but not to one asked about something else since', async () => {
+    const [org, project, page] = ['org-ask', 'project-ask', '00000000-0000-4000-8000-00000000d0c2']
+    const about = (documentId: string | null) => ({ ...answer({ status: 'done', finishedAt: at(1) }), id: `q-${documentId}`, role: 'person', context: documentId && { kind: 'document', documentId } }) as AgentChatMessage
+    const state = async (...messages: AgentChatMessage[]) => {
+      const p = platform()
+      const client = { ...p.client, call: async (route: string, input: never) => (route === 'specs.agentChats.get' ? { chat, messages } : p.client.call(route as never, input)) }
+      const store = chatStoreFor(client as never, { orgId: org, projectId: project })
+      await store.open(CHAT)
+      await settle()
+      const now = isDraftedInChat(org, project, page)
+      resetChatStores()
+      return now
+    }
+    expect(await state(about(page), answer())).toBe(true)
+    expect(await state(about(page), answer({ status: 'done', finishedAt: at(5) }))).toBe(false)
+    expect(await state(about(page), about('another'), answer())).toBe(false)
+    expect(await state(about(page), about(null), answer())).toBe(false)
+  })
 })

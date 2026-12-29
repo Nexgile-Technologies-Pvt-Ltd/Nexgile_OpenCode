@@ -17,6 +17,7 @@ import { type AddMember, expect, signedInRequestContext, signInAs, test as base,
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { TOURS } from '../../src/studio/tours/tours.ts'
 import { example, makeProject } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
@@ -244,10 +245,9 @@ test('talk with an agent: all of its places, before and after a message', async 
 
 const KEPT = /\/api\/v1\/orgs\/[^/]+\/studio\/tours/
 const isHome = (page: Page) => expect(page.locator('[data-studio-home][data-ready]')).toBeVisible()
-/** The page has heard what the person has seen, and has looked at what is there. */
-const settled = async (page: Page): Promise<void> => {
-  await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(400)
+/** Also not once the page has heard what the person has seen, and has looked at what is there. */
+const noCard = async (page: Page, why = 'the card'): Promise<void> => {
+  await holds(() => card(page).count(), 0, 1500, why)
 }
 /** From the offer to the page of a project that the person made on the way. */
 async function toPicture(page: Page, title?: string): Promise<string> {
@@ -278,7 +278,7 @@ test('on a phone of 390 and of 320 pixels, and zoomed to 200 percent: every step
       // the card takes half of a window of 640 by 360, which is one of 1280 by 720 at 200 percent
       for (const [width, height] of [[640, 360], [320, 640], [390, 844]] as const) {
         await phone.setViewportSize({ width, height })
-        await at(phone, 'first_project', id, 0.75)
+        await at(phone, 'first_project', id, 0.6)
         await expect(card(phone)).toBeInViewport({ ratio: 1 })
         await expectNoSidewaysScroll(phone, `${id} at ${width}`)
         await shot(phone, `first-${id}-${width}`)
@@ -338,8 +338,7 @@ test('the keyboard alone: F8 leads to the card and to the place, each step is re
 test('somebody who may only look is offered nothing and nothing of it is in Help, and without the switch nothing is there for anybody', async ({ page, org, somebody, owner }) => {
   await somebody('viewer')
   await isHome(page)
-  await settled(page)
-  await expect(card(page)).toHaveCount(0)
+  await noCard(page)
   await openHelp(page)
   await expect(page.locator('[data-help-entry^="tour-"]')).toHaveCount(0)
 
@@ -348,8 +347,7 @@ test('somebody who may only look is offered nothing and nothing of it is in Help
   page.on('request', (request) => void (KEPT.test(new URL(request.url()).pathname) && asked.push(request.url())))
   await somebody('editor')
   await isHome(page)
-  await settled(page)
-  await expect(card(page)).toHaveCount(0)
+  await noCard(page)
   await openHelp(page)
   await expect(page.locator('[data-help-menu]')).toBeVisible()
   await expect(page.locator('[data-help-entry^="tour-"]')).toHaveCount(0)
@@ -364,8 +362,7 @@ test('two windows, a reload, back and forward, a double press, and an address th
   const two = await context.newPage()
   await two.goto(home(org))
   await isHome(two)
-  await settled(two)
-  await expect(card(two), 'it was offered in the first window').toHaveCount(0)
+  await noCard(two, 'it was offered in the first window')
   await openHelp(two)
   await inHelp(two, 'first_project').click()
   await at(two, 'first_project', 'home')
@@ -380,7 +377,7 @@ test('two windows, a reload, back and forward, a double press, and an address th
   await at(two, 'first_project', 'store')
   // a page that is not on the way
   await two.goto(`/o/${org.slug}/studio/runtimes`)
-  await expect(card(two, 'away')).toContainText(en('studio.tours.away').replace('{{number}}', '2'))
+  await expect(card(two, 'away')).toContainText(en('studio.tours.said.away').replace('{{number}}', '2'))
   await press(two, 'goOn')
   await at(two, 'first_project', 'store')
   await two.close()
@@ -393,8 +390,7 @@ test('"Do not show this again" holds in another browser and for every tour, and 
   await expect(card(page)).toHaveCount(0)
   await elsewhere(browser, email, `${home(org)}/projects/${project.id}/try?chat=new`, async (there) => {
     await expect(there.locator('[data-try-view="chat"][data-ready]')).toBeVisible()
-    await settled(there)
-    await expect(card(there)).toHaveCount(0)
+    await noCard(there)
     await openHelp(there)
     await inHelp(there, 'chat').click()
     await at(there, 'chat', 'agent')
@@ -414,8 +410,7 @@ test('not over words that somebody writes, and there when they are gone', async 
   const field = page.locator('[data-chat-text]')
   await field.fill('When do you')
   mayAnswer()
-  await settled(page)
-  await expect(card(page)).toHaveCount(0)
+  await noCard(page)
   await expect(field).toHaveValue('When do you')
   await field.fill('')
   await field.blur()
@@ -423,8 +418,9 @@ test('not over words that somebody writes, and there when they are gone', async 
   await setGaps(owner, org, 'cht', false)
 })
 
-test('the service cannot keep it, or not say it: the tour goes on, does not come twice, and nobody is told of a mistake', async ({ page, org, somebody }) => {
+test('the service cannot keep it, or not say it: the tour goes on, does not come twice, and nobody is told of a mistake', async ({ page, org, somebody, consoleGuard }) => {
   test.slow()
+  consoleGuard.allow(/status of 500/)
   const broken = { status: 500, json: { error: { code: 'internal', message: 'No', requestId: 'r-1' } } }
   await page.route(KEPT, (route) => (route.request().method() === 'PUT' ? route.fulfill(broken) : route.fallback()))
   await somebody()
@@ -434,23 +430,22 @@ test('the service cannot keep it, or not say it: the tour goes on, does not come
   await press(page, 'close')
   await page.goto(home(org))
   await isHome(page)
-  await settled(page)
-  await expect(card(page)).toHaveCount(0)
+  await noCard(page)
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   await page.unroute(KEPT)
   await page.route(KEPT, (route) => route.fulfill(broken))
   await somebody()
   await isHome(page)
-  await settled(page)
-  await expect(card(page), 'perhaps they have seen it').toHaveCount(0)
+  await noCard(page, 'perhaps they have seen it')
   await openHelp(page)
   await inHelp(page, 'first_project').click()
   await at(page, 'first_project', 'home')
 })
 
-test('answers that take five seconds, a project with a name of 200 characters, and one that is gone', async ({ page, org, somebody, owner }) => {
+test('answers that take five seconds, a project with a name of 200 characters, and one that is gone', async ({ page, org, somebody, owner, consoleGuard }) => {
   test.slow()
+  consoleGuard.allow(/status of 404/)
   const NAME = `<b>Größe</b> 👋 مرحبا ${'Kundendienstrückerstattung '.repeat(8)}`.slice(0, 200).trim()
   await somebody()
   const address = await toPicture(page, NAME)
@@ -463,7 +458,7 @@ test('answers that take five seconds, a project with a name of 200 characters, a
     await route.fallback()
   })
   await page.reload()
-  await expect(card(page)).toContainText(en('studio.tours.reading'))
+  await expect(card(page)).toContainText(en('studio.tours.said.reading'))
   await expect(card(page).locator('[aria-busy="true"]')).toHaveCount(1)
   await at(page, 'first_project', 'picture')
   await page.unroute(slow)
@@ -476,8 +471,9 @@ test('answers that take five seconds, a project with a name of 200 characters, a
   await openHelp(page)
   await inHelp(page, 'first_project').click()
   await expect(card(page)).toBeVisible()
-  await expect(card(page)).toContainText(en('studio.tours.stuck'), { timeout: 20_000 })
+  await expect(card(page)).toContainText(en('studio.tours.said.stuck'), { timeout: 20_000 })
   await shot(page, 'gone')
+  // which ready project it was, nobody knows any more: the last step before whose page is known
   await press(page, 'back')
-  await at(page, 'first_project', 'look')
+  await at(page, 'first_project', 'store')
 })

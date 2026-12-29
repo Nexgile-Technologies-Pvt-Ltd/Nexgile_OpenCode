@@ -151,7 +151,12 @@ describe('a difference in the list', () => {
       expect(mayChoose(d)).toBe(false)
       expect(row(d)).toContain('disabled=""')
     }
-    expect(textOf(row(changed))).toContain('The rule has other words by now.')
+    expect(textOf(row(changed))).toContain('The rule has other words by now. Continue the comparison first, then decide.')
+    // what going on would not settle says what does
+    const stuck = (why: 'no_code' | 'gone') => textOf(row(difference({ today: { ...difference().today, changed: true, stuck: why } })))
+    expect(stuck('no_code')).toContain('Say at its sources which code does this, then continue the comparison.')
+    expect(stuck('gone')).toContain('The rule is not in the documents any more.')
+    for (const why of ['no_code', 'gone'] as const) expect(stuck(why)).not.toContain('Continue the comparison first')
     expect(row({ ...changed, state: 'decided' })).not.toContain('disabled=""')
     expect(row(difference())).not.toContain('disabled=""')
     expect(mayChoose(difference({ handbook: null }))).toBe(true)

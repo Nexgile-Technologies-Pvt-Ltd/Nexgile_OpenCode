@@ -256,6 +256,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   doNotTouch: 'specs',
   // PGE-6: what is open on a page, said beside it
   alerts: 'specs',
+  // QAL-2: a repository that cannot be read now, on the pages that say what its code does
+  unread: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -677,6 +679,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.ready.own.runtime.*': 'apps/web/src/studio/ready/OwnFields.tsx',
+  'studio.ready.own.type.*': 'apps/web/src/studio/ready/OwnFields.tsx',
+  'studio.ready.own.why.*': 'apps/web/src/studio/ready/OwnFields.tsx',
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
@@ -752,6 +757,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.separators.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
+  'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
   'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
   'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
   'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',

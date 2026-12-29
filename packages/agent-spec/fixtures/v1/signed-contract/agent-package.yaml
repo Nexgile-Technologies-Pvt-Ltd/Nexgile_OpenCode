@@ -1,0 +1,7 @@
+# Files that go to a system and come from one: a contract is fetched and its signature checked, and it is filed with a note after a person has said yes.
+format: nexgile.agents/v1
+name: signed-contract
+version: "1.0.0"
+title: File a signed contract
+description: A contract that came back is fetched from the archive. Its signature is checked, and after a yes of the legal desk it is filed with a note about it.
+owner: role:legal-lead

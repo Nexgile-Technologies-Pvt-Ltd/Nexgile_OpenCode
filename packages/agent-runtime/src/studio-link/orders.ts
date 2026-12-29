@@ -1,7 +1,8 @@
 /**
  * What the Runtime does with an order of Studio (STU-12): it looks at its own settings first, whatever Studio looked at, fetches the draft,
- * and lets the part of the program that can run it do so. There are seven kinds, `try`, `tests`, `judge`, `tables`, `text`,
- * `simulate` and `classify`, and all of them only in an area for tests.
+ * and lets the part of the program that can run it do so. There are ten kinds, `try`, `tests`, `judge`, `tables`, `fields`, `text`,
+ * `simulate`, `classify`, `groups` and `improve`, and all of them only in an area for tests. The last two also name an area with real work, whose
+ * settings have to let this area for tests improve an agent out of it.
  */
 import { type OrderProgress, readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, takesOrder, type TextKeys } from '@nexgile/agent-spec/studio-link'
 
@@ -11,7 +12,7 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
    * goes on with the work of the first time or answers with its result, and starts nothing twice.
    */
   order: Extract<StudioLinkOrder, { do: K }>
-  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. Empty for `judge`, `tables`, `text` and `classify`, which are about no draft. */
+  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. Empty for `judge`, `tables`, `fields`, `text`, `classify` and `groups`, which are about no draft. */
   archive: Uint8Array
   /** The bytes of a file that the order, or what somebody says to it, names. Null: Studio does not have it any more. */
   file(id: string): Promise<Uint8Array | null>

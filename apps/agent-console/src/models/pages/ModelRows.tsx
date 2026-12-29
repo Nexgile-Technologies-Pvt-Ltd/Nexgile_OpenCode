@@ -9,6 +9,7 @@ import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
 import { namesIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
+import { TestLines } from './TestLines.tsx'
 
 const COLUMNS = 'sm:grid sm:grid-cols-[1rem_minmax(0,5fr)_minmax(0,4fr)_minmax(0,5fr)_2.25rem] sm:gap-x-3'
 /** Closer than this it was a click with an unsteady hand. */
@@ -23,12 +24,14 @@ interface RowsProps {
   connections: readonly Connection[]
   timeZone: string
   isOpen: boolean
+  /** It writes texts, and does not make vectors or sort for a search. */
+  writes: boolean
   /** Others can step in for the first one. */
   hasList: boolean
   change(draft: Draft): void
 }
 
-export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList, change, of }: RowsProps) {
+export function ModelRows({ lines, draft, connections, timeZone, isOpen, writes, hasList, change, of }: RowsProps) {
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
@@ -111,7 +114,7 @@ export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
-                <LastTest line={line} index={index} timeZone={timeZone} connection={connections.find(({ name }) => name === one.connection)} />
+                <LastTest line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
               </Cell>
               {isOpen && (
                 <span className="absolute end-0 top-1 sm:static">
@@ -175,7 +178,7 @@ function Name({ line: { one, price }, connection }: { line: Line; connection: Co
   )
 }
 
-function LastTest({ line, index, timeZone, connection }: { line: Line; index: number; timeZone: string; connection: Connection | undefined }) {
+function LastTest({ line, index, timeZone, writes, connection }: { line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -187,10 +190,11 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
       ? t(isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
-        : t('models.test.good', { time: secondsIn(language, test.ms) })
+        : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })
   const at = test && Date.parse(test.at)
-  const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why === 'labels')
+  const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why !== 'tests')
   const [byTests, byLabels] = [notFor.filter(({ why }) => why === 'tests'), notFor.filter(({ why }) => why === 'labels')]
+  const byTools = notFor.filter(({ why }) => why === 'tools')
   return (
     <div className="space-y-1">
       <p className="flex items-baseline gap-2">
@@ -205,11 +209,12 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
           )}
         </span>
       </p>
+      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
       {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && <p className="text-label font-medium">{t(`models.away.${known.away.reason}`, { since: clockIn(language, Date.parse(known.away.since), timeZone), next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}</p>}
-      {(byLabels.length > 0 || byTests.length > 0) && (
+      {notFor.length > 0 && (
         <details className="text-label">
           <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t(known?.moreNotFor ? 'models.notFor.more' : 'models.notFor', { count: notFor.length })}</summary>
           <ul className="mt-1 list-disc space-y-1 ps-5 text-secondary">
@@ -218,6 +223,7 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
                 {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
               </li>
             ))}
+            {byTools.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
             {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
           </ul>
         </details>

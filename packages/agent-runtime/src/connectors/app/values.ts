@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto'
 import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import { valuesFor } from '@nexgile/agent-spec/apps'
-import { type Filled, fillFromInput } from '@nexgile/agent-spec/expr'
+import { type Filled, fillFromInput, parseExpression } from '@nexgile/agent-spec/expr'
 import { type AppCall, type DataSchema, fitData, type ObjectData, pathText, sentData } from '@nexgile/agent-spec/schema'
-import type { JsonObject } from '../../contracts/index.ts'
+import type { Json, JsonObject } from '../../contracts/index.ts'
 import type { CallFailure } from '../failure.ts'
 
 /**
@@ -12,12 +12,26 @@ import type { CallFailure } from '../failure.ts'
  * fields can hold only the system knows. So they go through as they are, and the function of the system holds them against its fields.
  */
 export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, input: JsonObject, bad: (message: string) => CallFailure): JsonObject {
-  const all = fillFromInput(valuesFor(call, Object.keys(input), { input: schema }), input)
+  const values = valuesFor(call, Object.keys(input), { input: schema })
+  const all = withEmpty(fillFromInput(values, input), values, schema, input)
   const group = own?.input
   if (group === undefined || !all.ok || !Object.hasOwn(all.value as JsonObject, group)) return fittedValues(call, schema, all, bad)
   const { [group]: ofCompany, ...others } = all.value as JsonObject
   if (typeof ofCompany !== 'object' || ofCompany === null || Array.isArray(ofCompany)) throw bad(`"${call.action}" does not take this input: "${group}" has to hold fields with their values.`)
   return { ...fittedValues(call, schema, { ok: true, value: { ...others, [group]: {} } }, bad), [group]: ofCompany }
+}
+
+/** A field that may be null and is null in the input stays: "empty this" is another thing than "say nothing about it". */
+function withEmpty(all: Filled, values: Readonly<Record<string, Json>>, { properties }: ObjectData, input: JsonObject): Filled {
+  if (!all.ok) return all
+  const empty = Object.keys(values).filter((name) => properties[name]?.nullable === true && !Object.hasOwn(all.value as JsonObject, name) && isNullIn(values[name]!, input))
+  return empty.length === 0 ? all : { ok: true, value: { ...(all.value as JsonObject), ...Object.fromEntries(empty.map((name) => [name, null])) } }
+}
+/** Whether this names a field of the input that is there and is null. */
+function isNullIn(value: Json, input: JsonObject): boolean {
+  const parsed = typeof value === 'string' ? parseExpression(value) : null
+  if (!parsed?.ok || parsed.expr.kind !== 'reference' || parsed.expr.reference.root !== 'input') return false
+  return parsed.expr.reference.path.reduce<unknown>((at, name) => (typeof at === 'object' && at !== null && Object.hasOwn(at, name) ? (at as Record<string, unknown>)[name] : undefined), input) === null
 }
 
 function fittedValues(call: Pick<AppCall, 'action'>, schema: ObjectData, filled: Filled, bad: (message: string) => CallFailure): JsonObject {

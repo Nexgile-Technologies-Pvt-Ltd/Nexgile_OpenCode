@@ -270,6 +270,9 @@ key, never the title, a side or the decision.
 While somebody stands in for the owner ([deputies.md](deputies.md)), what the owner is told about a point given to them or
 due soon goes to both, and the point is among the deputy's own in the list.
 
+With the new screens a point waits on the project's home too ([Waits for you](getting-started.md#waits-for-you)): one that somebody is to
+decide for that person, and those that the agent added while it worked for somebody for that person, as one line.
+
 ## Search and agents
 
 - The search finds points by their key, title, note and decision (`in:points`, [search.md](search.md)), for everyone who

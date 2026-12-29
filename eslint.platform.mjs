@@ -48,6 +48,9 @@ export default [
       // Use isSourceUsable() instead of inline source.config.isAuthenticated checks
       'craft-shared/no-inline-source-auth-check': 'error',
       'no-debugger': 'error',
+      // Two equal cases or conditions: only the first is ever reached. A merge of two changes leaves such a pair, and the type check is silent
+      'no-duplicate-case': 'error',
+      'no-dupe-else-if': 'error',
     },
   },
 ]

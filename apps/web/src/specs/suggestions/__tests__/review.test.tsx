@@ -200,6 +200,8 @@ describe('the filters in the address, and Next document (AC3)', () => {
     expect(nextDocumentHref({ documentId: id(51), specSlug: null, kind: 'steering', name: 'tech' }, place, NO_REVIEW_FILTERS)).toBe('/o/acme-dev/specs/REV/product/tech')
     expect(nextDocumentHref({ documentId: id(52), specSlug: null, kind: 'requirements', name: null }, place, NO_REVIEW_FILTERS)).toBeNull()
     expect(nextDocumentHref(spec, null, NO_REVIEW_FILTERS)).toBeNull()
+    // whoever came for an old system is still on that way in the next document
+    expect(nextDocumentHref(spec, place, filters({ source: 'agent' }), '?for=old-system&system=s1')).toBe('/o/acme-dev/specs/REV/s/sign-in/design?for=old-system&system=s1&source=agent')
   })
 
   test('a chosen author with nothing pending here stays chosen, with their name (or words that say so)', () => {

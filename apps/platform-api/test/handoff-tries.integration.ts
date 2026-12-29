@@ -441,7 +441,7 @@ describe('the first lines of the pull request', () => {
     expect((await h.change(h.P.dana, run.id, 'The button is too small.')).status).toBe(202)
     await h.jobs(DISPATCH_JOB, run.id)
     await triedOut(run, [line(1, ONE)], { round: 2, phone: false })
-    expect(bodyOf(603)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 1 of 1 "Done when" line holds. [See what was tried](${LINK(run)}2)\n\n| "Done when" | Result | Test |\n| --- | --- | --- |\n| ${ONE} | Holds | none |\n\n${TRY_LINES_END}\n\n${BODY}`)
+    expect(bodyOf(603)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 1 of 1 "Done when" line holds. [See what was tried](${LINK(run)}2)\n\n| "Done when" | Result | Test case |\n| --- | --- | --- |\n| ${ONE} | Holds | none |\n\n${TRY_LINES_END}\n\n${BODY}`)
   })
 
   test('a Git host that takes little text gets the numbers without the names, so that what the pull request says of itself stays', async () => {
@@ -465,7 +465,7 @@ describe('the first lines of the pull request', () => {
     await withPull(run, 651, BODY)
     await triedOut(run, [line(1, ONE), line(2, TWO, 'does_not_hold', 'It went on.'), line(3, THREE, 'could_not_try', 'No mail.')])
     const table = bodyOf(651).split('\n').filter((l) => l.startsWith('|'))
-    expect(table).toEqual(['| "Done when" | Result | Test |', '| --- | --- | --- |', `| ${ONE} | Holds | ${await numbers(first, second, both)} |`, `| ${TWO} | **Does not hold** | ${await numbers(both)} |`, `| ${THREE} | Not tried | none |`])
+    expect(table).toEqual(['| "Done when" | Result | Test case |', '| --- | --- | --- |', `| ${ONE} | Holds | ${await numbers(first, second, both)} |`, `| ${TWO} | **Does not hold** | ${await numbers(both)} |`, `| ${THREE} | Not tried | none |`])
     expect(bodyOf(651)).not.toContain(await numbers(draft))
   })
 

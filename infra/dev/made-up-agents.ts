@@ -40,6 +40,9 @@ const REASONS: Array<[string, RegExp]> = [
   ['late', /\blate\b|weeks? after|versp\u00e4tet|zu sp\u00e4t/i],
   ['wrong-item', /wrong|not what|falsch/i],
 ]
+/** Why the person of a conversation wants it: what they said last counts more than what they said about something else before. */
+const reasonIn = (said: readonly string[]): string => said.toReversed().map((words) => REASONS.find(([, one]) => one.test(words))?.[0]).find((reason) => reason !== undefined) ?? 'other'
+
 interface InvoiceOfList { id: string; total: string; description: string }
 
 /** "120", "1,200.50" and "1.200,50" as the Runtime writes an amount. */
@@ -154,7 +157,7 @@ function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small
       else if (wantsMoney) {
         const wanted = amountIn(last) ?? invoice.total!
         const booked = answers[place++]
-        if (booked === undefined) return call(Number(wanted) > 500 ? tools.large : tools.small, { invoiceId, amount: wanted, reason: REASONS.find(([, words]) => words.test(said.join(' ')))?.[0] ?? 'other' })
+        if (booked === undefined) return call(Number(wanted) > 500 ? tools.large : tools.small, { invoiceId, amount: wanted, reason: reasonIn(said) })
         return /nothing happened|refused/i.test(booked) ? say('Nothing was booked, because nobody agreed to it.', 'Es wurde nichts gebucht, weil niemand zugestimmt hat.') : say(`The refund of ${wanted} EUR for ${invoiceId} is booked.`, `Die Erstattung von ${wanted} EUR f\u00fcr ${invoiceId} ist gebucht.`)
       }
     }

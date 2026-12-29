@@ -35,7 +35,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
-import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { RepositoryUnread, SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
 
@@ -343,6 +343,8 @@ export const SpecProjectRepository = z.strictObject({
   defaultBranch: z.string().max(255).nullable(),
   /** True once the repository left its GitHub installation or its connection (it stays connected here until someone disconnects it). */
   removed: z.boolean(),
+  /** Why Nexgile cannot read it now, and since when; null while it can. Absent from an older server. */
+  unread: RepositoryUnread.nullable().optional(),
   specsRoot: z.string().max(200),
   steeringRoot: z.string().max(200),
   /**

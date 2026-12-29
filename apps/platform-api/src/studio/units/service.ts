@@ -24,6 +24,8 @@ import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { deleteProject } from '../projects/service.ts'
 import { isInUse } from '../projects/store.ts'
 import { noProjectRight } from '../rights.ts'
+import { ofTrial } from '../runtimes/service.ts'
+import { findRuntime } from '../runtimes/store.ts'
 import {
   costOf, countProjectsIn, countUnits, deleteUnit, findUnit, holdThing, holdTree, insertUnit, levelsBelow, listUnits, moveUnit, namesOf, placeAll, placeThing, projectsIn, renameUnit, runsOf, seenAt, sightOf, unitJson, unitsUnder, whatIn,
   type Place, type Thing, type UnitId, type UnitRow,
@@ -211,6 +213,7 @@ export async function place(env: UnitsEnv, tx: OrgTx, by: UnitsActor, thing: Thi
   await holdTree(tx, 'use')
   const now = await holdThing(tx, thing, id)
   if (now === undefined) throw new ApiError('not_found')
+  if (thing === 'runtime' && (await findRuntime(tx, id))?.isTrial) throw ofTrial()
   const action = ACTIONS[thing]
   // somebody may have taken the right away while this waited
   if (thing === 'project') {

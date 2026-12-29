@@ -1,0 +1,17 @@
+id: signed
+title: A signed contract is filed, and a note stands beside it
+workflow: file-signed-contract
+start:
+  archive:
+    files:
+      - { folder: Tray, name: Contract Nordwind.pdf, type: application/pdf, text: "%PDF-1.7\nWe deliver for two years.\nSigned by: Jo Miller\n%%EOF\n" }
+input: { id: doc-1001, folder: Contracts 2027 }
+answers:
+  - { step: file, by: role:legal-desk, answer: "yes" }
+expect:
+  result: filed
+  output:
+    - "not is_missing(${output.contract}) and not is_missing(${output.note}) and not is_missing(${output.filed})"
+  actions:
+    - { action: file-contract, times: 1, with: { id: doc-1001, signedBy: Jo Miller } }
+    - { action: add-note, times: 1 }

@@ -6,7 +6,7 @@
  */
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
-import { randomFrom, type Random, scoreReply } from '@nexgile/agent-runtime/testing'
+import { asksForSources, randomFrom, type Random, scoreReply, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { BoxCall, BoxEnd } from '@nexgile/agent-runtime/contracts'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
@@ -393,6 +393,8 @@ export class MadeUpValues {
     const known = [...new Set(this.marksIn(said))]
     const text = known.length === 0 ? 'nothing' : Array.from({ length: 1 + random.below(2) }, () => random.pick(random.below(3) === 0 ? known : known.slice(-3))).join(' and ')
     // a step with a score, or a judge: its reason says what it has read
+    // whether the sentences of an answer have a source: what the sources say instead stands in the record too
+    if (messages.some(({ role, content }) => role !== 'user' && asksForSources(wordsOf(content)))) return answerOf({ content: verdictsFor(wordsOf(messages.findLast(({ role }) => role === 'user')!.content), {}).replace(/it says so|no passage speaks about it/g, () => (random.below(3) === 0 ? 'it says so' : `it says ${text}`)) }, 'stop')
     const scored = scoreReply({ messages: messages.filter(({ role }) => role === 'user').map(({ content }) => ({ role: 'user', text: wordsOf(content) })) as never }, {
       classOf: (_, titles) => ({ [random.pick(titles)]: 100 }), pointsOf: () => random.below(100), judge: () => random.below(3) === 0, why: () => `It says ${text}.`,
     })
@@ -457,6 +459,7 @@ output: { type: object, properties: { text: ${TEXT} }, required: [text] }
 budget: { money: { amount: "5.00", currency: EUR } }
 max_model_calls: 20
 calculate: { seconds: 5 }
+sources: { every_sentence: true, below: say_so }
 `
     /** What a call says of the system of this connection: a path, or a function of the worker with the same name. */
     const callOf = (connection: string, name: string, method: string) => connection === 'far' ? `{ function: ${name}, version: "1" }` : `{ method: ${method}, path: /${name}${method === 'POST' ? ', body: { text: "${input.text}" }' : ''} }`

@@ -107,6 +107,15 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
     await second.close()
   })
 
+  await test.step('the box for a question stands whole under the cards, in a low window too', async () => {
+    for (const height of [720, 800, DESK.height]) {
+      await page.setViewportSize({ width: DESK.width, height })
+      await expect(page.locator('[data-chat-form]'), `at ${height} pixels`).toBeInViewport({ ratio: 1 })
+      await expect(suggestButton(page)).toBeInViewport({ ratio: 1 })
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
+    }
+  })
+
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
     await suggestButton(page).click()
     await expect(panelOf(page).locator('[data-meeting-taken]')).toHaveText(words('taken.done_other', { count: 3 }))
@@ -247,6 +256,19 @@ test('another page for a decision, a contradiction with both sides, and what was
     await page.waitForURL(new RegExp(shop.pages.Refunds!.slug))
     await expect(page.locator('[data-comment-thread-view]')).toContainText('THE SYSTEM SHALL not pay back the shipping costs')
     await expect(page.locator('.document-tree')).toContainText('Broken items')
+  })
+
+  await test.step('taken, the statement says what was decided, and its source is the minute in which it was said', async () => {
+    const thread = page.locator('[data-comment-thread-view]')
+    const { documentId } = shop.pages.Refunds!
+    const sources = async () =>
+      (await clientOf(team).call('specs.sources.list', { params: { orgId: team.orgId, documentId } })).items.filter((s) => s.state === 'active' && s.anchorText.includes('not pay back')).map((s) => [s.anchorText, s.spoken?.second])
+    await thread.locator('[data-offer-main]').click()
+    await expect(thread.locator('[data-offer-waits]')).toBeVisible()
+    await thread.locator('[data-offer-accept]').click()
+    await expect.poll(sources).toEqual([['THE SYSTEM SHALL not pay back the shipping costs', 202]])
+    await page.locator('.frame-panel').getByRole('tab', { name: en('specs.frame.connections') }).click()
+    await expect(page.locator('.frame-panel [data-source-kind="knowledge"]').filter({ hasText: 'we do not pay it back any more' }).locator('[data-source-headings]')).toContainText('3:22')
   })
 })
 

@@ -3,6 +3,7 @@
  * behind what it took from there, and a program reads these signs out of the answer: an answer never names a source that nobody has read.
  */
 import { openAt, unfinished } from '../content-checks/unfinished.ts'
+import type { HeldSentences } from '../contracts/index.ts'
 
 /** What a sign stands for. */
 export interface Source {
@@ -83,6 +84,56 @@ export class Sources {
       return `${/^[ \t]/.exec(sign)?.[0] ?? ''}${[...own].map(signOf).join('')}`
     })
     return { text, sources: named.map((number, index) => ({ number: index + 1, ...this.known[number - 1]! })) }
+  }
+}
+
+/**
+ * The answer with the signs that a check has found (SAF-5) in place of those that the model wrote at its sentences: none at a sentence that no source says, and
+ * at the others those of the sources that say them. Of a source that has no number, such as what the person wrote, there is no sign.
+ */
+export function signedAgain({ text, sources }: { text: string; sources: readonly AnswerSource[] }, { sentences, passages, sources: read }: HeldSentences, known: readonly Source[]): { text: string; sources: AnswerSource[]; held: HeldSentences } {
+  const named: Source[] = []
+  const numberOf = (source: Source): number => {
+    if (!named.includes(source)) named.push(source)
+    return named.indexOf(source) + 1
+  }
+  const ofModel = new Map(sources.map(({ number }) => [number, sources.find((one) => one.number === number)! as Source]))
+  const kept = (part: string): string =>
+    part.replace(SIGNS, (sign, numbers: string) => {
+      const own = [...numbers.matchAll(/\d+/g)].flatMap(([digits]) => ofModel.get(Number(digits)) ?? [])
+      return own.length === 0 ? '' : `${/^[ \t]/.exec(sign)?.[0] ?? ''}${[...new Set(own.map(numberOf))].map(signOf).join('')}`
+    })
+  // the sign of a source that the check has found is the one that the model knows it by
+  const ofRead = read.map(({ title, tool, receipt, document }): Source | undefined => {
+    if (receipt === null || tool === null) return undefined
+    const all = [...ofModel.values(), ...known]
+    if (document) return all.find((one) => one.document?.page === document.page && one.document.version === document.version)
+    // what a helper has read, the model has no sign for
+    return all.find((one) => !one.document && one.receipt === receipt) ?? { title, tool, receipt }
+  })
+  let signed = ''
+  let at = 0
+  const now = sentences.map((one) => {
+    signed += kept(text.slice(at, one.start))
+    const start = signed.length
+    const words = text.slice(one.start, one.end)
+    at = one.end
+    if (one.is === 'nothing' || one.is === 'unknown') signed += kept(words)
+    else {
+      const signs = one.is === 'held' ? [...new Set(one.by.flatMap((by) => ofRead[passages[by]!.source] ?? []))].map((source) => signOf(numberOf(source))).join('') : ''
+      const bare = words.replace(SIGNS, '')
+      // behind the last bar of a row stands nothing
+      const row = /^([\s\S]*\S)([ \t]*\|[ \t]*)$/u.exec(bare)
+      signed += signs === '' ? bare : row ? `${row[1]} ${signs}${row[2]}` : `${bare} ${signs}`
+    }
+    return { ...one, start, end: signed.length }
+  })
+  signed += kept(text.slice(at))
+  const numbers = new Map(named.map((source, index) => [source, index + 1]))
+  return {
+    text: signed,
+    sources: named.map((source, index) => ({ ...(({ number: _, ...rest }: Source & { number?: number }) => rest)(source), number: index + 1 })),
+    held: { sentences: now, passages, sources: read.map((one, index) => { const source = ofRead[index]; const number = source && numbers.get(source); return { ...one, ...(number !== undefined && { number }) } }) },
   }
 }
 

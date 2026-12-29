@@ -194,11 +194,13 @@ function Losing({ area, name }: { area: string; name: string }) {
   const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area, connection: name } })
   const titles = (known.data?.packages ?? []).filter(({ isActive }) => isActive).map(({ title }) => visible(title))
+  const bases = (known.data?.bases ?? []).map(({ title }) => visible(title))
   return (
     <KnownPart known={known} isSecond>
       <p className="text-label wrap-anywhere">
         {titles.length === 0 ? t('connect.remove.unused') : t('connect.remove.used', { packages: new Intl.ListFormat(language).format(titles), count: titles.length })} {t('connect.remove.secret')}
       </p>
+      {bases.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t('connect.remove.bases', { bases: new Intl.ListFormat(language).format(bases), count: bases.length })}</p>}
     </KnownPart>
   )
 }

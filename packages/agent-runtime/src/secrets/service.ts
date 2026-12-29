@@ -87,6 +87,11 @@ export class Access {
     return this.known !== null && this.now().getTime() < this.known.endsAt ? this.known.token : null
   }
 
+  /** Until when the one that is there is used, in milliseconds. Whatever was opened with it ends with it, too. */
+  heldUntil(): number {
+    return this.known?.endsAt ?? Infinity
+  }
+
   /** `refused`: this one was not accepted, although it should still hold. */
   token(refused: string | null = null): Promise<string> {
     const at = this.now().getTime()

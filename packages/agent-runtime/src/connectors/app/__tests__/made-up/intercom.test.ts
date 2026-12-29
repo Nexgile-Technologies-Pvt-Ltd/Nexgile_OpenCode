@@ -29,9 +29,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('intercom', 'change', { person: 'eddie', ticket: burns(apps.state('intercom')), state: 'Resolved' }),
     holdsVersion: false,
     answer: (state, text) => ['answer-customer', { conversation: fire(state), text }],
-    note: (state, text) => ['write-note', { conversation: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { conversation: fire(state), text }], all: (state) => state.conversations.flatMap((one: any) => one.messages.filter((part: any) => !part.isPublic).map((part: any) => part.text)) },
     sentOut: (state) => state.sent.map((one: any) => one.text),
-    inside: (state) => state.conversations.flatMap((one: any) => one.messages.filter((part: any) => !part.isPublic).map((part: any) => part.text)),
     own: {
       group: 'more',
       fields: {
@@ -112,7 +111,7 @@ describe('only Intercom', () => {
     const wants = call('make-customer', { mail: 'Nele@kunde.test' })
     apps.fault({ fault: 'lost_answer', service: 'intercom', method: 'POST' })
     await connector.write(wants)
-    expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', message: expect.stringContaining('some minutes') })
+    expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', message: expect.stringContaining('some minutes'), cannotTell: true })
     later(4 * MINUTE)
     expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
     // somebody who was there before is none of ours
@@ -130,7 +129,9 @@ describe('only Intercom', () => {
     await apps.do('intercom', 'change', { person: 'mia', conversation: fire(state()), note: 'Not this text' })
     expect(await connector.findWrite!(wants)).toEqual({ kind: 'not_found' })
     await apps.do('intercom', 'change', { person: 'mia', conversation: fire(state()), answer: 'Something else' })
-    expect((await connector.findWrite!(wants))?.kind).toBe('not_known')
+    expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true })
+    // nor when Intercom itself does not answer
+    expect(await connectorAt('http://127.0.0.1:1').findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true })
   })
   test('in the name of a colleague', async () => {
     const { eddie } = state().colleagues

@@ -291,8 +291,11 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
       await mine.locator('[data-knowledge-sync-now]').click({ timeout: 2000 })
       await expect(mine.locator('[data-knowledge-connected-times]')).toContainText('1 no longer at the source', { timeout: 15_000 })
     }).toPass({ timeout: JOBS_MS })
-    await searchFor(page, 'Lyon')
-    await expect(page.locator('[data-knowledge-hits]')).toContainText(`${named('Suppliers')} 1.md`, { timeout: JOBS_MS })
+    // what is new can be found a moment after the sync, and a search is not repeated by itself
+    await expect(async () => {
+      await searchFor(page, 'Lyon')
+      await expect(page.locator('[data-knowledge-hits]')).toContainText(`${named('Suppliers')} 1.md`, { timeout: 2_000 })
+    }).toPass({ timeout: JOBS_MS })
     const names = (await filesOf()).map((f) => `${f.name}${f.source?.state === 'withdrawn' ? ' withdrawn' : ''}`)
     expect(names).toEqual(expect.arrayContaining([`${named('Complaints')}.md`, `${named('Returns')}.md`, `${named('Screws')}.md withdrawn`]))
     expect(names).not.toContain(`${named('Refunds')}.md`)

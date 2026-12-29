@@ -420,14 +420,14 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
 /** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
-async function aAiConnection(ctx: TwoOrgContext): Promise<{ id: string; slug: string }> {
+async function aAiConnection(ctx: TwoOrgContext, models: string[] = []): Promise<{ id: string; slug: string }> {
   const owner = ctx.members.A.owner.userId
   const slug = `iso-a-${++n}`
   const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
   const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
   const connection = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
-    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' }),
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
     { userId: owner },
   )
   return { id: connection.id, slug }
@@ -4492,6 +4492,28 @@ function studioTablesFixture(request: { ofWork?: true; body?: true } = {}): Isol
   }
 }
 
+/** CNX-8: a fixture of a route that asks a system of the company through a connected Runtime of A for a project of A, with a question that is open now. */
+function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [workId, runtimeId, name, connection] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-system-runtime-${++n}`, `secret-crm-${n}`]
+      const db = ctx.world.t.admin
+      const said = { takes: ['fields'], areas: [{ id: 'try-out', isTest: true, open: 0, active: [], systems: [{ connection, app: 'salesforce' }] }] }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, said, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 7, ${said}, now())`
+      const order = JSON.stringify({ do: 'fields', id: workId, link: 10, area: 'try-out', connection, work: { do: 'kinds' } })
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: workId }, order)))
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${workId}, ${A(ctx)}, ${runtimeId}, 'fields', 7, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'kinds', runtimeId, area: 'try-out', connection } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-8: a fixture of a route of the keys that sign A's releases. */
 function studioSigningFixture(body?: unknown): IsolationFixture {
   return {
@@ -4544,6 +4566,23 @@ function studioRuntimeFixture(body?: unknown): IsolationFixture {
         insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${id}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, runtimeId: id }, ...(body !== undefined && { body }) })
       return { input: make(A(ctx)), ids: [id, name], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** HST-1: the trial of A, which B must neither see nor wake, end or open. */
+function studioTrialFixture(request: { state?: 'ready' | 'sleeping'; body?: (trialId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [id, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const place = `a-secret-place-${++n}`
+      const db = ctx.world.t.admin
+      await db`delete from studio_trials where org_id = ${A(ctx)}`
+      await db`insert into studio_runtimes (id, org_id, name) values (${runtimeId}, ${A(ctx)}, ${`a-secret-studio-runtime-${n}`})`
+      await db`
+        insert into studio_trials (id, org_id, label, state, place, created_at, ends_at, limit_usd, runtime_id, state_at, next_at, ready_at)
+        values (${id}, ${A(ctx)}, ${String(n).padStart(20, 'a')}, ${request.state ?? 'ready'}, ${place}, now(), now() + interval '14 days', 20, ${runtimeId}, now(), now(), now())`
+      return { input: { params: { orgId: A(ctx) }, ...(request.body && { body: request.body(id) }) }, ids: [id, runtimeId, place] }
     },
   }
 }
@@ -6310,7 +6349,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.agentChats.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   // AGT-7: another organisation's project is not found for its models
-  'specs.agentModels.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // with a connection to tell of: a guest is not told its name
+  'specs.agentModels.list': {
+    setup: async (ctx) => {
+      const [p, connection] = [await aSpecProject(ctx), await aAiConnection(ctx, ['deepseek-chat'])]
+      const input = { params: { orgId: A(ctx), projectId: p.projectId } }
+      return { input, ids: [...p.ids, connection.slug], mixed: underB(ctx, input) }
+    },
+  },
   'specs.modelWords.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
   'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
@@ -7400,6 +7446,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.classes.take': studioClassFixture({ of: 'other', body: () => ({ workflow: 'a-secret-mailbox', step: 'a-secret-step' }) }),
   'studio.classes.measure': studioClassFixture({ body: () => ({ of: `sha256:${'a'.repeat(64)}`, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.classes.stop': studioClassFixture({ of: 'measurement' }),
+  'studio.systems.places': studioSystemsFixture(),
+  'studio.systems.ask': studioSystemsFixture({ body: true }),
+  'studio.systems.work': studioSystemsFixture({ ofWork: true }),
+  'studio.systems.stop': studioSystemsFixture({ ofWork: true }),
   'studio.tables.asked': studioMapFixture(),
   'studio.tables.places': studioTablesFixture(),
   'studio.tables.ask': studioTablesFixture({ body: true }),
@@ -7558,4 +7608,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.runtimes.newCode': studioRuntimeFixture(),
   'studio.runtimes.takeBack': studioRuntimeFixture(),
   'studio.runtimes.numbers': studioRuntimeFixture(),
+  'studio.trial.get': studioTrialFixture(),
+  'studio.trial.create': studioTrialFixture({ body: () => ({}) }),
+  'studio.trial.wake': studioTrialFixture({ state: 'sleeping', body: () => ({}) }),
+  'studio.trial.end': studioTrialFixture({ body: (trialId) => ({ trialId }) }),
+  'studio.trial.enter': studioTrialFixture(),
+  'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
 }

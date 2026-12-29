@@ -86,7 +86,9 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))
     measure()
-    const tells = [guide.subscribe(soon)]
+    // a page that is drawn anew, or a list that grows, moves the place and says nothing of it
+    const again = setInterval(soon, 400)
+    const tells = [guide.subscribe(soon), () => clearInterval(again)]
     for (const event of ['scroll', 'resize', 'focusin'] as const) {
       window.addEventListener(event, soon, { capture: true, passive: true })
       tells.push(() => window.removeEventListener(event, soon, { capture: true }))

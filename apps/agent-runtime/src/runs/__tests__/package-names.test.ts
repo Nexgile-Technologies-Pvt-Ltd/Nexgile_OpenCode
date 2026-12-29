@@ -45,6 +45,12 @@ test('no step is left out, in a workflow with every kind of step', () => {
   expect(PackageNames.parse(namesOfPackage(pack, 'everything'))).toEqual(namesOfPackage(pack, 'everything'))
 })
 
+test('a step that decides between classes brings their titles, and no other step does', () => {
+  const { steps } = namesOfPackage(fixture('incoming-letters'), 'letter')
+  expect(steps.about?.classes).toEqual({ order: 'Order', question: 'Question', complaint: 'Complaint', invoice: 'Invoice', other: 'Something else' })
+  expect(Object.values(steps).filter(({ classes }) => classes)).toHaveLength(1)
+})
+
 test('a workflow that the package does not have', () => {
   for (const id of ['another', 'constructor']) expect(namesOfPackage(fixture('refund'), id)).toMatchObject({ steps: {}, workflows: { refund: 'Refund a customer' } })
 })

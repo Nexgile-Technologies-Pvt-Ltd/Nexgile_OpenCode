@@ -5,10 +5,14 @@
  */
 import { parseExpression } from './parse.ts'
 import { writeReference } from './tree.ts'
+import { type FileField, isFileField } from './types.ts'
 import { fieldOf, isMissing } from './values.ts'
 import type { Json } from './values.ts'
 
 export type Filled = { ok: true; value: Json } | { ok: false; code: 'missing' | 'wrong_value'; message: string; path: (string | number)[] }
+
+/** For a connector that opens files: a field of the file whose number stands in the input. Undefined: there is no such file. */
+export type FieldOfFile = (id: string, field: FileField) => Json | undefined
 
 const MISSING = Symbol('missing')
 
@@ -17,9 +21,9 @@ const MISSING = Symbol('missing')
  * text or a list a missing value is an error. A message names the field and never its value. A text with another reference than `${input…}`
  * throws, because no package that was checked has one here.
  */
-export function fillFromInput(json: Json, input: Json): Filled {
+export function fillFromInput(json: Json, input: Json, fieldOfFile?: FieldOfFile): Filled {
   const at = (path: (string | number)[], value: Json): Json | typeof MISSING => {
-    if (typeof value === 'string') return fillText(value, input, path)
+    if (typeof value === 'string') return fillText(value, input, path, fieldOfFile)
     if (Array.isArray(value)) {
       return value.map((item, index) => {
         const filled = at([...path, index], item)
@@ -53,7 +57,7 @@ class FillError extends Error {
   }
 }
 
-function fillText(text: string, input: Json, path: (string | number)[]): Json | typeof MISSING {
+function fillText(text: string, input: Json, path: (string | number)[], fieldOfFile: FieldOfFile | undefined): Json | typeof MISSING {
   if (!text.includes('${')) return text
   let result = ''
   let at = 0
@@ -62,7 +66,7 @@ function fillText(text: string, input: Json, path: (string | number)[]): Json | 
     const parsed = end < 0 ? null : parseExpression(text.slice(start, end + 1))
     if (!parsed?.ok || parsed.expr.kind !== 'reference' || parsed.expr.reference.root !== 'input') throw new TypeError(`A call can only refer to the input: ${text.slice(start, start + 60)}`)
     const { reference } = parsed.expr
-    const value = reference.path.reduce<unknown>(fieldOf, input)
+    const value = reference.path.reduce<unknown>((json, name) => (fieldOfFile && typeof json === 'string' && isFileField(name) ? fieldOfFile(json, name) : fieldOf(json, name)), input)
     if (start === 0 && end === text.length - 1) return isMissing(value) ? MISSING : (value as Json)
     if (isMissing(value)) throw new FillError('missing', `${writeReference(reference)} is missing.`, path)
     if (typeof value === 'object') throw new FillError('wrong_value', `${writeReference(reference)} is a list or an object, and cannot be written into a text.`, path)

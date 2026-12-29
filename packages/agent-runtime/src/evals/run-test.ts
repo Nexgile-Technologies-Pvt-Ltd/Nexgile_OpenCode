@@ -10,13 +10,15 @@ import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
-import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
+import type { Bench, Evidence, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
   judge?: Judge
   /** How long one case may take on the clock of the wall. 5 minutes without it. */
   longestMs?: number
   signal?: AbortSignal
+  /** The case is over and its room still open, for whoever has more to ask than the test says (QUA-5). What it throws means that the case could not run. */
+  atEnd?(end: { facts: RunFacts; evidence(): Promise<Evidence> }): Promise<void>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -25,7 +27,7 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal }: RunTestOptions = {}): Promise<TestResult> {
+export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
   const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
@@ -59,6 +61,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     if (talked) facts.output = outputOfTalk(talked.turns)
     result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
+    if (facts.levels) result.levels = facts.levels
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     const kept = checkKept(test, await room.kept(askedKept(pkg, test)))
@@ -80,6 +83,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
+    if (atEnd) await atEnd({ facts, evidence: () => room!.evidence(result.runId!) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {

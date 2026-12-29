@@ -178,7 +178,9 @@ async function addThroughDialog(page: Page, connection: { name: string; baseUrl:
   await field(dialog, 'apiKey').fill(connection.key)
   await dialog.locator('[data-ai-connection-save]').click()
   await expect(dialog).toHaveCount(0, { timeout: 30_000 })
-  await expect(page.getByText(en('web.settings.ai.added', { name: connection.name }))).toBeVisible()
+  // the first one becomes the default, which is said a moment later in the place of the shorter words
+  const said = (key: string) => page.getByText(en(key, { name: connection.name }))
+  await expect(said('web.settings.ai.added').or(said('web.settings.ai.addedAsDefault'))).toBeVisible()
 }
 
 test.describe('the organisation\'s AI page (WEB-17)', () => {

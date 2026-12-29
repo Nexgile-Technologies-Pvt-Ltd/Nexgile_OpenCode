@@ -157,6 +157,25 @@ If `status` shows the relay as `connecting`: the machine cannot reach `https://n
 Claude Code web session the environment's allowed domains must include it and `api.machines.dev`), or another
 machine started with a copy of this machine's `infra/.data/workspaces/scope`.
 
+### Runtimes for trials
+
+A trial of Studio ([docs/agents/trial-runtime.md](../agents/trial-runtime.md)) runs on this machine as a program of its
+own, with a database beside the platform's (`trial_<id>`) and a folder in the temporary folder of the machine. It needs a
+database of the machine, so it works with `bun run local:dev --local-db` and `bun run cloud:dev`, and never with
+staging's.
+
+```sh
+bun run local:dev --local-db --detach
+bun run admin flags set studio.enabled --allow-org acme-dev
+bun run admin flags set studio.gaps.hst --allow-org acme-dev
+```
+
+Then open http://localhost:5180/o/acme-dev/studio/runtimes/trial and ask for one. Its Console answers at
+`http://<label>.trials.localhost:4100`. Sign in as `operator@nexgile.test` to see the page as an operator of Nexgile does.
+`local:dev` starts no fake model: set `STUDIO_TRIALS_MODEL_ADDRESS` and `STUDIO_TRIALS_MODEL_KEY` in `infra/.env.local`, or
+run `bun infra/dev/fake-llm.ts`. A trial ends with the platform's program, and goes on after its next start. **End the
+trial** on the page deletes its database and its folder.
+
 ## Prerequisites
 
 | Tool | Minimum | Install |
@@ -261,7 +280,9 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4155 | sealed boxes of the agent stack (only `bun run agents:dev --boxes`) | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
 | 4156 | made-up MCP servers of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_MCP_PORT` |
 | 4157 | made-up systems of the agent stack, over TLS with a client certificate (only `bun run agents:dev`) | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
+| 4158 | made-up web of the agent stack: searches, and sites behind a proxy (only `bun run agents:dev --features=web`) | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | made-up warehouses of the agent stack, with the five ports after it (only `bun run agents:dev --features=connections`) | `NEXGILE_DEV_WAREHOUSES_PORT` |
+| 4166 | made-up website of the agent stack (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_WEBSITE_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
@@ -379,6 +400,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
+| `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
 | `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, `KNOWLEDGE_OCR_MAX_PAGES` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page, `300` pages of a file | DRD-5 |

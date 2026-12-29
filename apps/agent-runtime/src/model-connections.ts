@@ -5,7 +5,7 @@
 import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import {
-  areaConnection, type AzureTokens, connectionsIn, type ConnectionSettings, digestOfTest, givenKeys, isOfMachine, keysIn, type ModelChoice, modelsInOrder, ofArea, partsToGive, placeOfTest, signedInAs, writtenOf,
+  areaConnection, type AzureTokens, connectionsIn, type ConnectionSettings, digestOfTest, everyModel, givenKeys, isOfMachine, keysIn, type ModelChoice, ofArea, partsToGive, placeOfTest, signedInAs, writtenOf,
 } from '@nexgile/agent-runtime/models'
 import type { ModelKeys } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, getNewestSetting, holdSettings, type ModelTestRow, type ModelTestState, type Store } from '@nexgile/agent-runtime/store'
@@ -82,7 +82,7 @@ export class ModelConnections {
   async states(area: string, known: ReadonlyMap<string, ModelTestState>): Promise<Map<string, ConnectionState>> {
     const { areaSettings, keys, azure } = this.options
     const [connections, roles, kept] = [areaSettings.of(area, 'modelConnections'), Object.values(areaSettings.of(area, 'models')), await keys.list(area)]
-    const used = roles.flatMap(modelsInOrder)
+    const used = roles.flatMap(everyModel)
     const tests = Map.groupBy([...known.values()].flatMap(({ test }) => test ?? []), ({ connection }) => connection)
     const states = new Map<string, ConnectionState>()
     // two names for the same place are one thing to a test, and it stands under the name of the last one

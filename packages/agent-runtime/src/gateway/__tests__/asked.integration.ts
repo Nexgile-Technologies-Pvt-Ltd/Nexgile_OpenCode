@@ -66,6 +66,29 @@ test('who has no role for a table, no role at all, or is nobody, gets no row and
   expect(await w.asked(nobody.scope)).toEqual([])
 })
 
+test('a stop and a policy hold a question back like every other read, before the database hears of it', async () => {
+  const { stop, package: whole } = w
+  const refused = async (person = 'olivia') => {
+    const { result, scope } = await w.ask(person, 'select count(*) from order')
+    expect(await w.asked(scope)).toEqual([])
+    return result as { kind: string; code: string }
+  }
+  const has = async (more: Partial<AskedWorld>, work: () => Promise<void>) => {
+    Object.assign(w, more)
+    w.restart()
+    try { await work() } finally { Object.assign(w, { stop, package: whole }); w.restart() }
+  }
+  await has({ stop: () => ({ stopId: 'stop-1', scope: { kind: 'agent', agentId: 'figures' }, reason: 'The numbers look wrong.' }) as never }, async () => expect(await refused()).toMatchObject({ code: 'stopped' }))
+  // the agent may, and this person may not
+  const policies = Object.fromEntries(Object.entries(whole.policies).map(([name, text]) => [name, text.replace('principal in Role::"finance-lead" ||', '')]))
+  expect(policies).not.toEqual(whole.policies)
+  await has({ package: { ...whole, policies } }, async () => {
+    expect(await refused()).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+    expect(await w.linesOf('mia', 'select count(*) from order')).toEqual([[String(w.rows.order.filter(({ region }) => region === 'DE').length)]])
+  })
+  expect(await w.linesOf('olivia', 'select count(*) from order')).toEqual([[String(w.rows.order.length)]])
+})
+
 test('a role that somebody loses is gone with the next question', async () => {
   expect(await w.linesOf('mia', 'select distinct region from order')).toEqual([['DE']])
   await w.people.take('mia', 'sales-de')
@@ -125,9 +148,38 @@ describe('what is not in use today', () => {
   })
 })
 
+test('"last month" goes by the clock of the table: on the night after 29 February it is March in Berlin and still February in New York', async () => {
+  const { clock } = w.people
+  const [before, whole] = [clock.at, w.package]
+  const { objects } = whole
+  const { order } = objects
+  const orders = w.place('order')
+  // half an hour before the end of February in Berlin, and half an hour after it
+  for (const [number, at] of [['N-1', '2028-02-29T22:30:00Z'], ['N-2', '2028-02-29T23:30:00Z']]) await w.shop.unsafe(`insert into ${orders} (ord_no, ord_ts) values ('${number}', '${at}')`)
+  const counted = async (zone: string, now: string, words: string) => {
+    clock.at = Date.parse(now)
+    w.package = { ...whole, objects: { ...objects, order: { ...order!, questions: { ...order!.questions!, time_zone: zone } } } }
+    w.restart()
+    const { result, scope } = await w.ask('olivia', `select count(*) from order where during(order_day, '${words}')`)
+    return [(await w.asked(scope))[0]?.today, result.kind === 'done' ? rowsOf(result)[0]![0] : JSON.stringify(result)]
+  }
+  try {
+    const night = '2028-03-01T03:00:00Z'
+    expect([await counted('Europe/Berlin', night, 'last month'), await counted('America/New_York', night, 'last month'), await counted('America/New_York', night, 'this month')]).toEqual([['2028-03-01', '1'], ['2028-02-29', '0'], ['2028-02-29', '2']])
+    // and in the night of the year
+    const newYear = '2029-01-01T03:00:00Z'
+    expect([await counted('Europe/Berlin', newYear, 'last year'), await counted('Europe/Berlin', newYear, 'this year'), await counted('America/New_York', newYear, 'this year')]).toEqual([['2029-01-01', '2'], ['2029-01-01', '0'], ['2028-12-31', '2']])
+  } finally {
+    clock.at = before
+    w.package = whole
+    w.restart()
+    await w.shop.unsafe(`delete from ${orders} where ord_no in ('N-1', 'N-2')`)
+  }
+})
+
 test('what the checks of the content hide is asked with its true value, and neither the model nor the record gets it', async () => {
   const [first] = w.rows.customer
-  w.content = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, from_outside: { ...DEFAULT_CONTENT_POLICY.places.from_outside, email: 'hide' } } }
+  w.content = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, from_outside: { ...DEFAULT_CONTENT_POLICY.places.from_outside, email: 'hide', iban: 'hide' } } }
   await w.shop.unsafe(`update ${w.place('customer')} set name1 = 'ada.lovelace@customer.test' where cust_id = '${first!.customer_no}'`)
   try {
     const scope = await w.newRun('olivia')
@@ -144,6 +196,17 @@ test('what the checks of the content hide is asked with its true value, and neit
     const wrong = await w.ask('olivia', `select nothing from customer where name = '${sign}'`, { scope })
     expect(wrong.result).toMatchObject({ kind: 'refused', code: 'bad_query' })
     expect(JSON.stringify([wrong.result, await w.events(scope.runId)])).not.toContain('ada.lovelace')
+    // whoever writes the value themselves gets the line, and beside the query it stands as in every answer of this area
+    const known = await w.ask('olivia', "select customer_no from customer where name = 'ada.lovelace@customer.test'", { scope })
+    expect(known.result).toMatchObject({ kind: 'done', output: { rows: [[first!.customer_no]] } })
+    expect((await w.asked(scope)).at(-1)!.values).toEqual([String(sign)])
+    // one that a word of the refusal would quote, because the model forgot the quotes
+    await w.shop.unsafe(`update ${w.place('customer')} set name1 = 'DE89370400440532013000' where cust_id = '${first!.customer_no}'`)
+    const [iban] = rowsOf((await w.ask('olivia', "select name from customer where name like 'DE8937%'", { scope })).result)[0]!
+    expect(iban).toStartWith('[iban ')
+    const bare = await w.ask('olivia', `select customer_no from customer where name = ${iban}`, { scope })
+    expect(bare.result).toMatchObject({ kind: 'refused', code: 'bad_query' })
+    expect(JSON.stringify([bare.result, await w.events(scope.runId)])).not.toContain('DE89370400440532013000')
   } finally {
     w.content = DEFAULT_CONTENT_POLICY
     await w.shop.unsafe(`update ${w.place('customer')} set name1 = '${String(first!.name).replaceAll("'", "''")}' where cust_id = '${first!.customer_no}'`)

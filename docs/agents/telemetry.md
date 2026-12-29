@@ -52,8 +52,8 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `run <workflow>` | From the start of the run to its end. A run that a person let go on after an error has a second one | `nexgile.result`, `nexgile.release`, `nexgile.run.started_by`, `nexgile.run.parent_id`, `nexgile.cost.usd` |
 | `invoke_agent <agent>` | A call of a helper in a [team](teams.md), within the step of the agent that asked it | `gen_ai.agent.name`, `nexgile.agent.called_by`, `nexgile.step`, `nexgile.result` |
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
-| `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away` |
-| `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval. When a step [tries again](package-format.md), there is one for each try, and it begins where the one before it failed | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
+| `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away`. When it is a model for [easy or hard requests](models.md#easy-requests-go-to-a-cheaper-model), or the one that says how hard a request is: `nexgile.model.level`, with `easy`, `hard` or `decides` |
+| `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval. When a step [tries again](package-format.md), there is one for each try, and it begins where the one before it failed | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result`. Of a [question about tables](questions.md#how-a-question-runs) and of a read of a warehouse too: `nexgile.database.took` in seconds, `nexgile.database.stated_bytes` as the database said before, and `nexgile.database.read_bytes`. How many lines came back stands in the record |
 | `code <language>` | A program in a [sealed box](sealed-box.md), with its wait for a box | `nexgile.code.language`, `nexgile.result`, and in seconds `nexgile.code.waited` for a free box, `nexgile.code.started` until its first line and `nexgile.code.took` of the program itself |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
 | `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` (`person` when one person was asked, and not a role) |
@@ -122,10 +122,12 @@ Both are files of this repository, for Grafana and Prometheus. Prometheus writes
 | [`AgentActionUnknown`](../runbooks/agent-action-unknown.md) | For ten minutes nobody can say whether an action happened | Somebody in the day |
 | [`AgentGatewayRefusesAll`](../runbooks/agent-gateway-refuses-all.md) | In half an hour at least five reads and actions of an area were refused, and none was let through. A stop that a person set, and the no of an approver, do not count | At once |
 | [`AgentWatchStopped`](../runbooks/agent-watch-stopped.md), [`AgentScheduleLate`](../runbooks/agent-watch-stopped.md#a-schedule-is-late) | Nobody looked at the tools of a connected server for three hours, or a schedule is 15 minutes late | Somebody in the day |
+| [`AgentRunsFail`](../runbooks/agent-runs-fail.md) | More than 5 % of the runs of the last hour failed or came too late, and at least three of them | Somebody in the day |
+| [`AgentApprovalWaits`](../runbooks/agent-work-waits.md), [`AgentQueueLong`](../runbooks/agent-work-waits.md#many-runs-wait-for-their-turn) | An approval waits for more than a day, or 100 runs wait for their turn for 15 minutes | Somebody in the day |
 | [`AgentRuntimeSilent`](../runbooks/agent-runtime-silent.md) | No numbers come any more. Then no other alert can come either | At once |
 | [`AgentTelemetryWaiting`](../runbooks/agent-telemetry-waiting.md) | A receiver has not taken anything for 15 minutes | Somebody in the day |
 
-When you use another tool than Prometheus, take the conditions from the same file.
+When you use another tool than Prometheus, take the conditions from the same file. **Without any such tool**, the Runtime tells people itself, by email, in Microsoft Teams or Slack and with a webhook: [alerts](alerts.md). Where both ask the same, both have the same numbers.
 
 **To try it on your machine** you need Docker, for Grafana only:
 

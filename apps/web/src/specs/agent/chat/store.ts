@@ -1643,10 +1643,14 @@ export function isAgentAnswering(orgId: string, projectId: string): boolean {
   return store !== undefined && streamingAnswer(store.snapshot().messages) !== null
 }
 
-/** HLP-2: the project's open chat made this document from its card, and the agent writes the first draft of it or asks something for it. */
+/**
+ * HLP-2: the project's open chat made this document from its card, or its last question was asked on this document, and the agent writes
+ * the first draft of it or asks something for it.
+ */
 export function isDraftedInChat(orgId: string, projectId: string, documentId: string): boolean {
   const { messages, busy } = stores.get(`${orgId}:${projectId}:`)?.snapshot() ?? { messages: [], busy: false }
-  if (!messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
+  const about = messages.findLast((one) => one.role === 'person')?.context
+  if (!(about?.kind === 'document' && about.documentId === documentId) && !messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
   const last = messages.at(-1)
   return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
 }

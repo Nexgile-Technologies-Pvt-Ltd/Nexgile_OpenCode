@@ -4,6 +4,7 @@ import {
   countTry, findStart, inWords, judgeTryOut, lastLine, notStartedWhy, plainForMarkdown, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, tryOutLines, trySummary, TryTally,
   tryOutSchema, withTryOutLines, TRY_LINES_BEGIN, TRY_LINES_END, TRY_OUT_LIMITS,
   type TryLine, type TryOut,
+  withMadePasswords, withoutValuesOf,
 } from '../try-out.ts'
 import { lookAtText, tryOutMessage } from '../try-out-prompt.ts'
 
@@ -239,7 +240,7 @@ describe('what comes of it', () => {
       expect(text).toContain('1 of 3 "Done when" lines holds. [Watch the agent use it](https://nexgile.test/run/r1?round=2)\n')
       expect(text).toContain('\n\n[![What the agent saw](https://nexgile.test/p/t1.jpg)](https://nexgile.test/run/r1?round=2)\n\n|')
       expect(rows(text)).toEqual([
-        '| "Done when" | Result | Test | In the video |',
+        '| "Done when" | Result | Test case | In the video |',
         '| --- | --- | --- | --- |',
         '| The basket is kept after a reload | Holds | TC-3 | [0:14](https://nexgile.test/run/r1?round=2&at=14) |',
         '| It is the same on a second device | **Does not hold** | TC-4, TC-9 | [0:38](https://nexgile.test/run/r1?round=2&at=38) |',
@@ -338,5 +339,51 @@ describe('the first message', () => {
     const command = tryOutMessage({ ...input, kind: 'command', address: undefined })
     expect(command).toContain('try_command')
     expect(command).not.toContain('is being recorded')
+  })
+})
+
+describe('a start command and the passwords that the app makes up', () => {
+  const NAMES = ['LOCAL_LEA_PASSWORD', 'LOCAL_ROOT_PASSWORD']
+  const itself = 'LOCAL_LEA_PASSWORD="$LOCAL_LEA_PASSWORD"'
+  it('has no value of its own for them, wherever a shell takes one', () => {
+    const cases: Array<[string, string]> = [
+      ['LOCAL_LEA_PASSWORD=seed node shop.mjs', 'node shop.mjs'],
+      ['LOCAL_LEA_PASSWORD=seed LOCAL_ROOT_PASSWORD="a b" bun run dev', 'bun run dev'],
+      ["PORT=4000 LOCAL_LEA_PASSWORD='it is' npm start", `PORT=4000 ${itself} npm start`],
+      ['export LOCAL_LEA_PASSWORD=seed && node shop.mjs', `export ${itself} && node shop.mjs`],
+      ['cd shop && LOCAL_LEA_PASSWORD=a\\ b ./run', `cd shop && ${itself} ./run`],
+      ['{ LOCAL_LEA_PASSWORD=seed node seed.mjs\n} && LOCAL_LEA_PASSWORD=seed node shop.mjs', `{ ${itself} node seed.mjs\n} && ${itself} node shop.mjs`],
+      ['docker run -e LOCAL_LEA_PASSWORD=seed shop', `docker run -e ${itself} shop`],
+      ['LOCAL_LEA_PASSWORD= node shop.mjs', 'node shop.mjs'],
+      // One that is worked out when it runs is as wrong: nobody but the app knows what the tester types
+      ['LOCAL_LEA_PASSWORD="${E2E_LEA_PASSWORD:-seed}" node shop.mjs', 'node shop.mjs'],
+      ['LOCAL_LEA_PASSWORD=${E2E_LEA_PASSWORD:-a b} node shop.mjs', 'node shop.mjs'],
+      ['PORT=1 LOCAL_LEA_PASSWORD=$(cat "my key") node x', `PORT=1 ${itself} node x`],
+      ['LOCAL_LEA_PASSWORD="$(printf "%s" "${KEY:-x}")" node x; echo LOCAL_LEA_PASSWORD=`cat key`', `${itself} node x; echo ${itself}`.replace(`${itself} node`, 'node')],
+      // In the words of another shell, whose quote stays where it is
+      ["sh -c 'cd shop && LOCAL_LEA_PASSWORD=seed'", `sh -c 'cd shop && ${itself}'`],
+    ]
+    for (const [command, without] of cases) expect(withoutValuesOf(command, NAMES)).toBe(without)
+  })
+  it('stays as it is where it takes theirs, names another variable, or cannot be read', () => {
+    for (const command of [
+      'npm run dev', 'LOCAL_LEA_PASSWORD=$LOCAL_LEA_PASSWORD node x', 'LOCAL_LEA_PASSWORD="${LOCAL_LEA_PASSWORD:-seed}" node x',
+      'node shop.mjs --password=$LOCAL_LEA_PASSWORD', 'docker run -e LOCAL_LEA_PASSWORD shop', 'MY_LOCAL_LEA_PASSWORD=seed node x', 'LOCAL_LEA_PASSWORD_2=seed node x', "LOCAL_LEA_PASSWORD='open node x",
+      'LOCAL_LEA_PASSWORD=${KEY node x', 'LOCAL_LEA_PASSWORD=a$(cat node x',
+    ]) expect(withoutValuesOf(command, NAMES)).toBe(command)
+  })
+  it('is said and written down without them, whoever gave it; one without any is the same as before', () => {
+    const said = findStart({ said: { setup: 'LOCAL_LEA_PASSWORD=seed node seed.mjs', start: 'LOCAL_LEA_PASSWORD=seed node shop.mjs', path: '/shop' } })
+    expect(withMadePasswords(said, NAMES)).toMatchObject({ ok: true, changed: true, start: { command: `{ ${itself} node seed.mjs\n} && ${itself} node shop.mjs`, path: '/shop' }, file: { setup: 'node seed.mjs', start: 'node shop.mjs', path: '/shop' } })
+    expect(withMadePasswords(findStart({ file: file({ kind: 'command', setup: 'LOCAL_ROOT_PASSWORD=x make' }) }), NAMES)).toMatchObject({ changed: true, start: { setup: 'make' } })
+    const plain = findStart({ file: file({ start: 'npm start' }) })
+    expect(withMadePasswords(plain, NAMES)).toBe(plain)
+    expect(withMadePasswords(said, [])).toBe(said)
+    const none = findStart({})
+    expect(withMadePasswords(none, NAMES)).toBe(none)
+  })
+  it('the tester is told that no other password fits', () => {
+    expect(tryOutMessage({ title: 'a', lines: ['b'], kind: 'web', accounts: ['LOCAL_LEA_PASSWORD'], sites: [] })).toContain('A password for them that you read anywhere else no longer fits.')
+    expect(tryOutMessage({ title: 'a', lines: ['b'], kind: 'web', accounts: [], sites: [] })).not.toContain('no longer fits')
   })
 })

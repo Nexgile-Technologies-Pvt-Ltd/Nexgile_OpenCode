@@ -1,6 +1,7 @@
 export { createHttpConnector } from './connector.ts'
 export type { HttpConnector, HttpConnectorOptions, ServiceDescription } from './connector.ts'
 export { type ComingFile, createFileFetcher, type FetchedFile, isBelow } from './file.ts'
+export { headersOfSite, type HeadersOfSite } from './site.ts'
 export { HttpSettingsSchema, httpSettingsProblem } from './settings.ts'
 export type { HttpSettings } from './settings.ts'
 export type { HttpRequest } from './request.ts'

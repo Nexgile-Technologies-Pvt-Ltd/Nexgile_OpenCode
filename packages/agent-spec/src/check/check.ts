@@ -10,6 +10,7 @@ import { checkChats, checkTalks } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
+import { checkWeb } from './web.ts'
 import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
 import { checkFacts } from './facts.ts'
@@ -27,6 +28,7 @@ import { checkRights } from './rights.ts'
 import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
+import { checkAnswerSources } from './answer-sources.ts'
 import { WrittenFiles } from './written-files.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
@@ -142,10 +144,12 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkTalks(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
+  checkWeb(known, add)
   checkRecorded(known, add)
   between()
   checkScripts(known, add)
   checkCalculations(known, add)
+  checkAnswerSources(known, add)
   checkScores(known, add)
   between()
   writtenFiles.check()

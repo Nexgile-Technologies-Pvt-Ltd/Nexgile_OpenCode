@@ -10,7 +10,7 @@ import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
-import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
+import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
 import { chancesOf } from './chances.ts'
@@ -55,6 +55,15 @@ export interface ReserveQuestion {
   isInList: boolean
 }
 
+/** Whether a release has shown with its tests that a role with levels answers as well as its model alone. */
+export interface LevelsQuestion {
+  areaId: string
+  releaseDigest: string
+  role: string
+  /** What the area has for the role now, with the levels. */
+  choice: ModelChoice
+}
+
 export interface ModelClientParts {
   /** Read for each call, so that changed settings hold for the next one, or for the next run: `request` says for which one it is. */
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
@@ -66,6 +75,8 @@ export interface ModelClientParts {
   refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
   reserveTested(question: ReserveQuestion): Promise<boolean>
+  /** Has this release proved that its answers stay as good when its requests go to the models of the levels of this role (MDL-3)? Without it: no. */
+  levelsTested?(question: LevelsQuestion): Promise<boolean>
   /** Why nothing may be sent to this model at all, whatever the area says: the rules of the organisation (SAF-1). Null: they allow it. */
   whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
@@ -124,6 +135,13 @@ interface Asking {
   withChances?: boolean
 }
 
+/** The model of a level, with the values of the role. Nothing steps in for it: when it does not answer, whoever asked goes back to the role itself. */
+export function ofLevel({ thinking, temperature, topP, agentsMaySet, levels }: ModelChoice, level: NonNullable<ModelRequest['level']>): ModelChoice | null {
+  const one = level === 'decides' ? (levels?.decides ?? levels?.easy) : levels?.[level]
+  return one ? { ...one, thinking, temperature, topP, agentsMaySet } : null
+}
+const withoutLevel = ({ level: _, ...request }: ModelRequest): ModelRequest => request
+
 /** What a model costs: what the settings say, and else the list that comes with the program. */
 export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
   // the model on this machine writes nothing, and nobody sends a bill for it
@@ -150,7 +168,22 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+  return { highestCost, takesPictures, call, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+
+  async function levelsFor({ agentId, ...about }: Parameters<NonNullable<ModelClient['levelsFor']>>[0]): Promise<{ hasHard: boolean; sureFrom: number } | null> {
+    const request: ModelRequest = { ...about, instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
+    const main = await chosenFor(request, request.role)
+    const levels = main?.choice.levels
+    if (!main || !levels?.on || levels.notFor?.includes(agentId)) return null
+    for (const level of ['easy', 'hard', 'decides'] as const) {
+      if (level === 'hard' && !levels.hard) continue
+      const one = await chosenFor({ ...request, level }, request.role)
+      // without a price of both, nobody can say what the other one saves
+      if (!one || !one.prices || !main.prices || (await whyNotFor(request, one)) !== null) return null
+    }
+    const isTested = (await parts.levelsTested?.({ areaId: request.areaId, releaseDigest: request.releaseDigest, role: request.role, choice: main.choice })) ?? false
+    return isTested ? { hasHard: levels.hard !== undefined, sureFrom: levels.sureFrom } : null
+  }
 
   /** Why this model gets no word of this request, or null. */
   function whyNever({ connectionId, connection, choice }: Chosen, { areaId, labels }: Pick<ModelRequest, 'areaId' | 'labels'>): string | null {
@@ -199,7 +232,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     const answer = await answerTo(request, signal, reader)
-    return shown.has(request) ? { ...answer, hadPictures: true } : answer
+    const normalUsd = request.level === undefined ? undefined : await normalCostOf(request, answer)
+    return { ...answer, ...(normalUsd !== undefined && { normalUsd }), ...(shown.has(request) && { hadPictures: true as const }) }
+  }
+
+  /** What the model of the role takes for the tokens that the one of a level has used. */
+  async function normalCostOf(request: ModelRequest, { usage, costUsd }: ModelAnswer): Promise<Decimal | null> {
+    if (request.level === 'decides' || usage === null) return '0'
+    const prices = costUsd === null ? null : ((await chosenFor(withoutLevel(request), request.role))?.prices ?? null)
+    return prices && costOf(prices, usage)
   }
 
   async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
@@ -588,7 +629,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const { areaId } = request
     const settings = await parts.settings(request)
     const area = Object.hasOwn(settings.areas, areaId) ? settings.areas[areaId]! : null
-    const said = area && Object.hasOwn(area, role) ? area[role]! : null
+    const found = area && Object.hasOwn(area, role) ? area[role]! : null
+    const said = found && request.level !== undefined ? ofLevel(found, request.level) : found
     return said ? whole(settings.connections, request.thinks === false ? { ...said, thinking: 'off' as const } : said, request) : null
   }
 
@@ -617,7 +659,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return refused && `${refused} Give this agent another model, or ask in Studio.`
   }
 
-  /** The reserve model of the area, when this release may use it in place of `main`. */
+  /** The reserve model of the area, when this release may use it in place of `main`. The reserve has no levels, so nothing steps in for a model of a level. */
   async function reserveFor(request: ModelRequest, main: Chosen): Promise<Chosen | null> {
     if (request.role !== 'main') return null
     const reserve = await chosenFor(request, 'reserve')

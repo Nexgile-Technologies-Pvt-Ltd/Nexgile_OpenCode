@@ -89,8 +89,8 @@ export const StudioRuntimeArea = z.strictObject({
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 
-/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, what is in a test database, and what the units of the organisation say. */
-export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables', 'rules'] as const
+/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, what is in a test database, which fields the company has in its systems, and what the units of the organisation say. */
+export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables', 'fields', 'rules'] as const
 
 export const StudioRuntime = z.strictObject({
   id: Id,
@@ -118,6 +118,8 @@ export const StudioRuntime = z.strictObject({
     })
     .nullable(),
   areas: z.array(StudioRuntimeArea).max(200),
+  /** It is the one of the trial (`StudioTrial`), which ends with it: it keeps its name and its key, and nobody removes it here. */
+  isTrial: z.literal(true).optional(),
   unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>

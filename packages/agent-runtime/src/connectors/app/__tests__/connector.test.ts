@@ -1,12 +1,15 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AppFunction } from '@nexgile/agent-connectors/run'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
 import { meantBy } from '../answer.ts'
+import { CallFailure } from '../../failure.ts'
 import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
-import { ODD } from './odd-app.ts'
+import { valuesOf } from '../values.ts'
+import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
 
 const open: OddSystem[] = []
@@ -236,6 +239,26 @@ test('settings that are wrong say where and what is right', () => {
   expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in: { person: { client_id: 'c' } } }, { odd: { ...ODD, sign_in: key } })).toBe('"sign_in": Odd Records does not sign in like this. It takes key.')
 })
 
+test('null empties a field that may be null, wherever the call takes it from, and says nothing about any other one', () => {
+  const schema = { type: 'object', properties: { id: { type: 'string' }, note: { type: 'string', nullable: true }, name: { type: 'string' } }, required: ['id'] } as const
+  const valued = (input: JsonObject, values?: JsonObject) => valuesOf({ action: 'change', ...(values && { values }) }, { input: schema as never }, input, (message) => new CallFailure('not_sent', 'bad_input', message))
+  expect(valued({ id: 'r-1', note: null })).toEqual({ id: 'r-1', note: null })
+  expect(valued({ id: 'r-1' })).toEqual({ id: 'r-1' })
+  expect(valued({ id: 'r-1', name: null })).toEqual({ id: 'r-1' })
+  expect(valued({ id: 'r-1', answer: { note: null } }, { note: '${input.answer.note}' })).toEqual({ id: 'r-1', note: null })
+  // nobody has said that it is empty
+  for (const input of [{ id: 'r-1' }, { id: 'r-1', answer: null }, { id: 'r-1', answer: {} }] as JsonObject[]) expect(valued(input, { note: '${input.answer.note}' })).toEqual({ id: 'r-1' })
+})
+
+test('a setting that is the whole host may have a port and a path, and nothing that leads elsewhere', () => {
+  const app = { ...ODD, addresses: { api: 'https://${settings.site}/rest', files: 'https://${settings.site}' }, sign_in: { key: ODD.sign_in.key! }, settings: { ...ODD.settings!, site: { ...ODD.settings!.site!, pattern: '^.*$' } } }
+  const problem = (site: string, more: Partial<typeof app> = {}) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in: 'key', fields: { site, mail: 'mia@acme.test' } }, { odd: { ...app, ...more } })
+  for (const site of ['jira.acme.test', 'jira.acme.test:8443', 'tools.acme.test/jira', 'tools.acme.test:8443/a/b.c']) expect({ site, problem: problem(site) }).toEqual({ site, problem: null })
+  for (const site of ['a@evil.test', 'evil.test/?', 'evil.test#', 'a b', 'a.test/..', 'a.test/../b', 'a.test/./b', 'a.test//b', 'a.test/', 'a.test:x', 'a.test:123456', 'a.test/%2e%2e', 'a.test\\b', '.', '-a.test']) expect({ site, problem: problem(site) }).toEqual({ site, problem: expect.stringContaining('is not in the form') as never })
+  // a part of a host stays a part
+  for (const files of ['https://files.${settings.site}', 'https://${settings.site}.test', 'https://odd.test/${settings.site}', 'https://${settings.site}/${settings.site}']) expect(problem('jira.acme.test/a', { addresses: { ...app.addresses, files } })).toContain('is not in the form')
+})
+
 test('without a made-up copy, every address is the one of the vendor', () => {
   const { url, sign_in, hosts, at_once } = openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: ODD })!
   expect(url).toBe('https://acme.odd.example.test/api/v2')
@@ -275,4 +298,23 @@ test('the words beside a code, a status and the fields that are wrong say more t
   expect(wrong({ errors: [{ message: 'A return needs its number.' }], fieldErrors: { Name: [{ fieldLabel: 'Name', message: 'Too long.' }, { fieldLabel: 'Name', message: 'Too long.' }], City: [{ fieldLabel: 'City', message: 'Missing.' }] } })).toBe('Name: Too long. City: Missing. A return needs its number.')
   // what has another form says nothing, and then the first sentence stands
   for (const output of [null, 'x', {}, { errors: {}, fieldErrors: [] }, { fieldErrors: { Name: 'Too long.' } }, { errors: [{ words: 'x' }, null, 7] }] as Json[]) expect(wrong(output)).toBeNull()
+})
+
+describe('a place that keeps files for a system', () => {
+  const asking = async (ask: AppFunction) => {
+    const system = await systemOf('mia')
+    return connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } }, { functions: { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': ask } } }).read(callOf('read-old-paper', { id: 'p-1' }))
+  }
+  const link = 'https://vault.odd.example.test/old/7?right=abc'
+  test('is asked only for the file behind a link that the system has given', async () => {
+    for (const ask of [
+      async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/old/7' })).value!,
+      async ({ ask }) => (await ask({ method: 'POST', at: 'vault', path: '/' }, {}, { link })).value!,
+    ] satisfies AppFunction[]) await expect(asking(ask)).rejects.toThrow('asks the store "vault" for something else than the file behind a link')
+  })
+  test('is no other place, whatever the link says', async () => {
+    for (const other of ['https://files.odd.example.test/old/7', 'https://vault.odd.example.test.evil.test/old/7', 'http://127.0.0.1:1/old/7', '//evil.test/old/7']) {
+      expect(await asking(async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/' }, {}, { link: other })).value!)).toMatchObject({ kind: 'refused', code: 'redirected' })
+    }
+  })
 })

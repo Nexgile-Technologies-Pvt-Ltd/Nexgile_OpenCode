@@ -2,7 +2,7 @@
  * Connections to models that administrators save on the page "Models" (MDL-1, #2029), through HTTP, with the real program on two copies, made-up vendors
  * and a made-up Azure that knows who has which right. A key goes to the address for which somebody gave it, and stands nowhere that anybody can read.
  */
-import { type MadeUpAzure, type MadeUpVendors, startAzure, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { type MadeUpAzure, type MadeUpVendors, goodAtTheTest, startAzure, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createCertificateDer, derToPem, newRsaKeyPair } from '../../../../infra/dev/certificates.ts'
 import type { Program } from '../program.ts'
@@ -61,10 +61,10 @@ beforeEach(() => {
   azure.identities[0]!.roles = [ROLE]
   for (const one of [vendors, elsewhere]) {
     one.reset()
-    one.otherwise = ({ headers }): VendorPlan => {
+    one.otherwise = ({ headers, body }): VendorPlan => {
       const [key, token] = [headers['api-key'] ?? headers['x-api-key'], headers.authorization]
       const no = key === undefined ? azure.refuses(token, false) : good.has(String(key)) ? null : { status: 401, code: '401', message: 'Access denied due to invalid subscription key.' }
-      return no ? { kind: 'error', ...no } : { kind: 'tool', name: 'note', input: '{"word":"ready"}' }
+      return no ? { kind: 'error', ...no } : goodAtTheTest({ body }) ?? { kind: 'text' }
     }
   }
 })
@@ -106,7 +106,7 @@ describe('a connection from a page', () => {
     expect(await save('eu', at(vendors), withKey())).toMatchObject({ status: 200, state: 'changed', proposal: null, key: 'kept' })
     expect(await card('eu')).toMatchObject({ kind: 'azure-openai', from: 'page', signIn: 'key', signsInAs: null, key: 'kept', tested: [], good: 0, at: new URL(vendors.address).host, change: { by: { id: ada.id, name: 'Ada' }, reason: 'We need models' }, waits: null })
     expect(await ask('eu')).toMatchObject({ problem: null })
-    expect(sent(vendors)).toEqual([KEYS[0]])
+    expect(sent(vendors)).toEqual([KEYS[0], KEYS[0], KEYS[0]])
     expect((await setting('models.main', { connection: 'eu', model: 'gpt-eu' })).status).toBe(200)
     expect((await list()).roles.find(({ role }: Loose) => role === 'main').models).toMatchObject([{ connection: 'eu', model: 'gpt-eu' }])
     await until('the other copy knows it', async () => (await card('eu', second)) !== undefined, 6_000)
@@ -195,7 +195,7 @@ describe('a key goes to the address for which it was given', () => {
     expect(sent(elsewhere)).toEqual([])
     expect((await giveKey('moving', KEYS[1])).status).toBe(204)
     expect(await ask('moving')).toMatchObject({ problem: null })
-    expect(sent(elsewhere)).toEqual([KEYS[1]])
+    expect(sent(elsewhere)).toEqual([KEYS[1], KEYS[1], KEYS[1]])
     expect(await eventsOf('moving')).toEqual(['model_connection.key_stored', 'model_connection.key_removed', 'model_connection.key_stored'])
   })
 

@@ -30,15 +30,16 @@ export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, 
 }
 
 /** What a bad status means here, by the code in the answer and by what else the description knows of it, and which field is wrong. */
-export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals']): Meant {
+export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals'], isChange = false): Meant {
   if (!refusals) return { as: null, words: null }
   const { code: at, codes, unless = [], statuses = {}, details = [] } = refusals
   const found = answer === undefined ? undefined : valueAt(answer, at)
   const code = typeof found === 'string' || typeof found === 'number' ? String(found) : null
-  const said = code !== null && unless.some((one) => one.code === code) ? JSON.stringify(answer).toLowerCase() : ''
-  const other = unless.find((one) => one.code === code && said.includes(one.says.toLowerCase()))
+  const about = unless.filter((one) => (isChange || one.only_changes !== true) && (one.status === undefined ? one.code === code : one.status === status))
+  const said = about.length > 0 && answer !== undefined ? JSON.stringify(answer).toLowerCase() : ''
+  const other = about.find((one) => said.includes(one.says.toLowerCase()))
   const meaning = other?.means ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
-  const line = (one: Json, says: string) => (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words
+  const line = (one: Json, says: string | undefined) => (says === undefined ? one : (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words)
   const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
   return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' ') }
 }

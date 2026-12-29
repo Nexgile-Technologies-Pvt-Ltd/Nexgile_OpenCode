@@ -30,6 +30,7 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'agent.silent': 'studio.runtimes.trouble.agent.silent',
+  'alert.not_sent': 'studio.runtimes.trouble.alert.not_sent',
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
@@ -61,6 +62,9 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'map.nobody': 'studio.runtimes.trouble.map.nobody',
   'map.stopped': 'studio.runtimes.trouble.map.stopped',
   'map.unclear': 'studio.runtimes.trouble.map.unclear',
+  'memory.service_away': 'studio.runtimes.trouble.memory.service_away',
+  'memory.service_changed': 'studio.runtimes.trouble.memory.service_changed',
+  'memory.service_keeps': 'studio.runtimes.trouble.memory.service_keeps',
   'model.away': 'studio.runtimes.trouble.model.away',
   'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
   'model.no_pictures': 'studio.runtimes.trouble.model.no_pictures',
@@ -83,6 +87,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'rules.not_held': 'studio.runtimes.trouble.rules.not_held',
   'rules.not_taken': 'studio.runtimes.trouble.rules.not_taken',
   'schedule.same_case': 'studio.runtimes.trouble.schedule.same_case',
+  'schedule.workflow_gone': 'studio.runtimes.trouble.schedule.workflow_gone',
   'search.left_out': 'studio.runtimes.trouble.search.left_out',
   'search.model_away': 'studio.runtimes.trouble.search.model_away',
   'search.no_model': 'studio.runtimes.trouble.search.no_model',
@@ -108,7 +113,7 @@ export function troubleLines(t: TFunction, troubles: readonly { code: string; co
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
-  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', rules: 'studio.runtimes.takes.rules',
+  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', fields: 'studio.runtimes.takes.fields', rules: 'studio.runtimes.takes.rules',
 }
 export const takesWords = (t: TFunction, takes: StudioRuntime['takes']): string[] => takes.map((one) => t(TAKES[one]))
 

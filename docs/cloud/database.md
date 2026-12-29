@@ -2014,8 +2014,14 @@ The base tables:
   `studio_class_cases`: cases of a step that decides between classes, with the class that a person called right, their texts encrypted with the
   organisation's key; and `studio_class_measurements`: which class and which score a model gave them in a connected Runtime, with the reasons
   encrypted. Both go with their project. `studio_runtime_orders` takes the kind `classify`. Expand only.
-- `0519_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+- `0519_studio_fields_orders.sql` (CNX-8, [../agents/connect-studio.md](../agents/connect-studio.md#the-fields-of-the-company)) adds the order `fields`:
+  a connected Runtime says which fields the records of the company have in one of its systems. Expand only.
+- `0520_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
   offered, and where they left one. Expand only.
+- `0521_studio_trials.sql` (HST-1, [a Runtime for trials](../agents/trial-runtime.md)) adds `studio_trials`, `studio_trial_passes` and `studio_trial_calls` on the
+  tenant convention: the trial that an organisation has, from the press to the proof of its end, with the keys of its machine encrypted with the organisation's
+  key; the SHA-256 of what lets a browser in; and what a call of a model that is under way costs at most. `studio_trials_open()` says how many there are in
+  the whole installation. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

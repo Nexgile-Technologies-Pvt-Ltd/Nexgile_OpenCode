@@ -72,8 +72,8 @@ export function DocumentAlertsView({ list, tab, isWorking, hasLittleRoom = false
   const said = useSaidOnce(everywhere, shown)
   return (
     <>
-      {/* always there: a place that comes with its words already in it is not read out everywhere */}
-      <p role="status" className="sr-only" data-alerts-said="">{said}</p>
+      {/* always there: a place that comes with its words already in it is not read out everywhere. What the person did comes first */}
+      <p role="status" className="sr-only" data-aside="" data-alerts-said="">{said}</p>
       {given.length > 0 && (
         <section ref={section} aria-label={t('specs.frame.alerts')} className="frame-alerts" data-document-alerts={all.length}>
           {shown.map((alert) => (

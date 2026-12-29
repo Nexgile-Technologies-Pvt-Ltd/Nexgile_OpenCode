@@ -136,6 +136,8 @@ A step that cannot be done says why, and the run goes on with the next one:
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
   agent, **Ask for a change** and **Read pull request 219**. Its address can be sent to anybody who may see the item.
 - **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
+  A model of a server of your own has a price only when somebody entered it ([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)).
+  Without one the run says "cost not known" instead of "$0 of $5" once something is built, because its limit stops nothing.
 - A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
   have the panel below.
 - An organisation can have the steps turned off (the kill switch `specs.run_steps`).
@@ -186,6 +188,8 @@ them decides: that is for you.
   agent, which remembers nothing of the check before, reads the change as it is now. It gets the builder's reason as a claim to test, not as a fact.
 - **At most three times in a round.** What is left then is for you: the page of the run lists it under **Left for you**, and so does the pull
   request, with a box to tick for each. The run goes on; it does not wait for you.
+- **A check that broke off is made up for.** When the process of the building agent ends while the second agent reads (the workspace has no memory
+  left, for example), the check begins again before the change is tried out.
 - **No answer is never "all right".** When nobody could check the change (the second agent gave no usable answer twice, or its part of the budget
   was used up), the step says so, and the first line of the pull request too: read that change with more care.
 - **A long change** is read in parts of 60,000 characters, at most six. The files that nobody read are named under **Left for you**. Lock files, minified
@@ -250,6 +254,8 @@ An example of `.nexgile/start.json`:
   nothing of its case.
 - **Test accounts** are those of the environment of the kind `local` in [`.nexgile/browser.json`](test-accounts-file.md). A password `seed` or `generate` is made anew
   each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a video.
+  A start command that sets such a password itself (`LOCAL_LEA_PASSWORD=seed npm start`, also `"${SHOP_PASSWORD:-seed}"` or `$(cat key)`) runs
+  without it, and is written down without it.
 - **Addresses outside the workspace are refused**, for the browser of this agent. Those under `sites` are open once they are in the branch the work
   started from: a run cannot open an address for itself. Hosts of an environment of the kind `production` are always refused.
 - It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the

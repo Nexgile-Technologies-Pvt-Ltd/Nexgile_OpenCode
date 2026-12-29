@@ -1,5 +1,5 @@
 /**
- * ACC-3's **Continue where you left off**: the documents and work items a person opened in a project, kept in this
+ * ACC-3's **Continue where you left off**: the documents, work items and files a person opened in a project, kept in this
  * browser (`localStorage`), never on the server, so no new personal data is stored there.
  *
  * - One list per person, organisation and project (`nexgile.specs.recent.<userId>.<orgId>.<projectId>`), newest
@@ -15,11 +15,14 @@
 import { useEffect } from 'react'
 import { RECENT_LIST_PREFIX } from '../../security/clear-browser-data'
 
-export type RecentKind = 'document' | 'workItem'
+/** `file`: one of Knowledge that is no page written there; such a page is a document. */
+export type RecentKind = 'document' | 'workItem' | 'file'
+
+const KINDS: readonly unknown[] = ['document', 'workItem', 'file'] satisfies RecentKind[]
 
 export interface RecentEntry {
   kind: RecentKind
-  /** The document's or the work item's id. */
+  /** The document's, the work item's or the file's id. */
   id: string
   /** The words the link shows: a spec document's "Spec › Requirements", a project document's title, an item's key and title. */
   label: string
@@ -66,7 +69,7 @@ function isEntry(v: unknown): v is RecentEntry {
   if (!v || typeof v !== 'object') return false
   const e = v as Record<string, unknown>
   return (
-    (e.kind === 'document' || e.kind === 'workItem') &&
+    KINDS.includes(e.kind) &&
     typeof e.id === 'string' &&
     e.id.length > 0 &&
     e.id.length <= 64 &&

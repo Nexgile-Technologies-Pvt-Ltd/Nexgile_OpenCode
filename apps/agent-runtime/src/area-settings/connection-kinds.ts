@@ -5,7 +5,9 @@
 import { isIP } from 'node:net'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
+import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { isOfSites } from '@nexgile/agent-spec/schema'
 import { wayOfDatabase } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import type { AreaFeature } from '../features.ts'
@@ -25,6 +27,8 @@ export interface KindOfPages {
   addresses(settings: JsonObject): NamedAddress[]
   /** Where a secret and the texts of runs go, and how that is protected: without the number of a client, which is no secret and leads nowhere. */
   way(settings: JsonObject): Way
+  /** Hosts of which the settings say that they lie in the network of the Runtime. The settings file has to name each of them. */
+  inside?(settings: JsonObject): Array<{ path: string[]; host: string }>
   /** The host at which the Runtime signs in as its own machine. Null: it does not. */
   machineAt?(settings: JsonObject): string | null
   /** What else a second administrator has to agree to, although it leads to the same place: it lets more happen there, or tells the other side more. */
@@ -86,7 +90,9 @@ function databaseAddress(settings: JsonObject): string | null {
 }
 
 /** Beside the host: where a warehouse in the cloud asks for its token or its password. */
-const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url']
+const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url', 'sign_in_url']
+/** The identity or the ticket that the machine of the Runtime has. */
+const OF_MACHINE: ReadonlySet<string> = new Set(['machine', 'kerberos'])
 
 /** More skills are none of it: each one has its rules in the package that uses it. */
 function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
@@ -102,6 +108,34 @@ interface AgentRules {
   skills: Record<string, string>
   hide: string[]
   signed: unknown
+}
+
+const placeOfSearch = ({ search, url }: JsonObject): string => (typeof url === 'string' ? url : USUAL_PLACE[search as SearchName].url)
+
+/** A site more is one that nobody of the area has looked at, and with a rule less, more leaves the area. */
+function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false }) => ({ sites, never, inside, forms, hide, browser }) as WebRules) as [WebRules, WebRules]
+  const lost = (now: readonly string[], then: readonly string[]) => then.filter((one) => !now.includes(one))
+  const more = (['sites', 'inside', 'forms'] as const).flatMap((field) => {
+    const added = after[field].filter((one) => !isOfSites(one.replace(/^\*\./, '_.'), before[field]) && !before[field].includes(one))
+    return added.length === 0 ? [] : [{ path: ['settings', field], message: `has more in it: ${named(added)}` }]
+  })
+  const [seen, told] = [lost(after.never, before.never), lost(after.hide, before.hide)]
+  return [
+    ...more,
+    ...(seen.length > 0 ? [{ path: ['settings', 'never'], message: `has less in it: ${named(seen)} could be opened` }] : []),
+    ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a search could say ${told.join(', ')}` }] : []),
+    ...(after.browser && !before.browser ? [{ path: ['settings', 'browser'], message: 'is new: pages would be opened in a browser, too' }] : []),
+  ]
+}
+const named = (all: readonly string[]): string => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`
+interface WebRules {
+  sites: string[]
+  never: string[]
+  inside: string[]
+  forms: string[]
+  hide: string[]
+  browser: boolean
 }
 
 const http = service('connections')
@@ -140,7 +174,15 @@ const KINDS = {
       ...SIGN_IN_OF_DATABASE.flatMap((field) => (typeof settings[field] === 'string' ? [{ path: ['settings', field], address: settings[field] }] : [])),
     ],
     way: (settings) => wayOfDatabase(settings).map(([field, value]) => [['settings', field], value]),
-    machineAt: (settings) => (ofWay(settings, 'sign_in') === 'machine' ? ofWay(settings, 'host') : null),
+    machineAt: (settings) => (OF_MACHINE.has(ofWay(settings, 'sign_in')) ? ofWay(settings, 'host') : null),
+  },
+  web: {
+    switch: 'web',
+    // the sites are no address for a secret: whoever opens one of them says nothing there
+    addresses: (settings) => (settings.search === undefined ? [] : [{ path: ['settings', settings.url === undefined ? 'search' : 'url'], address: placeOfSearch(settings) }]),
+    way: (settings) => [[['settings', 'search'], settings.search ?? null], [['settings', 'url'], settings.search === undefined ? null : placeOfSearch(settings)], [['settings', 'tls'], settings.tls ?? 'verify']],
+    inside: ({ inside = [] }) => (inside as string[]).map((host, at) => ({ path: ['settings', 'inside', String(at)], host })),
+    allowsMore: webAllowsMore,
   },
   // it comes to the Runtime itself, with an access key
   worker: { switch: 'connections', addresses: () => [], way: () => [] },

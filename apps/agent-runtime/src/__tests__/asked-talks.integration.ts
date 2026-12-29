@@ -1,5 +1,6 @@
 /** Programs of others talk with an agent of ours in the name of a person (OPN-4): the example "helpdesk", over A2A. What belongs together there is one conversation here, and each message in it a task. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { asksForSources, verdictsFor } from '@nexgile/agent-runtime/testing'
 import { type AskedWorld, askedWorld, callerKey } from './asked-world.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { helpdeskIn, HelpdeskWorld, type Says, Talker, withDamage, wordsOf } from './helpdesk.ts'
@@ -24,7 +25,7 @@ beforeAll(async () => {
   // with a server that is not asked here, and that gets a header of whoever talks
   const tools = '      tools: { kind: mcp, settings: { url: "http://127.0.0.1:9/mcp", sign_in: none, pass_on: [x-acme-tenant] } }\n'
   const settings = (text: string): string => world.settings(service.settings(text)).replace(/^ {4}features: \[chat\]\n/gm, '').replace(/^( {4}connections:\n)(?= {6}ledgerly:)/m, `$1${tools}`)
-  w = await askedWorld(settings, undefined, ['a2a', 'files', 'chat', 'budgets', 'settings', 'mcp'])
+  w = await askedWorld(settings, undefined, ['a2a', 'answer_sources', 'files', 'chat', 'budgets', 'settings', 'mcp'])
   await helpdeskIn(w.program, withDamage())
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   const talker = async (name: string, ...roles: string[]) => new Talker(() => w.program, await addPerson(w.program, name, { finance: roles }))
@@ -289,4 +290,16 @@ test('while the area is stopped nobody gets an answer, and a message that waits 
   expect((await olga.ask('DELETE', `/stops/${stop.stopId}`, { reason: 'It is over' })).status).toBeLessThan(300)
   if (sent.result) await until('it is answered', async () => (await rpc(mia, 'GetTask', { id: sent.result.task.id })).result.status.state === 'TASK_STATE_COMPLETED')
   else expect(sent.error.message).toBeString()
+})
+
+test('an answer whose sentences need a source says to every program which of them has none, also to one that reads no data (SAF-5)', async () => {
+  await helpdeskIn(w.program, { change: { 'agents/refunds.yaml': ['max_model_calls: 12', 'max_model_calls: 12\nsources: { every_sentence: true, below: say_so }'] } })
+  world.script = ({ asked, answers, told }): Says => {
+    if (asksForSources(told)) return verdictsFor(asked[0]!, { 'INV-1 is paid': 'status: paid', 'You get': null })
+    return answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : 'INV-1 is paid [source 1]. You get a voucher.\n\nKind regards'
+  }
+  const task = await taskOf(send(mia, message('Is INV-1 paid?')))
+  expect(task.artifacts).toMatchObject([{ parts: [{ text: 'INV-1 is paid. [source 1] You get a voucher. (no source says this)\n\nKind regards' }, { data: { sources: [{ number: 1 }], held: { claims: 2, held: 1, percent: 50, least: '0.8', became: 'said' } } }] }])
+  world.script = () => 'Good morning.'
+  expect(textOf(await taskOf(send(mia, message('Hello'))))).toBe('Good morning.')
 })

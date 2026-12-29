@@ -1,0 +1,281 @@
+/** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
+import { dollarsIn } from '../agents/words.ts'
+import type { Answer } from '../api/client.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
+import { shortDayIn } from '../ui/time.ts'
+
+export type AlertsOfArea = Answer<'alerts.list'>
+export type Alert = AlertsOfArea['alerts'][number]
+export type Kind = AlertsOfArea['kinds'][number]
+export type ToldPage = Answer<'alerts.told'>
+export type Told = ToldPage['entries'][number]
+export type Message = Told['messages'][number]
+export type By = Message['by']
+
+/** What an alert asks, as the settings write it. What is there depends on `kind`. */
+export interface When {
+  kind: Kind
+  package?: string
+  agent?: string
+  percent?: number
+  withinMinutes?: number
+  atLeast?: number
+  seconds?: number
+  usd?: string
+  per?: 'day' | 'month'
+  budget?: string
+  under?: number
+  connection?: string
+  role?: string
+  runs?: number
+  days?: number
+}
+export type Way =
+  | { by: 'email'; roles?: string[]; people?: string[]; owner?: boolean; group?: boolean; onlyIfFailed?: boolean }
+  | { by: 'teams' | 'slack'; name: string; onlyIfFailed?: boolean }
+  | { by: 'webhook'; address: string; onlyIfFailed?: boolean }
+export interface Rule {
+  when: When
+  forMinutes: number
+  tell: Way[]
+  /** Null: it is told once. */
+  againMinutes: number | null
+  quiet?: { from?: string; to?: string; weekends?: boolean }
+  on: boolean
+}
+/** The Runtime has read it, so it has everything that goes without saying. */
+export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rule as unknown as Rule
+
+/** Here the time says it all, so there is always one. */
+export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+
+const ROLES: Readonly<Record<string, TextKey>> = { operator: 'role.operator', administrator: 'role.administrator', approver: 'role.approver', builder: 'role.builder', auditor: 'role.auditor' }
+/** Those that every area has, in the order in which a form shows them. */
+export const RUNTIME_ROLES = Object.keys(ROLES)
+export const roleTitle = ({ t }: Pick<Texts, 't'>, role: string): string => (Object.hasOwn(ROLES, role) ? t(ROLES[role]!) : visible(role))
+
+const UNITS = [['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
+/** `10 minutes`, `1 day 2 hours`: the two largest parts, and of two days no minutes. */
+export function lasting({ language }: Pick<Texts, 'language'>, seconds: number): string {
+  let rest = Math.max(0, Math.round(seconds))
+  const parts = UNITS.flatMap(([unit, size]) => {
+    const count = Math.floor(rest / size)
+    rest -= count * size
+    return count === 0 ? [] : [{ unit, count }]
+  })
+  const [first = { unit: 'second', count: 0 } as const, second] = parts
+  const isNear = second && UNITS.findIndex(([unit]) => unit === second.unit) === UNITS.findIndex(([unit]) => unit === first.unit) + 1
+  const say = ({ unit, count }: { unit: string; count: number }): string => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'unit', unit, unitDisplay: 'long' }).format(count)
+  return isNear ? `${say(first)} ${say(second)}` : say(first)
+}
+export const minutesIn = (texts: Pick<Texts, 'language'>, minutes: number): string => lasting(texts, minutes * 60)
+/** Between two moments, short and as people say it: `40 min`, `13 hr`, `3 days`. The number and its unit stay in one line. The exact moments stand on the page of the alert. */
+export function between({ language }: Pick<Texts, 'language'>, from: string, to: string): string {
+  const minutes = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
+  const [unit, count] = minutes <= 90 ? (['minute', minutes] as const) : minutes <= 36 * 60 ? (['hour', minutes / 60] as const) : (['day', minutes / 1440] as const)
+  return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 0 }).format(count).replaceAll(' ', '\u00a0')
+}
+
+/** `28 Dec, 08:41`, by the clock of the area. Of another year with the year. */
+export function whenIn({ language }: Pick<Texts, 'language'>, at: string, now: number, timeZone: string): string {
+  const yearOf = (moment: number): string => new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone }).format(moment)
+  const isOther = yearOf(Date.parse(at)) !== yearOf(now)
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', ...(isOther && { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+}
+
+/** `4.0`, `3.95`: a score with at least one place behind the point. */
+const scoreIn = (language: Texts['language'], score: number): string => new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(score)
+const quoted = ({ t }: Pick<Texts, 't'>, text: string): string => t('runs.quoted', { text: visible(text) })
+
+type Names = Readonly<Record<string, string>>
+/** `Agent Clerk of Refunds`, `Package Refunds`, or null for the whole area. */
+function whose({ t }: Pick<Texts, 't'>, { package: name, agent }: { package?: string | undefined; agent?: string | undefined }, titles: Names): string | null {
+  if (name === undefined) return null
+  const title = visible(titles.package ?? name)
+  return agent === undefined ? t('alerts.of.package', { package: title }) : t('alerts.of.agent', { agent: visible(titles.agent ?? agent), package: title })
+}
+
+/** What it asks, in one sentence without its end: `More than 5 % of runs fail`. */
+export function whenTitle(texts: Texts, when: When): string {
+  const { t, language } = texts
+  switch (when.kind) {
+    case 'runs_failed': return t('alerts.when.runs_failed', { percent: when.percent! })
+    case 'run_slow': return t('alerts.when.run_slow', { time: lasting(texts, when.seconds!) })
+    case 'cost': return t(`alerts.when.cost.${when.per!}`, { amount: dollarsIn(language, when.usd!) })
+    case 'budget': return when.budget === undefined ? t('alerts.when.budget', { percent: when.percent! }) : t('alerts.when.budget.one', { budget: quoted(texts, when.budget), percent: when.percent! })
+    case 'score': return t('alerts.when.score', { score: scoreIn(language, when.under!) })
+    case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
+    case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
+    case 'schedule_late': return t('alerts.when.schedule_late')
+    case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
+    case 'ends_soon': return t('alerts.when.ends_soon')
+    case 'action_unknown': return t('alerts.when.action_unknown')
+  }
+}
+
+/** Below it: of whom, within how long, for how long, and when nobody is told. */
+export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, 'when' | 'forMinutes' | 'quiet'>, titles: Names = {}): string {
+  const { t } = texts
+  const time = minutesIn(texts, forMinutes)
+  const of = whose(texts, when, titles)
+  return [
+    ...(of === null ? [] : [of]),
+    ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
+    ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
+    ...(when.kind === 'approval_waits' ? [t('alerts.for.approval_waits', { time })] : when.kind === 'schedule_late' ? [t('alerts.for.schedule_late', { time })] : forMinutes > 0 ? [t('alerts.for', { time })] : []),
+    ...(quiet?.from !== undefined ? [t('alerts.quiet.between', { from: quiet.from, to: quiet.to! })] : []),
+    ...(quiet?.weekends ? [t('alerts.quiet.weekends')] : []),
+  ].join(' · ')
+}
+
+/** The host says where a call goes, and the path may be long. */
+export const hostOf = (address: string): string => visible(URL.parse(address)?.host || address)
+
+const FEW_PEOPLE = 2
+/** Whom one way tells: `Operator and Administrator by email`, `Teams “Finance agents”`, `Webhook to oncall.acme.test`. */
+export function wayWords(texts: Texts, way: Way): string {
+  const { t, language } = texts
+  if (way.by === 'webhook') return t('alerts.tells.webhook', { host: hostOf(way.address) })
+  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, way.name) })
+  const people = way.people ?? []
+  const who = [
+    ...(way.owner ? [t('alerts.tells.owner')] : []), ...(way.group ? [t('alerts.tells.group')] : []), ...(way.roles ?? []).map((role) => roleTitle(texts, role)), ...people.slice(0, FEW_PEOPLE).map(visible),
+    ...(people.length > FEW_PEOPLE ? [t('alerts.tells.more', { count: people.length - FEW_PEOPLE })] : []),
+  ]
+  return t('alerts.tells.email', { who: new Intl.ListFormat(language).format(who) })
+}
+export const tellWords = (texts: Texts, tell: readonly Way[]): string[] => tell.map((way) => (way.onlyIfFailed ? texts.t('alerts.tells.ifFailed', { way: wayWords(texts, way) }) : wayWords(texts, way)))
+
+export const againWords = (texts: Texts, minutes: number | null): string => (minutes === null ? texts.t('alerts.again.never') : texts.t('alerts.again.after', { time: minutesIn(texts, minutes) }))
+
+// --- What was told ----------------------------------------------------------------------------------------------------------------------------
+
+type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
+
+const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', agent: 'agent' } as const
+const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
+
+/** What was wrong, in one sentence without its end: `orders-old does not answer`, `6.1 % of the runs failed`. */
+export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): string {
+  const { t, language } = texts
+  const { about, titles, found } = told
+  if (about.several !== undefined) return t('alerts.found.several', { first: foundTitle(texts, { ...told, about: found.first as Record<string, string> }, timeZone), count: Number(found.count) - 1 })
+  const when = told.asked.when as unknown as When
+  const number = (name: string): number => Number(found[name])
+  const text = (name: string): string => visible(about[name] ?? '')
+  const of = whose(texts, about, titles)
+  switch (when.kind) {
+    case 'runs_failed': return of === null ? t('alerts.found.runs_failed', { percent: number('percent') }) : t('alerts.found.runs_failed.of', { percent: number('percent'), whose: of })
+    case 'run_slow': return t('alerts.found.run_slow', { count: number('runs'), workflow: visible(titles.workflow ?? about.workflow ?? ''), time: lasting(texts, when.seconds!) })
+    case 'cost': {
+      const said = t(`alerts.found.cost.${when.per!}`, { amount: dollarsIn(language, String(found.usd)) })
+      return of === null ? said : t('alerts.found.cost.of', { said, whose: of })
+    }
+    case 'budget': return t('alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
+    case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
+    case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
+    case 'schedule_late': return t('alerts.found.schedule_late', { schedule: typeof found.title === 'string' ? visible(found.title) : text('schedule') })
+    case 'queue_long': return t('alerts.found.queue_long', { count: number('runs') })
+    case 'ends_soon': {
+      const what = isEnding(about.what) ? about.what : null
+      const name = what === null ? Object.values(about).filter((one) => one !== about.what).map(visible).join(', ') : visible(about[ENDS[what]] ?? about.workflow ?? about.package ?? '')
+      const day = found.until === null ? null : shortDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
+      const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
+      return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
+    }
+    case 'action_unknown': return t('alerts.found.action_unknown', { count: number('actions') })
+  }
+}
+
+/** What stands beside the sentence on the page of one alert. */
+export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
+  const { t } = texts
+  const when = asked.when as unknown as When
+  const moment = (name: string): string => whenIn(texts, String(found[name]), now, timeZone)
+  if (Array.isArray(found.among)) return [{ name: 'alerts.fact.among', text: found.among.map((one) => visible(String(one))).join(', ') }]
+  switch (when.kind) {
+    case 'runs_failed': return [{ name: 'alerts.fact.failed', text: t('alerts.fact.failed.of', { failed: Number(found.failed), count: Number(found.ended) }) }, ...(found.most === undefined ? [] : [{ name: 'alerts.fact.most' as const, text: visible(titles.workflow ?? String(found.most)) }])]
+    case 'run_slow': return [{ name: 'alerts.fact.slowest', text: lasting(texts, Number(found.slowestSeconds)) }]
+    case 'budget': return [{ name: 'alerts.fact.until', text: moment('until') }]
+    case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
+    case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
+    case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
+    default: return []
+  }
+}
+
+/** The one name for what a cause is about, on a small mark. Null: it is about the area. */
+export const shortAbout = (about: Told['about']): string | null => {
+  const name = about.connection ?? about.budget ?? about.schedule ?? about.role ?? about.agent ?? about.workflow ?? about.package ?? about.key ?? about.name
+  return name === undefined ? null : visible(name)
+}
+
+export interface Reached {
+  text: string
+  tone: 'good' | 'bad' | 'waits'
+}
+/** Whom it has reached and how, the newest message of each way: `Webhook 200, after 2 tries`, `Email to 2 people`. */
+export function reachedOf(texts: Texts, messages: readonly Message[]): Reached[] {
+  const { t } = texts
+  const newest = new Map<string, Message>()
+  for (const one of messages) if (one.state !== 'not_needed' || !newest.has(`${one.by} ${one.to}`)) newest.set(`${one.by} ${one.to}`, one)
+  const all = [...newest.values()].filter(({ state }) => state !== 'not_needed')
+  const mails = Map.groupBy(all.filter(({ by }) => by === 'email'), ({ state }) => state)
+  const tone = (state: Message['state']): Reached['tone'] => (state === 'sent' ? 'good' : state === 'failed' ? 'bad' : 'waits')
+  return [
+    ...[...mails].map(([state, those]): Reached => {
+      const to = those.length === 1 ? visible(those[0]!.to) : t('alerts.reached.people', { count: those.length })
+      return { text: t(`alerts.reached.email.${state as 'sent' | 'failed' | 'waits'}`, { to }), tone: tone(state) }
+    }),
+    ...all.filter(({ by }) => by !== 'email').map((one): Reached => ({ text: messageWords(texts, one), tone: tone(one.state) })),
+  ]
+}
+
+const TRIES_SAID = 2
+/** `Webhook 200, after 2 tries`, `Teams “on-call”`, `Slack “#agents” did not take it`. */
+export function messageWords(texts: Texts, { by, to, state, status, tries }: Message): string {
+  const { t } = texts
+  const name = by === 'webhook' ? t('alerts.reached.webhook', { host: hostOf(to) }) : by === 'email' ? visible(to) : t(`alerts.tells.${by}`, { name: quoted(texts, to) })
+  const said = state === 'waits' ? t('alerts.reached.waits', { way: name }) : status === null ? name : t('alerts.reached.status', { way: name, status: String(status) })
+  const after = tries >= TRIES_SAID ? t('alerts.reached.tries', { said, count: tries }) : said
+  return state === 'failed' ? t('alerts.reached.failed', { said: after }) : after
+}
+
+export interface StateOfTold {
+  text: string
+  tone: 'good' | 'bad' | 'info' | 'none'
+}
+/** `Now`, `Taken by Adam`, `Over after 40 minutes`. */
+export function stateOfTold(texts: Texts, { taken, overAt, overWhy, since }: Pick<Told, 'taken' | 'overAt' | 'overWhy' | 'since'>): StateOfTold {
+  const { t } = texts
+  if (overAt === null) return taken === null ? { text: t('alerts.state.now'), tone: 'bad' } : { text: t('alerts.state.taken', { who: visible(taken.by.name ?? t('shell.somebody')) }), tone: 'info' }
+  return overWhy === 'off' || overWhy === 'removed' ? { text: t(`alerts.state.${overWhy}`), tone: 'none' } : { text: t('alerts.state.over', { time: between(texts, since, overAt) }), tone: 'good' }
+}
+
+/** Where somebody looks after it: the parts of the page below the area. Null: there is no such page. */
+export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { parts: string[]; /** What the list there shows. */ query?: string; text: TextKey } | null {
+  const { kind } = asked.when as unknown as When
+  const known = about.several === undefined
+  switch (kind) {
+    case 'runs_failed': return { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
+    case 'run_slow':
+    case 'queue_long': return { parts: ['runs'], text: 'alerts.to.runs' }
+    case 'cost': return { parts: ['cost'], text: 'alerts.to.cost' }
+    case 'budget': return { parts: ['cost', 'budgets'], text: 'alerts.to.budgets' }
+    case 'score': return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], text: 'alerts.to.quality' }
+    case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
+    case 'approval_waits':
+    case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
+    case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
+  }
+}
+
+/** Why a message did not arrive. The Runtime says one word for it. */
+const WHY = ['answer', 'redirect', 'timeout', 'connection', 'certificate', 'handshake', 'no_such_host', 'host_inside', 'host_never', 'no_secret', 'secret', 'no_mail', 'no_people', 'no_address', 'refused'] as const
+export function whyWords({ t }: Pick<Texts, 't'>, { code, status }: { code: string | null; status: number | null }): string {
+  const known = WHY.find((one) => one === code)
+  return known ? t(`alerts.why.${known}`, { status: status === null ? '' : String(status) }) : t('alerts.why.other', { code: visible(code ?? '') })
+}

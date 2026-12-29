@@ -5,6 +5,7 @@
  */
 import type { DataSchema, Json, ObjectData } from '../schema/index.ts'
 import type { AppActionFacts, AppFacts, AppStartFacts } from './index.ts'
+import { neededOwn, type OwnField, putOwn } from './own.ts'
 
 export interface NewFromApp {
   /** The name in `connections.yaml`. */
@@ -14,6 +15,12 @@ export interface NewFromApp {
   takes?: readonly string[]
   /** The fields that come back. All of them when nothing is said. */
   gives?: readonly string[]
+  /**
+   * The fields that the company has added over there, for an action that has a place for them. `kind`: of which kind of record they are, where the
+   * input says it: then it takes no other one. `needs`: fields of the action itself that a new record has to have in this company (`neededInput`).
+   * Without `own`, the places for them stay as they are in the catalogue.
+   */
+  own?: { kind?: string; takes: readonly OwnField[]; gives: readonly OwnField[]; needs?: readonly string[] }
   /** The most entries, for a list. */
   limit?: number
   /** The action of the package that takes this one back, when there is one: `takesBack` finds it. */
@@ -46,14 +53,31 @@ export function givenFields({ output }: Pick<AppActionFacts, 'output'>): string[
   return one.type === 'object' ? Object.keys(one.properties) : []
 }
 
+function withOwnInput({ own: facts, input: whole }: AppActionFacts, input: ObjectData, own: NewFromApp['own']): ObjectData {
+  if (!facts || !own) return input
+  const group = facts.input === undefined ? undefined : whole.properties[facts.input]
+  const needs = (own.needs ?? []).filter((name) => Object.hasOwn(input.properties, name) && input.required?.includes(name) !== true)
+  const asked = needs.length === 0 ? input : { ...input, required: [...(input.required ?? []), ...needs] }
+  const opened = group?.type === 'object' ? putOwn(asked, facts.input!, group, own.takes, 'input', neededOwn(own.takes, facts)) : asked
+  const by = 'field' in facts.of ? opened.properties[facts.of.field] : undefined
+  // the fields belong to one kind, so nobody can ask for another one with them
+  return by?.type === 'string' && own.kind !== undefined ? { ...opened, properties: { ...opened.properties, [(facts.of as { field: string }).field]: { ...by, enum: [own.kind] } } } : opened
+}
+function withOwnOutput({ own: facts, output: whole }: AppActionFacts, output: DataSchema, own: NewFromApp['own']): DataSchema {
+  if (!facts || !own || facts.output === undefined) return output
+  if (output.type === 'array') return { ...output, items: withOwnOutput({ own: facts, output: whole.type === 'array' ? whole.items : whole } as AppActionFacts, output.items, own) }
+  const group = whole.type === 'object' ? whole.properties[facts.output] : undefined
+  return output.type === 'object' && group?.type === 'object' ? putOwn(output, facts.output, group, own.gives, 'output') : output
+}
+
 /** The value of a new read or action, for `addThing`. Null when the system has no such action. */
 export function entryFromApp(app: AppFacts, id: string, action: string, wish: NewFromApp): { part: 'reads' | 'actions'; value: Json } | null {
   const facts = newestOf(app.actions, action)
   if (!facts) return null
-  const { connection, title, takes, gives, limit, undo, owner, day } = wish
+  const { connection, title, takes, gives, limit, undo, owner, day, own } = wish
   const call = { action, version: facts.version, ...(facts.isList && limit !== undefined && { limit }) }
-  const input = some(facts.input, takes)
-  const given = someOf(facts.output, gives)
+  const input = withOwnInput(facts, some(facts.input, takes), own)
+  const given = withOwnOutput(facts, someOf(facts.output, gives), own)
   const output = given.type === 'array' && limit !== undefined ? { ...given, maxItems: Math.min(limit, given.maxItems ?? limit) } : given
   const hasOutput = output.type !== 'object' || Object.keys(output.properties).length > 0
   const last = { state: 'draft', source: { kind: 'service', ref: id, place: action }, ...(owner !== undefined && { owner }), valid: { from: day, until: null } }

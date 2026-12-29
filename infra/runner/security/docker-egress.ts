@@ -175,8 +175,8 @@ export interface GatewayEnvOptions {
   /** The workspace in the gateway's decision lines (`NEXGILE_EGRESS_WORKSPACE_ID`) */
   workspaceId: string
   /**
-   * The runner's environment: `NEXGILE_ENV`, `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_PRIVATE_ALLOW` and
-   * `NEXGILE_EGRESS_BROWSE_SECRET` (AGT-8: a Specs agent workspace's)
+   * The runner's environment: `NEXGILE_ENV`, `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_ONLY_LISTED`,
+   * `NEXGILE_EGRESS_PRIVATE_ALLOW` and `NEXGILE_EGRESS_BROWSE_SECRET` (AGT-8: a Specs agent workspace's)
    */
   env: Record<string, string | undefined>
   /** Entries the gateway allows besides the runner's list (Docker: platform-api's `host:port`) */
@@ -191,7 +191,7 @@ export function gatewayBrowses(env: Record<string, string | undefined>): boolean
 /**
  * The gateway's own variables for a workspace, in order: `NEXGILE_ENV` (the runner's; never missing, which the
  * gateway would read as development), its allow-list (the runner's list and `extraAllowed`), the workspace, its port,
- * the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only), and
+ * `NEXGILE_EGRESS_ONLY_LISTED` when set (HST-1, a trial's: nothing is allowed but that list), the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only), and
  * the runner's `NEXGILE_EGRESS_BROWSE_SECRET` with `NEXGILE_EGRESS_BROWSE_PORT` when set (AGT-8: the `browse` listener of
  * a Specs agent workspace's gateway; any other gateway never listens there).
  */
@@ -208,6 +208,7 @@ export function gatewayEnv(opts: GatewayEnvOptions): Array<[string, string]> {
     ['NEXGILE_EGRESS_WORKSPACE_ID', opts.workspaceId],
     ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
   ]
+  if (opts.env.NEXGILE_EGRESS_ONLY_LISTED) env.push(['NEXGILE_EGRESS_ONLY_LISTED', opts.env.NEXGILE_EGRESS_ONLY_LISTED])
   if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
   if (gatewayBrowses(opts.env)) {
     env.push(['NEXGILE_EGRESS_BROWSE_SECRET', opts.env.NEXGILE_EGRESS_BROWSE_SECRET!.trim()])

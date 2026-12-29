@@ -161,7 +161,7 @@ actions:
         company: { type: string, title: Number of the company that it belongs to, maxLength: 30 }
         more: { type: object, title: Other fields, properties: {} }
     output: &made_contact { type: object, properties: { contact: { type: string, title: Number of the contact } }, required: [contact] }
-    own_fields: { of: { kind: contacts }, input: more }
+    own_fields: { of: { kind: contacts }, input: more, is_new: true, filled: &contact_filled { mail: email, firstName: firstname, lastName: lastname, phone: phone, jobTitle: jobtitle, stage: lifecyclestage, owner: hubspot_owner_id } }
     prepare: make-contact
     request: { method: POST, path: /crm/objects/2026-09/contacts, body: { properties: "${made.properties}", associations: "${made.associations}" } }
     answer: { fields: { contact: id } }
@@ -196,7 +196,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [contact]
     output: &nothing_contact { type: object, properties: {} }
-    own_fields: { of: { kind: contacts }, input: more }
+    own_fields: { of: { kind: contacts }, input: more, filled: *contact_filled }
     prepare: change-contact
     request: { method: PATCH, path: "/crm/objects/2026-09/contacts/{contact}", body: { properties: "${made.properties}" } }
     # the same values once more change nothing, so it is asked whether they stand there
@@ -372,7 +372,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [name]
     output: &made_company { type: object, properties: { company: { type: string, title: Number of the company } }, required: [company] }
-    own_fields: { of: { kind: companies }, input: more }
+    own_fields: { of: { kind: companies }, input: more, is_new: true, filled: &company_filled { name: name, domain: domain, phone: phone, city: city, country: country, about: description, owner: hubspot_owner_id } }
     prepare: make-company
     request: { method: POST, path: /crm/objects/2026-09/companies, body: { properties: "${made.properties}", associations: "${made.associations}" } }
     answer: { fields: { company: id } }
@@ -407,7 +407,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [company]
     output: &nothing_company { type: object, properties: {} }
-    own_fields: { of: { kind: companies }, input: more }
+    own_fields: { of: { kind: companies }, input: more, filled: *company_filled }
     prepare: change-company
     request: { method: PATCH, path: "/crm/objects/2026-09/companies/{company}", body: { properties: "${made.properties}" } }
     # the same values once more change nothing, so it is asked whether they stand there
@@ -579,7 +579,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [name, stage]
     output: &made_deal { type: object, properties: { deal: { type: string, title: Number of the deal } }, required: [deal] }
-    own_fields: { of: { kind: deals }, input: more }
+    own_fields: { of: { kind: deals }, input: more, is_new: true, filled: &deal_filled { name: dealname, amount: amount, stage: dealstage, pipeline: pipeline, closesAt: closedate, about: description, owner: hubspot_owner_id } }
     prepare: make-deal
     request: { method: POST, path: /crm/objects/2026-09/deals, body: { properties: "${made.properties}", associations: "${made.associations}" } }
     answer: { fields: { deal: id } }
@@ -614,7 +614,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [deal]
     output: &nothing_deal { type: object, properties: {} }
-    own_fields: { of: { kind: deals }, input: more }
+    own_fields: { of: { kind: deals }, input: more, filled: *deal_filled }
     prepare: change-deal
     request: { method: PATCH, path: "/crm/objects/2026-09/deals/{deal}", body: { properties: "${made.properties}" } }
     # the same values once more change nothing, so it is asked whether they stand there
@@ -784,7 +784,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [subject, stage]
     output: &made_ticket { type: object, properties: { ticket: { type: string, title: Number of the ticket } }, required: [ticket] }
-    own_fields: { of: { kind: tickets }, input: more }
+    own_fields: { of: { kind: tickets }, input: more, is_new: true, filled: &ticket_filled { subject: subject, text: content, stage: hs_pipeline_stage, pipeline: hs_pipeline, priority: hs_ticket_priority, owner: hubspot_owner_id } }
     prepare: make-ticket
     request: { method: POST, path: /crm/objects/2026-09/tickets, body: { properties: "${made.properties}", associations: "${made.associations}" } }
     answer: { fields: { ticket: id } }
@@ -818,7 +818,7 @@ actions:
         more: { type: object, title: Other fields, properties: {} }
       required: [ticket]
     output: &nothing_ticket { type: object, properties: {} }
-    own_fields: { of: { kind: tickets }, input: more }
+    own_fields: { of: { kind: tickets }, input: more, filled: *ticket_filled }
     prepare: change-ticket
     request: { method: PATCH, path: "/crm/objects/2026-09/tickets/{ticket}", body: { properties: "${made.properties}" } }
     # the same values once more change nothing, so it is asked whether they stand there

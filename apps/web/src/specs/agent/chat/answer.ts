@@ -206,6 +206,13 @@ export interface ChatPlace {
   projectKey: string
 }
 
+/** The path of an address that leads to a page of this app (`/o/…`), which an agent gives as its tools answer it; null for any other. */
+export function appPageOf(href: string, origin = typeof window === 'undefined' ? null : window.location.origin): string | null {
+  if (origin === null || !URL.canParse(href, origin)) return null
+  const url = new URL(href, origin)
+  return url.origin === origin && url.pathname.startsWith('/o/') ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
 /** Where a citation leads, or null (its chip then is text only). */
 export function citationHref(c: AgentChatCitation, place: ChatPlace | null): string | null {
   if (c.kind === 'code') {

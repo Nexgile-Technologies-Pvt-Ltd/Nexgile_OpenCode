@@ -48,3 +48,17 @@ export function knownBase(program: Program): Promise<MadeBase> {
   known.set(program, made)
   return made
 }
+
+/** A website that nobody has: the end of its name belongs to no one. */
+export const NO_SITE = 'https://help.invalid/'
+const withSource = new WeakMap<Program, Promise<MadeBase & { source: string }>>()
+/** One with a website as a source, which the program tries to read. */
+export async function newSource(program: Program): Promise<MadeBase & { source: string }> {
+  const base = await newBase(program, { isEmpty: true })
+  return { ...base, source: (await program.runtime.sourcesOfBases.add('finance', OWNER, base.id, { start: [NO_SITE], repeats: null })).id }
+}
+export function sameSource(program: Program): Promise<MadeBase & { source: string }> {
+  const made = withSource.get(program) ?? newSource(program)
+  withSource.set(program, made)
+  return made
+}

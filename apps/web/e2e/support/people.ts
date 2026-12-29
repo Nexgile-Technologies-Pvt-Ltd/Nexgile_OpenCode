@@ -169,7 +169,8 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   // Without the session in the browser: a sign-in that brings someone's session ends it (`replaced`, or `reauth` for
   // the same person), and that may be the run's cached session another test or worker is using
   await page.context().clearCookies()
-  await page.goto(signInPath(email, returnTo))
+  // A sign-in cut short by a runner's Docker network (`openLanded`) begins again: each one has a state of its own
+  await gotoReady(page, signInPath(email, returnTo), async () => {})
   const { me, accepted } = await signedInMe(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))
   // Someone signed in for the first time landed on the acceptance screen: the page they asked for, now

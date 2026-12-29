@@ -4,7 +4,7 @@
  * breadcrumbs with the kind and type only.
  */
 import { describe, expect, test } from 'bun:test'
-import { alertKindFor, alertOf, isSaidOn, showBrowserNotification, showsProjectOf, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
+import { alertKindFor, alertOf, alertSubject, isSaidOn, showBrowserNotification, showsProjectOf, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
 import type { CenterEvent } from '../stream'
 import { item } from './fixtures'
 
@@ -54,6 +54,27 @@ describe('alertKindFor', () => {
   test("PLT-12's batched types are a toast only, even with the tab hidden", () => {
     expect([...TOAST_ONLY_TYPES].sort()).toEqual(['member.joined', 'thread.finished', 'thread.turn_finished'])
     for (const type of TOAST_ONLY_TYPES) expect(alertKindFor(fresh(1, { type }), deps({ isVisible: () => false }).d)).toBe('toast')
+  })
+})
+
+describe('alertSubject', () => {
+  const globex = { slug: 'globex-dev', name: 'Globex Dev' }
+
+  test('names the space of an item when another one is in front of the person', () => {
+    expect(alertSubject('POL', globex, '/o/acme-dev/specs/SHOP', 'globex-dev')).toBe('POL · Globex Dev')
+    expect(alertSubject('POL', globex, '/account', 'acme-dev')).toBe('POL · Globex Dev')
+    expect(alertSubject('', globex, '/o/acme-dev', null)).toBe('Globex Dev')
+  })
+
+  test('says nothing more for the space in front, or for one that the person has left', () => {
+    expect(alertSubject('POL', globex, '/o/globex-dev/specs/POL', 'acme-dev')).toBe('POL')
+    expect(alertSubject('POL', globex, '/w/01a2', 'globex-dev')).toBe('POL')
+    expect(alertSubject('POL', null, '/o/acme-dev', 'acme-dev')).toBe('POL')
+    expect(alertSubject('', null, '/o/acme-dev', 'acme-dev')).toBeNull()
+  })
+
+  test('a space whose address begins with the same letters is another one', () => {
+    expect(alertSubject('POL', globex, '/o/globex-dev-2/specs/POL', null)).toBe('POL · Globex Dev')
   })
 })
 

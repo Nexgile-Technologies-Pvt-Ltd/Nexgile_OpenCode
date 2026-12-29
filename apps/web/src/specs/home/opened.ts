@@ -4,7 +4,7 @@
  * server only says what these things are (`specs.projects.opened`), and leaves out what is gone or not theirs to see.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookOpen, FileText, Network, Puzzle, SquareKanban, type LucideIcon } from 'lucide-react'
+import { BookOpen, File, FileText, Network, Puzzle, SquareKanban, type LucideIcon } from 'lucide-react'
 import { PROJECT_HOME_LIMITS, type ProjectOpened, type ProjectOpenedDocument } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
@@ -67,6 +67,11 @@ export function goOnEntries(recents: readonly RecentEntry[], opened: ProjectOpen
       const found = opened?.documents.find((d) => d.documentId === id)
       return opened && !found ? [] : [{ id, href, ...documentEntry(entry, found, t, when, locale) }]
     }
+    if (entry.kind === 'file') {
+      const found = opened?.files.find((f) => f.fileId === id)
+      if (opened && !found) return []
+      return [{ id, href, icon: File, itemKey: null, name: found?.name ?? entry.label, detail: t('specs.project.goOn.plain', { kind: t('specs.project.goOn.kind.file'), when }), isUrgent: false }]
+    }
     const found = opened?.workItems.find((i) => i.workItemId === id)
     if (opened && !found) return []
     if (!found) return [{ id, href, icon: SquareKanban, itemKey: null, name: entry.label, detail: when, isUrgent: false }]
@@ -87,17 +92,17 @@ export function useOpened(client: SpecsClient, orgId: string, projectId: string,
   const [opened, setOpened] = useState<ProjectOpened | null>(null)
   const generation = useRef(0)
   const idsOf = (kind: RecentEntry['kind']) => recents.slice(0, Math.min(ASKED, PROJECT_HOME_LIMITS.opened)).flatMap((e) => (e.kind === kind ? [e.id] : [])).join(',')
-  const [documents, workItems] = [idsOf('document'), idsOf('workItem')]
+  const [documents, workItems, files] = [idsOf('document'), idsOf('workItem'), idsOf('file')]
   const refresh = useCallback(async () => {
-    if (!isOn || (!documents && !workItems)) return
+    if (!isOn || (!documents && !workItems && !files)) return
     const gen = ++generation.current
     try {
-      const answer = await client.call('specs.projects.opened', { params: { orgId, projectId }, query: { documents, workItems } })
+      const answer = await client.call('specs.projects.opened', { params: { orgId, projectId }, query: { documents, workItems, files } })
       if (gen === generation.current) setOpened(answer)
     } catch {
       // the list is there without it
     }
-  }, [client, orgId, projectId, documents, workItems, isOn])
+  }, [client, orgId, projectId, documents, workItems, files, isOn])
   useEffect(() => {
     const answers = generation
     void refresh()

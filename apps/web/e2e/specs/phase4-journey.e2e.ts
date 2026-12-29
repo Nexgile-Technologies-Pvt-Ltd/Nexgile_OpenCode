@@ -53,10 +53,11 @@ import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
 import { approvedNotice, chooseMode, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, offlineCopySaved, openDocument, p95, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
 import { PHASE4_PR_TITLE, phase4Respond } from './support/phase4-model.ts'
 import { onStaging, phase4People, phase4StagingModel, prBodyLinksItem, uniqueMentionPrefix } from './support/phase4-staging.ts'
+import { itemHistory, setItemField } from './support/item-screen.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const STAGING = onStaging()
@@ -90,7 +91,16 @@ const FOLLOW_MS = 60_000
 const MCP_REDIRECT = 'http://127.0.0.1:47232/cb'
 
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
-const itemStatus = (page: Page) => page.locator('[data-item-field="status"]')
+/** The state of a work item: a list for who may change it; on the new screens, words for who may only read it. */
+const ITEM_STATE = 'select[data-item-field="status"], span.item-state'
+async function expectState(page: Page, state: string | RegExp, timeout = 15_000): Promise<void> {
+  const shown = page.locator(ITEM_STATE).first()
+  await expect(async () => {
+    const now = await shown.evaluate(el => el instanceof HTMLSelectElement ? el.value : el.getAttribute('data-item-status'), null, { timeout: 2_000 })
+    if (typeof state === 'string') expect(now).toBe(state)
+    else expect(now).toMatch(state)
+  }).toPass({ timeout, intervals: [200] })
+}
 const runButton = (page: Page) => page.locator('[data-run-in-cloud]')
 const runDialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
 const runPanel = (page: Page) => page.locator('[data-cloud-run]')
@@ -500,8 +510,17 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         for (const [key, person] of [['NEX-1', ben], ['NEX-2', chen]] as const) {
           await asha.goto(specsPaths.item(team.orgSlug, KEY, key))
           await expect(asha.locator('[data-work-item]')).toHaveAttribute('data-work-item', key)
-          await asha.locator('[data-item-field="assignee"]').selectOption(person.userId)
+          await setItemField(asha, 'assignee', person.userId)
           await expect.poll(async () => (await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })).assigneeId).toBe(person.userId)
+          if (!HAS_NEW_SCREENS) continue
+          // the new screens offer to build an item once somebody has said what has to be done
+          await expect(runButton(asha)).toHaveCount(0)
+          await asha.locator('[data-item-say="purpose"]').click()
+          const purpose = asha.locator('[data-item-section="purpose"]')
+          await expect(purpose.locator('textarea')).toBeFocused()
+          await asha.keyboard.type(`${TASKS[key === 'NEX-1' ? 0 : 1]}, so that nobody guesses a password.`)
+          await purpose.getByRole('button', { name: en('specs.workItems.page.save') }).click()
+          await expect(runButton(asha)).toBeVisible()
         }
         for (const person of [ben, chen]) {
           await expect.poll(async () => (await notices(team, person.page, 'specs.work_item.assigned')).length, { timeout: 15_000 }).toBe(1)
@@ -515,11 +534,11 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         // pages, and the run can move the item before three pages in a row are loaded
         for (const p of [asha, vik.page]) {
           await p.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
-          await expect(itemStatus(p)).toHaveValue('ready')
+          await expectState(p, 'ready')
         }
         for (const p of [ben.page, chen.page]) {
           await p.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
-          await expect(itemStatus(p)).toHaveValue('ready')
+          await expectState(p, 'ready')
           await runButton(p).click()
           await expect(runDialog(p)).toBeVisible()
           await expect(runDialog(p).locator('[data-run-field="workspace"]')).toHaveValue(workspaceId, { timeout: 30_000 })
@@ -544,17 +563,17 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         // when each of the four open pages shows the item moved on (checked every 100 ms), against when the run moved it
         const seenAt: number[] = []
         await Promise.all([asha, ben.page, chen.page, vik.page].map(async (p) => {
-          await p.waitForFunction(() => {
-            const status = document.querySelector('[data-item-field="status"]') as HTMLSelectElement | null
-            return !!status && status.value !== 'ready'
-          }, null, { polling: 100, timeout: 300_000 })
+          await p.waitForFunction((state) => {
+            const status = document.querySelector<HTMLElement>(state)
+            return !!status && (status instanceof HTMLSelectElement ? status.value : status.dataset.itemStatus) !== 'ready'
+          }, ITEM_STATE, { polling: 100, timeout: 300_000 })
           seenAt.push(Date.now())
         }))
         const started = (await clientOf(team).call('specs.workItems.events', { params: { orgId: team.orgId, key: 'NEX-1' }, query: { limit: 100 } })).items
           .find(e => e.field === 'status' && e.new === 'in_progress')
         expect(started, 'the run moved NEX-1 to In progress').toMatchObject({ source: 'agent' })
         withinBudget(log, 'inProgressMs', Math.max(...seenAt) - Date.parse(started!.at), budget(10_000))
-        for (const p of [asha, ben.page, chen.page, vik.page]) await expect(itemStatus(p)).toHaveValue(/^(in_progress|in_review)$/)
+        for (const p of [asha, ben.page, chen.page, vik.page]) await expectState(p, /^(in_progress|in_review)$/)
         await expect(runPanel(ben.page)).toHaveAttribute('data-run-status', /^(running|needs_you|finished)$/, { timeout: FOLLOW_MS })
 
         await expect.poll(async () => (await fakeGithub.pullRequests(repo.fullName)).filter(pr => pr.title.startsWith('NEX-1:')).length, { timeout: 300_000, intervals: [3_000] }).toBe(1)
@@ -563,7 +582,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         expect(pr!.title).toBe(PHASE4_PR_TITLE)
         expect(prBodyLinksItem(pr!.body ?? '', 'NEX-1', STAGING), `the pull request's body links NEX-1: ${JSON.stringify((pr!.body ?? '').slice(0, 200))}`).toBe(true)
         await specsPrs.setChecks(repo.fullName, prNumber, 'success')
-        for (const p of [asha, ben.page, chen.page, vik.page]) await expect(itemStatus(p)).toHaveValue('in_review', { timeout: FOLLOW_MS })
+        for (const p of [asha, ben.page, chen.page, vik.page]) await expectState(p, 'in_review', FOLLOW_MS)
         await expect(asha.locator(`[data-pr="${repo.fullName}#${prNumber}"] [data-pr-checks="passing"]`)).toBeVisible({ timeout: FOLLOW_MS })
         await expect(runPanel(ben.page)).toHaveAttribute('data-run-status', 'finished', { timeout: FOLLOW_MS })
         log.value('pullRequest', prNumber)
@@ -610,13 +629,14 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
       await log.step(9, 'The pull request is merged on GitHub: NEX-1 Done; its history names the person, the cloud run and GitHub', ['SPC-12'], async () => {
         await asha.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
         await specsPrs.mergePullRequest(repo.fullName, prNumber)
-        await expect(itemStatus(asha)).toHaveValue('done', { timeout: FOLLOW_MS })
+        await expectState(asha, 'done', FOLLOW_MS)
         const events = await clientOf(team).call('specs.workItems.events', { params: { orgId: team.orgId, key: 'NEX-1' }, query: { limit: 100 } })
         const sources = new Set(events.items.map(e => e.source))
         expect([...sources].filter(s => ['person', 'agent', 'github'].includes(s)).sort()).toEqual(['agent', 'github', 'person'])
         expect(events.items.find(e => e.field === 'status' && e.new === 'done')).toMatchObject({ source: 'github', sourceRef: `${repo.fullName}#${prNumber}` })
         await asha.reload()
-        for (const source of ['person', 'agent', 'github']) await expect(asha.locator(`[data-item-event-source="${source}"]`).first()).toBeVisible({ timeout: FOLLOW_MS })
+        const history = await itemHistory(asha)
+        for (const source of ['person', 'agent', 'github']) await expect(history.locator(`[data-item-event-source="${source}"]`).first()).toBeVisible({ timeout: FOLLOW_MS })
       })
 
       await log.step(10, 'Asha exports the spec: one new branch and pull request whose files are the stored Markdown', ['SPC-13'], async () => {
@@ -657,7 +677,8 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await expect(view.locator('[data-comment-id]')).toHaveCount(2)
         await expect(view.locator('[data-comment-input]')).toHaveCount(0)
         await vik.page.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
-        await expect(itemStatus(vik.page)).toBeDisabled()
+        await expectState(vik.page, 'done')
+        await expect(vik.page.locator(ITEM_STATE).and(vik.page.locator('select:enabled'))).toHaveCount(0)
 
         const asVik = clientOf(team, vik)
         const documentId = target.documents.requirements!

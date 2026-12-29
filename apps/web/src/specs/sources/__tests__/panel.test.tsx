@@ -90,6 +90,15 @@ describe('a source in the list', () => {
     expect(textOf(bare)).toContain('octo-org/shop · line 41')
     for (const part of ['<a ', 'commit', 'data-source-code-text', 'data-source-part']) expect(bare).not.toContain(part)
   })
+  test('lines that were named for words that the rule no longer has say so, also when a push changed them', () => {
+    for (const lines of [code({ earlier: true }), code({ ...CHANGED, earlier: true })]) expect(textOf(view([lines]))).toContain('These lines were named for an earlier wording of this rule.')
+    expect(view([code()])).not.toContain('data-source-code-earlier')
+    // and whoever may say so has one button: of the lines as they are, or of the new ones
+    const buttons = (lines: RequirementSource) => view([lines], { onStillRight: noop }).match(/data-source-still-right/g)?.length ?? 0
+    expect([code(), code({ earlier: true }), code({ ...CHANGED, earlier: true }), code({ earlier: true, state: 'gone' }), code({ earlier: true, text: null })].map(buttons)).toEqual([0, 1, 1, 0, 0])
+    expect(textOf(view([code({ earlier: true })], { onStillRight: noop }))).toContain('The lines do what the text says now.')
+    expect(view([code({ earlier: true })])).not.toContain('data-source-still-right')
+  })
   test('DBR-7: lines of a test say that they are one, and that it is switched off; other lines say neither', () => {
     const on = view([code({ path: 'src/billing/refund.test.ts', test: 'on' })])
     expect(on).toContain('data-source-test="on"')
@@ -104,6 +113,9 @@ describe('a source in the list', () => {
     const markup = view([code({ ...CHANGED })], { onStillRight: noop })
     const said = textOf(markup)
     for (const part of ['These lines were changed (', 'As it was named · octo-org/shop · mayRefund · lines 41 to 43 · commit c0ffee1', 'As it is now · lines 44 to 46 · commit beef001', '− const LIMIT = 14', '+ const LIMIT = 30', 'Open on GitHub src/billing/refund.ts:41-43 (opens in a new tab)', 'Open on GitHub src/billing/refund.ts:44-46', 'Still right']) expect(said).toContain(part)
+    // what stands deep in its file begins at the edge, so that the words that differ are seen without moving the lines
+    const deep = view([code({ ...CHANGED, text: '            const LIMIT = 14', now: { ...CHANGED.now!, text: '            const LIMIT = 30' } })])
+    for (const line of ['− const LIMIT = 14', '+ const LIMIT = 30']) expect(deep).toContain(line)
     // the line both have has no sign
     expect(markup.match(/data-source-code-differs/g)).toHaveLength(2)
     expect(markup).toContain('aria-label="The code as it was named, at src/billing/refund.ts:41-43"')

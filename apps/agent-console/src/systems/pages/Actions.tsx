@@ -104,7 +104,12 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
             columns={[...(connection ? [t('connections.actions.allowed')] : []), t('connections.starts.name'), t('connections.starts.how'), t('connections.actions.system')]}
             rows={begins.map(([id, one]) => ({
               id,
-              head: <Link {...linkTo('start', id)}>{one.title[language]}</Link>,
+              head: (
+                <>
+                  <Link {...linkTo('start', id)}>{one.title[language]}</Link>
+                  {one.about && <span className="block text-secondary">{one.about[language]}</span>}
+                </>
+              ),
               isAt: connection ? 1 : 0,
               cells: [...(connection ? [<Allowed key="allowed" isYes={isAllowed(allows!.starts, id)} />] : []), t(one.event ? 'connections.starts.tells' : 'connections.starts.asks', { system: app.name }), <Rights key="rights" app={app} one={one} missing={missing} />],
             }))}
@@ -233,7 +238,7 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere }: DetailsPr
         <h2 ref={heading} id="chosen" tabIndex={-1} className="text-title break-words">
           {one.title[language]}
         </h2>
-        {kind === 'action' && one.about && <p className="break-words text-secondary">{one.about[language]}</p>}
+        {one.about && <p className="break-words text-secondary">{one.about[language]}</p>}
         {!isHere && <p className="mt-1 font-medium">{t('connections.actions.notAllowed')}</p>}
       </div>
       <Fields title={t('connections.actions.needs')} of={one.input} none={t('connections.actions.needs.nothing')} />

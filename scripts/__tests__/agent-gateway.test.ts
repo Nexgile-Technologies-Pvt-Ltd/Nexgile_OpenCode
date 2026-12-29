@@ -87,7 +87,8 @@ describe('no way around the gateway', () => {
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
     for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
-  }, 60_000)
+    // TypeScript reads the whole Runtime for it: half a minute on a quiet machine, twice that beside other work
+  }, 180_000)
 
   test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {
     const file = join(ROOT, RUNTIME, 'agent-step/made-up.ts')

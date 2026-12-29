@@ -8,6 +8,7 @@ const SAYS: Record<AnswerProblem['code'], string> = {
   too_much: 'That was too much for one answer. Ask for less at a time.',
   model_refused: 'The model did not want to answer this. Say it in other words.',
   content_refused: 'The rules of this area did not let the answer through.',
+  not_sourced: 'Too many sentences of this answer stood in nothing that the agent has read, and nobody has let it through. Ask in other words, or ask somebody who knows it.',
   result_unknown: 'Nobody knows yet whether something that the agent wanted to change has happened. An operator looks at it. Do not ask for it once more before.',
   overdue: 'The answer took too long.',
   failed: 'Something went wrong, and there is no answer. Try again. If it happens once more, tell the people who look after this agent.',
@@ -37,6 +38,7 @@ const CODES: Record<string, AnswerProblem['code']> = {
   step_too_large: 'too_much',
   content_refused: 'content_refused',
   action_unknown: 'result_unknown',
+  not_sourced: 'not_sourced',
   overdue: 'overdue',
   timeout: 'overdue',
 }

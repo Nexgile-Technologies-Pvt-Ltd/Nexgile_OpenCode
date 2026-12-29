@@ -1,5 +1,5 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
-import { checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
+import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
 import type { ActionRequest, JsonObject } from '../contracts/index.ts'
 import { knownValues } from './hidden.ts'
@@ -10,7 +10,7 @@ import type { WorkflowRun } from './workflow-run.ts'
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known',
+  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known', 'not_sourced',
 ])
 
 /**
@@ -37,11 +37,11 @@ export const later = (time: Date, ms: number): Date => new Date(time.getTime() +
 export const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
 
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, agentId: string, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId, sources }: { id: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt,
-    ...(repeats && { origin: repeats.origin }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start),
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }),
   })
 }

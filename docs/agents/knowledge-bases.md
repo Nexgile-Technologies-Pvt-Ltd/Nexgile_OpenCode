@@ -2,7 +2,7 @@
 
 A knowledge base (German: Wissensbasis) is a set of documents that an area keeps in one place, and in which the agents and workflows of many packages search. Somebody corrects a document, and all of them find the new text within a minute, without a new release. The base remembers what it said before: the record of an old run still opens the document as the agent read it.
 
-This page says how to make one, how documents come into it, how a package searches in it, who may do what, and how its owner answers for what it says.
+This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, who may do what, and how its owner answers for what it says.
 
 It is a new part of the Runtime. An area has it when its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
 
@@ -77,6 +77,81 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 - **Take out all that a look finds**, however many they are: `"removeAll": { "search": "2025/" }` in place of the names. Send as `seen` the version that you have looked at. When one of these documents is another one by now, nothing is changed and you hear it (409).
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
+
+## Websites as a source
+
+A base can read a website by itself, again and again: help pages, a price page, the intranet. Each page is a document of the base. When a page of the site changes, the base gets a new version with the new text, and nobody has to copy anything. The program reads from where the Runtime runs, so it reaches the sites inside your own network too.
+
+The owner of the base or an administrator names the site. One address is enough:
+
+```sh
+curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/sources" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{
+  "title": "Help of the shop", "repeats": "0 2 * * *",
+  "website": { "start": ["https://help.example.com/"], "take": ["/guides/*", "/prices"], "leave": ["/guides/old/*"], "depth": 4, "most": 2000, "files": true } }'
+```
+
+| Field | What it says | When it is left out |
+| --- | --- | --- |
+| `start` | The first pages, up to 10. **Only their hosts are read**, whatever a page or a redirect leads to. `www.` in front is a host of its own | It has to be there |
+| `take`, `leave` | Which pages become documents: a path, or a whole address, in which `*` stands for anything. `/guides/*` is the page `/guides` and everything below it. `leave` wins | Every page of these hosts |
+| `depth` | So many clicks away from a first page, at most 20 | 4 |
+| `most` | So many pages of one reading, at most 10,000 | 2,000 |
+| `files` | Files behind links are read too: PDF, Word, text, and what else [the area reads](#make-one-and-bring-documents) | No files |
+| `connection` | [Pages behind a sign-in](#pages-behind-a-sign-in) | Everybody may read the pages |
+| `repeats` | When it is read again, as a [schedule](starts.md) in the time zone of the area, no more often than once in an hour. `null`: only when somebody asks for it | Every night at two |
+
+The links on a first page are followed also when `take` leaves the page itself out. So a list of contents can be the first page without being a document.
+
+`POST …/sources/<id>/read` reads it now, `/pause` lets it rest and `/resume` lets it go on. Whoever changes the documents of the base may do that, and look at the report. Adding, changing and deleting it is for the owner and an administrator. When it is deleted, `documents=go` takes out everything that it has brought, in one change that can be undone, and `documents=stay` keeps it as it is.
+
+### How it reads
+
+- **It does what the site asks.** It reads `robots.txt` first and keeps its rules and its pause (`Crawl-delay`). Pages that say `noindex` are not kept. It calls itself `nexgile-agent-runtime/1.0`; under this name a site can shut it out, or let it in where others may not go.
+- **It is a quiet visitor.** It asks for at most two pages of a host at the same time, with a fifth of a second between them, also when several bases read the same site. When the site says that it is busy (429, 503), the program waits as long as the site wants, or longer from time to time when it does not say, and then goes on where it was.
+- **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists and tables stay what they are. A picture has no text, except for its description.
+- **One page is one document**, also when many addresses lead to it: the parts of an address that only follow visitors are cut off (`utm_source`, the number of a visit), and two pages with the same text are one.
+- **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
+- **The second time it takes only what is new.** It asks the site whether a page has changed since then. A page whose text is the same makes no version, also when its date or its advertisements are others.
+- **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
+
+The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
+
+### The report
+
+`GET …/sources/<id>/pages` says of each page what became of it, in one group. `group`, `search` and `marked` narrow it:
+
+| Group | What it means |
+| --- | --- |
+| `new`, `changed`, `same` | It is a document of the base |
+| `double`, `moved` | Its text stands under another address (`sameAs`) |
+| `missing` | It could not be read this time. Its text stays for now |
+| `gone` | Its text is out of the base: two readings, one after the other, heard that the page is not there any more (404, 410) or that the site does not want it read, or seven in a row could not read it |
+| `closed` | The site does not want it read (`robots.txt`, `noindex`, a sign-in), and the base has nothing of it |
+| `broken` | It could never be read |
+| `unreadable` | There is something, but no text: only pictures, only scripts, an empty page |
+| `left_out` | Your settings leave it out, there are more pages than `most`, or somebody has taken its document out |
+
+- **Somebody takes the document of a page out:** it stays out, also when the page changes. `POST …/sources/<id>/take-again` with its `address` brings it back.
+- **A document of a website cannot be written over by hand.** The next reading would undo it. Its fields, and who may read it, can be changed, and stay.
+- **A site that does not answer** changes nothing: the documents of before go on answering. After two readings in a row without an end the owner gets an email, once until it works again.
+- With `needsApproval` a new version waits for the owner like any other. What an owner has refused is offered again only when the page says something else.
+
+### Pages behind a sign-in
+
+An administrator names a [connection](connections.md) of the area as `connection`, of the kind `http` with a key in a header (`bearer`, `header`), or with a name and a password (`basic`). Its sign-in goes along with every page that lies below the address of the connection, and with no other one. The secret stays where [the secrets of the area](secrets.md) are. The source keeps its name only.
+
+A page that asks for a sign-in with a form cannot be read. An address in your own network has to be named by whoever runs the Runtime, under `network.insideHosts` in the [settings](runtime.md#settings) or `connectionHosts` of the area. When the site has a certificate of your own authority, this authority stands in the settings of the network as well: the one of a connection counts for its calls only.
+
+### What you may see of it
+
+| What you see | Why, and what helps |
+| --- | --- |
+| The first reading ends with `no_answer` | None of the first pages could be read. The report of the source says why for each: no such host, a certificate that nobody trusts, a sign-in |
+| "The address is in your own network …" | See [pages behind a sign-in](#pages-behind-a-sign-in): the host has to be named |
+| Pages are missing that a person finds | `GET …/pages?search=…` finds the page with its reason. When it is not there at all, no link leads to it within `depth` clicks. Name it as a first page |
+| "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Ask its owner for pages that work without them, or bring the text by hand |
+| It takes long | A site with `Crawl-delay: 10` gives six pages in a minute. Nothing else is held up by that |
+| `state: stopped`, `changed` | Somebody has changed the settings of the source while it was read. The next reading has begun already |
 
 ## Search in it from a package
 
@@ -288,6 +363,10 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
+| Websites of a base | 20, each with up to 10 first pages and 50 entries in `take` and in `leave` |
+| Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
+| A page of a website / a file behind a link | 5 MB / 50 MB |
+| One reading of a website | 24 hours |
 | Fields of a document | 30, each with up to 50 values |
 | Conditions of a base / of a read | 10 / 20 |
 | A part | 200 to 4,000 letters, of which half can stand in the next one again |
@@ -327,8 +406,11 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
-| `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases` and `runtime.measurements`, and the routes |
+| `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts`, `src/routes/knowledge-sources.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases`, `runtime.measurements` and `runtime.sourcesOfBases`, and the routes |
+| `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |
+| `packages/agent-runtime/src/knowledge-sources` | `sources.ts`: what people and programs may do. `keeper.ts`: which reading is whose turn. `website.ts`: one reading, page by page. `site.ts`: asks a site, with `robots.ts` and `gates.ts` for its rules and pauses. `page.ts`: the text of a page, in a process of its own. `settle.ts`: what became of each page, without a clock and without a database. `finish.ts`: the change of the base. `words.ts`: the reasons in sentences |
+| `infra/dev/fake-website.ts` | A made-up site with everything that goes wrong on real ones: circles, doubles, redirects to places that nobody may ask, broken pages, pauses. `bun run agents:dev --features=knowledge` starts it on http://127.0.0.1:4166 |
 | `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, and `measuring-killed.integration.ts` 50 times while it measures 200 questions.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again.

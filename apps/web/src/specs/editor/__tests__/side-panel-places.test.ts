@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { SPEC_DOCUMENT_KINDS, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecDocumentContext } from '../registries'
 import { PANEL_PLACES, panelsOfTab, placeOfPanel, SIDE_TABS, type SideTab } from '../side-panel-places'
@@ -97,6 +98,16 @@ describe('who sees what', () => {
   test('a person who may only read has every tab', () => {
     for (const tab of ['comments', 'connections', 'history'] as const) expect(app.shown.reader[tab], tab).toEqual(app.shown.requirements[tab])
   })
+})
+
+/** What stands under one of the four tabs, and the places of a project, which the menu has. The words have to be true on the screens of before too. */
+const NO_TAB = /\b(Checks|Links|Suggestions|Connected|Rules|Rule changes|Front matter|Skill|Standards|Sources|Changes|Approvals|Analysis|Specs|Work items|Product|Design|Features|Tests|Feedback|Knowledge|Automations|Skills|Repositories) tab\b/
+
+test('no sentence sends a person to a tab that is not one of the four', () => {
+  const wrong = Object.entries(en as Record<string, string>).filter(([key, words]) => key.startsWith('specs.') && NO_TAB.test(words))
+  expect(wrong).toEqual([])
+  expect(NO_TAB.test('The Checks tab shows the errors.')).toBe(true)
+  expect(NO_TAB.test('The text before it stays in the History tab.')).toBe(false)
 })
 
 describe('a panel without a place', () => {

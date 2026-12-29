@@ -67,6 +67,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
         <div className="max-w-3xl space-y-4">
           <p className="max-w-prose text-secondary">{t('memories.mine.explained')}</p>
           <FoundBy mine={data} />
+          {data.count > 0 && data.alsoAt !== null && <p className="max-w-prose text-label wrap-anywhere">{t('memories.mine.alsoAt', { service: visible(data.alsoAt) })}</p>}
           {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
           {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
           <ul className="space-y-4">

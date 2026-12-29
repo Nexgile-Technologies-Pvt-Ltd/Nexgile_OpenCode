@@ -309,9 +309,11 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     seenRound.current = round
     void read()
   }, [round, read])
+  // a theme that was made for this message a moment ago is one to choose from too
+  const themeId = load.status === 'ready' ? load.item.theme?.id ?? null : null
   useEffect(() => {
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
-  }, [client, org.orgId, project.id])
+  }, [client, org.orgId, project.id, themeId])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 

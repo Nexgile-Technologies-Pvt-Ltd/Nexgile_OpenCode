@@ -209,6 +209,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
+    one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
     for (const personName of ['Kim Example', null]) one('studio.unit.no_administrator', { ...SAMPLE_PAYLOADS['studio.unit.no_administrator'], personName }, { ...ctx, detail })
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })
@@ -491,12 +492,13 @@ describe('links', () => {
     expect(() => renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], acceptUrl: 'https://evil.example/invite#token=abc' }, ctx)).toThrow(TemplateLinkError)
   })
 
-  test('the thread.* link opens the project route, or the workspace page when projectSlug is null', () => {
+  test('the thread.* link opens the project route with the thread beside its chat, or the workspace page when projectSlug is null', () => {
     const { ctx } = ctxRecording()
     expect(threadPath(ctx, WS, 'web-app')).toBe(`/o/acme/agents/w/${WS}?route=projects%2Fproject%2Fweb-app`)
-    expect(threadPath(ctx, WS, null)).toBe(`/o/acme/agents/w/${WS}`)
+    expect(threadPath(ctx, WS, 'web-app', 'thr/1')).toBe(`/o/acme/agents/w/${WS}?route=projects%2Fproject%2Fweb-app&thread=thr%2F1`)
+    expect(threadPath(ctx, WS, null, 'thr_1')).toBe(`/o/acme/agents/w/${WS}`)
     const withProject = renderEmail('thread.needs_you', SAMPLE_PAYLOADS['thread.needs_you'], ctx)
-    expect(urlsOf(withProject.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/acme/agents/w/${WS}?route=projects%2Fproject%2Fweb-app`)
+    expect(urlsOf(withProject.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/acme/agents/w/${WS}?route=projects%2Fproject%2Fweb-app&thread=thr_7f3a`)
     const without = renderEmail('thread.coordinator_posted', SAMPLE_PAYLOADS['thread.coordinator_posted'], ctx)
     expect(urlsOf(without.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/acme/agents/w/${WS}`)
     expect(urlsOf(renderEmail('member.joined', SAMPLE_PAYLOADS['member.joined'], ctx).html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/acme/settings/members`)

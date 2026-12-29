@@ -14,6 +14,8 @@ export interface AppActionFacts {
   isList: boolean
   /** The system knows our key, so the same work is not done twice when an answer is lost. */
   takesKey: boolean
+  /** How long the system may need until it finds what is new: `check.late` of an action that says nothing about it. */
+  late?: string
   /** The action of the same system that takes it back, or null. */
   undo: string | null
   input: ObjectData
@@ -29,6 +31,10 @@ export interface OwnFieldsFacts {
   of: { field: string } | { kind: string }
   input?: string
   output?: string
+  /** The action makes a new record: what the company needs in one is needed here. */
+  isNew?: true
+  /** The fields over there that other fields of the input fill, by the names of those. The system refuses one that comes twice. */
+  filled?: Readonly<Record<string, string>>
 }
 
 export interface AppStartFacts {
@@ -122,3 +128,4 @@ export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema 
 }
 
 export * from './entry.ts'
+export * from './own.ts'

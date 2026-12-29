@@ -64,27 +64,37 @@ export async function resetAuthorsInTx(tx: OrgTx, documentId: string): Promise<v
  */
 const OVERLAP_SECONDS = 5
 
-/**
- * Whether everything that was stored in the document after `revision` is this person's own: typed by them, or a suggestion they decided.
- * False for a change of anybody else or of an agent, and when it is not known: the revision has no row in the activity, or the updates after
- * it were compacted. The caller's transaction holds the document's row lock.
- */
+/** Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). The caller's transaction holds the document's row lock. */
 export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string; documentId: string; revision: number; userId: string }): Promise<boolean> {
-  const [row] = await tx.named('specs.collab.authors.only_since')<{ own: boolean }>`
-    with seen as (
-      select case when ${revision}::int = 1
-        then (select d.created_at from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId})
-        else (select max(a.at) from spec_activity a
-              where a.org_id = ${tx.orgId} and a.spec_id = ${specId} and a.document_id = ${documentId}
-                and a.verb = 'specs.document.changed' and a.data->>'revision' = ${String(revision)})
-        end - make_interval(secs => ${OVERLAP_SECONDS}) as at
+  // a revision without a row in the activity is the one before any change
+  const [seen] = await tx.named('specs.collab.authors.revision_time')<{ at: Date }>`
+    select coalesce(
+      (select max(a.at) from spec_activity a
+       where a.org_id = ${tx.orgId} and a.spec_id = ${specId} and a.document_id = ${documentId}
+         and a.verb = 'specs.document.changed' and a.data->>'revision' = ${String(revision)}),
+      d.created_at) as at
+    from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}`
+  return seen !== undefined && (await onlyChangedBy(tx, { documentId, since: seen.at, userId }))
+}
+
+/**
+ * Whether the text changed after `since`, and every change of it is this person's own: typed by them, or a suggestion that they decided. A
+ * suggestion that an agent or a program only wrote changes nothing until somebody decides it, so it does not count. False for a change of
+ * anybody else, also a suggestion that somebody typed (its letters are stored like any others), and when updates after `since` were
+ * compacted, so that nobody knows any more whose they were.
+ */
+export async function onlyChangedBy(tx: OrgTx, { documentId, since, userId }: { documentId: string; since: Date; userId: string }): Promise<boolean> {
+  const from = new Date(since.getTime() - OVERLAP_SECONDS * 1000)
+  const [row] = await tx.named('specs.collab.authors.only')<{ own: boolean }>`
+    with later as (
+      select actor_user_id, source = 'server' and source_ref->>'kind' in ('agent', 'automation', 'mcp', 'api') as program, source_ref->>'ref' as ref
+      from spec_document_updates
+      where org_id = ${tx.orgId} and document_id = ${documentId} and created_at > ${from}
     ),
-    later as (
-      select u.actor_user_id, u.source_ref->>'kind' as kind from spec_document_updates u, seen
-      where u.org_id = ${tx.orgId} and u.document_id = ${documentId} and u.created_at > seen.at
-    )
-    select exists (select 1 from later)
-      and not exists (select 1 from later where actor_user_id is distinct from ${userId}::uuid or kind = 'agent')
-      and not exists (select 1 from spec_document_snapshots s, seen where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.upto_update_id > 0 and s.created_at > seen.at) as own`
+    counted as (select actor_user_id, program from later where not (coalesce(program, false) and coalesce(ref ~ ${UUID_PATTERN}, false)))
+    select exists (select 1 from counted)
+      and not exists (select 1 from counted where actor_user_id is distinct from ${userId}::uuid or program)
+      and not exists (select 1 from spec_document_snapshots
+                      where org_id = ${tx.orgId} and document_id = ${documentId} and upto_update_id > 0 and created_at > ${from}) as own`
   return row?.own ?? false
 }

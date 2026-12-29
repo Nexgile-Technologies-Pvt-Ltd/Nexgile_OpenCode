@@ -39,6 +39,8 @@ export interface Access {
   scope?: string | null
   /** Shown on the line. */
   certificate?: Certificate
+  /** `signed` needs the digest of what is sent. A body with a file is read once for it before. */
+  readsBody?: true
   /** It holds only for a moment, so a wrong clock is a reason for a no. */
   isOfMoment?: true
 }
@@ -205,20 +207,21 @@ export class SignIns {
       const { aws } = sign_in
       return async () => {
         const who = await this.identities.of(aws, parts, system)
-        return { signed: (request, now) => signedByAws(request, who, aws, now), secrets: [who.secretAccessKey, ...(who.sessionToken === undefined ? [] : [who.sessionToken])], isOfMoment: true }
+        return { signed: (request, now) => signedByAws(request, who, aws, now), readsBody: true, secrets: [who.secretAccessKey, ...(who.sessionToken === undefined ? [] : [who.sessionToken])], isOfMoment: true }
       }
     }
     if ('signed_body' in sign_in) {
       const { signed_body } = sign_in
       const key = keyOf(parts.key!, signed_body.key_is, system)
-      return async () => ({ signed: (request, now) => withHeaders(request, signedBody(signed_body, key, request, now)), secrets: [], ...(/\{(time|number)\}/.test(signed_body.over) && { isOfMoment: true as const }) })
+      return async () => ({ signed: (request, now) => withHeaders(request, signedBody(signed_body, key, request, now)), readsBody: true, secrets: [], ...(/\{(time|number)\}/.test(signed_body.over) && { isOfMoment: true as const }) })
     }
     const { soap_header } = sign_in
     const password = parts.password!
     return async () => ({
       signed(request, now) {
         if (!request.soap) throw new CallFailure('not_sent', 'bad_operation', `The connection to ${system} signs in inside of a SOAP message ("soap_header"), and this call sends none. Its package has to write "soap" for it.`)
-        return { ...request, body: withSignIn(request.soap, soap_header, password, { now, system }) }
+        const text = withSignIn(request.soap, soap_header, password, { now, system })
+        return { ...request, body: request.withFiles?.(text) ?? text }
       },
       secrets: [],
       isOfMoment: true,

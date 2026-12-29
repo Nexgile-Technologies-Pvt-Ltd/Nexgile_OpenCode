@@ -77,6 +77,8 @@ const LOOK_MS = 60
 const STUCK_MS = 10_000
 /** The mark around a place is so far from it, with its width. */
 const LINE = 8
+/** What the card needs of the height of a narrow window. */
+const CARD = 260
 
 const kept = <T>(key: string, person: string): T | null => {
   try {
@@ -555,5 +557,8 @@ function bring(place: HTMLElement): void {
   const { top, bottom } = place.getBoundingClientRect()
   // what lies under a bar that stays at the top is not in it
   const above = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + LINE
-  if (top < above || bottom > window.innerHeight - LINE) place.scrollIntoView({ block: bottom - top > window.innerHeight - above - LINE ? 'start' : 'center' })
+  // in a narrow window the card takes the lower part from one side to the other
+  const isNarrow = window.innerWidth <= 640
+  const below = window.innerHeight - LINE - (isNarrow ? CARD : 0)
+  if (top < above || bottom > below) place.scrollIntoView({ block: isNarrow || bottom - top > below - above ? 'start' : 'center' })
 }

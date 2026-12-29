@@ -28,6 +28,7 @@ from nexgile_adk import (
     decide,
     decides_about,
     document,
+    every_sentence,
     fact,
     facts,
     fill_template,
@@ -323,6 +324,7 @@ helper = agent(
         propose=proposals(["How the order is packed", "Who takes it at the door"], ask=False, model=small),
     ),
     calculate=calculate(seconds=60, memory_mb=512),
+    sources=every_sentence(least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv"],
         templates=[
@@ -409,6 +411,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         description="First.",
         after=[],
         when=True,
+        sources=every_sentence(least="1", below="say_so", model=small),
         retry=retry(2, "1s", errors="any_error"),
         timeout="1m",
         on_failure="continue",

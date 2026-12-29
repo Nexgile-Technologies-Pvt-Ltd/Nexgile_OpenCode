@@ -12,6 +12,7 @@
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
  * | `knowledge` | search | not possible |
+ * | `web` | search, the address of one page, or an address with the steps of a browser | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
@@ -22,6 +23,8 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
+import { checkSentFiles, SentAsSchema } from './sent-files.ts'
+import { BrowseReadCallSchema, PageReadCallSchema } from './web.ts'
 import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -37,10 +40,23 @@ export const HeaderNameSchema = z
   })
   .meta({ pattern: '^[!-~]{1,100}$' })
 
-/** The names in braces of a path: `/invoices/{invoiceId}` gives `invoiceId`. */
-export function pathFields(path: string): string[] {
-  return [...path.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
+/** What stands in braces in a path. `of`: what is said of the file whose number is in the field, as in `{letter.name}`. */
+export interface PathPlace {
+  field: string
+  of: string | null
 }
+
+export const pathPlaces = (path: string): PathPlace[] => [...path.matchAll(/\{([^{}]*)\}/g)].map((match) => placeInPath(match[1]!))
+export function placeInPath(name: string): PathPlace {
+  const point = name.indexOf('.')
+  return point < 0 ? { field: name, of: null } : { field: name.slice(0, point), of: name.slice(point + 1) }
+}
+
+/** The fields of the input that a path names: `/invoices/{invoiceId}` gives `invoiceId`, and `/files/{letter.name}` gives `letter`. */
+export const pathFields = (path: string): string[] => pathPlaces(path).map(({ field }) => field)
+
+/** What a path can say of a file. All of it as a text has no place in an address. */
+export const FILE_IN_PATH = ['name', 'type', 'size', 'sha256'] as const
 
 export const PathSchema = z
   .string()
@@ -59,8 +75,11 @@ function pathProblem(value: string): string | null {
   if (/[?#]/.test(value)) return 'Leave out "?" and "#". Write what comes after them into "query".'
   if (!/^[!-~]+$/.test(value) || value.includes('\\')) return 'A path has no spaces, no backslash and only plain letters. Write other characters with percent signs.'
   if (value.split('/').some((part) => part === '..' || part === '.' || /^(%2e|\.){1,2}$/i.test(part))) return 'A path cannot hold "." or ".." as a part.'
-  const rest = value.replace(/\{([^{}]*)\}/g, (_, field: string) => (FieldNameSchema.safeParse(field).success ? '' : '{'))
-  if (/[{}]/.test(rest)) return 'Between braces stands the name of one field of the input: "/invoices/{invoiceId}".'
+  const rest = value.replace(/\{([^{}]*)\}/g, (_, name: string) => {
+    const { field, of } = placeInPath(name)
+    return FieldNameSchema.safeParse(field).success && (of === null || (FILE_IN_PATH as readonly string[]).includes(of)) ? '' : '{'
+  })
+  if (/[{}]/.test(rest)) return 'Between braces stands the name of one field of the input: "/invoices/{invoiceId}". Of a file it can be "{letter.name}", "{letter.type}", "{letter.size}" or "{letter.sha256}".'
   return null
 }
 
@@ -75,14 +94,18 @@ const headers = z
 const body = JsonSchema.describe('What is sent. Without this field, each input that is not in the path is sent as a JSON object.').optional()
 const is_error = ExpressionSchema.describe('True when an answer with a good code is an error all the same: "${output.error} != \'\'".').optional()
 
-const sent = { query, headers, body, xml: XmlSchema.optional(), soap: SoapSchema.optional() }
+const as = SentAsSchema.optional()
+
+const sent = { query, headers, as, body, xml: XmlSchema.optional(), soap: SoapSchema.optional() }
 
 export const HttpReadCallSchema = z
   .strictObject({ method: z.enum(['GET', 'HEAD', 'POST']).describe('POST only for a search that changes nothing.'), path: PathSchema, ...sent, answer: ReadAnswerSchema.optional(), is_error })
   .superRefine(checkForms)
+  .superRefine(checkSentFiles)
 export const HttpActionCallSchema = z
   .strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).describe('The method of the request.'), path: PathSchema, ...sent, answer: ActionAnswerSchema.optional(), is_error })
   .superRefine(checkForms)
+  .superRefine(checkSentFiles)
 
 export const ToolCallSchema = z.strictObject({
   tool: name.describe('The name of one tool of the MCP server.'),
@@ -301,8 +324,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "page" or "browse" of the web, "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

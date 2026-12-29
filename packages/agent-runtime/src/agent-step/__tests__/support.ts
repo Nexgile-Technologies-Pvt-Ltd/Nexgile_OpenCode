@@ -169,7 +169,7 @@ export class TestContext implements DurableContext {
   }
 }
 
-type Played = ModelAnswer | ((request: ModelRequest, signal: AbortSignal) => ModelAnswer | Promise<ModelAnswer>)
+export type Played = ModelAnswer | ((request: ModelRequest, signal: AbortSignal) => ModelAnswer | Promise<ModelAnswer>)
 
 /** What a step costs when so many answers of a `PlayedModel` were lost with the process: each one counts with the most. */
 export function withLostCalls({ costUsd }: { costUsd: string }, lost: number): { costUsd: string } {

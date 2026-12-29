@@ -180,6 +180,32 @@ test('each role sees its own rows, and one without the table sees none', async (
   await care.close()
 })
 
+test('an answer of a thousand lines: the page is there within a second, and all of them after one press', async ({ bench, browser }) => {
+  const context = await open(browser)
+  const { page } = await talking(bench, context, 'Show me every line of every order', { area: 'figures-two', name: 'Thea', ...FINANCE })
+  const card = cards(page).last()
+  const all = card.getByRole('button', { name: 'Show all 1,000 lines' })
+  await expect(all).toBeVisible()
+  const address = page.url()
+  const took: number[] = []
+  for (let n = 0; n < 5; n++) {
+    await page.goto('about:blank')
+    const from = performance.now()
+    await page.goto(address)
+    await expect(card.getByRole('row')).toHaveCount(51)
+    await expect(all).toBeVisible()
+    took.push(performance.now() - from)
+  }
+  console.log(`an answer of a thousand lines: ${took.map(Math.round).join(', ')} ms`)
+  expect(Math.max(...took)).toBeLessThan(1000)
+  const pressed = performance.now()
+  await all.click()
+  await expect(card.getByRole('row')).toHaveCount(1001)
+  expect(performance.now() - pressed).toBeLessThan(1000)
+  await fits(page)
+  await context.close()
+})
+
 for (const width of [390, 320]) {
   test(`on a phone of ${width} pixels, with a finger`, async ({ bench, browser }) => {
     test.slow()
