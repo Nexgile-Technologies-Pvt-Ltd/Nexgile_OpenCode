@@ -224,6 +224,8 @@ export const CloudRun = z.strictObject({
   spentUsd: z.number().min(0).nullable(),
   /** You see what the run costs: you may change the project's work items. */
   seesCosts: z.boolean(),
+  /** It is at work, and nobody entered a price for its model: what it spends is not known, and `budgetUsd` stops nothing. For who sees costs. */
+  hasNoPrice: z.literal(true).optional(),
   /** CWK-2: which pass this is; a change that a person asked for begins the next one. */
   round: z.int().min(1).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** Its steps, round by round, each round in the order of `CLOUD_RUN_STEPS`; none for a run without steps (a cloud task, one that only reads, an old one). */

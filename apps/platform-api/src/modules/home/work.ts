@@ -4,8 +4,9 @@
  * chat only of a workspace that they have access to, and what others say to an agent in Cowork is never told.
  */
 import type { OrgTx } from '@nexgile/db'
-import { ORG_HOME_LIMITS as L, SPEC_PHASES, workItemKey, type CloudRunStatus, type OrgHomeRecentEntry, type OrgHomeRunEntry, type OrgHomeTodayEntry } from '@nexgile/platform-client'
+import { ORG_HOME_LIMITS as L, SPEC_PHASES, workItemKey, type CloudRunStatus, type ModelWord, type OrgHomeRecentEntry, type OrgHomeRunEntry, type OrgHomeTodayEntry } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../../specs/authz.ts'
+import { unpricedWords } from './setup.ts'
 import type { HomeDeps, HomePerson } from './waiting.ts'
 
 const HOUR = 3_600_000
@@ -21,13 +22,14 @@ const iso = (at: Date | string): string => new Date(at).toISOString()
 interface Running extends Omit<OrgHomeRunEntry, 'startedAt' | 'itemKey'> {
   startedAt: Date
   number: number | null
+  word: ModelWord
 }
 
 /** Tasks that an agent does in the cloud now: the person's own first, then those of the projects they see. */
-export async function runningFor(tx: OrgTx, person: HomePerson): Promise<OrgHomeRunEntry[]> {
+export async function runningFor(tx: OrgTx, deps: Pick<HomeDeps, 'flags'>, person: HomePerson): Promise<OrgHomeRunEntry[]> {
   const rows = await tx.named('home.running')<Running>`
     select r.id as "runId", left(coalesce(r.story_title, w.title, r.task_title, ''), 300) as title, w.number, p.key as "projectKey", left(p.name, 200) as "projectName",
-      left(u.display_name, 200) as "startedBy", r.requested_by is not distinct from ${person.userId}::uuid as mine, r.status, coalesce(r.started_at, r.created_at) as "startedAt",
+      left(u.display_name, 200) as "startedBy", r.requested_by is not distinct from ${person.userId}::uuid as mine, r.status, r.model_word as word, coalesce(r.started_at, r.created_at) as "startedAt",
       coalesce(r.spent_usd, 0)::float8 as "spentUsd", r.budget_usd::float8 as "limitUsd",
       -- what a step costs is counted with it, so a run with a price has some as soon as something is built (the page of the run says it alike)
       coalesce(r.spent_usd, 0) = 0 and exists (select 1 from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id and s.step = 'build' and s.state = 'done') as "withoutPrice", a.user_id is not null as "mayOpen",
@@ -41,7 +43,9 @@ export async function runningFor(tx: OrgTx, person: HomePerson): Promise<OrgHome
     where r.org_id = ${tx.orgId} and r.status = any(${`{${['queued', 'starting', 'running'] satisfies CloudRunStatus[]}}`}::text[]) and ${viewableProjectCondition(tx, person.role)}
     order by mine desc, r.created_at desc, r.id
     limit ${L.running}`
-  return rows.map(({ number, startedAt, ...run }) => ({ ...run, itemKey: number === null ? null : workItemKey(run.projectKey, number), startedAt: iso(startedAt) }))
+  // from the first minute, as the window that started it said
+  const unpriced = rows.some((run) => !run.withoutPrice && run.spentUsd === 0) ? await unpricedWords(tx, deps, person.userId) : []
+  return rows.map(({ number, startedAt, word, ...run }) => ({ ...run, withoutPrice: run.withoutPrice || (run.spentUsd === 0 && unpriced.includes(word)), itemKey: number === null ? null : workItemKey(run.projectKey, number), startedAt: iso(startedAt) }))
 }
 
 interface SpecRow {

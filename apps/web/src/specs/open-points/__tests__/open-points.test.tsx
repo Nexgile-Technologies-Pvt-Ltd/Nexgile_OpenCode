@@ -154,7 +154,8 @@ describe('the page of a point', () => {
 
   test('who may do what: an editor, the commenter who added it, another commenter, a viewer', () => {
     expect(actions(show(point()))).toEqual(['decide', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    // it is answered at once: to keep it in the list answers nothing (QAL-1)
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['decide', 'accept', 'dismiss', 'edit', 'link'])
     expect(actions(show(point({ state: 'decided', decision })))).toEqual(['reopen', 'log', 'changes', 'link'])
     expect(actions(show(point(), { rights: commenter }))).toEqual(['edit', 'link'])
     expect(actions(show(point({ createdBy: EDDIE }), { rights: commenter }))).toEqual(['link'])

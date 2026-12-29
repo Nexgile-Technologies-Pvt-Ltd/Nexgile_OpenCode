@@ -172,7 +172,7 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(threads).toHaveLength(2)
     const first = threads.find((t) => said(t).includes('falcon'))!
     expect(first.anchor).toMatchObject({ type: 'range', quote: { exact: '30' } })
-    expect(said(first)).toStartWith('Edited in Confluence, by someone in Confluence.\nIt said “The customer can return the falcon within 30 days.”. Now it says “The customer can return the falcon within 45 days.”.\nThis document is approved. Open its phase again')
+    expect(said(first)).toStartWith('Edited in Confluence, by someone in Confluence.\nIt said “The customer can return the falcon within 30 days.”. Now it says “The customer can return the falcon within 45 days.”.\nThis document is approved. Reopen it to get the change as a suggestion')
     expect(said(first)).toEndWith(`\n[Open the page in Confluence](${(await pages(spec))[1]!.url})`)
     expect(await publication(spec)).toMatchObject({ state: 'edited', edits: { open: 2 } })
 

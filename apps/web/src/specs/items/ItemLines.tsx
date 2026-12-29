@@ -2,7 +2,8 @@
  * The lines that say when an item is done (WRK-2), each with its tests (WRK-3): its own lines, then the criteria of the requirements it is for.
  *
  * - The circle is a person's: they press it when the line holds. A test that passes says so and offers the tick, and so does a line that held
- *   when Cowork tried it in the running application (CWK-4), with the way to that run; nothing else sets one.
+ *   when Cowork tried it in the running application (CWK-4), with the way to that run; nothing else sets one. Once the item is done, a line
+ *   that held has its check mark and asks for nothing more: an empty circle beside "held" looks like work that is left (QAL-1).
  * - The chip says how many tests check the line and how they went ("2 tests, 1 failed"). It opens the list of them under the line: each with
  *   its last result, when, where and in which version, and the way to its evidence. Whoever may write tests links one there,
  *   takes one off, or says that one still fits a line that was worded anew.
@@ -36,7 +37,7 @@ export interface LinesTests {
 }
 
 export interface ItemLinesProps {
-  item: Pick<WorkItemDetail, 'key' | 'description' | 'criteria' | 'ticks'>
+  item: Pick<WorkItemDetail, 'key' | 'status' | 'description' | 'criteria' | 'ticks'>
   orgSlug: string
   projectKey: string
   /** Without the item's own lines while they are being written. */
@@ -65,14 +66,14 @@ export function ItemLines({ item, withOwn, tests, ...rest }: ItemLinesProps) {
       <ul className="item-criteria" data-item-criteria={lines.length} aria-busy={state?.status === 'loading' || undefined}>
         {lines.map((line, i) => (
           // the same words twice are two lines
-          <Line key={i < own ? `own:${i}` : lineKey(line)} at={i < own ? i + 1 : null} line={line} also={item.criteria.find(({ id }) => id === line.criterion)?.alsoOn?.map(({ key }) => key) ?? []} tick={tickOf(item, line)} itemKey={item.key} tests={tests} {...rest} />
+          <Line key={i < own ? `own:${i}` : lineKey(line)} at={i < own ? i + 1 : null} line={line} also={item.criteria.find(({ id }) => id === line.criterion)?.alsoOn?.map(({ key }) => key) ?? []} tick={tickOf(item, line)} itemKey={item.key} isDone={item.status === 'done'} tests={tests} {...rest} />
         ))}
       </ul>
     </>
   )
 }
 
-function Line({ at, line, also, tick, itemKey, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; itemKey: string; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
+function Line({ at, line, also, tick, itemKey, isDone, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; itemKey: string; isDone: boolean; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
@@ -97,11 +98,14 @@ function Line({ at, line, also, tick, itemKey, tests, onTick, now, locale, orgSl
   } : null
   const passed = found && !isTicked ? passedWords(found, t, now, locale) : null
   const tried = found && triedWords(found, isTicked, t, now, locale)
+  const isHeld = isDone && !isTicked && (passed !== null || tried?.holds === true)
   const by = tick && t('specs.workItems.lines.tickedBy', { name: tick.by?.name ?? t('specs.workItems.formerMember'), when: relativeTime(tick.at, now, locale) ?? '' })
   const chip = found && lineChip(found, t, locale)
   return (
     <li {...(at ? { 'data-item-line': at } : { 'data-item-criterion': line.criterion })} data-ticked={isTicked || undefined}>
-      {press ? (
+      {isHeld ? (
+        <span className="item-tick" data-item-held=""><CircleCheck aria-hidden="true" /></span>
+      ) : press ? (
         <button type="button" role="checkbox" aria-checked={isTicked} aria-labelledby={`${id}-text`} aria-describedby={by ? `${id}-by` : undefined} aria-busy={pressed !== null || undefined} title={by ?? t('specs.workItems.lines.tick')} className="item-tick" onClick={press} data-item-tick="">
           {isTicked ? <CircleCheck aria-hidden="true" /> : <Circle aria-hidden="true" />}
         </button>
@@ -118,14 +122,14 @@ function Line({ at, line, also, tick, itemKey, tests, onTick, now, locale, orgSl
         {passed && (
           <span className="item-line-passed" data-item-passed="">
             {passed}
-            {press && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
+            {press && !isHeld && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
           </span>
         )}
         {tried && (
           <span className={tried.holds ? 'item-line-passed' : 'item-line-wrong'} data-item-tried={found.tried!.result}>
             {tried.words}
             <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, found.tried!.runId)} className="item-link" aria-describedby={`${id}-text`}>{t('specs.workItems.lines.triedSee')}</ShellLink>
-            {press && tried.offersTick && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
+            {press && !isHeld && tried.offersTick && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
           </span>
         )}
       </div>

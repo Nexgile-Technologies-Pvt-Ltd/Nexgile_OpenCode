@@ -155,8 +155,8 @@ describe('approving in a step', () => {
   test('the dialog says the step it counts in, the total, and whether it completes the phase', () => {
     const text = summary(inOne(), 'security')
     expect(text).toContain('Your approval counts in Security: 1 of 2 so far.')
-    expect(text).toContain('This phase has 2 of 3 approvals.')
-    expect(text).toContain('Your approval completes this phase')
+    expect(text).toContain('This document has 2 of 3 approvals.')
+    expect(text).toContain('Your approval is the last one that')
     // the last approval of a step that is not the last step
     const early = stepsOf(view({}), WORDS, SAM)[0]!
     expect(completesPhase(early, 'security')).toBe(false)

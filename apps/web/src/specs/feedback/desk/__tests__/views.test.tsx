@@ -118,6 +118,11 @@ describe('What should happen?', () => {
     const says = (o: object, answered = true) => box({ theme: detail({ look: { verdict: verdict({ verdict: 'known_gap', ...o }) }, ...(answered ? { next: { current: given({ answer: 'fix' }) } } : {}) }) }).includes('data-desk-verdict="')
     expect(says({ source: 'rule' })).toBe(false)
     expect(says({ source: 'agent' })).toBe(true)
+    // the agent looked while nobody had begun: how far the item is, the decision says as it is now
+    const onItem = { source: 'agent', sentence: 'SHOP-2 repairs it and is not started yet.', restsOn: [{ kind: 'work_item', id: ITEM.id, label: ITEM.key, text: ITEM.title, status: 'ready', priority: 'high', type: 'bug' }] }
+    expect(says(onItem)).toBe(false)
+    expect(says(onItem, false)).toBe(true)
+    expect(says({ ...onItem, restsOn: [{ ...onItem.restsOn[0], label: 'SHOP-9' }] })).toBe(true)
     expect(says({ source: 'rule', verdict: 'back_again' })).toBe(true)
     expect(says({ source: 'rule' }, false)).toBe(true)
   })

@@ -12,7 +12,7 @@
  * An oddity (IMP-7) has the files where the product does it in place of the rule and the sides. Of both, the page says who
  * relies on it, and after **Keep** the test that holds it; an editor may still change who, where and until when.
  *
- * Who may edit the project's documents accepts what an agent proposed, decides, dismisses, opens again and assigns. A
+ * Who may edit the project's documents answers what an agent proposed at once or keeps it in the list, decides, dismisses, opens again and assigns. A
  * person who may only comment adds comments and links, and changes the points they added themselves while nobody decided
  * them. A decided point goes to the project's decision log with one press, and to the agent for the changes it asks for
  * (agent.ts). Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
@@ -157,7 +157,8 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   /** Decided in the words of the comparison: "the code is right" or "the handbook is right", as in its list. */
   const ofHandbook = comparisonHref !== null && rights.edit && undecided
   const judged = oddity ? odditiesOn : behaviour && rulesOn && point.rule?.now != null
-  const canJudge = rights.edit && point.state === 'open' && judged
+  // also what an agent proposed; of a handbook's differences it first says which of the two is right
+  const canJudge = rights.edit && (point.state === 'open' || (point.state === 'proposed' && !ofHandbook)) && judged
   const choices: PointChoice[] = [
     ...(ofHandbook ? HANDBOOK_CHOICES : canJudge ? keepOrFix(point, bugsOn) : []),
     ...(canJudge ? [{ opens: 'unknown', label: 'specs.openPoints.unknown.submit', does: 'specs.openPoints.unknown.intro' } as const] : []),
@@ -203,14 +204,15 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
           {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
-            {rights.edit && point.state === 'proposed' && !ofHandbook && <PrimaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</PrimaryButton>}
-            {rights.edit && point.state === 'open' && point.kind === 'contradiction' && !ofHandbook && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}
-            {rights.edit && point.state === 'open' && assumption && (
+            {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}
+            {rights.edit && undecided && point.kind === 'contradiction' && !ofHandbook && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}
+            {rights.edit && undecided && assumption && (
               <>
                 <PrimaryButton onClick={() => onOpen('confirmed')} disabled={busy} data-point-action="confirm">{t(question ? 'specs.openPoints.question.submit' : 'specs.openPoints.confirm.submit')}</PrimaryButton>
                 {!question && <SecondaryButton onClick={() => onOpen('wrong')} disabled={busy} data-point-action="wrong">{t('specs.openPoints.wrong.submit')}</SecondaryButton>}
               </>
             )}
+            {rights.edit && point.state === 'proposed' && !ofHandbook && <SecondaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</SecondaryButton>}
             {rights.edit && undecided && askHref && <ShellLink href={askHref} className={SECONDARY_BUTTON_CLASS} data-point-action="people">{t('specs.questionSets.askPeople')}</ShellLink>}
             {rights.edit && undecided && <SecondaryButton onClick={() => onOpen('dismissed')} disabled={busy} data-point-action="dismiss">{t('specs.openPoints.dismiss.submit')}</SecondaryButton>}
             {rights.edit && !undecided && <SecondaryButton onClick={() => onOpen('reopened')} disabled={busy} data-point-action="reopen">{t('specs.openPoints.reopen.submit')}</SecondaryButton>}

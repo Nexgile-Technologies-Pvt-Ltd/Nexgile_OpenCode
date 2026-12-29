@@ -43,7 +43,7 @@ export function homeHandlers(deps: AppDeps): { 'orgs.home.get': HandlerDef<Route
           welcome: welcome && !recent.some((one) => isSame(welcome.start, one)) && (welcome.start || recent.length === 0) ? welcome : null,
           waiting: items,
           waitingTotal: total,
-          running: await runningFor(tx, person),
+          running: await runningFor(tx, deps, person),
           recent,
           today: await todayFor(tx, deps, person),
           facts: await factsFor(tx, deps, person.userId),

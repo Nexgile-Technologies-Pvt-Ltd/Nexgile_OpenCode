@@ -45,7 +45,7 @@ import { withoutPriceFor } from './models.ts'
 import { runResource } from './run-resource.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
-import { activeRunOfItem, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
+import { activeRunOfItem, isFinal, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
 import { mayTryNow, runToTryNow, tellToTryNow } from './try-now.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
@@ -121,8 +121,11 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
     const { mayChange, seesCosts } = await viewOf(tx, userId, runs[0]!.projectId)
     const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
     const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
+    // said from the first minute, as in the window that started it: "$0 of $5" would promise a limit that stops nothing (QAL-1)
+    const mayBeUnpriced = (r: RunRow) => !isFinal(r.status) && !r.spentUsd
+    const unpriced = seesCosts && runs.some(mayBeUnpriced) ? ((await withoutPriceFor(env, tx, userId)).withoutPrice ?? []) : []
     const out: CloudRun[] = []
-    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), mayTryNow: mayChange && (await mayTryNow(tx, r, userId)), now: env.now() }))
+    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, hasNoPrice: mayBeUnpriced(r) && unpriced.includes(r.model), steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), mayTryNow: mayChange && (await mayTryNow(tx, r, userId)), now: env.now() }))
     return out
   }
   const runFor = async (ctx: RequestContext, tx: OrgTx, run: RunRow): Promise<{ run: CloudRun }> => ({ run: (await runsFor(ctx, tx, [run]))[0]! })

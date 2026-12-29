@@ -53,7 +53,8 @@ describe('the page of an oddity', () => {
 
   test('who decides: an editor; a commenter, a viewer and everybody while it is turned off do not', () => {
     expect(actions(show(point()))).toEqual(['keep', 'fix', 'unknown', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    // it is answered at once: to keep it in the list answers nothing (QAL-1)
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['keep', 'fix', 'unknown', 'accept', 'dismiss', 'edit', 'link'])
     expect(actions(show(point(), { rights: commenter }))).toEqual(['edit', 'link'])
     expect(actions(show(point({ createdBy: id(2) }), { rights: commenter }))).toEqual(['link'])
     expect(actions(show(point(), { rights: viewer }))).toEqual([])
@@ -65,7 +66,7 @@ describe('the page of an oddity', () => {
 
   test('a proposal says what an editor has to say about it', () => {
     const proposed = point({ state: 'proposed', source: 'agent' })
-    expect(textOf(show(proposed))).toContain('Accept it if somebody may rely on it, else dismiss it.')
+    expect(textOf(show(proposed))).toContain('Dismiss it if nobody can rely on it.')
     expect(textOf(show(proposed, { rights: viewer }))).toContain('An editor of the project decides whether somebody may rely on it.')
   })
 

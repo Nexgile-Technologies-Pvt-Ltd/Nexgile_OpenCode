@@ -263,6 +263,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await rosa.locator('[data-chat-item]').first().click()
       await rosa.locator('[data-chat-message="agent"]').last().getByRole('link', { name: 'OP-2' }).click()
       await expect(rosa.getByRole('heading', { name: OPEN_QUESTION })).toBeVisible({ timeout: 30_000 })
+      // Rosa could answer it at once; the answer is not known yet, so it stays in the list
+      await expect(rosa.locator('[data-point-action="confirm"]')).toBeVisible()
       await rosa.locator('[data-point-action="accept"]').click()
       await expect(rosa.locator('[data-point-action="accept"]')).toHaveCount(0, { timeout: 20_000 })
       await expect.poll(async () => (await client.call('specs.openPoints.list', { params: { orgId: org.id, projectId }, query: {} })).items.map((p) => p.title).sort()).toEqual([expect.stringContaining('two people'), OPEN_QUESTION])

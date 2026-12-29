@@ -8,7 +8,9 @@ and for the web app's help link. The service and its API are the "Approvals" sec
 
 A Requirements-First spec goes through Requirements, Design and Tasks; a Design-First spec through Design,
 Requirements and Tasks; a Bugfix spec through Bugfix, Design and Tasks. One phase at a time is current: the first one
-that is not approved yet. A Quick spec has no phases to approve and its documents never lock.
+that is not approved yet. A Quick spec has no phases to approve and its documents never lock. The screens speak
+of the documents only ("Every document of this spec is approved"), because a project has phases too: those of its plan,
+such as "First version" and "Later".
 
 The header of a spec has its steps: one for each phase, **Requirements** (or **Bugfix**), **Design** and **Tasks**, and
 **Build** at the end. A step opens its document, and **Build** the spec's [stories and tasks](work-items.md#epic-story-and-task).
@@ -87,7 +89,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | Approvals are signed | off | Every approval has a [signature](signatures.md): a meaning from the list of the policy, given by a person who signed in again right before. No approval without one counts, and no program can approve. |
 | Breaking changes of an API need a plan before the Design approval | off | Only on a spec with [API contracts](api-contracts.md) and in templates: the design cannot be approved while a contract breaks a client that works today and has no [plan](api-callers.md#a-change-that-breaks-somebody) for it, or a breaking change came after the plan, or the change could not be worked out. The refusal names the contracts. It stops nobody while the view of the callers is switched off. |
-| The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
+| The last document needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
   open approvals (shown as "Approver removed"); approvals of phases that are already approved stay. Their place in the
@@ -113,7 +115,7 @@ of the table above, and nothing here applies.
 
 **Approval settings**, then **Approve in steps**, sets them up. **Add a step** puts one at the end; **Earlier** and
 **Later** change the order, and "At the same time as the step above" lets two steps run side by side. **Set up** at the
-top chooses all phases or one phase with approvers of its own. All of it works with the keyboard alone. A step that too
+top chooses all documents or one document with approvers of its own. All of it works with the keyboard alone. A step that too
 few people could complete says so there, and the settings cannot be saved until it is changed.
 
 The workflow bar shows where each step stands, for example "Legal ✓, Security: 1 of 2, Business: waiting". Someone

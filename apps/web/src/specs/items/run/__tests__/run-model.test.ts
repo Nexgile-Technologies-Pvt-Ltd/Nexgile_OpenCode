@@ -240,6 +240,9 @@ describe('a model without a price', () => {
   const run = (over: Partial<CloudRun>): boolean => withoutPrice(cloudRun({ status: 'running', spentUsd: 0, steps: [step('plan', 'done'), step('build', 'running')], ...over }))
   test('is told once something is built or the run is over, and only to who may see costs', () => {
     expect(run({})).toBe(false)
+    // the server knows of one that is at work that nobody entered a price for its model
+    expect(run({ hasNoPrice: true })).toBe(true)
+    expect(run({ hasNoPrice: true, spentUsd: 0.01 })).toBe(false)
     expect(run({ steps: [step('plan', 'done'), step('build', 'done')] })).toBe(true)
     expect(run({ steps: [step('plan', 'done'), step('build', 'done')], spentUsd: null })).toBe(true)
     expect(run({ steps: [step('plan', 'done'), step('build', 'done')], spentUsd: 0.01 })).toBe(false)

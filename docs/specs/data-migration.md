@@ -92,7 +92,7 @@ many records it moved, how long it took, the two values of each check, and how m
 
 ## Ask for a rehearsal before the approval
 
-In the spec's approval policy, **The last phase needs a rehearsal in which every check held** refuses the last approval
+In the spec's approval policy, **The last document needs a rehearsal in which every check held** refuses the last approval
 while no rehearsal is entered, or while a check did not hold in the latest one (the one of the latest day, then the last
 entered). The Approve dialog says which. The policy can be set only on a spec that moves data. It is off until an Admin
 turns it on ([approvals](approvals.md#who-may-approve)).

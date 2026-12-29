@@ -58,7 +58,7 @@ export function phaseOf(spec: Pick<Spec, 'workflow'>): PhaseFilter {
   return currentPhase(state) ?? 'allApproved'
 }
 
-/** The phase's words: "Waiting for requirements.md approval", "All phases approved", "No approval steps". */
+/** The phase's words: "Waiting for requirements.md approval", "All documents approved", "No approval steps". */
 export function phaseWords(spec: Pick<Spec, 'workflow'>, documentName: DocumentName = documentFileName): Words {
   return phaseFilterWords(phaseOf(spec), documentName)
 }

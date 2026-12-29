@@ -69,7 +69,8 @@ describe('the page of an assumption', () => {
 
   test('confirm or wrong, never decide; a commenter and a viewer do neither; once it is known, no request to the agent from here', () => {
     expect(actions(show(point()))).toEqual(['confirm', 'wrong', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    // it is answered at once: to keep it in the list answers nothing (QAL-1)
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['confirm', 'wrong', 'accept', 'dismiss', 'edit', 'link'])
     for (const role of [ALLOWED.commenter, ALLOWED.viewer]) expect(actions(show(point({ createdBy: EDDIE }), { rights: pointRights(role) })).filter((a) => a === 'confirm' || a === 'wrong')).toEqual([])
     for (const state of ['confirmed', 'wrong'] as const) expect(actions(show(point({ state, decision })))).not.toContain('changes')
     expect(textOf(show(point({ state: 'confirmed', decision })))).toContain('Confirmed: this is what holds')

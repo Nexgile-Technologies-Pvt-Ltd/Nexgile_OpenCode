@@ -235,7 +235,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
     column-gap: .5rem;
     padding-block: .25rem;
   }
-  & > li[data-ticked] > .item-tick { color: var(--success-text); }
+  & > li[data-ticked] > .item-tick, & > li > .item-tick[data-item-held] { color: var(--success-text); }
 }
 .item-criterion-id { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 

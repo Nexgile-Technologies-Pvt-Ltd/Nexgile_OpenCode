@@ -185,8 +185,10 @@ export function WhatNext(props: WhatNextProps) {
   const item = current?.answer === 'fix' && !current.asked && theme.next.fix === 'may' ? current.workItem : null
   const isStartable = item !== null && ['backlog', 'ready', 'blocked'].includes(item.status) && !(startedKey === item.key && item.status !== 'blocked')
   const isBuilt = current?.workItem?.status === 'done'
-  // What the links alone say of the item that this decision made, the decision says itself
-  const saysNew = !(current?.workItem && !asks && verdict?.source === 'rule' && verdict.verdict === 'known_gap')
+  // What the links alone say of the item that this decision made, the decision says itself. So it does what the agent says of the item that
+  // is built for it, and as it stands now: "SHOP-2 repairs it and is not started yet" stood above "SHOP-2 is being built" (QAL-1)
+  const ofDecision = current?.workItem && !asks ? current.workItem : null
+  const saysNew = !(ofDecision && verdict?.verdict === 'known_gap' && (verdict.source === 'rule' || (current?.answer === 'fix' && verdict.restsOn.some((ref) => ref.kind === 'work_item' && ref.label === ofDecision.key))))
 
   return (
     <section aria-labelledby={`${id}-question`} className="flex min-w-0 flex-col gap-3 rounded-xl border-2 border-accent/60 bg-raised p-4" data-desk-question={current ? 'decided' : 'open'}>

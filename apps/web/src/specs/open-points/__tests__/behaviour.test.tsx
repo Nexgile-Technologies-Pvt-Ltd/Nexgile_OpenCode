@@ -197,7 +197,8 @@ describe('the page of a rule that looks wrong', () => {
 
   test('who decides: an editor; a commenter, a viewer and everybody while it is turned off do not', () => {
     expect(actions(show(point()))).toEqual(['keep', 'fix', 'unknown', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    // it is answered at once: to keep it in the list answers nothing (QAL-1)
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['keep', 'fix', 'unknown', 'accept', 'dismiss', 'edit', 'link'])
     expect(actions(show(point({ createdBy: id(2) }), { rights: commenter }))).toEqual(['link'])
     expect(actions(show(point(), { rights: viewer }))).toEqual([])
     expect(actions(show(point(), { rulesOn: false }))).toEqual(['dismiss', 'edit', 'link'])
