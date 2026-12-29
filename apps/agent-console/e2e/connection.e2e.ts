@@ -169,6 +169,21 @@ test('a page that opens while the Runtime is away says so, and opens when it is 
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible({ timeout: 20_000 })
 })
 
+test('one address alone that does not get through is not asked for hundreds of times a second, and is there when it gets through again', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  let asked = 0
+  page.on('request', () => asked++)
+  await page.route('**/areas/finance/people**', (route) => route.abort())
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  asked = 0
+  await page.waitForTimeout(6000)
+  // about 750 requests a second before, for as long as the page was open
+  expect(asked).toBeLessThan(80)
+  await page.unroute('**/areas/finance/people**')
+  await expect(page.getByRole('main').getByText('Ada', { exact: false }).first()).toBeVisible({ timeout: 20_000 })
+})
+
 async function signInAtService(page: Page, bench: Bench): Promise<void> {
   await page.goto(`${bench.address}/areas/finance/overview`)
   await page.getByRole('link', { name: 'Sign in' }).click()

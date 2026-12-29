@@ -2,6 +2,10 @@
  * Whether the Runtime answers, whether the person is still signed in, and whether the page is of the build that answers. Every request
  * tells it. While the Runtime is away or the session is over, it asks by itself again and again, sooner when the person comes back to the
  * page, and so everything goes on without a click.
+ *
+ * When only one address of the Runtime does not get through, for example because something in the network of the company holds it up, the
+ * answers of the others say "it is back" each time. What is shown would be asked for anew at once, that one would be lost again, and so on,
+ * hundreds of times a second. So the first "it is back" is passed on at once, and each one that follows soon waits longer.
  */
 
 export interface ConnectionState {
@@ -29,6 +33,9 @@ export interface Answered {
   build: string | null
 }
 
+const FIRST_MS = 1000
+const LONGEST_MS = 15_000
+
 export class Connection {
   private state: ConnectionState = { awaySince: null, signedOut: false, isOldPage: false }
   private readonly listeners = new Set<() => void>()
@@ -36,9 +43,13 @@ export class Connection {
   private timer: ReturnType<typeof setTimeout> | undefined
   private wait: number
   private isAsking = false
+  private backTimer: ReturnType<typeof setTimeout> | undefined
+  private backWait: number
+  private nextBackAt = -Infinity
 
   constructor(private readonly options: ConnectionOptions) {
-    this.wait = options.firstMs ?? 1000
+    this.wait = options.firstMs ?? FIRST_MS
+    this.backWait = this.wait
   }
 
   readonly get = (): ConnectionState => this.state
@@ -56,11 +67,10 @@ export class Connection {
 
   heard({ reached, signedOut, build }: Answered): void {
     const before = this.state
-    const now = this.options.now ?? Date.now
     // Without an answer nobody knows whether the session goes on, so what was known stays
     const next: ConnectionState = reached
       ? { awaySince: null, signedOut, isOldPage: before.isOldPage || (build !== null && this.options.build !== '' && build !== this.options.build) }
-      : { ...before, awaySince: before.awaySince ?? now() }
+      : { ...before, awaySince: before.awaySince ?? this.now() }
     const wasBad = before.awaySince !== null || before.signedOut
     const isBad = next.awaySince !== null || next.signedOut
     if (next.awaySince !== before.awaySince || next.signedOut !== before.signedOut || next.isOldPage !== before.isOldPage) {
@@ -71,8 +81,8 @@ export class Connection {
     else {
       clearTimeout(this.timer)
       this.timer = undefined
-      this.wait = this.options.firstMs ?? 1000
-      if (wasBad) for (const listener of this.backListeners) listener()
+      this.wait = this.options.firstMs ?? FIRST_MS
+      if (wasBad) this.isBack()
     }
   }
 
@@ -86,8 +96,30 @@ export class Connection {
 
   close(): void {
     clearTimeout(this.timer)
+    clearTimeout(this.backTimer)
     this.listeners.clear()
     this.backListeners.clear()
+  }
+
+  private readonly now = (): number => (this.options.now ?? Date.now)()
+
+  private isBack(): void {
+    const now = this.now()
+    if (now < this.nextBackAt) {
+      // Lost again by then: the next answer passes it on
+      this.backTimer ??= setTimeout(() => {
+        this.backTimer = undefined
+        if (this.state.awaySince === null && !this.state.signedOut) this.isBack()
+      }, this.nextBackAt - now)
+      return
+    }
+    clearTimeout(this.backTimer)
+    this.backTimer = undefined
+    const longest = this.options.longestMs ?? LONGEST_MS
+    if (now - this.nextBackAt > longest) this.backWait = this.options.firstMs ?? FIRST_MS
+    this.nextBackAt = now + this.backWait
+    this.backWait = Math.min(this.backWait * 2, longest)
+    for (const listener of this.backListeners) listener()
   }
 
   private askLater(): void {
@@ -96,7 +128,7 @@ export class Connection {
       this.timer = undefined
       void this.ask()
     }, this.wait * (0.75 + Math.random() / 2))
-    this.wait = Math.min(this.wait * 2, this.options.longestMs ?? 15_000)
+    this.wait = Math.min(this.wait * 2, this.options.longestMs ?? LONGEST_MS)
   }
 
   private async ask(): Promise<void> {

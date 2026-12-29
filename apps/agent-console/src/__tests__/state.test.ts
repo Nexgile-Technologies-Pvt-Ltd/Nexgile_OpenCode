@@ -88,6 +88,67 @@ describe('the connection', () => {
     expect(backs).toBe(1)
     connection.close()
   })
+  test('when one address alone does not get through, what is shown is not asked for again and again: each time waits longer, and all is as before once it is well for a while', () => {
+    let now = 0
+    const backs: number[] = []
+    let timers: Array<{ at: number; run(): void }> = []
+    const later = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => {
+      timers.push({ at: now + ms, run })
+      return timers.at(-1)
+    }) as unknown as typeof setTimeout)
+    const never = spyOn(globalThis, 'clearTimeout').mockImplementation(((timer: unknown) => (timers = timers.filter((one) => one !== timer))) as unknown as typeof clearTimeout)
+    try {
+      const connection: Connection = new Connection({ build: '', now: () => now, probe: async () => undefined })
+      let isCut = true
+      // the page: it asks one address that gets through and one that does not, as soon as it hears that the Runtime is back
+      const page = () => {
+        if (backs.length > 500) throw new Error('It asks again and again')
+        connection.heard(isCut ? AWAY : WELL)
+        connection.heard(WELL)
+      }
+      connection.onBack(() => (backs.push(now), page()))
+      const goOn = (until: number) => {
+        for (;;) {
+          const next = timers.toSorted((a, b) => a.at - b.at)[0]
+          if (!next || next.at > until) break
+          timers = timers.filter((one) => one !== next)
+          now = next.at
+          next.run()
+        }
+        now = until
+      }
+      page()
+      goOn(70_000)
+      expect(backs).toEqual([0, 1000, 3000, 7000, 15_000, 30_000, 45_000, 60_000])
+      // the next one is due at 75 seconds: it is the last, because the address gets through again
+      isCut = false
+      goOn(200_000)
+      expect(backs.slice(8)).toEqual([75_000])
+      connection.heard(AWAY)
+      now = 201_000
+      connection.heard(WELL)
+      connection.heard(AWAY)
+      connection.heard(WELL)
+      goOn(210_000)
+      expect(backs.slice(9)).toEqual([201_000, 202_000])
+      // away when its time comes: it is said with the next answer, and not before
+      connection.heard(AWAY)
+      now = 210_500
+      connection.heard(WELL)
+      connection.heard(AWAY)
+      now = 211_000
+      connection.heard(WELL)
+      connection.heard(AWAY)
+      goOn(230_000)
+      expect(backs.slice(11)).toEqual([210_500])
+      connection.heard(WELL)
+      expect(backs.slice(12)).toEqual([230_000])
+      connection.close()
+    } finally {
+      later.mockRestore()
+      never.mockRestore()
+    }
+  })
   test('another build makes the page old for good; an answer without a build, and the development server, do not', () => {
     const connection = new Connection({ build: 'b1', probe: async () => undefined })
     connection.heard({ ...WELL, build: null })
