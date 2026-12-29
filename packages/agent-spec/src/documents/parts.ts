@@ -16,6 +16,10 @@ export interface Cutting {
 }
 const USUAL: Cutting = { length: PART_CHARACTERS, shared: 0 }
 const MOST_PLACE = 200
+/** Whole sentences can be headings, such as the questions of a form. Of a longer one the place has the beginning, and all of it stands in the text. */
+const MOST_HEADING = 120
+/** With fewer letters nobody knows what a heading said, so the uppermost ones are left out. */
+const LEAST_HEADING = 16
 /** Parts of one document. A text of 2,000 pages has less than half of that, one of very many small chapters can have more. */
 export const MOST_PARTS = 10_000
 
@@ -40,28 +44,49 @@ export function cut(read: Converted, cutting: Cutting = USUAL): ReadFile {
 /** `most`: with more parts than this, the end of the text is not looked at. */
 export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>, most = Infinity, { length, shared }: Cutting = USUAL): Part[] {
   const parts: Part[] = []
-  const headings: Array<{ level: number; text: string }> = []
+  /** The headings above the block. `isSaid`: a part has it in its place. */
+  const headings: Array<{ level: number; text: string; isSaid: boolean }> = []
+  let chapter = ''
   const room = length - shared
   let text = ''
   let place = ''
+  /** The open part has nothing but headings without a text below them. */
+  let isNames = false
   /** The end of the part before, which this one begins with. */
   let before = ''
   const flush = () => {
     if (text !== '') parts.push({ place, text: [...(head === undefined ? [] : [head]), ...(before === '' ? [] : [before]), text].join('\n') })
-    ;[text, before] = ['', shared === 0 ? '' : endOf(text, shared)]
+    ;[text, before, isNames] = ['', shared === 0 ? '' : endOf(text, shared), false]
+  }
+  /** Leaves the chapters from this level on. One that nothing was said in stands in no place, so its heading is a text of the chapter above it. */
+  const leave = (level: number) => {
+    while (headings.length > 0 && headings.at(-1)!.level >= level) {
+      const { text: name, isSaid } = headings.pop()!
+      if (isSaid || name === '') continue
+      const here = placeOfHeadings(headings)
+      if (!isNames || here !== place || text.length + name.length >= room) flush()
+      ;[place, before, isNames] = [here, '', true]
+      text += text === '' ? name.slice(0, room) : `\n${name}`
+      for (const heading of headings) heading.isSaid = true
+    }
   }
   for (const block of blocks) {
     if (parts.length >= most) return parts
     if (block.level !== undefined) {
-      flush()
+      if (!isNames) flush()
       before = ''
-      while (headings.length > 0 && headings.at(-1)!.level >= block.level) headings.pop()
-      headings.push({ level: block.level, text: written(block.text).slice(0, MOST_PLACE).replaceAll('\n', ' ') })
-      continue
+      leave(block.level)
+      const name = written(block.text).replaceAll('\n', ' ')
+      headings.push({ level: block.level, text: name.slice(0, MOST_PLACE), isSaid: false })
+      chapter = placeOfHeadings(headings)
+      if (name.length <= MOST_HEADING) continue
     }
-    const here = placeOf(headings, block.page, block.line)
+    const isInChapter = headings.length > 0
+    if (isNames) flush()
+    if (isInChapter) for (const heading of headings) heading.isSaid = true
+    const here = block.page !== undefined ? `Page ${block.page}` : isInChapter ? chapter : block.line === undefined ? '' : `Line ${block.line}`
     // two pages or two chapters never share a part; lines of one text do, and the first one names it
-    const isApart = block.page !== undefined || headings.length > 0 ? here !== place : false
+    const isApart = block.page !== undefined || isInChapter ? here !== place : false
     if (isApart || text.length + writtenLength(block.text) > room) flush()
     // what two chapters or two pages say has nothing to do with each other, and the rows of a table do not stand behind a sentence
     if (isApart || block.table !== undefined || block.isQuoted) before = ''
@@ -78,16 +103,36 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
       text += text === '' ? piece : `\n${piece}`
     }
   }
+  if (!isNames) flush()
+  leave(0)
   flush()
-  // headings without a word below them are all that there is
-  if (parts.length === 0 && headings.length > 0) return [{ place: '', text: blocks.map((block) => written(block.text)).join('\n').slice(0, length) }]
   return parts
 }
 
-function placeOf(headings: ReadonlyArray<{ text: string }>, page: number | undefined, line: number | undefined): string {
-  if (page !== undefined) return `Page ${page}`
-  if (headings.length > 0) return headings.map(({ text }) => text).join(' > ').slice(0, MOST_PLACE).toWellFormed()
-  return line === undefined ? '' : `Line ${line}`
+/** Where a text below these headings stands. The lowest heading says most, so the ones above it are shortened first. */
+export function placeOfHeadings(headings: ReadonlyArray<{ text: string }>): string {
+  const names = headings.map(({ text }) => shortened(text, MOST_HEADING))
+  if (lengthOf(names) <= MOST_PLACE) return names.join(BELOW).toWellFormed()
+  const last = names.pop()!
+  const roomOf = (count: number): number => MOST_PLACE - last.length - count * BELOW.length
+  while (roomOf(names.length) < names.reduce((sum, name) => sum + Math.min(name.length, LEAST_HEADING), 0)) names.shift()
+  // what the short ones do not need, the long ones have
+  let left = roomOf(names.length)
+  for (const [done, { name, at }] of names.map((name, at) => ({ name, at })).sort((a, b) => a.name.length - b.name.length).entries()) {
+    names[at] = shortened(name, Math.floor(left / (names.length - done)))
+    left -= names[at].length
+  }
+  return [...names, last].join(BELOW).toWellFormed()
+}
+const BELOW = ' > '
+const lengthOf = (names: readonly string[]): number => names.reduce((sum, name) => sum + name.length, (names.length - 1) * BELOW.length)
+
+/** To the end of a word, when one ends in its second half. */
+function shortened(text: string, most: number): string {
+  if (text.length <= most) return text
+  const begin = text.slice(0, most - 1)
+  const end = begin.lastIndexOf(' ')
+  return `${(end > most / 2 ? begin.slice(0, end) : begin).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`
 }
 
 /** The last letters of a part, from the beginning of a sentence on, or else of a word. */

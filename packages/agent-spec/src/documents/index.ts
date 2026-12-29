@@ -2,7 +2,7 @@
 export type { Block, Converted, FileText, NotRead, Scans, Unreadable } from './blocks.ts'
 export { Blocks, MOST_CHARACTERS, noteOfScans, pagesOf, unreadable, WHY_UNREADABLE } from './blocks.ts'
 export { convertPlain, convertText, decoded } from './plain.ts'
-export { chooseParts, cut, MOST_PARTS, PART_CHARACTERS, partsOf, type Among, type Choice, type Chosen, type Cutting, type Part, type ReadFile } from './parts.ts'
+export { chooseParts, cut, MOST_PARTS, PART_CHARACTERS, partsOf, placeOfHeadings, type Among, type Choice, type Chosen, type Cutting, type Part, type ReadFile } from './parts.ts'
 export { fitting, partsOfDocument, searchDocuments, searchWords, type Found, type Shelved } from './search.ts'
 export { divide } from './divide.ts'
 export { fences } from './fences.ts'

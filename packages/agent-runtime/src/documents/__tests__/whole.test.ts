@@ -1,13 +1,14 @@
 /** Any file as an agent reads it (FIL-3): the same text as in Specs, and what of the file is not in it. The readers run here without their process. */
 import { describe, expect, test } from 'bun:test'
 import type { ReadFile } from '@nexgile/agent-spec/documents'
+import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { OFFICE_ENDINGS, PICTURE_ENDINGS, READABLE_ENDINGS } from '@nexgile/agent-spec/schema'
 import { READABLE_CONTENT_TYPES, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { READING_NOTES } from '@nexgile/file-readers/notes'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
 import { digestOf, fixture, markdownOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
 import { emlFile, type MadeMessage, msgFile } from '@nexgile/file-readers/testing/message-file'
-import { OLD_FILES } from '@nexgile/file-readers/testing/old-office-files'
+import { OLD_FILES, oldFileWithMacro } from '@nexgile/file-readers/testing/old-office-files'
 import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { plainText } from '../whole/plain-text.ts'
 import { readerTypeOf } from '../whole/kinds.ts'
@@ -135,6 +136,26 @@ describe('which reader takes a file', () => {
     expect([of('a.XLSX '), of('a.csv', 'text/plain'), of('a.xlsx', 'text/plain'), of('a.txt', 'application/pdf'), of('a', 'text/plain')]).toEqual([typeOfFixture('a.xlsx'), 'text/csv', 'text/plain', 'application/pdf', 'text/plain'])
     expect([of('a.xlsm', 'application/vnd.ms-excel.sheet.macroenabled.12'), of('a.vsdx', 'application/zip'), of('a.docx', 'application/zip'), of('a.exe'), of('a'), of('a.svg', 'image/svg+xml'), of('a.mp3', 'audio/mpeg')]).toEqual([typeOfFixture('a.xlsx'), typeOfFixture('a.vsdx'), null, null, null, null, null])
   })
+
+  test('an old file with a macro is called the same as a new one, and its name says who reads it', () => {
+    for (const [ending, type] of [['doc', TYPES.docm], ['xls', TYPES.xlsm], ['ppt', TYPES.pptm]] as const) {
+      const [old, now] = [TYPES[ending], TYPES[`${ending}x`]]
+      // without an ending, or with one of another program, nothing speaks for an old one
+      expect([`Prices.${ending}`, `PRICES.${ending.toUpperCase()} `, `prices.${ending}x`, `prices.${ending}m`, 'prices', `prices.${ending === 'doc' ? 'xls' : 'doc'}`].map((name) => readerTypeOf({ name, type }))).toEqual([old, old, now, now, now, now])
+    }
+  })
+
+  test.skipIf(Bun.which('soffice') === null)('an old file with a macro has the text that it has without one, and so has a new one that is called old', async () => {
+    const textAs = async (name: string, bytes: Uint8Array): Promise<ReadFile> => readWhole(bytes, readerTypeOf({ name, type: (await kindOfBytes(bytes, name)).type }) as ReadableContentType)
+    for (const [name, type] of [['rates.xls', TYPES.xlsm], ['terms.doc', TYPES.docm], ['roadmap.ppt', TYPES.pptm]] as const) {
+      const bytes = oldFileWithMacro(name)
+      expect(await kindOfBytes(bytes, name)).toMatchObject({ type })
+      const [told, plain] = await Promise.all([textAs(name, bytes), textAs(name, fixture(`old-office/${name}`))])
+      expect([name, textOf(told).length > 50, textOf(told)]).toEqual([name, true, textOf(plain)])
+    }
+    const made = excelFile({ sheets: [{ name: 'Fees', rows: [['Country', 'Fee'], ['DE', 4]] }] })
+    expect(textOf(await readWhole(made, readerTypeOf({ name: 'fees.xls', type: TYPES.xlsm }) as ReadableContentType))).toContain('| DE | 4')
+  }, 60_000)
 
   test('there is a reader for every ending that a test may write with a text', () => {
     for (const ending of [...READABLE_ENDINGS, ...OFFICE_ENDINGS]) expect([ending, readerTypeOf({ name: `letter.${ending}`, type: 'application/octet-stream' }) !== null || ending === 'zip']).toEqual([ending, true])

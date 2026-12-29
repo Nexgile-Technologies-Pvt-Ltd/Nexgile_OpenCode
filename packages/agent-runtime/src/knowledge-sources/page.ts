@@ -2,7 +2,7 @@
  * One page of a site as a knowledge base takes it: its text in Markdown, its links, and what it asks of programs (`@nexgile/file-readers/web-page`).
  * This runs only in the process of `page-child.ts`: a page comes from anybody, and some of them are made to do harm.
  */
-import { convertText, cut, decoded } from '@nexgile/agent-spec/documents'
+import { convertText, cut, decoded, placeOfHeadings } from '@nexgile/agent-spec/documents'
 import { orderSigns, readingOf } from '@nexgile/agent-spec/orders'
 import { withoutUnseen, withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { readWebPage, type WebPage } from '@nexgile/file-readers/web-page'
@@ -85,7 +85,7 @@ function anchorsOf(text: string, headings: WebPage['headings']): Record<string, 
   for (const { level, text: words, anchor } of headings) {
     while (open.length > 0 && open.at(-1)!.level >= level) open.pop()
     open.push({ level, text: words })
-    const path = plain(open.map((one) => one.text).join(' > '))
+    const path = plain(placeOfHeadings(open))
     if (anchor !== null && !byPath.has(path)) byPath.set(path, anchor)
   }
   const found: Record<string, string> = {}

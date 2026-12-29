@@ -37,15 +37,52 @@ describe('parts', () => {
     expect(partsOf(textOf([{ text: '返品は三十日以内です。'.repeat(400) }])).every(({ text }) => text.endsWith('。'))).toBe(true)
   })
 
-  test('a heading of any length costs its beginning only', () => {
+  test('a heading of any length costs no time, and its place has its beginning only', () => {
     const begun = performance.now()
     const parts = partsOf(textOf([{ text: 'a'.repeat(3_000_000), level: 1 }, { text: 'b', level: 2 }, ...Array.from({ length: 200_000 }, () => ({ text: 'x' }))]))
-    expect([parts[0]!.place, parts.length]).toEqual(['a'.repeat(200), 250])
+    expect([parts[0]!.place, parts.at(-1)!.place, parts.length]).toEqual([`${'a'.repeat(119)}…`, `${'a'.repeat(119)}… > b`, 1_875 + 250])
+    expect(parts.slice(0, 1_875).map(({ text }) => text).join('')).toBe('a'.repeat(3_000_000))
     expect(performance.now() - begun).toBeLessThan(2_000)
   })
 
-  test('headings without a text are what there is', () => {
-    expect(partsOf(textOf([{ text: 'A', level: 1 }, { text: 'B', level: 2 }]))).toEqual([{ place: '', text: 'A\nB' }])
+  test('a heading without a text below it is a text of the chapter above it, such as the questions of a form that nobody has filled in', () => {
+    const [h1, h2, h3] = [1, 2, 3].map((level) => (text: string): Block => ({ text, level })) as [(text: string) => Block, (text: string) => Block, (text: string) => Block]
+    const parts = (...blocks: Block[]) => partsOf(textOf(blocks)).map(({ place, text }) => `${place}: ${text}`)
+    expect(parts(h1('A'), h2('B'))).toEqual(['A: B'])
+    expect(parts(h1('A'))).toEqual([': A'])
+    expect(parts(h1('Claim form'), h1('1. About you'), h2('1.1 Name'), h2('1.2 Address'), { text: 'With the postcode' }, h2('1.3 Phone'), h2('1.4 Email'), h1('2. Sign'), { text: 'Date' }, h2('Thank you'))).toEqual([
+      ': Claim form', '1. About you: 1.1 Name', '1. About you > 1.2 Address: With the postcode', '1. About you: 1.3 Phone\n1.4 Email', '2. Sign: Date', '2. Sign: Thank you',
+    ])
+    // a heading that has a text somewhere below it stands in the place of that text, and is not said once more
+    expect(parts(h1('A'), h2('B'), h3('C'), { text: 'x' }, h1('D'), h2('E'), h3('F'), h3('G'), h1('H'))).toEqual(['A > B > C: x', 'D > E: F\nG', ': H'])
+    expect(parts(h1('A'), h2('B'), { text: 'x' }, h2('B'), h2('B'), { text: 'y' })).toEqual(['A > B: x', 'A: B', 'A > B: y'])
+    // what begins a part once more does not stand in front of a heading, nor a heading in front of a text
+    expect(partsOf(textOf([h1('A'), { text: 'One. Two.' }, h2('B'), h2('C'), { text: 'Three.' }]), Infinity, { length: 100, shared: 20 })).toEqual([{ place: 'A', text: 'One. Two.' }, { place: 'A', text: 'B' }, { place: 'A > C', text: 'Three.' }])
+    const many = parts(...Array.from({ length: 1_000 }, (_, i) => h2(`Question ${i}`)))
+    expect([many.length, many.map((part) => part.slice(2)).join('\n')]).toEqual([9, Array.from({ length: 1_000 }, (_, i) => `Question ${i}`).join('\n')])
+  })
+
+  test('a heading that is a whole paragraph stands in the text too, and the place says how it begins', () => {
+    const long = `If you were made redundant because your employer became insolvent, ${'you must fill in this part, '.repeat(9)}and sign it.`
+    const [first, ...others] = partsOf(textOf([{ text: long, level: 2 }, { text: 'Yes or no' }]))
+    expect([first!.text, others]).toEqual([`${long}\nYes or no`, []])
+    expect(first!.place).toMatch(/^If you were made redundant .{60,90}[a-z,]…$/)
+    expect(partsOf(textOf([{ text: long, level: 2 }, { text: 'Next', level: 2 }])).map(({ text }) => text)).toEqual([long, 'Next'])
+  })
+
+  test('the lowest heading stands in the place whole, however long the ones above it are', () => {
+    const placed = (...headings: string[]) => partsOf(textOf([...headings.map((text, i) => ({ text, level: i + 1 })), { text: 'x' }])).at(-1)!.place
+    const upper = 'Regulation on the definition, description, presentation and labelling of spirit drinks'
+    const place = placed(upper, 'Geographical indications and what may be called by their names', 'Article 21', 'Which files the producers send in, and who looks at them')
+    expect(place).toBe('Regulation on the definition, description, presentation and… > Geographical indications and what may be called by their names > Article 21 > Which files the producers send in, and who looks at them')
+    for (const depth of [1, 2, 3, 6, 9]) {
+      const all = Array.from({ length: depth }, (_, i) => `${i} ${'wort '.repeat(30)}`.slice(0, 118))
+      const said = placed(...all)
+      expect(said.length).toBeLessThanOrEqual(200)
+      expect(said).toEndWith(all.at(-1)!.trimEnd())
+    }
+    expect(placed(...'abcdefghi'.split(''), 'z'.repeat(110))).toBe(`${'abcdefghi'.split('').join(' > ')} > ${'z'.repeat(110)}`)
+    expect(placed('😀'.repeat(300), '😀'.repeat(300))).toSatisfy((said) => said.isWellFormed() && said.length <= 200)
   })
 })
 
