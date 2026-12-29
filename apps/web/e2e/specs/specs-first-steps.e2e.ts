@@ -23,7 +23,7 @@ import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
-import { createReadyWorkspace, deleteWorkspaces, shareModel } from '../support/workspace.ts'
+import { createReadyWorkspace, deleteWorkspaces, shareModels } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
@@ -1026,7 +1026,8 @@ test('all six in a new project, from the first document to the pull request that
   try {
     const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
     await startThreadsWithoutAsking(page, route)
-    await shareModel(org, model)
+    // a limit in dollars is only asked for where the model has a price
+    await shareModels(org, model, { [model.model]: { inputPrice: 1, outputPrice: 2 } }, model.model)
     const team = { orgId: org.id, orgSlug: org.slug, owner: { page } } as unknown as SpecsTeam
     await setNewScreens(team, true)
     const next = drawer(page).locator('[aria-current="step"]')
