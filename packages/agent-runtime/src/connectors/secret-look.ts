@@ -14,7 +14,8 @@ import { checkSecret, type DocumentSystemSettings } from './document-systems/ind
 import { CallFailure } from './failure.ts'
 import { SignIns } from './http/sign-ins/index.ts'
 import { partsIn, signingKey } from './http/sign-ins/secret.ts'
-import type { SignedTokenSettings } from './http/sign-ins/settings.ts'
+import type { SignedTokenSettings, StatementSettings } from './http/sign-ins/settings.ts'
+import { signedStatement } from './http/sign-ins/saml.ts'
 import { signedToken } from './http/sign-ins/token.ts'
 import type { HttpSettings } from './http/settings.ts'
 import { signInOf } from './sftp/session.ts'
@@ -94,8 +95,10 @@ async function checkHttp(name: string, settings: HttpSettings, text: string, now
   const way = typeof signIn === 'string' ? signIn : Object.keys(signIn)[0]!
   // the secret of a client goes into a header or into a form
   for (const part of ['token', 'secret', 'access_key_id', 'secret_access_key', 'session_token'] as const) if (parts[part] !== undefined) usableSecret(parts[part], name)
-  const signed: SignedTokenSettings | undefined = typeof signIn === 'object' && 'oauth' in signIn ? signIn.oauth.signed : undefined
-  if (signed) signedToken(signed, signingKey(parts, signed.certificate_as !== undefined, name), { usual: {}, now, system: name })
+  const signed: SignedTokenSettings | StatementSettings | undefined = typeof signIn === 'object' && 'oauth' in signIn ? signIn.oauth.signed : undefined
+  const key = signed && signingKey(parts, signed.certificate_as !== undefined, name)
+  if (signed && 'says' in signed && 'as' in signed) signedStatement(signed, key!, { recipient: '', now, system: name })
+  else if (signed) signedToken(signed, key!, { usual: {}, now, system: name })
   const access = new SignIns(NOBODY, () => now).of({ settings, secret: text, own: text }, { connection: name, forPerson: way === 'person' ? name : null }, name, NOTHING)
   if (ASKS_FIRST.includes(way)) return
   const signing = await access()

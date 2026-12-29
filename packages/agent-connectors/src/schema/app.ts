@@ -7,6 +7,7 @@
  * names the version that it was tested with. (docs/agents/ready-connections.md)
  */
 import { z } from 'zod'
+import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
@@ -86,21 +87,36 @@ const ServiceAccountSchema = z.strictObject({
 const CertificateSignInSchema = z
   .strictObject({
     token_url: address,
-    as: z.enum(['client', 'grant', 'bearer']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there. "bearer": it goes in the header, nothing is in the body, and the system makes the key itself. So an app works that somebody has installed over there.'),
+    as: z.enum(['client', 'grant', 'bearer', 'saml']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there. "saml": so is this, and it is no token but a signed statement in SAML 2.0 (RFC 7522). "bearer": it goes in the header, nothing is in the body, and the system makes the key itself. So an app works that somebody has installed over there.'),
     algorithm: z.enum(['RS256', 'PS256', 'ES256']),
     certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
-    audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
+    audience: line(500).describe('For whom the token is, as an address or as the word that the system wants to read. Without it, for the address that gives the access.').optional(),
     seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
     account: z.strictObject({ title: WordsSchema, example: line(200), pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional() }).describe('For "grant" and "bearer": what the settings call the account, as "user". The address of a "bearer" has it as ${account}.').optional(),
     answer: z.strictObject({ token: PlaceSchema, ends_at: PlaceSchema.describe('Where the time stands at which it ends.') }).describe('Only for "bearer": where the token stands in the answer, which has words of its own.').optional(),
+    statement: z
+      .strictObject({
+        issuer: line(200).describe('Who makes the statement, as the system wants to read it.'),
+        says: z.record(line(100), line(500)).describe('What else it says, such as api_key: "${client}", the id of the program.'),
+        beside: z.record(line(100), line(500)).describe('Fields beside it in the question for the token, such as company_id: "${settings.company}".').optional(),
+      })
+      .describe('Only for "saml".')
+      .optional(),
     scope: line(500).optional(),
     told_in: z.enum(['scope', 'nowhere']).optional(),
     page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
   })
-  .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant", a "saml" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, statement, audience, algorithm }) => (as === 'saml') === (statement !== undefined) && (as !== 'saml' || (audience !== undefined && algorithm === 'RS256')), { error: 'A "saml" is signed with RS256, and says in "statement" who makes it and in "audience" for whom. Nothing else has a "statement".', path: ['statement'] })
   .refine(({ as, audience, scope, certificate_as }) => as !== 'bearer' || [audience, scope, certificate_as].every((one) => one === undefined), { error: 'A "bearer" says only who the app is: it has no "audience", no "scope" and no "certificate_as".', path: ['as'] })
   .refine(({ as, answer }) => (as === 'bearer') === (answer !== undefined), { error: 'Say with "answer" where a "bearer" finds its token. The others get it as OAuth 2.0 has it.', path: ['answer'] })
   .refine(({ as, token_url }) => (as === 'bearer') === token_url.includes('${account}'), { error: 'The address of a "bearer" has the account in it, as ${account}. No other one has.', path: ['token_url'] })
+
+/** What a field of an answer is called in it: `name`, or `manager.name` inside of another one. A list is as its entries. */
+const PersonalSchema = z
+  .record(z.string().regex(/^[A-Za-z]\w{0,59}(\.[A-Za-z]\w{0,59}){0,5}$/), z.enum(CONTENT_SHAPES))
+  .refine((value) => Object.keys(value).length > 0, { error: 'Name at least one field.' })
+  .describe('Fields of the output that say something about a person, and what: { name: name, "manager.name": name, birthDate: birth_date }. The content rules of an area then find it there also when the value itself does not show it.')
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
@@ -236,6 +252,7 @@ export const ActionDescriptionSchema = z
     person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
+    personal: PersonalSchema.optional(),
     codes: CodesSchema.optional(),
     bounds: z.record(FieldNameSchema, BoundSchema).describe('Fields of the input that an area can hold to a list.').optional(),
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
@@ -484,9 +501,17 @@ export type AppDescription = z.infer<typeof AppDescriptionSchema>
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: Array<string | number> }): void }
 
+/** Whether a text, or a list of texts, stands there in an answer. */
+function textsAt(schema: DataSchema | undefined, [field, ...inside]: readonly string[]): boolean {
+  if (schema?.type === 'array') return textsAt(schema.items, field === undefined ? [] : [field, ...inside])
+  if (field === undefined) return schema?.type === 'string'
+  return schema?.type === 'object' && textsAt(schema.properties[field], inside)
+}
+
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
-  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own } = action
+  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own, personal = {} } = action
+  for (const path of Object.keys(personal)) if (!textsAt(output, path.split('.'))) say(['personal', path], 'No text of the output is called so.')
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')

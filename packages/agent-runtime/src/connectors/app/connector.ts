@@ -29,7 +29,7 @@ import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { bytesOf } from '../json.ts'
 import { TokenRefused } from '../token-service.ts'
 import { outputSchemaOf } from '../output.ts'
-import { entriesIn, entryIn, meantBy, outputFrom, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
+import { entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
 import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
@@ -406,10 +406,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const { entries, at, notes, more, files } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [] } : await listedByFunction(work, call, given, how, most)
           const whole = await withOwnFields(system, call, action, input, own, entries)
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
-          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...(files.length > 0 && { files }) }
+          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...personalIn(action), ...(files.length > 0 && { files }) }
         }
         const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1)
-        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...(files.length > 0 && { files }) } as const
+        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
         const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])

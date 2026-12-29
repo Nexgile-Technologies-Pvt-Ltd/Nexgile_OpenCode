@@ -16,7 +16,7 @@ import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type S
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
-import type { InOwnHeader, KeyInAddress, KeyInHeader, OfInstalledApp } from '../http/sign-ins/settings.ts'
+import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
@@ -88,7 +88,7 @@ const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn 
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | { oauth: InOwnHeader } | KeyInHeader | KeyInAddress
+  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | { oauth: OfStatement } | { oauth: InOwnHeader } | KeyInHeader | KeyInAddress
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>
@@ -146,10 +146,15 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }), ...(in_header !== undefined && { in_header }) } }
   }
   if ('certificate' in signIn) {
-    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, answer } = app.sign_in.certificate!
+    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, answer, statement } = app.sign_in.certificate!
     const { client_id, user } = signIn.certificate
     // the address says for whom the app wants to work, and the statement only who it is
     if (as === 'bearer') return { oauth: { token_url: at(token_url.replace('${account}', encodeURIComponent(user!))), client_id, signed: { as, algorithm, ...(seconds && { seconds }), answer: answer! } } }
+    if (as === 'saml') {
+      const { issuer, says, beside = {} } = statement!
+      const filled = (words: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(words).map(([name, one]) => [name, one === '${client}' ? client_id : filledLine(one, { settings: fields })]))
+      return { oauth: { token_url: at(token_url), client_id, signed: { as, issuer, subject: user!, audience, seconds: seconds ?? USUAL_TOKEN_SECONDS, says: filled(says), beside: filled(beside), ...(certificate_as && { certificate_as }) } } }
+    }
     // the system reads its own address in the token, also when a made-up copy of it answers
     const signed = { as, algorithm, audience: filledLine(audience, { settings: fields }), ...(certificate_as && { certificate_as }), ...(seconds && { seconds }), ...(user !== undefined && { subject: user }) }
     return { oauth: { token_url: at(token_url), client_id, ...(scope !== undefined && { scope: filledLine(scope, { settings: fields }) }), signed } }
