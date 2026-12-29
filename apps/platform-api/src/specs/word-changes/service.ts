@@ -26,6 +26,7 @@ import {
 import { pairProblem, wordHunks } from '@nexgile/spec-model/word-changes'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { tokenPrice } from '../agent-jobs/token-price.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { rightWords } from '../rule-checks/correction.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -92,7 +93,7 @@ export async function lookAt(tx: OrgTx, env: TermsEnv, projectId: string, asked:
     left: found.left,
     names: found.texts.filter((t) => t.kind === 'name').length,
     tests: found.texts.filter((t) => t.kind === 'test').length,
-    estimate: viewer.mayChange ? estimateOf(waiting, []) : null,
+    estimate: viewer.mayChange ? estimateOf(waiting, [], await tokenPrice(tx)) : null,
     trialUsd: viewer.mayChange && waiting.length > 0 ? L.trialUsd : null,
     examples: examples.map((t) => ({ title: t.title, ref: t.ref, ...sidesOf(t), reason: personFor(t) })),
     problem: null,
@@ -311,7 +312,7 @@ async function changesJson(tx: OrgTx, changes: readonly ChangeRow[], viewer: Wor
       handbook: change.way === 'rewrite' && (change.state === 'done' || change.state === 'ready') ? await inHandbook(tx, change.id) : 0,
       spentUsd: viewer.mayChange ? change.spentUsd : null,
       budgetUsd: viewer.mayChange ? change.budgetUsd : null,
-      estimate: viewer.mayChange && waiting.length > 0 ? estimateOf(waiting, await jobCosts(tx, change.id)) : null,
+      estimate: viewer.mayChange && waiting.length > 0 ? estimateOf(waiting, await jobCosts(tx, change.id), await tokenPrice(tx)) : null,
       terms: change.terms,
       // while the feature is off a change can still be ended and taken back
       allowed: viewer.mayChange ? [...actionsOf(change, mine)].filter((a) => viewer.enabled || a === 'stop' || a === 'back') : [],
