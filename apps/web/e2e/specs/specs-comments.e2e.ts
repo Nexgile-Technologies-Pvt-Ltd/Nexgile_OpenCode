@@ -26,6 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { pressStep } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -395,9 +396,60 @@ test('a long discussion opens with its first and its newest answers; a notice le
   await expect(box).toHaveValue('I will ask')
   await expect(box).toBeInViewport({ ratio: 1 })
   // it is read as well: nothing waits in the inbox
-  await expect.poll(async () => (await owner.call('me.notifications.list', { query: { unreadOnly: 'true' } })).items.filter((i: NotificationItem) => i.type.startsWith('specs.comment.')).length, soon()).toBe(0)
+  await expect.poll(async () => (await owner.call('me.notifications.list', { query: { orgId: team.orgId, unreadOnly: 'true' } })).items.filter((i: NotificationItem) => i.type.startsWith('specs.comment.')).length, soon()).toBe(0)
   await expect(toasts).toHaveCount(0)
   await expect(news).toHaveCount(1)
+})
+
+test('whoever approves reads which questions are open and goes to one; months after its answer it is found at its place, with what stood there', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const page = team.owner.page
+  const [owner, editor, asker] = [clientOf(team), clientOf(team, team.people[EDITOR]!), clientOf(team, team.people[COMMENTER]!)]
+  const ask = (by: typeof owner, exact: string, body: string) =>
+    by.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'quote', quote: { exact, prefix: '', suffix: '' } }, body } })
+  const settle = (threadId: string) => owner.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId }, body: {} })
+  // asked in another order than that of the text
+  const late = await ask(editor, 'refuse it', 'And what do they read then?')
+  const minutes = await ask(asker, WORDS, 'Why **15** minutes?')
+  await openDocument(page, team, target, 'requirements')
+  await expect.poll(() => highlighted(page).count(), soon()).toBe(2)
+
+  await pressStep(page, 'requirements', 'approve')
+  const dialog = page.getByRole('dialog')
+  const line = dialog.locator('[data-approve-comments]')
+  await expect(line).toHaveAttribute('data-approve-comments', '2')
+  await expect(line.locator('[data-approve-comment]')).toHaveCount(2)
+  await expect(line.locator(`[data-approve-comment="${minutes.id}"]`)).toContainText('Why 15 minutes?')
+  await expectNoSeriousViolations(page)
+  await line.locator(`[data-approve-comment="${minutes.id}"]`).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(threadView(page)).toHaveAttribute('data-comment-thread-view', minutes.id)
+  await expect(threadView(page).locator('h3')).toBeFocused()
+
+  // the answer is written into the text, and both are settled
+  await threadView(page).locator('[data-comment-close]').click()
+  await selectText(page, '15 minutes')
+  await page.keyboard.type('5 minutes', { delay: 10 })
+  await settle(late.id)
+  await settle(minutes.id)
+  await expect(highlighted(page)).toHaveCount(0)
+
+  // months later: the settled ones stand in the order of the text, and the open one shows its place
+  await openDocument(page, team, target, 'requirements')
+  await openPanel(page, 'comments')
+  await page.locator('[data-comments-filter="resolved"]').click()
+  const items = page.locator('[data-comment-thread-item]')
+  await expect.poll(() => items.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.commentThreadItem)), soon()).toEqual([minutes.id, late.id])
+  await expect(items.first().locator('[data-comment-text-changed]')).toBeVisible()
+  await expect(highlighted(page)).toHaveCount(0)
+  await items.first().getByRole('button').click()
+  await expect.poll(() => highlightText(page), soon()).toBe('lock the account for 5 minutes')
+  await expect(threadView(page).locator('[data-comment-changed-note]')).toContainText(WORDS)
+  await expect(threadView(page).locator('[data-comment-quote]')).toBeEnabled()
+  await threadView(page).locator('[data-comment-close]').click()
+  await expect(highlighted(page)).toHaveCount(0)
 })
 
 test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {

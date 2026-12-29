@@ -29,7 +29,8 @@ text, and works on an approved document too.
   answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
   Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
   tab shows its place in the text.
-- The highlight follows the words while anyone types before or inside them, and when the line with them is moved. Resolved threads show no highlight.
+- The highlight follows the words while anyone types before or inside them, and when the line with them is moved. Resolved threads show no highlight, except
+  the one that you have open.
 - When somebody answers a comment by changing its words, the comment stays there: "why 15 minutes?" stands on "5 minutes" then. The thread
   shows the words of now and says "The text has changed since this comment. It was:" with the old ones; in the list it says
   "Text changed". A Word or PDF file made with the comments says the same.
@@ -42,6 +43,8 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 
 - Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
   was removed, come after, oldest first.
+- Resolved threads are in the order of the text too, and say "Text changed" where the answer was written into it: so you find later why it
+  says 5 minutes. Open one, and its place is marked in the text.
 - Filters: **Open**, **Resolved**, **Mine** (open threads you started or wrote in) and **Mentions me** (open threads
   that mention you), each with its count.
 - A dot marks a thread someone else wrote in since you last opened it. Opening the thread clears it, on every device.

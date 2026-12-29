@@ -10,7 +10,7 @@ import { applyUpdate, encodeStateAsUpdate, XmlElement, XmlText, type XmlFragment
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { fakeEditor } from '../../suggestions/__tests__/fake-editor'
-import { commentDecorations, markerLabel, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
+import { commentDecorations, markerLabel, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, settledPlaces, type RangeAnchor } from '../CommentHighlights'
 import { createCommentStore } from '../store'
 import { t, thread } from './fixtures'
 
@@ -77,8 +77,28 @@ describe('which threads are highlighted, and where', () => {
     expect(calls).toBe(1)
     expect([...placed.keys()]).toEqual([lock.id])
     expect(textAt(state, placed.get(lock.id)!)).toBe('lock the account')
+    // the settled one that the person reads is there too
+    const read = placeThreads([lock, resolved, whole], state.doc, (on) => yjsAdapter.resolveAnchors(ydoc, KIND, on.map((x) => x.anchor) as never), resolved.id)
+    expect([...read.keys()]).toEqual([lock.id, resolved.id])
+    expect(textAt(state, read.get(resolved.id)!)).toBe('five failed attempts')
     // a place outside the document (a stale answer) is left out
     expect(placeThreads([lock], state.doc, () => [{ from: 1, to: state.doc.content.size + 5 }]).size).toBe(0)
+  })
+
+  test('the settled ones have their place for the list, with what stands there today; open ones and those whose text is gone are left out', () => {
+    const { ydoc, state } = shared()
+    const settled = { status: 'resolved' } as const
+    const [later, minutes, open, gone] = [anchored(ydoc, state, 'Nothing else', settled), anchored(ydoc, state, '15 minutes', settled), anchored(ydoc, state, 'lock the account'), anchored(ydoc, state, 'five failed attempts', settled)]
+    write(ydoc, '15', '5', 2)
+    write(ydoc, 'five failed attempts', '', 'five failed attempts'.length)
+    const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+    const places = settledPlaces(now, KIND, [later, minutes, open, gone])
+    expect([...places.keys()]).toEqual([later.id, minutes.id])
+    expect(places.get(minutes.id)!.textNow).toBe('5 minutes')
+    expect(places.get(later.id)!.textNow).toBeUndefined()
+    expect(places.get(minutes.id)!.from).toBeLessThan(places.get(later.id)!.from)
+    // an editor that no shared text is behind
+    expect(settledPlaces(EditorState.create({ schema: specSchema(KIND) }), KIND, [later]).size).toBe(0)
   })
 
   test('a highlight is an underlined range and a marker button named after who wrote it; the open thread is drawn stronger', () => {

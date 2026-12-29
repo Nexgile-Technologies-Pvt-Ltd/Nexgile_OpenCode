@@ -36,14 +36,29 @@ export type Placement = ReadonlyMap<string, ThreadPlace>
 
 type OnRange = SpecCommentThread & { anchor: RangeAnchor }
 
-/** The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. */
-export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>): Placement {
-  const open = threads.filter((t): t is OnRange => t.status === 'open' && t.anchor.type === 'range')
+/**
+ * The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. `active` is there too when it is
+ * settled: who reads an old answer sees in the text what it was about.
+ */
+export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>, active: string | null = null): Placement {
+  return placesOf(threads.filter((t) => t.status === 'open' || t.id === active), doc, resolve)
+}
+
+/** Where the settled ones stand in the text now, for the list of them. It is read when that is drawn: the text has no mark of theirs to follow. */
+export function settledPlaces(state: EditorState, kind: SpecDocumentKind, threads: readonly SpecCommentThread[]): Placement {
+  const doc = sharedDoc(state)
+  if (!doc) return new Map()
+  return placesOf(threads.filter((t) => t.status !== 'open'), state.doc, (on) =>
+    yjsAdapter.commentPlaces(doc, kind, on.map((t) => t.anchor as unknown as SpecAnchor)).map((place) => place && { from: place.from, to: place.to, ...(place.textNow === null ? {} : { textNow: place.textNow }) }))
+}
+
+function placesOf(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>): Placement {
+  const on = threads.filter((t): t is OnRange => t.anchor.type === 'range')
   const out = new Map<string, ThreadPlace>()
-  if (open.length === 0) return out
-  const ranges = resolve(open)
+  if (on.length === 0) return out
+  const ranges = resolve(on)
   const size = doc.content.size
-  open.forEach((t, i) => {
+  on.forEach((t, i) => {
     const r = ranges[i]
     if (r && r.from < r.to && r.from >= 0 && r.to <= size) out.set(t.id, r)
   })
@@ -242,7 +257,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
   }
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
-    const placed = placeThreads(threads, state.doc, resolveIn(state))
+    const placed = placeThreads(threads, state.doc, resolveIn(state), store.selected())
     const byId = new Map(threads.map((x) => [x.id, x]))
     const decorations = kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen)
     const preview = store.preview()

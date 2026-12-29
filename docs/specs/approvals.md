@@ -27,7 +27,8 @@ says how many of the spec's work items are done and opens them.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
-  its pending suggestions and open comments, how many of its sources changed since somebody looked at them
+  its pending suggestions and open comments, with the first three comments by their words (a press on one closes the dialog and opens
+  it beside the text), how many of its sources changed since somebody looked at them
   ([sources.md](sources.md#sources-to-check)), and the [open points](open-points.md) that concern the spec. It also says
   how many requirements rest on a draft, on a replaced file or on one that looks like either
   ([knowledge.md](knowledge.md#draft-valid-or-replaced)), and, in a project that asks for a source for every requirement, how many

@@ -2,7 +2,7 @@
  * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
  * suggestions, open comments, sources that changed (TRC-2), requirements without a source (TRC-7) and the open points that concern the spec (REG-1.3,
- * `PointsToDecide`), and what the checks still find in the text (`LeftInText`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
+ * `PointsToDecide`), the first of these comments by their words (`OpenComments`), and what the checks still find in the text (`LeftInText`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
  * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
  * save of the text moves the revision without a project event). When the document changed since (409
  * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
@@ -33,6 +33,7 @@ import { approveContracts, missingReasons, reasonAsks, type Reasons } from './co
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { LeftInText, leftInText, type TextLeft } from './LeftInText'
+import { OpenComments, type CommentsPlace } from './OpenComments'
 import { AgentAtWorkNotice } from '../agent/AgentAtWorkNotice'
 import { BegunWork } from './BegunWork'
 import { useSpecChecksView } from '../checks/store'
@@ -60,7 +61,7 @@ export interface ApprovalCallTarget {
 export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null, proposed = null, left = null, onLeave }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null; proposed?: PointsOfSpec | null; left?: TextLeft | null; onLeave?: () => void }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null, proposed = null, left = null, comments = null, onLeave }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null; proposed?: PointsOfSpec | null; left?: TextLeft | null; comments?: CommentsPlace | null; onLeave?: () => void }) {
   const { t, i18n } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
   // SGN-8: in a phase with steps each of them says for whom the approval would be
@@ -85,10 +86,7 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           {t('specs.approvals.approve.pendingSuggestions', { count: step.pendingSuggestions })}
           {policy.blockOnPendingSuggestions && step.pendingSuggestions > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
-        <li data-approve-comments={step.openComments}>
-          {t('specs.approvals.approve.openComments', { count: step.openComments })}
-          {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
-        </li>
+        <OpenComments at={comments} count={step.openComments} blocks={policy.blockOnOpenComments} onLeave={onLeave} />
         {/* a document that is all template says so above */}
         {left && !unwritten(step) && <LeftInText left={left} documentId={step.documentId} onLeave={onLeave} />}
         {/* TRC-2: said when there are any; it stops the approval only where the policy says so */}
@@ -138,7 +136,7 @@ function useOpen() {
 /** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
 export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
 
-export function ApproveDialog({ target, at, step, isOver = false, policy, rehearsal, points, assumptions, proposed, impactHref, contractHref, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, at, step, isOver = false, policy, rehearsal, points, assumptions, proposed, documentHref, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
@@ -153,6 +151,8 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
   assumptions: PointsOfSpec | null
   /** What an agent proposed to decide, the same way. */
   proposed: PointsOfSpec | null
+  /** The page of the document that is approved. */
+  documentHref: string
   /** IMP-1: the page that says what the spec touches. */
   impactHref: string
   /** IMP-4: the page with the changes of an API contract. */
@@ -264,7 +264,7 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
           ))}
         </fieldset>
       )}
-      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} proposed={proposed} left={left} onLeave={onClose} />
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} proposed={proposed} left={left} comments={step.documentId ? { client: target.client, orgId: target.orgId, documentId: step.documentId, href: documentHref } : null} onLeave={onClose} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />

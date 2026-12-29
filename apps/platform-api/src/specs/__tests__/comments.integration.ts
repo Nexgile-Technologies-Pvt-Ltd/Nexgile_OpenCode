@@ -887,6 +887,24 @@ describe('EDT-8: the ratings per skill and month', () => {
   })
 })
 
+test('a word of a comment is corrected also when somebody it mentions has left the project; who is mentioned anew must read it', async () => {
+  const doc = await newDoc('Who left.')
+  const member = `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${P.stranger.userId}`
+  expect((await w.call(P.owner, 'PUT', member, { role: 'commenter' })).status).toBe(200)
+  const asked = `${commentMention(P.stranger.userId, 'Stranger')}, is it tne same?`
+  const t = await newThread(P.ana, doc, asked)
+  expect(t.status).toBe(201)
+  const path = commentPath(t.body.comments[0].id)
+  expect((await w.call(P.owner, 'DELETE', member)).status).toBe(204)
+  const corrected = await w.call(P.ana, 'PATCH', path, { body: asked.replace('tne', 'the') })
+  expect(corrected.status).toBe(200)
+  expect(corrected.body).toMatchObject({ body: asked.replace('tne', 'the'), mentions: [P.stranger.userId] })
+  expect((await w.call(P.ana, 'PATCH', path, { body: `${asked} ${commentMention(P.outsider.userId, 'Outsider')}` })).body.error).toMatchObject({ code: 'mention_not_member', details: { userIds: [P.outsider.userId] } })
+  // taken out and put in again is anew
+  expect((await w.call(P.ana, 'PATCH', path, { body: 'Is it the same?' })).status).toBe(200)
+  expect((await w.call(P.ana, 'PATCH', path, { body: asked })).status).toBe(422)
+})
+
 describe('who hears the next answer within the same 5 minutes', () => {
   const waiting = async (person: Person, threadId: string) =>
     (await w.t.admin<Array<{ type: string }>>`select type from notifications where user_id = ${person.userId} and payload->>'threadId' = ${threadId} and read_at is null and archived_at is null order by created_at`).map((n) => n.type)

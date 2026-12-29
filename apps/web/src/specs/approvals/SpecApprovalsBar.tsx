@@ -301,7 +301,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         onAction={act}
         onManagePolicy={openPolicy}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} documentHref={hrefOf(open.step.phase)} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
       {/* SGN-11: back from the sign-in of a signature */}
       <SignReturn client={client} orgId={orgId} onSigned={approved} />
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} {...stepNow(open)} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} onStale={readAgain} />}

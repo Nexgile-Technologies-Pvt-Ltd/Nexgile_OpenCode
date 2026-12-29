@@ -973,8 +973,9 @@ export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: 
       // what the agent found is not rewritten by the person who asked: it stays under the agent's name
       if (comment.authorUserId !== actor.userId || comment.isCheck) throw new ApiError('forbidden')
       if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
-      await checkMentions(env, tx, thread, mentions, ids)
+      // whom it mentioned before may have left since: that keeps nobody from correcting a word
       const added = mentions.filter((id) => !comment.mentions.includes(id))
+      await checkMentions(env, tx, thread, added, ids)
       const now = new Date(env.now())
       await tx.named('specs.comments.edit')`
         update spec_comments set body = ${body}, mentions = ${uuidArray(mentions)}::uuid[], edited_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`

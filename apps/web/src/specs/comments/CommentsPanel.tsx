@@ -51,6 +51,7 @@ import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { BesideTheLine } from './BesideTheLine'
 import { COMMENT_BUTTON } from './buttons'
+import { settledPlaces, startsOf, type Placement } from './CommentHighlights'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
@@ -251,6 +252,8 @@ const SAID = {
   reopened: 'specs.comments.said.reopened',
 } as const
 
+const NO_PLACES: Placement = new Map()
+
 export interface CommentsPanelDeps {
   client: Pick<PlatformClient, 'call'>
   store?: CommentStore
@@ -305,7 +308,6 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
-  const changed = useMemo(() => new Set([...placedMap].flatMap(([id, r]) => (r.textNow === undefined ? [] : [id]))), [placedMap])
   const found = useFindings(store)
   const placeAt = usePlaceAt(ctx, found.all > 0)
   const offers = useOffers(client, ctx, store)
@@ -314,7 +316,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // the open findings have their cards above
   const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(f === 'open' && isOpenFinding(x)), [userId])
   const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
-  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), positions), [filter, positions, threads, isListed])
+  // the settled ones in the order of the text too: whoever asks later why it says 5 minutes looks for that place
+  const { editor, kind } = ctx
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `placedMap` is another one when the text has changed, and when it has come
+  const settled = useMemo(() => (filter === 'resolved' && editor && !editor.isDestroyed ? settledPlaces(editor.state, kind, threads) : NO_PLACES), [filter, editor, kind, threads, placedMap])
+  const listed = useMemo(() => new Map([...settled, ...placedMap]), [settled, placedMap])
+  const changed = useMemo(() => new Set([...listed].flatMap(([id, r]) => (r.textNow === undefined ? [] : [id]))), [listed])
+  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), startsOf(listed)), [filter, listed, threads, isListed])
   const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
   const draft = store.newThread()
   const params = { orgId: ctx.orgId }

@@ -113,7 +113,7 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
       openThread(store, id, true)
     }
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
-    if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id, 'auto')) pending = null
+    if (thread.anchor.type !== 'range' || thread.orphanedAt || showThreadText(editor, store, id, 'auto')) pending = null
   }
   const readLinked = () => {
     openLinked()
@@ -128,7 +128,8 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     pending = thread
     opened = false
     readLinked()
-    focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(thread)}"] h3`))
+    // after a dialog that the link stood in, which gives the focus back as it goes
+    setTimeout(() => focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(thread)}"] h3`)))
   })
   return () => {
     pending = null
