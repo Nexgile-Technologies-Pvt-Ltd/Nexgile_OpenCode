@@ -197,7 +197,9 @@ test('a shop is tried out by an agent that does not know the change: what does n
     await page.goto(`${pathname}${search}&at=${seconds[1]}`)
     await expect(film).toBeVisible()
     await expect.poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime)).toBe(seconds[1]!)
-    await expect(card(page).locator('[data-run-chapter="line-2"]')).toHaveAttribute('aria-current', 'true')
+    // An address holds a second and no line: of those that this quick agent tried in one second, the last one is marked
+    const marked = [...seconds, tried.extras[0]!.second!].lastIndexOf(seconds[1]!)
+    await expect(card(page).locator(`[data-run-chapter="${marked < seconds.length ? `line-${marked + 1}` : 'extra-0'}"]`)).toHaveAttribute('aria-current', 'true')
     await page.screenshot({ path: testInfo.outputPath('from-the-pull-request.png'), fullPage: true })
 
     const [pr] = await fakeGithub.pullRequests(repo.fullName)
