@@ -77,3 +77,69 @@ test('a person without a name, and one that is not there, change nothing', async
   expect(await forgetNameInNotices(w.t.db, Bun.randomUUIDv7())).toBe(0)
   expect(await payloadOf(id)).toEqual({ actorName: null, toName: 'Vera Viewer' })
 })
+
+test('somebody who was taken off the organisation, or left it, before they deleted the account is found there too', async () => {
+  const { owner, admin } = o.members.A
+  const other = o.members.B.owner
+  const removed = await w.signIn(uniqueEmail('removed'))
+  const left = await w.signIn(uniqueEmail('left'))
+  const never = await w.signIn(uniqueEmail('never'))
+  for (const p of [removed, left]) await w.t.admin`insert into memberships (org_id, user_id, role) values (${o.orgA.id}, ${p.userId}, 'viewer')`
+  await call(removed, 'Rita Removed')
+  await call(left, 'Leo Left')
+  await call(never, 'Nora Never')
+  const members = (who: Person, whom: Person) => w.call(who, 'DELETE', `/api/v1/orgs/${o.orgA.id}/members/${whom.userId}`)
+  expect((await members(owner, removed)).status).toBe(204)
+  expect((await members(left, left)).status).toBe(204)
+  // the notices that others got when they went, or before: only the name says whom they are about
+  const needs = await tell(admin, o.orgA.id, { personName: 'Rita Removed', count: 3 }, owner)
+  const joined = await tell(admin, o.orgA.id, { memberName: 'Leo Left' })
+  // in an organisation they never were in, it is somebody else of that name
+  const elsewhere = await tell(other, o.orgB.id, { personName: 'Rita Removed' })
+  const unknown = await tell(admin, o.orgA.id, { personName: 'Nora Never' })
+
+  expect(await forgetNameInNotices(w.t.db, removed.userId)).toBe(1)
+  expect(await payloadOf(needs)).toEqual({ personName: null, count: 3 })
+  expect(await forgetNameInNotices(w.t.db, left.userId)).toBe(1)
+  expect(await payloadOf(joined)).toEqual({ memberName: null })
+  expect(await forgetNameInNotices(w.t.db, never.userId)).toBe(0)
+  expect(await payloadOf(elsewhere)).toEqual({ personName: 'Rita Removed' })
+  expect(await payloadOf(unknown)).toEqual({ personName: 'Nora Never' })
+})
+
+test('what somebody who left had looked after says where they were, also when the record of the organisation is not kept any more', async () => {
+  const { owner } = o.members.A
+  const gone = await w.signIn(uniqueEmail('looked-after'))
+  await call(gone, 'Hana Handover')
+  await w.t.admin`
+    insert into handover_things (id, org_id, kind, object_id, state, from_user_id, from_name)
+    values (${Bun.randomUUIDv7()}, ${o.orgA.id}, 'work_item', ${Bun.randomUUIDv7()}, 'left', ${gone.userId}, 'Hana Handover')`
+  const id = await tell(owner, o.orgA.id, { personName: 'Hana Handover', count: 1 })
+  expect(await forgetNameInNotices(w.t.db, gone.userId)).toBe(1)
+  expect(await payloadOf(id)).toEqual({ personName: null, count: 1 })
+})
+
+test('the name somebody had before goes too, but not where it is the name of somebody else now', async () => {
+  const { owner, admin } = o.members.A
+  const other = o.members.B.owner
+  const renamed = await w.signIn(uniqueEmail('renamed'))
+  await w.t.admin`insert into memberships (org_id, user_id, role) values (${o.orgA.id}, ${renamed.userId}, 'editor'), (${o.orgB.id}, ${renamed.userId}, 'editor')`
+  const namesake = await w.signIn(uniqueEmail('namesake'))
+  await w.t.admin`insert into memberships (org_id, user_id, role) values (${o.orgB.id}, ${namesake.userId}, 'editor')`
+  await call(namesake, 'Nadia Before')
+  // they were called Nadia Before when they did something, and Nadia After since their last sign-in
+  const caused = await tell(owner, o.orgA.id, { actorName: 'Nadia Before' }, renamed)
+  await w.t.admin`update notifications set actor_name = 'Nadia Before' where id = ${caused}`
+  await call(renamed, 'Nadia After')
+  const before = await tell(admin, o.orgA.id, { toName: 'Nadia Before' })
+  const after = await tell(admin, o.orgA.id, { toName: 'Nadia After' })
+  const theirs = await tell(other, o.orgB.id, { toName: 'Nadia Before' })
+  const late = await tell(other, o.orgB.id, { toName: 'Nadia After' })
+
+  expect(await forgetNameInNotices(w.t.db, renamed.userId)).toBe(4)
+  expect(await payloadOf(caused)).toEqual({ actorName: null })
+  expect(await payloadOf(before)).toEqual({ toName: null })
+  expect(await payloadOf(after)).toEqual({ toName: null })
+  expect(await payloadOf(theirs)).toEqual({ toName: 'Nadia Before' })
+  expect(await payloadOf(late)).toEqual({ toName: null })
+})

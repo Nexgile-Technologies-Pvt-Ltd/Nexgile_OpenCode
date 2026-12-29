@@ -449,6 +449,17 @@ describe('the answers side by side', () => {
     expect(await found()).not.toContain('Dispatch Person')
     expect(await found()).toContain('Sales Person (Sales)')
     expect(await forgetAnswerer(w.t.db, people[0]!.userId)).toBe(0)
+
+    // Sales has another name since the answer; a notice they caused knows the one of that day
+    const rename = (who: Person, name: string) => w.t.admin`update users set display_name = ${name} where id = ${who.userId}`
+    await rename(people[1]!, 'Sally Since')
+    await w.t.admin`
+      insert into notifications (id, org_id, user_id, type, payload, actor_id, actor_name, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${P.owner.userId}, 'specs.work_item.assigned', '{}', ${people[1]!.userId}, 'Sales Person', now())`
+    expect(await forgetAnswerer(w.t.db, people[1]!.userId)).toBeGreaterThanOrEqual(1)
+    expect(JSON.stringify(await texts())).not.toContain('Sales Person')
+    expect(await found()).not.toContain('Sales Person')
+    await rename(people[1]!, 'Sales Person')
   })
 
   test('two people who answer at the same moment make one point', async () => {
@@ -552,6 +563,10 @@ describe('the answers side by side', () => {
     // the account of one of them is deleted: the source says so, and still what they answered
     const [{ user_id: answered }] = (await w.t.admin`
       select p.user_id::text from question_set_people p join question_sets s on s.id = p.set_id join users u on u.id = p.user_id where s.project_id = ${p.id} and u.display_name = 'Warehouse Person' limit 1`) as [{ user_id: string }]
+    // as long as somebody else of that name was asked the same for the same role, it stays
+    await w.t.admin`update users set display_name = 'Warehouse Person' where display_name = 'Accounting Person'`
+    expect(await forgetAnswerer(w.t.db, answered)).toBe(0)
+    await w.t.admin`update users set display_name = 'Accounting Person' where display_name = 'Warehouse Person' and id <> ${answered}`
     expect(await forgetAnswerer(w.t.db, answered)).toBeGreaterThanOrEqual(1)
     const quote = `Answers to "${days.text}", ${dayFrom(0)}: 14 days (Accounting Person (Accounting), Someone who has left (Accounting))`
     expect(await sources()).toEqual([{ anchor: '2', kind: 'statement', quote, active: true }])

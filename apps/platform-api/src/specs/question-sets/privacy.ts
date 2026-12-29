@@ -5,10 +5,11 @@
  *
  * When an account is deleted, the step `question_sets.person` writes "Someone who has left (Dispatch)" there. What they said stays. It looks only
  * at what was made of the questions that this person was asked, so nobody of the same name loses theirs; where two people of one name were asked
- * the same for the same role, the name stays as long as one of them is there.
+ * the same for the same role, the name stays as long as one of them is there. A name they had before goes as well, where it is known.
  */
 import type { Db } from '@nexgile/db'
 import { registerDeletionStep } from '../../privacy/deletion-job.ts'
+import { namesOf } from '../../privacy/person-name.ts'
 import { indexOpenPoint } from '../search/indexer.ts'
 import { withoutAnswerer } from './who.ts'
 
@@ -26,32 +27,35 @@ interface Asked {
 }
 
 async function askedOf(db: Db, userId: string): Promise<Asked[]> {
-  return db.system(
+  const names = (await namesOf(db, userId)).map((n) => n.trim())
+  const asked = await db.system(
     'privacy.deletion',
     (tx) => tx.named('specs.question_sets.asked_of')<Asked>`
       with mine as (
-        select distinct p.org_id, s.project_id, s.for_role, q.same_key,
-          array_remove(array[nullif(btrim(left(u.display_name, 200)), ''), p.email::text, u.primary_email::text], null) as names, nullif(btrim(left(u.display_name, 200)), '') as name
+        select distinct p.org_id, s.project_id, s.for_role, q.same_key, p.email::text as invited, u.primary_email::text as email
         from question_set_people p
         join users u on u.id = p.user_id
         join question_sets s on s.org_id = p.org_id and s.id = p.set_id
         join question_set_questions q on q.org_id = p.org_id and q.set_id = p.set_id
         where p.user_id = ${userId}
       )
-      select m.org_id as "orgId", m.project_id as "projectId", m.for_role as role, m.names,
+      select m.org_id as "orgId", m.project_id as "projectId", m.for_role as role,
+        array(select distinct n.name
+          from (select jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') as name union select m.invited union select m.email) n
+          where n.name is not null and not exists (
+            select 1 from question_set_people p
+            join users u on u.id = p.user_id
+            join question_sets s on s.org_id = p.org_id and s.id = p.set_id
+            join question_set_questions q on q.org_id = p.org_id and q.set_id = p.set_id
+            where p.org_id = m.org_id and s.project_id = m.project_id and q.same_key = m.same_key and p.user_id <> ${userId}
+              and s.for_role is not distinct from m.for_role and btrim(left(u.display_name, 200)) = n.name)) as names,
         array(select distinct q.body from question_set_questions q join question_sets s on s.org_id = q.org_id and s.id = q.set_id
           where q.org_id = m.org_id and s.project_id = m.project_id and q.same_key = m.same_key) as questions
       from mine m
-      where not exists (
-        select 1 from question_set_people p
-        join users u on u.id = p.user_id
-        join question_sets s on s.org_id = p.org_id and s.id = p.set_id
-        join question_set_questions q on q.org_id = p.org_id and q.set_id = p.set_id
-        where p.org_id = m.org_id and s.project_id = m.project_id and q.same_key = m.same_key and p.user_id <> ${userId}
-          and s.for_role is not distinct from m.for_role and btrim(left(u.display_name, 200)) = m.name)
       order by 1, 2`,
     { name: 'specs.question_sets.asked_of' },
   )
+  return asked.filter((a) => a.names.length > 0)
 }
 
 /** Takes `userId` out of what was made of the answers to the questions they were asked. Idempotent. Returns how many texts it changed. */

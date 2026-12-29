@@ -4,24 +4,51 @@
  * a point that says who answered what). A deletion step for such a text asks here in which organisations to look and for which name.
  */
 import type { Db } from '@nexgile/db'
+import { organisationsLeftBy } from '../audit/left.ts'
 
 export interface NamedIn {
   orgId: string
-  /** At most 200 characters, as every text of the app has it. */
+  /** Their name now, or one they had before; at most 200 characters, as every text of the app has it. */
   name: string
-  /** Somebody else in the organisation is called the same: only what is known to be about the deleted person may change. */
+  /** Somebody else in the organisation is called `name`: only what is known to be about the deleted person may change. */
   shared: boolean
 }
 
-/** The organisations that `userId` is in, or was in and left a trace in; none for a person without a name. To be asked before their memberships go. */
+/**
+ * What `userId` is called, and what they were called before: a sign-in may bring a new name and no history of names is kept, but the notices
+ * that somebody caused and what they left behind hold the name of that day beside their id. At most 200 characters each.
+ */
+export async function namesOf(db: Db, userId: string): Promise<readonly string[]> {
+  const rows = await db.system(
+    'privacy.deletion',
+    (tx) => tx.named('privacy.person_names')<{ name: string }>`
+      select n.name from (
+        select left(display_name, 200) as name from users where id = ${userId}
+        union select left(actor_name, 200) from notifications where actor_id = ${userId}
+        union select from_name from handover_things where from_user_id = ${userId}
+      ) n
+      where btrim(n.name) <> '' order by n.name`,
+    { name: 'privacy.person_names' },
+  )
+  return rows.map((r) => r.name)
+}
+
+/**
+ * The organisations that `userId` is in, or was in and left a trace in, once for each name they have or had; none for a person without a name.
+ * To be asked before their memberships go. Whoever left or was taken off an organisation long before they deleted their account has no
+ * membership there: the record of the organisation knows it (13 months, longer than a notice lives), and so does what they had looked after.
+ */
 export async function organisationsNaming(db: Db, userId: string): Promise<readonly NamedIn[]> {
+  const names = await namesOf(db, userId)
+  if (names.length === 0) return []
+  const left = await organisationsLeftBy(db, userId)
   return db.system(
     'privacy.deletion',
     (tx) => tx.named('privacy.person_named_in')<NamedIn>`
-      select o.org_id as "orgId", left(u.display_name, 200) as name,
+      select o.org_id as "orgId", w.name,
         exists (
           select 1 from users n
-          where n.id <> u.id and left(n.display_name, 200) = left(u.display_name, 200)
+          where n.id <> u.id and left(n.display_name, 200) = w.name
             and (exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = n.id)
               or exists (select 1 from org_guests g where g.org_id = o.org_id and g.user_id = n.id))
         ) as shared
@@ -33,9 +60,12 @@ export async function organisationsNaming(db: Db, userId: string): Promise<reado
         union select org_id from rule_checks where expert_user_id = u.id
         union select org_id from feature_rules where confirmed_by = u.id
         union select org_id from expert_interviews where expert_user_id = u.id
+        union select org_id from handover_things where from_user_id = u.id
+        union select o.id from organizations o where o.id::text in (select jsonb_array_elements_text((${{ v: left }}::jsonb) -> 'v'))
       ) o
-      where u.id = ${userId} and u.display_name <> ''
-      order by o.org_id`,
+      cross join jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') as w(name)
+      where u.id = ${userId}
+      order by o.org_id, w.name`,
     { name: 'privacy.person_named_in' },
   )
 }
