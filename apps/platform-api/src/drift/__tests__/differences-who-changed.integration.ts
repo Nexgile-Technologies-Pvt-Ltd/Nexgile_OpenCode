@@ -103,6 +103,17 @@ test('the numbers of a mainframe’s cards: nobody’s change, and the differenc
   expect(await all()).toEqual([changed, changed])
 })
 
+test('the numbers of a mainframe’s cards: words that were kept with them are looked for before a push that only numbered the lines', async () => {
+  const s = await scene()
+  const program = (first: number) => ['       PROGRAM-ID. OLDBASK.', '       PROCEDURE DIVISION.', '           IF WS-AGE-DAYS > 14', '              PERFORM DROP-BASKET', '           END-IF.', ''].map((l, i) => (l === '' ? l : l.padEnd(72) + String(first + i * 100).padStart(8, '0'))).join('\n')
+  const file = `${s.dir}/OLDBASK.cbl`
+  by('github', 'Ana Perez', 'Two weeks', on(1), { [file]: program(100) })
+  const ben = by('github', 'Ben Okafor', 'New numbers', on(2), { [file]: program(5000) })
+  await record(s, byAutomation(s, { commit: ben }), basket(s, { code: [code(s, { commit: ben, path: file, lineFrom: 3, code: program(5000).split('\n')[2]!, value: '14 days' })] }))
+  await follow()
+  expect(await whose(s)).toMatchObject({ by: 'Ana Perez', change: { words: 'Two weeks' } })
+})
+
 test('taken back to what it was: whoever took it back; and a merge is not the change, the commit of its branch is', async () => {
   const s = await scene()
   by('github', 'Ana Perez', 'Two weeks', on(1), { [s.file]: CODE(14) })
