@@ -590,3 +590,14 @@ exports[`a new step of the kind "computer" says what it is, and asks for everyth
   ],
 }
 `;
+
+exports[`a new thing in "tables" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": 
+"name,amount
+Write the first row here,0
+"
+,
+}
+`;
