@@ -190,6 +190,25 @@ describe('several programs, and one that is stopped', () => {
     }
   }, 30_000)
 
+  test('ask for nothing more while the database is away: only what was on its way is asked again', async () => {
+    releases.set('one', documents(8, 8))
+    let isAway = true
+    const store = Object.assign(Object.create(t.store) as typeof t.store, {
+      inArea: ((area, work, name) => (isAway && name === 'search.vectors' ? Promise.reject(new Error('the line is gone')) : t.store.inArea(area, work, name))) as typeof t.store.inArea,
+    })
+    // sixteen batches, and two of them at the same time
+    const one = model({ sideBySide: 2, atOnce: 4, before: () => Bun.sleep(5) })
+    const indexer = programOf(madeUpModels(one), { store })
+    expect(once(indexer)).rejects.toThrow('the line is gone')
+    await until(async () => (await counts()).parts === 64 && one.calls.length > 0, 'it reads')
+    await Bun.sleep(100)
+    expect(one.calls.length).toBeLessThanOrEqual(2)
+    isAway = false
+    await once(indexer)
+    expect(await counts()).toEqual({ shelves: 1, parts: 64, vectors: 64, work: 0 })
+    expect(read(one).length).toBeLessThanOrEqual(64 + 2 * 4)
+  })
+
   test('take over what a program that was killed has held, after its time', async () => {
     releases.set('one', documents(1, 4))
     let now = Date.now()
