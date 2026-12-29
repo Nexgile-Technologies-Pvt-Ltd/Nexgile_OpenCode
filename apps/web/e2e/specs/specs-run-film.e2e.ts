@@ -150,7 +150,10 @@ test('the keyboard alone, and all of it in words', async ({ page, browser, specs
     await page.keyboard.press('Tab')
   }
   expect(names).toEqual(['Full screen', 'Place in the video', 'also in the pull request', 'What is seen, in words', '0:14, watch it from here: Every item of both baskets is there', '0:38, watch it from here: The higher number wins', '0:55, watch it from here: A failed merge keeps this basket'])
+  // The keyboard was at the lines below: back at the slider the whole picture is in sight again
+  await expect(video(page)).not.toBeInViewport({ ratio: 0.95 })
   await line(page).focus()
+  await expect(video(page)).toBeInViewport({ ratio: 0.95 })
   await page.keyboard.press('Home')
   await expect(line(page)).toHaveAttribute('aria-valuetext', '0:00 of 1:12')
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')

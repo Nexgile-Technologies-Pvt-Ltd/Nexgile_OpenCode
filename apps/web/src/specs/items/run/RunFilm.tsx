@@ -158,7 +158,14 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
   const place = t('specs.cloudRun.film.placeOf', { time: clockTime(at), length: clockTime(end) })
   const Icon = isPlaying ? Pause : Play
   return (
-    <div ref={screen} className="run-film-screen" data-run-film-screen="" data-playing={isPlaying ? '' : undefined}>
+    <div
+      ref={screen}
+      className="run-film-screen"
+      // who comes to the line with the keyboard sees the picture that the arrows move, not only the line; WebKit draws none out of sight
+      onFocus={(e) => e.target.matches(':focus-visible') && screen.current?.scrollIntoView({ block: 'nearest' })}
+      data-run-film-screen=""
+      data-playing={isPlaying ? '' : undefined}
+    >
       <div className="run-film-stage">
         {/* No sound was recorded, and what is seen stands under it in words */}
         <video
