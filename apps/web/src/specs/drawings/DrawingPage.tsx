@@ -31,7 +31,7 @@ import { CommentsAreBeside, DrawingAbout, DrawingVersions } from './DrawingAbout
 import { DrawingComments } from './DrawingComments'
 import { DrawingStage, PrintDrawing, type DrawingStageHandle, type DrawingTrouble } from './DrawingStage'
 import { DeleteDrawingDialog, NewVersionDialog, RenameDrawingDialog } from './dialogs'
-import { drawingProblem, drawnOf, numberedComments, pinsOf, shownVersion, type DrawingView } from './model'
+import { drawingProblem, drawnOf, firstSizeOf, numberedComments, pinsOf, shownVersion, type DrawingView } from './model'
 import { DRAWING_SIZES, type DrawingSize } from './sizes'
 import { useDrawing, useDrawingHtml } from './use-drawing'
 import { useFullScreen } from './use-full-screen'
@@ -98,6 +98,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
   const isSlides = drawing.kind === 'slides'
   const slides = version.slides ?? 1
   const slide = Math.min(view.slide, slides)
+  const size = view.size ?? firstSizeOf(drawing, version)
   const page = useDrawingHtml(client, orgId, drawing.id, version.number)
   const agentOn = useDrawingAgent(orgId) && project !== null
   const { busy, problem, send } = useSendOf(drawingProblem, () => void reload(true))
@@ -293,7 +294,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
               ) : (
                 <div role="group" aria-label={t('specs.drawings.size.label')} className="drawing-sizes" data-specs-segments="compact">
                   {SIZES.map(({ id, icon: Icon, label }) => (
-                    <button key={id} type="button" aria-pressed={view.size === id} aria-label={t(label, { width: DRAWING_SIZES[id].width })} title={t(label, { width: DRAWING_SIZES[id].width })} className="drawing-size" onClick={() => onView({ ...view, size: id })} data-drawing-size={id}>
+                    <button key={id} type="button" aria-pressed={size === id} aria-label={t(label, { width: DRAWING_SIZES[id].width })} title={t(label, { width: DRAWING_SIZES[id].width })} className="drawing-size" onClick={() => onView({ ...view, size: id })} data-drawing-size={id}>
                       <Icon aria-hidden="true" className="size-4" />
                     </button>
                   ))}
@@ -316,7 +317,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
                 title={t('specs.drawings.frame', { title: drawing.title })}
                 kind={drawing.kind}
                 html={page.state.value}
-                size={view.size}
+                size={size}
                 wish={wish}
                 isFull={isFull}
                 onTrouble={(what) => {

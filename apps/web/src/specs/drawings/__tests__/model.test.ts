@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DRAWINGS_LIMITS, PlatformApiError, type DrawingComment, type DrawingVersion } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW } from '../model'
+import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, firstSizeOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW } from '../model'
 
 describe('the address', () => {
   test('says the version, the size, the criterion and the slide, and nothing of what is so anyway', () => {
@@ -24,6 +24,14 @@ const version = (number: number, marks: string[] = []) => ({ number, marks }) as
 test('the version of the address when it is there, else the newest', () => {
   const drawing = { versions: [version(3), version(2), version(1)] }
   expect([null, 2, 9].map((asked) => shownVersion(drawing, asked).number)).toEqual([3, 2, 3])
+})
+
+test('a design of a requirement opens as on a phone, and pictures that show no criterion have the room of a computer', () => {
+  expect(firstSizeOf({ requirement: '3' }, version(1, ['3.1']))).toBe('phone')
+  expect(firstSizeOf({ requirement: '3' }, version(1))).toBe('phone')
+  // a page of one's own about no requirement, with parts that name one
+  expect(firstSizeOf({ requirement: null }, version(1, ['3.1']))).toBe('phone')
+  expect(firstSizeOf({ requirement: null }, version(1))).toBe('computer')
 })
 
 test('what it draws: nothing, a document, or a requirement of it', () => {

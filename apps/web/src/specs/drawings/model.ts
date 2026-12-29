@@ -26,13 +26,14 @@ export const KIND_KEYS: Readonly<Record<DrawingKind, string>> = { clickable: 'sp
 export interface DrawingView {
   /** Null: the newest one that the person sees. */
   version: number | null
-  size: DrawingSize
+  /** Null: the one that suits it (`firstSizeOf`). */
+  size: DrawingSize | null
   /** The criterion whose parts are marked. */
   criterion: string | null
   slide: number
 }
 
-export const START_VIEW: DrawingView = { version: null, size: 'phone', criterion: null, slide: 1 }
+export const START_VIEW: DrawingView = { version: null, size: null, criterion: null, slide: 1 }
 const wholeOf = (value: string | null, max: number): number | null => (value !== null && /^\d{1,6}$/.test(value) && Number(value) >= 1 && Number(value) <= max ? Number(value) : null)
 
 export function drawingViewOf(search: string): DrawingView {
@@ -52,7 +53,7 @@ export function searchOfView(view: DrawingView, search = ''): string {
   const query = new URLSearchParams(search)
   const say = (name: string, value: string | null) => (value === null ? query.delete(name) : query.set(name, value))
   say('version', view.version === null ? null : String(view.version))
-  say('size', view.size === START_VIEW.size ? null : view.size)
+  say('size', view.size)
   say('criterion', view.criterion)
   say('slide', view.slide === 1 ? null : String(view.slide))
   const text = query.toString()
@@ -63,6 +64,12 @@ export function searchOfView(view: DrawingView, search = ''): string {
 
 /** The version that shows: the one of the address when it is there, else the newest. */
 export const shownVersion = (drawing: Pick<DrawingDetail, 'versions'>, asked: number | null): DrawingVersion => drawing.versions.find((v) => v.number === asked) ?? drawing.versions[0]!
+
+/**
+ * The size in which it opens. The screens of a requirement are tried on a phone first. A page that is of no requirement and whose parts carry
+ * no criterion shows something else, such as pictures that explain a system: it needs the room of a computer (#1955).
+ */
+export const firstSizeOf = (drawing: Pick<Drawing, 'requirement'>, version: Pick<DrawingVersion, 'marks'>): DrawingSize => (drawing.requirement === null && version.marks.length === 0 ? 'computer' : 'phone')
 
 /** What it draws: the requirement, or the whole document. */
 export function drawnOf({ document, requirement }: Pick<Drawing, 'document' | 'requirement'>): string | null {
