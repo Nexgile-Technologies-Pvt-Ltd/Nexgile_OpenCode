@@ -19,6 +19,7 @@ import { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from '
 import { FileText, Layers3, ListTodo, Palette } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { codeOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { settingsNow } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -89,9 +90,8 @@ export function canEditTemplates(scope: TemplateScope, org: Pick<CurrentOrg, 'ro
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: SpecsProblem }
 
 function problemOf(error: unknown, type: TemplateTypeName | null): SpecsProblem {
-  const found = specsProblem(error)
-  if (found.key === 'specs.project.errors.limitReached' && type) return { key: 'specs.project.templates.tooLong', values: { kb: Math.round(templateLimit(type) / 1024) } }
-  return found
+  if (codeOf(error) === 'limit_reached' && type) return { key: 'specs.project.templates.tooLong', values: { kb: Math.round(templateLimit(type) / 1024) } }
+  return specsProblem(error)
 }
 
 /** Text typed and not saved, per project, for as long as the page lives: another page of the app and back does not lose it. */

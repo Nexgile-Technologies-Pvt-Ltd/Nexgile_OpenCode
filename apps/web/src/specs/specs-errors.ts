@@ -8,6 +8,7 @@
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
+import { limitWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
 
 export interface SpecsProblem {
@@ -78,6 +79,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'limit_reached' && detailString(error, 'limit') === 'title_chars') {
     return { key: 'specs.project.newSpec.nameTooLong', values: { max: detailNumber(error, 'max') ?? 0 }, field: 'name' }
   }
+  const limit = limitWords(error)
+  if (limit) return limit
   // the file of a system design document is not in the list of product documents: say which kind has it
   if (code === 'name_taken' && detailString(error, 'by') === 'system_design') return { key: 'specs.productDocs.errors.nameOfDesign', field: 'name' }
   if (code && Object.hasOwn(SPECS_CODE_KEYS, code)) {
@@ -91,6 +94,9 @@ export function specsProblem(error: unknown): SpecsProblem {
       return { key: SPECS_CONFLICT_KEYS[reason]!, ...(reason === 'slug_taken' ? { field: 'name' as const } : {}), ...(suggestedSlug ? { suggestedSlug } : {}) }
     }
   }
+  // a reason that no page has words of its own for, whatever the code is that it came with
+  const refusal = refusalWords(error)
+  if (refusal) return { ...refusal, ...(status === 403 || code === 'forbidden' ? { notAllowed: true } : {}) }
   // DSI-6: personal data in a text the page sends
   const personalData = personalDataErrorKey(error)
   if (personalData) return { key: personalData }

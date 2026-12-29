@@ -6,6 +6,7 @@
 import { WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidPaths, reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { limitWords } from '../refusal-words'
 import { trackerOfKey } from '../trackers/words'
 
 export const WORK_ITEM_CODE_KEYS: Readonly<Record<string, string>> = {
@@ -93,7 +94,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
   if (isReworded(error)) return { key: 'specs.workItems.lines.reworded', isReworded: true }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
-    return limit && Object.hasOwn(LIMIT_WORDS, limit) ? LIMIT_WORDS[limit]! : { key: 'specs.workItems.errors.limitReached' }
+    return limit && Object.hasOwn(LIMIT_WORDS, limit) ? LIMIT_WORDS[limit]! : (limitWords(error) ?? { key: 'specs.workItems.errors.limitReached' })
   }
   if (code === 'validation_failed') {
     const field = invalidPaths(error).flatMap((path) => path.split('.')).find((part) => Object.hasOwn(FIELD_WORDS, part))

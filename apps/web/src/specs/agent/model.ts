@@ -7,8 +7,10 @@
  */
 import { numberFormat } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
+import { refusalWords } from '../refusal-words'
+import { specsProblem } from '../specs-errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
 /** The side panel tab of the job panel. */
@@ -275,6 +277,9 @@ export function agentProblem(error: unknown): AgentProblem {
   const status = statusOf(error)
   // SRC-15: the file is not for AI, by its confidentiality label
   if (code === 'invalid_target' && detailString(error, 'reason') === 'kept_by_label') return { key: 'specs.agent.errors.keptByLabel' }
+  // what is asked for has nothing to work on, or is at work: not "pick another document"
+  const refusal = refusalWords(error)
+  if (refusal) return refusal
   if (code && (CREATE_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CREATE_CODES)[number]].i18nKey }
   // DSI-6: personal data in a question or in a change the agent proposed
   const personalData = personalDataErrorKey(error)
@@ -300,12 +305,19 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'rate_limited' && detailString(error, 'reason') === 'person_day') return { key: 'specs.agent.errors.personDay', values: { count: detailNumber(error, 'limit') ?? 0 } }
   if (code === 'rate_limited' || status === 429) return { key: 'specs.agent.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   if (code === 'validation_failed') return { key: 'specs.agent.errors.invalidInput' }
+  // SGN-7: with a role on a part of the project: what is asked for is outside of it
+  if (reasonOf(error) === 'outside_area') return { key: 'specs.areas.errors.outside' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.errors.forbidden' }
   // GRN-6.1/6.2: a picked source was deleted meanwhile, or the person lost access to it: which one (the box names it)
   if ((code === 'not_found' || status === 404) && detailString(error, 'reason') === 'source_not_found') return { key: SOURCE_NOT_FOUND, values: { index: detailNumber(error, 'index') ?? -1 } }
   if (code === 'not_found' || status === 404) return { key: 'specs.agent.errors.gone' }
   if (code === 'network' || code === 'timeout') return { key: 'specs.agent.errors.offline', retryable: true }
   if (code === 'unavailable' || status === 503) return { key: 'specs.agent.errors.unavailable', retryable: true }
+  // refused for something that is not the agent's own, such as a repository that cannot be read: the words of every page of Specs
+  if (status !== undefined && status < 500) {
+    const { key, values, retryable } = specsProblem(error)
+    if (!key.startsWith('specs.project.errors.unexpected')) return { key, ...(values ? { values } : {}), ...(retryable ? { retryable } : {}) }
+  }
   return { key: 'specs.agent.errors.unexpected', retryable: true }
 }
 

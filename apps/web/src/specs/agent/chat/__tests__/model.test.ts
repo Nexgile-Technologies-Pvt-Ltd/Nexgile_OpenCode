@@ -58,7 +58,9 @@ describe('WI-2: a refused Apply changes names what changed under the plan', () =
     // without the item, or another conflict, the words of any refused apply, as before
     expect(applyProblem(err('version_conflict', 409))).toEqual(chatProblem(err('version_conflict', 409)))
     expect(applyProblem(err('conflict', 409, { reason: 'has_children' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
-    expect(applyProblem(err('conflict', 409, { reason: 'not_canceled' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('conflict', 409, { reason: 'a_new_reason' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    // a reason that has a sentence of its own says it
+    expect(applyProblem(err('conflict', 409, { reason: 'not_canceled' }))).toEqual({ key: 'specs.refusals.notCanceled' })
   })
 })
 

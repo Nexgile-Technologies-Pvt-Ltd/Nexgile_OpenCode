@@ -324,6 +324,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   measurements: 'specs',
   // SHL-5: the six numbers of a project and of an organisation, on their page, in the copied text and in the PDF.
   results: 'specs',
+  // QAL: why the server refused, where no page has words of its own, and which limit is reached (`refusal-words.ts`).
+  refusals: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
   lostPrograms: 'specs',
   cutover: 'specs',

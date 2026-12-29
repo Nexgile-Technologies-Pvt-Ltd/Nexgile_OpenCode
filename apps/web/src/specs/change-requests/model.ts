@@ -298,6 +298,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_draft: 'specs.changes.errors.notDraft',
   not_sent: 'specs.changes.errors.notSent',
   already_decided: 'specs.changes.errors.alreadyDecided',
+  already_given: 'specs.changes.errors.alreadyGiven',
   not_accepted: 'specs.changes.errors.notAccepted',
 }
 
