@@ -175,7 +175,7 @@ test('the address for a finance program, and a key that opens it and nothing els
   await expectAccessible(page)
   await settled(page)
   await main(page).getByRole('button', { name: 'Make the key' }).click()
-  const key = (await main(page).getByText(/^nxc_/).first().textContent())!
+  const key = (await main(page).getByText(/^nxc_[\w-]{20,}$/).first().textContent())!
   const get = (url: string) => fetch(url, { headers: { authorization: `Bearer ${key}` } })
   const answer = await get(address)
   expect(answer.status).toBe(200)

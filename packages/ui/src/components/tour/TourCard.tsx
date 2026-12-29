@@ -85,12 +85,15 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     let frame = 0
     const measure = (): void => {
       frame = 0
-      const box = card.current?.getBoundingClientRect()
-      if (!box) return
+      const own = card.current
+      if (!own) return
+      const box = own.getBoundingClientRect()
+      // read now: on a slow computer the card can be gone when the corner is chosen
+      const isRightToLeft = getComputedStyle(own).direction === 'rtl'
       const focused = document.activeElement
-      const controls = () => [...document.querySelectorAll(CONTROLS)].filter((one) => !card.current!.contains(one)).map((one) => one.getBoundingClientRect())
-      const boxes = [guide.at(), focused !== document.body && !card.current!.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
-      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft: getComputedStyle(card.current!).direction === 'rtl', controls }))
+      const controls = () => [...document.querySelectorAll(CONTROLS)].filter((one) => !own.contains(one)).map((one) => one.getBoundingClientRect())
+      const boxes = [guide.at(), focused !== document.body && !own.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
+      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft, controls }))
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))
     measure()

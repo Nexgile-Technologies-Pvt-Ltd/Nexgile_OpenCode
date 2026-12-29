@@ -39,6 +39,7 @@ for (const width of WIDTHS) {
 
     await main(page).getByRole('button', { name: 'What are the rules?' }).click()
     await expect(field(page)).toBeFocused()
+    await expect(field(page)).toHaveValue(/./)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/)
     const answer = messages(page).getByRole('listitem').filter({ hasText: 'Within 30 days.' }).first()
