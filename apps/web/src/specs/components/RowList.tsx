@@ -68,6 +68,15 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
   const stop: RowStop = active.stop === 'menu' && rows[at] && hasMenu(rows[at]) ? 'menu' : 'name'
   const wantsFocus = useRef(false)
   const wasInside = useRef(false)
+  // A dialog that closes gives the focus back while React changes the page, and React tells nobody of a focus that moves then
+  useEffect(() => {
+    const box = list.current
+    const cameIn = () => {
+      wasInside.current = true
+    }
+    box?.addEventListener('focusin', cameIn)
+    return () => box?.removeEventListener('focusin', cameIn)
+  }, [])
   const focusStop = useCallback(() => list.current?.querySelector<HTMLElement>('[data-row-stop][tabindex="0"]')?.focus(), [])
   useBeforePaint(() => {
     if (!wantsFocus.current) return
@@ -89,7 +98,6 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
   const onFocus = (event: FocusEvent<HTMLUListElement>) => {
     const index = rowAt(event.target)
     if (index < 0 || !event.currentTarget.contains(event.target)) return
-    wasInside.current = true
     const next = (event.target as HTMLElement).dataset.rowStop as RowStop | undefined
     if (index !== at || (next ?? stop) !== stop) setActive({ id: order[index]!, index, stop: next ?? 'name' })
     else if (active.id === null) setActive({ id: order[index]!, index, stop })

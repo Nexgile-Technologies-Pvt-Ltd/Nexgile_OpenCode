@@ -108,7 +108,12 @@ export function keepFocusIn(root: HTMLElement): () => void {
     if (last.isConnected && !changes.some(({ removedNodes }) => [...removedNodes].some((node) => node.contains(last) || (node instanceof Element && node.matches(LOADS))))) return
     last = null
     clearTimeout(timer)
-    timer = setTimeout(() => focusSoon(find, { preventScroll: true }), OWN_MS)
+    timer = setTimeout(() => {
+      // At once where it can be: on a page that is slow to draw, such as a long one in Safari, the next frame is half a second away
+      const target = find()
+      target?.focus({ preventScroll: true })
+      if (target === null || document.activeElement !== target) focusSoon(find, { preventScroll: true })
+    }, OWN_MS)
   })
   observer.observe(document.body, { childList: true, subtree: true })
   document.addEventListener('focusin', onFocus, true)

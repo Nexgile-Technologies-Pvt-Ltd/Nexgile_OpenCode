@@ -104,6 +104,12 @@ describe.skipIf(typeof browser === 'string')('what has the focus after what had 
     expect(await focusedAfter(`by('take-cem').focus(); by('people').prepend(by('cem'))`)).toBe('take-cem')
   }, 60_000)
 
+  test('on a page that is slow to draw it does not wait for the next frame', async () => {
+    const slow = `window.requestAnimationFrame = () => 0;`
+    expect(await focusedAfter(`${slow} by('take-ada').focus(); by('ada').remove()`)).toBe('take-ben')
+    expect(await focusedAfter(`${slow} by('run').focus(); by('form').remove()`)).toBe('tests-title')
+  }, 60_000)
+
   test('a dialog keeps its own, and afterwards the focus is where it was, or near it', async () => {
     const dialog = `by('take-ben').focus(); document.body.append(html('<dialog id="ask"><h2 id="ask-title">Take away?</h2><p id="step"><button id="yes">Yes</button></p></dialog>')); by('ask').showModal(); by('yes').focus();`
     expect(await focusedAfter(`${dialog} by('step').replaceWith(html('<p>Wait</p>'))`)).toBe('ask-title')

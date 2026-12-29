@@ -377,7 +377,9 @@ export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
 function focusOnceBack(button: HTMLElement): void {
   const isShown = (element: HTMLElement) => element.getClientRects().length > 0
   const stays = performance.now() + 500
-  focusSoon(() => (isShown(button) ? button : performance.now() > stays ? document.querySelector<HTMLElement>('[data-page-bar-menu]') : null))
+  // The bar has its new width only after the first frame, which itself may come later than that on a slow page
+  let looks = 0
+  focusSoon(() => (isShown(button) ? button : ++looks > 3 && performance.now() > stays ? document.querySelector<HTMLElement>('[data-page-bar-menu]') : null))
 }
 
 /**

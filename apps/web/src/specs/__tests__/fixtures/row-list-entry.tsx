@@ -1,10 +1,12 @@
-/** Browser fixture of ../row-list.browser.test.ts: a list whose server answers late, and refuses what it is told to. `#<number>` is how many rows. */
+/** Browser fixture of ../row-list.browser.test.ts: a list whose server answers late, and refuses what it is told to. `#<number>` is how
+ * many rows; with `?asks` a row can be deleted, after a question. */
 import { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import type { RowWords } from '../../components/ListRow'
 import { RowList } from '../../components/RowList'
 
@@ -34,6 +36,7 @@ function Page() {
   const [ids, setIds] = useState(() => Array.from({ length: count }, (_, n) => `r${n + 1}`))
   const [names, setNames] = useState<Record<string, string>>({})
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
+  const [asksFor, setAsksFor] = useState<string | null>(null)
   page.remove = (gone) => setIds((now) => now.filter((id) => id !== gone))
   const rowOf = useCallback((id: string): RowWords => ({
     id,
@@ -44,6 +47,7 @@ function Page() {
       { id: 'rename', label: 'Rename', run: () => answer(`rename ${id}`).then(() => setNames((now) => ({ ...now, [id]: `New name of ${id}` }))) },
       { id: 'refuse', label: 'Try it', run: () => answer(`refuse ${id}`, true) },
       { id: 'at-once', label: 'Count', run: () => void page.calls.push(`at once ${id}`) },
+      ...(location.search === '?asks' ? [{ id: 'delete', label: 'Delete', run: () => setAsksFor(id) }] : []),
     ],
   }), [names])
   return (
@@ -53,6 +57,24 @@ function Page() {
       <RowList items={ids} rowOf={rowOf} label="Things" chosen={chosen} onChosen={setChosen} />
       <button type="button" id="after">After</button>
       <output data-chosen={[...chosen].sort().join(' ')} />
+      {asksFor !== null && (
+        <SettingsDialog
+          title="Delete it?"
+          onClose={() => setAsksFor(null)}
+          onSubmit={async () => {
+            await answer(`delete ${asksFor}`)
+            setAsksFor(null)
+            // the list is read again
+            setTimeout(() => page.remove(asksFor), 150)
+          }}
+          actions={
+            <>
+              <button type="button" onClick={() => setAsksFor(null)}>Cancel</button>
+              <button type="submit">Delete</button>
+            </>
+          }
+        />
+      )}
     </main>
   )
 }
