@@ -18,7 +18,7 @@ import { type Db, type OrgTx, wholeText } from '@nexgile/db'
 import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
 import { cleanOwner } from '../sync-rules.ts'
-import type { SyncedSource } from './connector.ts'
+import { ConnectorError, type SyncedSource } from './connector.ts'
 import { treeOf, type AskedNodeStore, type ChosenNode, type NodeChoice, type NodeStore, type NodeToAsk, type SourceNode, type SourceNodeKind, type TreeNode } from './source-tree.ts'
 
 export * from './source-tree.ts'
@@ -221,47 +221,66 @@ export async function pageAddresses(tx: OrgTx, sourceId: string, titles: readonl
   return new Map(rows.map((r) => [r.title, r.url]))
 }
 
+/**
+ * How the nodes of a source are read and written, each time in a transaction of its own. One that writes holds the row of the
+ * source first, as everybody does who takes a source away or off its connection: each of them changes many nodes in an order
+ * of its own, and two at a time would wait for each other until the database ends one of them. Once a source has no connection,
+ * nothing is noted of it any more: what was listed of it is deleted then, and a job that was still reading would bring it back.
+ */
+function transactionsOf(db: Db, { orgId, sourceId }: SyncedSource) {
+  const read = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => db.withOrg(orgId, work, { name: `knowledge.nodes.${what}` })
+  const write = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> =>
+    read(what, async (tx) => {
+      const [source] = await tx.named('knowledge.nodes.hold')<{ connected: boolean }>`
+        select connection_id is not null as connected from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for no key update`
+      if (!source?.connected) throw new ConnectorError('unauthorized')
+      return work(tx)
+    })
+  return { read, write }
+}
+
 /** The nodes of a source as a `NodeStore`, each call in a transaction of its own. `system`: as in `chooseNodes`. */
-export function nodesInDatabase(db: Db, { orgId, sourceId }: SyncedSource, system: string | null): NodeStore {
-  const stored = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => db.withOrg(orgId, work, { name: `knowledge.nodes.${what}` })
+export function nodesInDatabase(db: Db, source: SyncedSource, system: string | null): NodeStore {
+  const { sourceId } = source
+  const { read, write } = transactionsOf(db, source)
   return {
-    store: (listing, nodes) => stored('store', (tx) => storeNodes(tx, sourceId, listing, nodes)),
-    label: (listing, ids) => stored('label', (tx) => labelNodes(tx, sourceId, listing, ids)),
+    store: (listing, nodes) => write('store', (tx) => storeNodes(tx, sourceId, listing, nodes)),
+    label: (listing, ids) => write('label', (tx) => labelNodes(tx, sourceId, listing, ids)),
     mark: (listing, marks, begins) =>
-      stored('mark', async (tx) => {
+      write('mark', async (tx) => {
         if (begins) await markNodes(tx, sourceId, listing, null)
         await markNodes(tx, sourceId, listing, marks)
       }),
-    known: (listing, ids) => stored('known', (tx) => knownNodes(tx, sourceId, listing, ids)),
-    choose: (listing, choice) => stored('choose', (tx) => chooseNodes(tx, sourceId, listing, choice, system)),
-    chosenPages: (after, limit) => stored('pages', (tx) => chosenPages(tx, sourceId, after, limit)),
-    chosenAmong: (ids) => stored('chosen', (tx) => chosenAmong(tx, sourceId, ids)),
+    known: (listing, ids) => read('known', (tx) => knownNodes(tx, sourceId, listing, ids)),
+    choose: (listing, choice) => write('choose', (tx) => chooseNodes(tx, sourceId, listing, choice, system)),
+    chosenPages: (after, limit) => read('pages', (tx) => chosenPages(tx, sourceId, after, limit)),
+    chosenAmong: (ids) => read('chosen', (tx) => chosenAmong(tx, sourceId, ids)),
     chosen: (listing, after, limit) =>
-      stored('out', async (tx) => {
+      (after === '' ? write : read)('out', async (tx) => {
         if (after === '') await dropOldAttachments(tx, sourceId, listing)
         return chosenNodes(tx, sourceId, after, limit)
       }),
-    one: (id) => stored('one', (tx) => nodeOf(tx, sourceId, id)),
+    one: (id) => read('one', (tx) => nodeOf(tx, sourceId, id)),
   }
 }
 
 /** The same with what a document system without a list of its pages needs beside. */
 export function askedNodesInDatabase(db: Db, source: SyncedSource): AskedNodeStore {
-  const { orgId, sourceId } = source
-  const stored = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => db.withOrg(orgId, work, { name: `knowledge.nodes.${what}` })
+  const { sourceId } = source
+  const { read, write } = transactionsOf(db, source)
   return {
     ...nodesInDatabase(db, source, null),
-    one: (id) => stored('one', (tx) => nodeOf(tx, sourceId, id)),
-    toAsk: (listing, limit) => stored('to_ask', (tx) => nodesToAsk(tx, sourceId, listing, limit)),
-    lastKnown: (ids) => stored('last_known', (tx) => lastKnown(tx, sourceId, ids)),
-    below: (listing, parentId) => stored('below', (tx) => nodesBelow(tx, sourceId, listing, parentId)),
+    one: (id) => read('one', (tx) => nodeOf(tx, sourceId, id)),
+    toAsk: (listing, limit) => read('to_ask', (tx) => nodesToAsk(tx, sourceId, listing, limit)),
+    lastKnown: (ids) => read('last_known', (tx) => lastKnown(tx, sourceId, ids)),
+    below: (listing, parentId) => read('below', (tx) => nodesBelow(tx, sourceId, listing, parentId)),
     drop: (id, withBelow = false) =>
-      stored('drop', async (tx) => {
+      write('drop', async (tx) => {
         if (withBelow) await dropNodes(tx, sourceId, { below: id })
         await dropNodes(tx, sourceId, { id })
       }),
     table: (listing, table, files, { rows, except }) =>
-      stored('rows', async (tx) => {
+      write('rows', async (tx) => {
         if (rows) await keepBelow(tx, sourceId, listing, table, except)
         else await dropNodes(tx, sourceId, { below: table })
         await storeNodes(tx, sourceId, listing, files)
