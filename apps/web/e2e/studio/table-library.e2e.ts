@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
 import type { StudioDecisionTable, StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -552,9 +552,7 @@ test('slow answers, answers that fail and a sign-in that ends: the page says so,
   await openTable(page, org, from, 'delay-points')
   await page.locator('[data-library-put]').click()
   await page.locator('[data-put-note]').fill('Written before the sign-in ended.')
-  await page.context().clearCookies()
-  // a page that asks something by itself in this moment goes to the sign-in before the press
-  await Promise.all([page.waitForURL(/sign-in/), page.locator('[data-put-table]').click({ timeout: 10_000 }).catch(() => undefined)])
+  await signInEnds(page, page.locator('[data-put-table]'))
   await signInAs(page, org.owner.email, tablesPath(org, from, { rule: 'delay-points' }), { fresh: true })
   await checked(page)
   await page.locator('[data-library-put]').click()

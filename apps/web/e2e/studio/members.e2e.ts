@@ -22,7 +22,7 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import type { StudioAccessEntry, StudioLockNew, StudioProjectAccess, StudioProjectRight } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
@@ -488,9 +488,7 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
     await theirs.goto(access)
     await theirs.locator('[data-group-new]').click()
     await theirs.locator('[data-group-name]').fill('Quality')
-    await theirs.context().clearCookies()
-    await theirs.getByRole('dialog').locator('button[type="submit"]').click()
-    await expect(theirs).toHaveURL(/\/sign-in/)
+    await signInEnds(theirs, theirs.getByRole('dialog').locator('button[type="submit"]'))
     await signInAs(theirs, ADMIN, access, { fresh: true })
     await theirs.goto(access)
     await theirs.locator('[data-group-new]').click()
@@ -1005,9 +1003,7 @@ test('locking with slow answers, errors and a lost line: it is said, it happens 
     await theirs.locator('[data-ask-send]').click()
     await expect(dialog(theirs, 'studio-ask-to-unlock').locator('[data-lock-refused]')).toBeVisible()
     await theirs.unroute(anywhere)
-    await theirs.context().clearCookies()
-    await theirs.locator('[data-ask-send]').click()
-    await expect(theirs).toHaveURL(/\/sign-in/)
+    await signInEnds(theirs, theirs.locator('[data-ask-send]'))
     await signInAs(theirs, EDITOR, projectPath(org, project), { fresh: true })
     await theirs.goto(projectPath(org, project))
     await banner(theirs).locator('[data-lock-ask]').click()

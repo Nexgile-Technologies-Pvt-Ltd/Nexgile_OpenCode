@@ -20,7 +20,7 @@ import type { APIRequestContext, Page, Route } from '@playwright/test'
 import { STUDIO_TRIAL_PARTS, type StudioRelease, type StudioTrial, type StudioTrialLook, type StudioTrialOffer, type StudioTrialPlan, type StudioTrialRelease, type TrialForOperators } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { deleteOrg, expect, signInAs, signInNew, test, type TestOrg } from '../support/fixtures.ts'
+import { deleteOrg, expect, signInAs, signInEnds, signInNew, test, type TestOrg } from '../support/fixtures.ts'
 import { recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -333,9 +333,7 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
     await expect(reason).toHaveValue('')
     await reason.fill('Its data was not made up.')
     // the session ends while it is written: the words are there again after the next sign-in
-    await context.clearCookies()
-    await stop.getByRole('button', { name: en('studio.trial.operators.stop.do') }).click()
-    await theirs.waitForURL(/sign-in/)
+    await signInEnds(theirs, stop.getByRole('button', { name: en('studio.trial.operators.stop.do') }))
     await signInAs(theirs, OPERATOR, trialPath(own), { fresh: true })
     await theirs.locator('[data-trial-find]').fill(org.name)
     await row.locator('[data-operator-act="stop"]').click()

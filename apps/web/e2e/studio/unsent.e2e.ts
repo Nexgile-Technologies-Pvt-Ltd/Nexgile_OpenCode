@@ -12,7 +12,7 @@
 import type { Page } from '@playwright/test'
 import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -238,9 +238,7 @@ test('the session ends by itself: the same person goes on, and nobody else is sh
       await open?.()
       await box.fill(`Words ${number} of Olivia`)
     }
-    await context.clearCookies()
-    await page.locator('[data-assistant-send]').click()
-    await page.waitForURL(/sign-in/)
+    await signInEnds(page, page.locator('[data-assistant-send]'))
 
     await signInAs(page, 'admin@acme.test', projectPath(org, project), { fresh: true })
     for (const { path, open, box } of places) {

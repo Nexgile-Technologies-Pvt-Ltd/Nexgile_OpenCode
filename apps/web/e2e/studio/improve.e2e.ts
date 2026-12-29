@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { AGENT_FILE, answers, FELL, fourGroups, ImproveRuntime, improvePath, isShown, lookedAt, missingState, part, row, said, SAY, startChange, startLook, stateOf, triedChange, way, wrongGroup } from './support/improve.ts'
@@ -445,9 +445,7 @@ test('Back and Forward, two tabs that begin the same, an address that is not the
   await isShown(theirs)
   await press(theirs, 'say-no').click()
   await press(theirs, 'why-not').fill('The ticket says it already.')
-  await theirs.context().clearCookies()
-  await press(theirs, 'save-no').click()
-  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInEnds(theirs, press(theirs, 'save-no'))
   await signInAs(theirs, org.owner.email, improvePath(org, project), { fresh: true })
   await isShown(theirs)
   await press(theirs, 'say-no').click()

@@ -15,7 +15,7 @@
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
 import type { StudioProject, StudioUnitDetail, StudioUnitList, StudioUnitRight, StudioUnitRuleSet } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -587,9 +587,7 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
     await openUnit(theirs, org)
     await theirs.locator('[data-unit-new]').click()
     await theirs.locator('[data-unit-name]').fill('Quality')
-    await theirs.context().clearCookies()
-    await theirs.locator('[data-unit-make]').click()
-    await expect(theirs).toHaveURL(/\/sign-in/)
+    await signInEnds(theirs, theirs.locator('[data-unit-make]'))
     await signInAs(theirs, ADMIN, unitsPath(org), { fresh: true })
     await theirs.goto(unitsPath(org))
     await theirs.locator('[data-unit-new]').click()

@@ -187,6 +187,15 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   return me
 }
 
+/**
+ * The sign-in ends while somebody works, and they meet it with their next press on `button`. A page that asks the service something by itself in
+ * the same moment is at the sign-in before the press: the button is gone then, and what the person sees is the same.
+ */
+export async function signInEnds(page: Page, button: Locator): Promise<void> {
+  await page.context().clearCookies()
+  await Promise.all([page.waitForURL(/\/sign-in/), button.click({ timeout: 10_000 }).catch(() => undefined)])
+}
+
 const onProvider = (url: URL): boolean => url.origin === new URL(stack.oidc).origin
 
 /** Waits for the provider's page (the web app or a test sent the tab there) and for it to load. */

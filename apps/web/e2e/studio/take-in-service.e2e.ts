@@ -20,7 +20,7 @@ import type { StudioMapDrafts, StudioProject } from '@nexgile/platform-client'
 import { YARDLY_SERVICES, yardlyWsdl } from '../../../../infra/dev/fake-business/yardly.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { REPO_ROOT, STAGING_DIR } from '../support/people.ts'
 import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -701,9 +701,7 @@ test.describe('when something fails, and with others', () => {
       await giveFile(page, asFile('ledgerly.json', ledgerlyFile()))
       await choose(page, ...THREE)
       await expect(draftButton(page, 10)).toBeVisible()
-      await context.clearCookies()
-      await draftButton(page).click()
-      await page.waitForURL(/sign-in/)
+      await signInEnds(page, draftButton(page))
       await signInAs(page, org.owner.email, servicePath(org, project), { fresh: true })
       await expectService(page)
       await expect(page.locator('[data-service-taken]')).toHaveCount(0)

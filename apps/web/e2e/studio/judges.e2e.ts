@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -370,9 +370,7 @@ test('Back and Forward, two tabs, two presses at once, and a sign-in that ends w
   const fields = part(theirs, 'new')
   await fields.getByLabel('Title').fill('Says what comes next')
   await fields.getByLabel('Question to the judge').fill('Does the letter say what happens next?')
-  await theirs.context().clearCookies()
-  await theirs.locator('[data-make-judge]').click()
-  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInEnds(theirs, theirs.locator('[data-make-judge]'))
   await signInAs(theirs, org.owner.email, form, { fresh: true })
   await theirs.goto(form)
   await expect(fields.getByLabel('Title')).toHaveValue('Says what comes next')

@@ -50,7 +50,7 @@ import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
 
 export { expect }
-export { signInAs, signInNew, signedInRequestContext, signInPath, waitForSignedIn } from './people.ts'
+export { signInAs, signInEnds, signInNew, signedInRequestContext, signInPath, waitForSignedIn } from './people.ts'
 
 export interface TestOrg {
   id: string
