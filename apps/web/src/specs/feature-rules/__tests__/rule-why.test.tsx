@@ -172,7 +172,7 @@ describe('what the document names for the rule', () => {
     const html = answer({ why: why({ state: 'none', askedAt: null, jobId: null, answer: null, canAsk: true, named }) })
     expect(textOf(html).replace(/\s+/g, ' ')).toContain('The document says where it comes from: From now on a reminder goes out after 21 days. Weekly, 28 December.md , named on 2026-12-28 The board wants it so. named on 2026-12-27')
     expect(html).toContain('data-why-named=""')
-    expect(html).toContain('aria-label="Ask the history of the code of REQ-PAY-001 An invoice is due after 37 days."')
+    expect(html).toContain('aria-label="Ask the history of its code: REQ-PAY-001 An invoice is due after 37 days."')
     expect(html).toContain('data-why-said="">The answer is there.</p>')
     expect(html).not.toContain('data-why-not-asked')
     // whoever may not ask reads them too

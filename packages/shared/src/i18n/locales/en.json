@@ -31419,7 +31419,7 @@
   "specs.rules.why.from.pullRequest": "Pull request {{name}}",
   "specs.rules.why.from.ticket": "Ticket {{name}}",
   "specs.rules.why.history": "Ask the history of its code",
-  "specs.rules.why.historyLabel": "Ask the history of the code of {{rule}}",
+  "specs.rules.why.historyLabel": "Ask the history of its code: {{rule}}",
   "specs.rules.why.keep": "Keep as source",
   "specs.rules.why.keepLabel": "Keep as source of {{rule}}",
   "specs.rules.why.kept": "This reason is a source of the rule.",
