@@ -62,7 +62,7 @@ test('from a slow run over its red step to a fast one beside it, where the retri
   await expect(main(page).getByRole('heading', { level: 1, name: 'letter-106 beside letter-104' })).toBeVisible()
   await expect(main(page).getByText('Same workflow, two releases.')).toBeVisible()
   const table = main(page).getByRole('region', { name: 'What is different' })
-  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss more/)
+  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss longer in letter-106/)
   await expect(line(table, 'Cost')).toHaveText(/USD\s0\.041\s*USD\s0\.029\s*1 more call of the models/)
   await expect(line(table, 'Way')).toContainText('A person is asked only in letter-106')
   await expect(line(table, 'Start: invoiceId')).toHaveText(/inv-1012\s*inv-1001/)
