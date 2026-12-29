@@ -2969,7 +2969,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         project(str('project'))
         const status = str('status')
         const listed = fixture.themes.filter((t) => status === undefined || t.status === status)
-        return { project: projectOut(), themes: listed.map((t) => themeListed(t)) }
+        const from = Number(str('cursor') ?? 0)
+        const page = listed.slice(from, from + SPECS_MCP_LIMITS.themes)
+        const isMore = page.length > 0 && from + page.length < listed.length
+        return { project: projectOut(), themes: page.map((t) => themeListed(t)), total: listed.length, nextCursor: isMore ? String(from + page.length) : null }
       }
       case 'get_feedback_item': {
         project(str('project'))
