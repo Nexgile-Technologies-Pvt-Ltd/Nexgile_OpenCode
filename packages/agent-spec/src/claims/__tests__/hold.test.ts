@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { randomFrom } from '../../testing/index.ts'
-import { claimsOf, factsIn, isEnough, markOf, passagesOf, percentOf, ReadIndex, type ReadSource } from '../index.ts'
+import { claimsOf, factsIn, heldByProgram, isEnough, markOf, passagesOf, percentOf, ReadIndex, type ReadSource } from '../index.ts'
 
 const RULES: ReadSource = {
   title: 'Refund rules',
@@ -212,6 +212,10 @@ describe('a value in a field of its own', () => {
   test('is held by the passage that has it just so', () => {
     expect([quoting('Ada Example-Muster'), quoting('ada example-muster, EXAMPLE STREET 1'), quoting('INV-4711'), quoting('Bank of Kiel'), quoting('24103 Kiel')]).toEqual([[1], null, [2], [3], [1]])
   })
+  test('of many places that have it, the first one is named', () => {
+    const sources = ['one', 'two', 'three'].map((title) => ({ title, parts: [{ place: '', text: 'Order INV-4711.' }] }))
+    expect(heldByProgram([{ field: 'order', text: 'INV-4711' }], sources).claims).toMatchObject([{ is: 'held', by: [1] }])
+  })
   test('another name, or a part of a word, is in no source', () => {
     expect([quoting('Ada Exemple'), quoting('Example Street 11'), quoting('INV-471'), quoting('Kiel 24103')]).toEqual([[], [], [], []])
   })
@@ -224,10 +228,13 @@ describe('sentences that claim nothing', () => {
   test.each([
     'Dear Ms Weber,', 'Hello', 'Hi Petra!', 'Sehr geehrte Damen und Herren,', 'Guten Tag Frau Dr. Weber,', 'Bonjour Madame Weber,', 'Kind regards', 'Mit freundlichen Grüßen', 'Cordialement', 'Thank you for your letter.', 'Thank you for your letter of 4 May.', 'Vielen Dank für Ihre Geduld.',
     'Do you have questions?', 'If you have any further questions, please do not hesitate to contact us.', 'Just call us.', 'Bei Rückfragen melden Sie sich gerne bei uns.', 'We are happy to help.', '**Kind regards**', 'Have a nice day!',
+    `Kind regards${' Example'.repeat(17)} Testexample`,
   ])('%s', (sentence) => expect(claimsOf(sentence).map(({ isCourtesy }) => isCourtesy)).toEqual([true]))
 
   test.each([
     'Thank you for waiting, the money is there tomorrow.', 'Dear customer, your parcel was lost.', 'Hello your money comes tomorrow.', 'Thank you for your letter and we pay you everything back.', 'We are happy to pay you.', 'Call us at 5 pm.', 'Do you have questions about the refund of 500 euros?', 'We are sorry that your parcel was lost.', 'Your team lost it.', 'Danke, dass Sie bezahlt haben.', 'Regards the refund: it is paid.',
+    // no greeting is longer than 160 characters
+    `Kind regards${' Example'.repeat(17)} Testexamples`,
   ])('and these claim something: %s', (sentence) => expect(claimsOf(sentence).map(({ isCourtesy }) => isCourtesy)).toEqual([false]))
 })
 
@@ -243,6 +250,8 @@ describe('how many are enough', () => {
   test('the percent never says that the limit is reached when it is not', () => {
     expect(percentOf({ claims: 3, held: 2 })).toBe(67)
     expect(percentOf({ claims: 0, held: 0 })).toBe(100)
+    // rounded, and cut off only where the rounded number would be the limit that is not reached
+    expect([percentOf({ claims: 3, held: 2 }, '0.5'), percentOf({ claims: 3, held: 2 }, '0.67'), percentOf({ claims: 3, held: 2 }, '0.8')]).toEqual([67, 66, 67])
     for (let claims = 1; claims <= 300; claims++)
       for (let held = 0; held <= claims; held++) if (!isEnough({ claims, held }, '0.8') && percentOf({ claims, held }, '0.8') >= 80) expect({ claims, held }).toBeNull()
   })

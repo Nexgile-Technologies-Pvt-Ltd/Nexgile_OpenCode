@@ -60,7 +60,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
           break
         case 'memory.used': {
           const agent = agentAt(event.step)
-          const texts = event.does === 'recall' && Array.isArray(event.output.texts) ? event.output.texts.map(String).filter((text) => !own.has(text.trim())) : []
+          const texts = Array.isArray(event.output.texts) ? event.output.texts.map(String).filter((text) => !own.has(text.trim())) : []
           if (agent && texts.length > 0) remembered.push({ agent: agent.agent, texts })
           break
         }

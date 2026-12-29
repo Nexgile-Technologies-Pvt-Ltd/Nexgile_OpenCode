@@ -47,6 +47,10 @@ describe('the result', () => {
     // 2 of 3 are 66.7 %, and that is under 67
     expect(await ask(says({ 'We pay': null }), { judge: judge({ goodFrom: 67 }), answer: `${good} ${bad}` })).toMatchObject({ result: 66 })
   })
+  test('a long sentence stands in the reason with its beginning', async () => {
+    const [start, long] = ['The order of the customer was delivered', `The order of the customer was delivered ${'and then again '.repeat(20)}to the wrong door.`]
+    expect(await ask(says({ [start]: null }), { answer: long })).toMatchObject({ reason: `0 of 1 sentence rests on a source. No source says "${long.slice(0, 159)}…": no passage speaks about it.` })
+  })
   test('a long reason is short enough for a list', async () => {
     const rated = await ask(says(Object.fromEntries(Array.from({ length: 40 }, (_, n) => [`Case ${'x'.repeat(n + 1)} `, null]))), { answer: Array.from({ length: 40 }, (_, n) => `Case ${'x'.repeat(n + 1)} is about ${'a long story '.repeat(20)}and nothing else.`).join(' ') })
     expect(rated).toMatchObject({ result: 0, asked: 2 })
@@ -66,6 +70,17 @@ describe('what is a source', () => {
     expect(await heldBy('Order 4711 is late.', {})).toBe(0)
     // the known answer is for the judge that compares with it
     expect(await heldBy('Order 4711 is late.', { known: 'Order 4711 is late.' })).toBe(0)
+  })
+  test('a text that names the documents in it is as many sources, each with its name', async () => {
+    const titles = async (text: string) => {
+      const model = says()
+      await ask(model, { answer: 'It is so.', input: null, told: null, read: [{ source: 'what "clerk" got', text }] })
+      return [...textIn(model.requests[0]!).matchAll(/^<data-[0-9a-f]{16} source="([^"]*)">\n\[/gmu)].map(([, title]) => title)
+    }
+    expect(await titles('It is paid back.')).toEqual(['what &#34;clerk&#34; got'])
+    expect(await titles('=== Refund rules, page 3 ===\nIt is paid back.')).toEqual(['Refund rules, page 3'])
+    // what stands before the first name belongs to the one who read it
+    expect(await titles('It is paid back.\n=== Prices ===\nIt costs EUR 5.00.')).toEqual(['what &#34;clerk&#34; got', 'Prices'])
   })
   test('the marks around the data and the lines that name a source are none, and a text twice is read once', async () => {
     const model = says()
@@ -182,4 +197,12 @@ test('what it is going to cost is worked out from its own questions, before a mo
   expect(sentences).toBeGreaterThan(one / 2)
   expect(sentences).toBeLessThan(one * 3)
   expect(two).toBeCloseTo(2 * sentences, 6)
+  // of a long answer there are several questions, and each of them reads the sources once more
+  const asked = async (version: number, count: number) => {
+    const known = Array.from({ length: count }, () => 'It is so.').join(' ')
+    const [cost] = await judgingCost({ ...pkg, judges: { sources: { id: 'sources', title: 'Sources', ready: 'rests-on-sources', version } } } as never, [{ ...test, id, expect: { judges: [{ judge: 'sources', known }] } } as never], async () => ({ prices: { input: '3', output: '0', cacheRead: '0', cacheWrite: '0', above: [], from: 'settings' }, thinks: false }))
+    return cost!.each!
+  }
+  expect((await asked(2, 72)) / (await asked(2, 24))).toBeWithin(2.5, 4)
+  expect((await asked(1, 72)) / (await asked(1, 24))).toBeLessThan(1.5)
 })

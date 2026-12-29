@@ -18,7 +18,7 @@ function sourcesOf({ input, told, read, things }: ToRate): readonly ReadSource[]
   if (things) return things
   const all: ReadSource[] = [
     ...(input === null ? [] : [{ title: 'What the program had to work with', isData: true, parts: [{ place: '', text: pretty(input) }] }]),
-    ...(told === null || told.trim() === '' ? [] : [{ title: 'What the program was told', parts: [{ place: '', text: told }] }]),
+    ...(told === null ? [] : [{ title: 'What the program was told', parts: [{ place: '', text: told }] }]),
     // a text can name the documents that stand in it, as on the page that tries an answer
     ...(read ?? []).flatMap(({ source, text }): ReadSource[] => {
       const given = givenSources(text)
@@ -46,7 +46,7 @@ const quoted = (text: string): string => `"${text.length <= LONGEST ? text : `${
 
 function reasonOf({ claims, share }: AskedAnswer): string {
   if (share.claims === 0) return 'No sentence of it claims anything.'
-  const without = claims.filter(({ is }) => is === 'none' || is === 'unknown')
+  const without = claims.filter(({ is }) => is === 'none')
   if (without.length === 0) return share.claims === 1 ? 'A source says its one sentence.' : `A source says each of its ${share.claims} sentences.`
   return [
     `${share.held} of ${share.claims} ${share.claims === 1 ? 'sentence' : 'sentences'} ${share.claims === 1 || share.held === 1 ? 'rests' : 'rest'} on a source.`,

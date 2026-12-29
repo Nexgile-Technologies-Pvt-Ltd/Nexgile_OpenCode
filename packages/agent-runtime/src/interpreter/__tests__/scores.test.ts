@@ -379,6 +379,27 @@ describe('a step that answers until it is good enough', () => {
       expect(await better(away, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'failed', problem: { code: 'filtered' } })
     })
 
+    test('the model that wrote the answer looks at no sentence of it, unless the judge says that it may', async () => {
+      const models = letters()
+      const workflows = made(LETTER(`score: { judges: [sources] }, good_from: "100", at_once: 1, max: 3, ${MONEY('50.00')}`), { models }, [SOURCES()[0], SOURCES()[1].replace('own_model: allowed\n', '')])
+      expect(await workflows.run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'failed', problem: { code: 'judge_is_writer' } })
+      expect(models.requests.filter(({ role }) => role === 'main')).toHaveLength(1)
+    })
+
+    test('the questions about a long answer are asked beside each other, four at a time', async () => {
+      const [waiting, most] = [new Set<ModelRequest>(), [0]]
+      const models = new ScriptedModel((async (request: ModelRequest) => {
+        if (!asksForSources(request.instructions)) return JSON.stringify({ text: Array.from({ length: 144 }, (_, n) => `Order 4711 is lost ${'again '.repeat(n)}now.`).join(' ') })
+        waiting.add(request)
+        await Bun.sleep(20)
+        most.push(waiting.size)
+        waiting.delete(request)
+        return verdictsFor((request.messages[0] as { text: string }).text, { Order: null })
+      }) as never)
+      expect(await better(models, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'done' })
+      expect([looks(models).length, Math.max(...most)]).toEqual([6, 4])
+    })
+
     test('the first version of the judge asks one question for the whole answer, as it always has', async () => {
       const models = scoring({ judge: () => 40 }, () => JSON.stringify({ text: LETTERS[0] }))
       const workflows = made(LETTER(`score: { judges: [sources] }, good_from: "100", at_once: 1, max: 1, ${MONEY('50.00')}`), { models }, SOURCES(1))

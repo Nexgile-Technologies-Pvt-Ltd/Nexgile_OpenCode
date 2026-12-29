@@ -46,6 +46,15 @@ test('a sign of bold text does not stay alone', () => {
   expect(withoutSentences('**The parcel is lost. We send it again.**', [{ field: '', ...first! }])).toBe('We send it again.')
 })
 
+test('a sign stands an even number of times in what is left, however often it stood there', () => {
+  const text = '**It is lost. It is paid.** **We are sorry.**'
+  for (const out of claimsOf(text)) expect((withoutSentences(text, [{ field: '', ...out }]) as string).split('**').length % 2).toBe(1)
+})
+
+test('what is left of a line stays as far from the border as it was', () => {
+  expect(withoutSentences('- Lost\n\n   It is paid. It is sent.', [{ field: '', start: 11, end: 22 }])).toBe('- Lost\n\n   It is sent.')
+})
+
 test('nothing is left when each sentence goes', () => {
   expect(withoutSentences('Only this one.', [{ field: '', start: 0, end: 14 }])).toBe('')
   expect(withoutSentences({ letter: 'Only this one.' }, [{ field: 'letter', start: 0, end: 14 }])).toEqual({ letter: '' })
@@ -87,6 +96,8 @@ test('only texts have sentences: no choice, no day, no amount, and no word that 
   expect(textsIn(output).map(({ field }) => field)).toEqual(['letter', 'kind', 'number', 'day', 'amount', 'points.1.why'])
   expect(textsIn('We send it again.')).toEqual([{ field: '', text: 'We send it again.' }])
   expect(textsIn(null)).toEqual([])
+  // a name alone is what a field holds, and nothing that somebody claims
+  expect(textsIn({ town: 'Kiel', order: '4711', gap: ' ' })).toEqual([{ field: 'order', text: '4711' }])
 })
 
 test('whichever sentences go, the others are still there, in their order', () => {
