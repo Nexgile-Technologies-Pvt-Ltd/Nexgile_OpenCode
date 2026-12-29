@@ -15,7 +15,8 @@ get another name or group, or are deleted. A name is there once in a project, in
 
 **The names can be names of customers.** They are shown only to people with a role of their own on the project (and to owners and admins of
 the organisation). Somebody who reads the project because it is open to the whole organisation sees "Place 1", "Place 2" and
-the states. An export has no names unless the person asks for them, and only somebody who may see them can. No name is in the
+the states. An export of this page has no names unless the person asks for them, and only somebody who may see them can. [The export of the
+organisation's data](../cloud/organisation-settings.md#data), which its owners and admins make, has them. No name is in the
 address of a page, in the activity, in the audit log or in a log line.
 
 ## The states

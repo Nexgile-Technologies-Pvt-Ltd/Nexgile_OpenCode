@@ -18,6 +18,7 @@ import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/ob
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
+import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
@@ -403,6 +404,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...KNOWLEDGE_TABLE_FILES,
   // QAL-4 (#2107): tests, bugs, test data, and the runs and ticks of work items
   ...TEST_TABLE_FILES,
+  // QAL-4 (#2107): demands, questions, goals, terms, programmes and the other plans of Specs
+  ...PLAN_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
@@ -638,6 +641,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     design_standard_exceptions: ['id', 'org_id', 'project_id', 'reason', 'requested_by', 'requested_at', 'note', 'decided_by', 'decided_at'],
     uncovered_code: ['id', 'org_id', 'project_id', 'left_out_reason', 'left_out_by', 'left_out_at'],
     release_fixes: ['id', 'org_id', 'project_id', 'close_reason', 'closed_by', 'closed_at'],
+    // question-answers.json (SCP-6, specs/question-sets/export.ts): what the person answered to questions, each with the question and its set
+    question_asks: ['id', 'org_id', 'set_id', 'state', 'chosen', 'other', 'number', 'words', 'note', 'passed_to', 'passed_to_user', 'answered_at', 'created_at'],
+    question_set_questions: ['body', 'options', 'unit'],
+    question_sets: ['project_id', 'title'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },
@@ -695,6 +702,16 @@ async function noteShutProjects(ctx: ExportPartContext): Promise<void> {
   if (row!.n > 0) ctx.note('tables', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
 }
 
+/** SCP-2: how many lists of demands are not in the export, because the person who asked is none of those they are for. */
+async function noteLimitedLists(ctx: ExportPartContext): Promise<void> {
+  const [row] = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_limited_lists')<{ n: number }>`select cardinality(hidden_demand_lists()) as n`,
+    { name: 'privacy.export_limited_lists', ...asWhoAsked(ctx) },
+  )
+  if (row!.n > 0) ctx.note('tables', `lists of demands not included: ${row!.n}, which are for named people. Who manages the project can add themselves to a list on its page, and then ask for the export again`)
+}
+
 /** The `tables/<table>.jsonl` files of an organisation export; counts `tables.<table>` rows for each. */
 export async function tablesPart(ctx: ExportPartContext): Promise<void> {
   for (const [table, file] of Object.entries(TABLE_FILES)) {
@@ -702,4 +719,5 @@ export async function tablesPart(ctx: ExportPartContext): Promise<void> {
     ctx.count(`tables.${table}`, await writeTableFile(ctx, table, file))
   }
   await noteShutProjects(ctx)
+  await noteLimitedLists(ctx)
 }

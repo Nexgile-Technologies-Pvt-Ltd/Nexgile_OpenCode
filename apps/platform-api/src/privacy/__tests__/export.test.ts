@@ -395,11 +395,11 @@ describe('the data inventory and what an export carries', () => {
     }
   })
 
-  test('only what a checksum, a signature or a test of Studio is about is written without a search for secrets', () => {
+  test('only what a checksum, a signature or a test of Studio is about, and one day, is written without a search for secrets', () => {
     const exact = Object.entries(TABLE_FILES).flatMap(([table, file]) => (file.exact ?? []).map((column) => ({ name: `${table}.${column}`, isWritten: file.columns.includes(column) })))
     // whoever adds one says in the file of the tables why nobody can put a secret there that the reader of the export does not see anyway
     expect(exact.map(({ name }) => name).sort()).toEqual([
-      'studio_case_tests.test', 'studio_decision_table_versions.rule', 'studio_files.content', 'studio_given_versions.files', 'studio_judge_versions.file', 'studio_map_entries.content', 'studio_releases.statement', 'studio_store_versions.files', 'studio_test_cases.input', 'studio_test_cases.right_answer', 'studio_test_cases.said', 'studio_test_cases.start',
+      'publish_targets.credential_expires_at', 'studio_case_tests.test', 'studio_decision_table_versions.rule', 'studio_files.content', 'studio_given_versions.files', 'studio_judge_versions.file', 'studio_map_entries.content', 'studio_releases.statement', 'studio_store_versions.files', 'studio_test_cases.input', 'studio_test_cases.right_answer', 'studio_test_cases.said', 'studio_test_cases.start',
       'studio_test_reports.report', 'studio_test_sets.reading', 'studio_text_files.content', 'studio_text_versions.file',
     ])
     expect(exact.filter(({ isWritten }) => !isWritten)).toEqual([])

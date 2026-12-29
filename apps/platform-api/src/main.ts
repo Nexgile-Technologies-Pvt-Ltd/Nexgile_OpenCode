@@ -208,6 +208,7 @@ import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
+import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
@@ -1221,6 +1222,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKnowledgeWordsExportPart()
     registerRunChangesExportPart()
     registerTestsExportPart()
+    // SCP-6: what the person answered to questions
+    registerQuestionAnswersExportPart()
     registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)

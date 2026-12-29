@@ -178,6 +178,9 @@ An API token of a person reads what that person reads; a service token reads no 
 
 ## Export
 
+An Owner or Admin of the organisation has the lists and all answers in [the export of its data](../cloud/organisation-settings.md#data)
+too, a list for named people only when they are one of them.
+
 **Export** on an open list, for everybody who reads the project, at most 10 times a minute:
 
 - **A table (CSV)** with every demand of the list: number, demand, kind, state, answer, reason, requirements, owner, day,

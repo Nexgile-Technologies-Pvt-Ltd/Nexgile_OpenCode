@@ -195,6 +195,8 @@ organisation, notification settings, notifications and the apps they allowed to 
 app's name), the feedback they sent from their account, a token or an MCP client (`feedback.json`), what they wrote while they
 tested (`test-comments.json`, `test-results.json`, `test-bugs.json`) and their reasons for exceptions, urgent fixes and what was left
 out (`work-reasons.json`), and what they
+app's name), the feedback they sent from their account, a token or an MCP client (`feedback.json`), what they answered to questions
+that somebody asked them, also from outside (`question-answers.json`), and what they
 keep for themselves in projects (`private-area.json`, [Only you](../specs/private-area.md#exports)); its
 `manifest.json` says what is not in it yet (comments, saved views, attachments and agent chats, as the issues that
 add them land). The rows marked

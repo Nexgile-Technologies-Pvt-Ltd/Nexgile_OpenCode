@@ -108,6 +108,9 @@ Answering needs no role on the project. A copy of a project has none of its ques
 said for this project. They go when it is deleted for good. Somebody who deletes their account leaves their
 answers, without their name.
 
+An Owner or Admin of the organisation has the questions and all answers in [the export of its data](../cloud/organisation-settings.md#data).
+Whoever was asked, also from outside, has their own answers in the export of their account.
+
 ## For developers
 
 | Part | Where |

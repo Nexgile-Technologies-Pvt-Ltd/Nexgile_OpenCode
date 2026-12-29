@@ -92,13 +92,18 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 - in `tables/` as well, the work of testing: the test cases with their runs, results, comments, bugs and test data,
   the test sets of AI features, the runs that agents made for work items, the lines that people ticked, your standards
   with their exceptions, and fixes that went live before their document;
+- also in `tables/`, what a project plans with: [demands](../specs/demands.md) with their answers and proofs,
+  [questions](../specs/question-sets.md) and what each person answered, [scope](../specs/scope.md) and
+  [goals](../specs/goals.md), folders, templates and [terms](../specs/terms.md), missing topics and quality targets,
+  variants, places and product merges, requests between projects, [programmes](../specs/programmes.md), deputies and handovers, and where specs
+  are published (never the credential);
 - in `specs/<project key>/`, the feedback and the automations.
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in nobody's.
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
-holds for the files that a [list of demands](../specs/demands.md) keeps to named people, when you are not one of them. The
-manifest says how many files were left out.
+holds for a [list of demands](../specs/demands.md) that is for named people, with its files and answers, when you are not
+one of them. The manifest says how many files and lists were left out.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
