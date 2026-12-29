@@ -267,7 +267,7 @@ describe('without "studio.onPages"', () => {
     const program = await start()
     await post(program, olga, '/keys', { name: '2027', publicKey: signer.trust.public_key, ...WHY })
     await post(program, adam, '/keys/requests/1/agree', WHY)
-    const installed = await call(program, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '2.0.0' }))
+    const installed = await call(program, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '3.0.0' }))
     expect(installed.status).toBe(201)
     await program.stop()
 
@@ -279,7 +279,7 @@ describe('without "studio.onPages"', () => {
     }
     expect((await call(off, olga!, 'GET', '/api/v1/me')).body.areas[0].sees.studio).toBeUndefined()
     expect((await call(off, operator!, 'GET', `/api/v1/areas/finance/releases/${installed.body.release.id}`)).body).toMatchObject({ state: 'revoked', stateReason: 'The key "2027" was trusted on a page, and the settings do not allow that any more ("studio.onPages").', canBeOpened: true })
-    expect(await call(off, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '2.1.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'unknown_key' } } })
+    expect(await call(off, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '3.1.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'unknown_key' } } })
     await off.stop()
     const on = await start()
     expect((await call(on, operator!, 'GET', `/api/v1/areas/finance/releases/${installed.body.release.id}`)).body.state).toBe('installed')
