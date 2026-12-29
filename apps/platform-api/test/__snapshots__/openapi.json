@@ -102256,11 +102256,18 @@
                                     "enum": [
                                       "ledgerly",
                                       "servicenow",
+                                      "box",
+                                      "docusign",
                                       "dynamics",
                                       "freshdesk",
                                       "hubspot",
                                       "intercom",
                                       "salesforce",
+                                      "sap-s4hana",
+                                      "shopify",
+                                      "stripe",
+                                      "successfactors",
+                                      "workday",
                                       "zendesk",
                                       "knowledge"
                                     ]
@@ -102627,11 +102634,18 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "box",
+                                              "docusign",
                                               "dynamics",
                                               "freshdesk",
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
+                                              "sap-s4hana",
+                                              "shopify",
+                                              "stripe",
+                                              "successfactors",
+                                              "workday",
                                               "zendesk",
                                               "knowledge"
                                             ]
@@ -143345,11 +143359,18 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "box",
+                                              "docusign",
                                               "dynamics",
                                               "freshdesk",
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
+                                              "sap-s4hana",
+                                              "shopify",
+                                              "stripe",
+                                              "successfactors",
+                                              "workday",
                                               "zendesk",
                                               "knowledge"
                                             ]
