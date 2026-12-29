@@ -223,6 +223,12 @@ describe('what somebody wrote into an entry and did not save', () => {
   })
   test('an empty last day is no end', () => {
     expect(withNewValues(rule, [at(['valid', 'until'], '')]).content.valid).toEqual({ from: '2027-01-01', until: null })
+    // an entry that came from a service says nothing about its days: a first day alone means that it has no end
+    const { valid: _none, ...fresh } = rule
+    expect(withNewValues(fresh, [at(['valid', 'from'], '2027-01-01')]).content.valid).toEqual({ from: '2027-01-01', until: null })
+    expect(withNewValues(fresh, [at(['valid', 'from'], '2027-01-01'), at(['valid', 'until'], '2027-12-31')]).content.valid).toEqual({ from: '2027-01-01', until: '2027-12-31' })
+    expect(withNewValues(fresh, [at(['title'], 'Bounds')]).content).not.toHaveProperty('valid')
+    expect(withNewValues({ ...rule, valid: { from: '2027-01-01' } }, []).content.valid).toEqual({ from: '2027-01-01' })
   })
   test('finds its place in the entry as somebody else left it, and never gets into another row', () => {
     const most = at(['rows', 1, 'most'], '950')

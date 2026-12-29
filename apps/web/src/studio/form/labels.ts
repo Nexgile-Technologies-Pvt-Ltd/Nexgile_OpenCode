@@ -95,11 +95,14 @@ export function isOfferedWay(ids: readonly string[], id: string, path: StepPath,
   return needs === undefined || parts[needs] === true
 }
 /** The kinds of a connection that came with a new part, by the switch that a form asks for them, and their own fields. */
-const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases' | 'hasFiles'; fields: readonly string[] }>> = {
+type NewKindNeeds = 'hasConnections' | 'hasBases' | 'hasFiles' | 'hasQuestions'
+const NEW_KINDS: Readonly<Record<string, { needs: NewKindNeeds; fields: readonly string[] }>> = {
   app: { needs: 'hasConnections', fields: ['app'] },
   knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
   web: { needs: 'hasConnections', fields: ['sites'] },
   sftp: { needs: 'hasFiles', fields: [] },
+  // the tables of a project that came as files (DAT-6)
+  tables: { needs: 'hasQuestions', fields: [] },
 }
 /** What came with the knowledge bases (KBS-4) beside their kind of connection: which documents are searched, and what is known about one. */
 export function isOfBases(part: PartName, path: StepPath, call: unknown): boolean {
@@ -113,7 +116,7 @@ export const isOfAlways = (part: PartName, path: StepPath): boolean => part === 
 /** What came with files: how a call sends one (FIL-5), and for how long the files of a case are kept (FIL-7). */
 export const isOfFiles = (part: PartName, path: StepPath): boolean => ((part === 'reads' || part === 'actions') && path.join('.') === 'call.as') || (part === 'manifest' && path.join('.') === 'keep_files')
 /** What has to be switched on before a form offers this kind of a connection. */
-export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | 'hasFiles' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
+export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): NewKindNeeds | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
 /** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */
 export const fieldOfKind = (kind: unknown): readonly string[] => NEW_KINDS[String(kind)]?.fields.slice(0, 1) ?? []
 /** Whether a field of a connection belongs only to another kind than its own. */

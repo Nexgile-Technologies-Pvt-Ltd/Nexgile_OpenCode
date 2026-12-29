@@ -230,6 +230,59 @@ test('a person connects an account of their own, and nobody without the role can
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
 })
 
+test('a release that does more than the settings of its connection allow: its page says so before a run fails, and so does the page of the connection', async ({ page, context, bench }) => {
+  await bench.tell('tasksRelease', { area: 'dyery', connection: 'few' })
+  await asAdministrator(bench, context, 'dyery')
+  const { releases } = await (await page.request.get(`${bench.address}/api/v1/areas/dyery/releases`)).json()
+  await page.goto(`${bench.address}/areas/dyery/releases/${releases.find((one: { package: string }) => one.package === 'tasks').id}`)
+  const left = main(page).getByRole('listitem').filter({ hasText: '“few”' })
+  await expect(left).toHaveCount(1)
+  await expect(left).toContainText('“few”: its settings do not allow this: ')
+  for (const title of ['Read a task', 'Finish a task', 'Open a finished task again', 'Delete a task', 'A task was finished']) await expect(left).toContainText(title)
+  await expect(left).not.toContainText('Make a task')
+  await looksRight(page)
+  await german(page)
+  await expect(main(page).getByRole('listitem').filter({ hasText: '„few“' })).toContainText('Ihre Einstellungen erlauben das nicht: Eine Aufgabe lesen')
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+
+  await left.getByRole('link', { name: 'Open the connection' }).click()
+  await expect(page).toHaveURL(/\/areas\/dyery\/connections\/all\/few$/)
+  const used = main(page).getByRole('region', { name: /Follow up late orders/ })
+  const lines = used.getByRole('listitem')
+  const failing = 'the settings of this connection do not allow it, so it fails'
+  await expect(lines.filter({ hasText: /^Tick a task off/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^Take a task away/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^After a task is finished/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^Add a task/ })).not.toContainText(failing)
+  await looksRight(page)
+})
+
+test('the account stands first until somebody has connected one, and below the settings after that', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'grindery')
+  const heads = () => main(page).getByRole('heading', { level: 2 }).allTextContents()
+  const isBefore = async (first: string, then: string) => { const all = await heads(); return all.includes(first) && all.indexOf(first) < all.indexOf(then) }
+  await open(page, bench, 'grindery', '/all/to-dos')
+  await expect.poll(() => isBefore('Account', 'How it signs in')).toBe(true)
+  await looksRight(page)
+  await main(page).getByRole('link', { name: 'Connect an account' }).click()
+  await agree(page, 'Olivia Owner')
+  await expect(page).toHaveURL(/\/areas\/grindery\/connections\//)
+  await open(page, bench, 'grindery', '/all/to-dos')
+  await expect(main(page)).toContainText('Adam Admin')
+  await expect.poll(() => isBefore('How it signs in', 'Account')).toBe(true)
+  // whoever takes it back stays where they are
+  await main(page).getByRole('button', { name: /Take .*back/ }).click()
+  await main(page).getByRole('button', { name: 'Yes, take it back' }).click()
+  await expect(main(page).getByRole('region', { name: 'Account' }).getByRole('link', { name: /^Connect/ })).toBeVisible()
+  expect(await isBefore('How it signs in', 'Account')).toBe(true)
+  // everybody comes for their own, and a key belongs to nobody
+  await open(page, bench, 'grindery', '/all/of-each')
+  await expect.poll(() => isBefore('Account', 'How it signs in')).toBe(true)
+  await open(page, bench, 'grindery', '/all/with-key')
+  await expect.poll(heads).toContain('How it signs in')
+  expect(await heads()).not.toContain('Account')
+})
+
 test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await asAdministrator(bench, context, 'hatchery')

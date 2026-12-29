@@ -15,7 +15,6 @@ export const FIELDS = ['content', 'models', 'connections', 'monthUsd', 'approver
 const APPS: ReadonlyMap<string, AppSummary> = new Map(SUMMARIES.map((app) => [app.id, app]))
 /** By name. A system that the catalogue does not have any more is called by its id. */
 export const appName = (id: string): string => APPS.get(id)?.name ?? id
-export const APPS_BY_NAME: readonly AppSummary[] = [...SUMMARIES].sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1))
 
 /** So many names stand on the page. */
 const NAMES = 4

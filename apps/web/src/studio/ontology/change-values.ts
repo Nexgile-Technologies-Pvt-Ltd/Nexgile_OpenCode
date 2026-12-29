@@ -104,6 +104,9 @@ export function withNewValues(whole: Content, values: readonly NewValue[]): { co
     if (read) content = withValue(content, path, read.value)
     else wrong.push(path)
   }
+  // the form says that an empty last day means no end, so an entry that gets its first day here gets that too
+  const days = content.valid as { from?: unknown; until?: unknown } | null | undefined
+  if (values.length > 0 && isGroup(days) && isText(days.from) && days.from !== '' && days.until === undefined) content = withValue(content, ['valid', 'until'], null)
   return { content, wrong }
 }
 

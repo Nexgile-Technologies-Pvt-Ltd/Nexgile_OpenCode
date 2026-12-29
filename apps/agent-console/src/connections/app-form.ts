@@ -63,6 +63,9 @@ export function worksForMore(before: Draft, now: Draft): boolean {
   return namesIn(now).some((one) => !were.includes(one))
 }
 
+/** It leads to a made-up copy, and nobody has said so where tests are allowed. The Runtime saves no such one. */
+export const isUnmarkedCopy = ({ values, test }: Draft): boolean => !test && (values.made_up ?? '').trim() !== ''
+
 /** What the area allows. Null: everything that the catalogue has. */
 export interface Rules {
   actions: ReadonlySet<string> | null

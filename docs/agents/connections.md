@@ -79,7 +79,7 @@ Most systems let a key, a token or a client end after a year, and say so on the 
 A new key often needs a while: somebody has to let it in at the system, or a cache there has to end. So a new secret can come with a day until which the one before goes on, at most 90 days away (`oldUntil`).
 
 - **Each call takes the new one first.** When the system refuses it, the same call goes out once more with the one before, and that one goes first for the next five minutes. A write happens once: a system that refuses the sign-in has not done it.
-- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`).
+- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`). This entry ends with a good test, with another secret, and when an administrator ends the one before.
 - When the day comes, nobody uses the one before any more, and within an hour it is deleted. An administrator can end it sooner. A third secret takes the place of the second one, and the first is gone.
 - Without `oldUntil` the one before is forgotten at once. This is right after a leak.
 - **Not for the password of an account.** An account has one password, and too many wrong ones lock it. So `basic`, `soap_header`, and the passwords of PostgreSQL and SQL Server have none beside them. MySQL and Oracle can [hold two passwords](https://dev.mysql.com/doc/refman/8.4/en/password-management.html) of one account, and there it works. The secrets of a worker have none either: its functions get one value.
@@ -88,7 +88,7 @@ It works in the same way for a key, a token, a client of OAuth (also the one wit
 
 ## The test
 
-With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
+With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. The test asks with the settings and the secret that are saved: while somebody has changed the form and not saved it, the page says so. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
 
 | Question | How it is asked |
 | --- | --- |

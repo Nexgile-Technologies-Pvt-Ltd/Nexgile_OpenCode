@@ -7298,6 +7298,9 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "isAllowed": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -7306,7 +7309,8 @@
                                 "part",
                                 "calls",
                                 "asks",
-                                "undoes"
+                                "undoes",
+                                "isAllowed"
                               ],
                               "additionalProperties": false
                             }
@@ -7330,6 +7334,9 @@
                                 },
                                 "version": {
                                   "type": "string"
+                                },
+                                "isAllowed": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -7337,7 +7344,8 @@
                                 "title",
                                 "workflow",
                                 "start",
-                                "version"
+                                "version",
+                                "isAllowed"
                               ],
                               "additionalProperties": false
                             }
@@ -32873,6 +32881,41 @@
                           },
                           "page": {
                             "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -33357,6 +33400,41 @@
                             }
                           },
                           "page": {
+                            "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
                             "type": "string"
                           }
                         },
@@ -33961,6 +34039,41 @@
                             }
                           },
                           "page": {
+                            "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
                             "type": "string"
                           }
                         },
@@ -35333,6 +35446,41 @@
                             }
                           },
                           "page": {
+                            "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
                             "type": "string"
                           }
                         },
@@ -46586,6 +46734,41 @@
                           },
                           "page": {
                             "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -47070,6 +47253,41 @@
                             }
                           },
                           "page": {
+                            "type": "string"
+                          },
+                          "notAllowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "de": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "de"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "madeFor": {
                             "type": "string"
                           }
                         },

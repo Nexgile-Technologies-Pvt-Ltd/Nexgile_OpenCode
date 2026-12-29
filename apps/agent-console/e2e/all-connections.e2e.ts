@@ -268,9 +268,15 @@ for (const [title, kind] of Object.entries(KINDS)) {
     await secret(page, its.part).fill('wrong')
     await expect(field(page, 'The one of before goes on')).toHaveCount(its.hasTwo ? 1 : 0)
     if (its.hasTwo) await field(page, 'The one of before goes on').selectOption('For 7 days')
+    // the test asks with what is saved, and the dialog says what becomes of the one of before
+    await expect(card(page, 'Test')).toContainText('You have changed this connection. The test asks with what is saved.')
+    await button(page, 'Keep the new secret').click()
+    await expect(dialog(page)).toContainText(its.hasTwo ? 'The one before goes on for 7 days, and is deleted then.' : 'The one before is deleted, and nobody can read it back.')
+    await dialog(page).getByRole('button', { name: 'Go back' }).click()
     await confirm(page, 'Keep the new secret', null, 'Keep it')
     await expect(button(page, 'Replace the secret')).toBeVisible()
     await expect(card(page, 'Who changed what')).toContainText('Adam Admin gave a secret.')
+    await expect(card(page, 'Test')).not.toContainText('The test asks with what is saved.')
     if (refused) {
       await testNow(page)
       await expect(card(page, 'Test').getByRole('alert')).toContainText(`The test of “${name}” found something wrong.`)
@@ -974,7 +980,14 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await form.getByLabel(new RegExp(`^${key}`)).first().fill(work.keys[app]!)
     await form.getByText('More, which few need').click()
     await field(page, 'Address of a made-up copy').fill(work.url)
-    await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+    // nobody takes a copy for the real system
+    const isForTests = form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' })
+    await button(page, 'Connect it').click()
+    await expect(isForTests).toBeFocused()
+    await expect(form.getByText('It leads to a made-up copy, so tick this. Then nobody takes it for the real system.')).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    await isForTests.check()
+    await expect(form.getByText('It leads to a made-up copy, so tick this.')).toHaveCount(0)
     await expectAccessible(page)
     for (const width of [390, 320, 1280]) {
       await page.setViewportSize({ width, height: 900 })

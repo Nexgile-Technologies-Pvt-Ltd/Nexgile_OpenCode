@@ -7,10 +7,10 @@ import { secretsOfFunctions, siteSecretName, sitesWithSignIn } from '@nexgile/ag
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
-import { clean } from './area-secrets.ts'
+import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
 import { isMemoryServiceKey } from './memory-keys.ts'
 import { connectionOfModelKey } from './model-keys.ts'
 import { openSecret, sealSecret } from './stored.ts'
@@ -77,6 +77,9 @@ export function usableAsSecret(text: string): { value: string; wasCut: boolean }
     return { problem: 'is empty' }
   }
 }
+
+/** What the operators read while a system refuses the new secret and still takes the one before. */
+export const newRefused = (row: string) => ({ code: NEW_REFUSED_TROUBLE, about: { secret: row } })
 
 /** So long the one before goes on at the most: longer than that, nobody remembers to take it away in the system. */
 export const MOST_OLD_DAYS = 90
@@ -217,6 +220,8 @@ export class KeptSecrets {
       const connection = await getConnection(tx, name)
       const row = connection && secretRows(connection).find((one) => one.part === part)?.row
       if (!row || (await deleteOldSecrets(tx, { name: row })).length === 0) return false
+      // no call signs in with that one any more
+      await deleteTrouble(tx, newRefused(row))
       await addAreaEvent(tx, clock, { type: 'connection.old_secret_ended', v: 1, actor, details: { connection: name, ...(part !== null && { part }) } })
       return true
     }, 'secrets.end_old')
@@ -258,6 +263,7 @@ export class KeptSecrets {
       const version = await putSecret(tx, { name: row, source: 'stored', ...sealSecret(keys, ['secret', areaId, row], value), by: actor.id, at: clock.now(), endsAt, oldUntil })
       await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { ...about, version } })
       signsInAnew ||= part !== EVENT_SECRET
+      await deleteTrouble(tx, newRefused(row))
     }
     // what was found out with the one before says nothing about this one. With the secret of its events nobody signs in, so that is as true as before
     if (signsInAnew) await forgetConnectionLook(tx, name)
@@ -276,6 +282,7 @@ export class KeptSecrets {
         if (!(await deleteStoredSecret(tx, one.row))) continue
         isRemoved = true
         wasForSignIn ||= one.part !== EVENT_SECRET
+        await deleteTrouble(tx, newRefused(one.row))
         await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor, details: { connection: name, ...(one.part !== null && { part: one.part }) } })
       }
       if (wasForSignIn) await forgetConnectionLook(tx, name)

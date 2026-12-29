@@ -280,6 +280,34 @@ test('the operators hear once that the system does not take the new one, and by 
   expect(troubles[0]!.message).toMatch(/2027/)
 })
 
+test('that news ends with another secret, with the end of the one before and with the secret itself, and an old call does not bring it back', async () => {
+  const kept = overlapping()
+  const said = async () => (await inFinance((tx) => listTroubles(tx))).map(({ code }) => code)
+  /** A call has read both, and the system refuses the new one. */
+  const refuse = async (from = secrets()) => { const { old } = await from.toTry('finance', 'ledger'); return async () => { old!.used(); await Bun.sleep(50); return said() } }
+  const isWrong = ['secret.new_refused']
+  const giveWrong = async (value: string) => kept.put('finance', 'ledger', value, OLIVIA, { oldUntil: inDays(7) })
+  const from = secrets()
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  await giveWrong('wrong')
+  expect(await (await refuse(from))()).toEqual(isWrong)
+  // the same request once more gives no other one, so it is as true as before
+  await giveWrong('wrong')
+  expect(await said()).toEqual(isWrong)
+  const late = await refuse()
+  await kept.put('finance', 'ledger', 'right', OLIVIA)
+  expect(await said()).toEqual([])
+  expect(await late()).toEqual([])
+
+  // the next one that is wrong is news at once, also within the minutes in which nobody hears the same thing twice
+  await giveWrong('wrong too')
+  expect(await (await refuse(from))()).toEqual(isWrong)
+  expect([await kept.endOld('finance', 'ledger', OLIVIA), await said()]).toEqual([true, []])
+  await giveWrong('wrong as well')
+  expect(await (await refuse(from))()).toEqual(isWrong)
+  expect([await kept.remove('finance', 'ledger', OLIVIA), await said()]).toEqual([true, []])
+})
+
 test('one whose old key is gone from the settings: the new one works, and the old one is as good as ended', async () => {
   await new KeptSecrets({ store: t.store, clock, keys: readRuntimeKeys([OLD]), mayGoOn: () => true }).put('finance', 'ledger', 'first', OLIVIA)
   await new KeptSecrets({ store: t.store, clock, keys: KEYS, mayGoOn: () => true }).put('finance', 'ledger', 'second', OLIVIA, { oldUntil: inDays(7) })

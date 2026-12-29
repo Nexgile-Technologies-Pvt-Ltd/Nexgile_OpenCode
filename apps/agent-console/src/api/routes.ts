@@ -938,6 +938,7 @@ export interface ApiRoutes {
           } | null
           asks: "never" | "sometimes" | "always"
           undoes: string | null
+          isAllowed: boolean
         }>
         starts: Array<{
           id: string
@@ -945,6 +946,7 @@ export interface ApiRoutes {
           workflow: string
           start: string
           version: string
+          isAllowed: boolean
         }>
       }>
       runs: Array<{
@@ -4026,6 +4028,14 @@ export interface ApiRoutes {
           }
         }>
         page: string
+        notAllowed?: Array<{
+          id: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        madeFor?: string
       }>
       missingAsks: {
         isOff: boolean
@@ -4118,6 +4128,14 @@ export interface ApiRoutes {
           }
         }>
         page: string
+        notAllowed?: Array<{
+          id: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        madeFor?: string
       }>
       missingAsks: {
         isOff: boolean
@@ -4317,6 +4335,14 @@ export interface ApiRoutes {
           }
         }>
         page: string
+        notAllowed?: Array<{
+          id: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        madeFor?: string
       }>
       missingBases?: Array<{
         base: string
@@ -5760,6 +5786,14 @@ export interface ApiRoutes {
           }
         }>
         page: string
+        notAllowed?: Array<{
+          id: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        madeFor?: string
       }>
       missingAsks: {
         isOff: boolean

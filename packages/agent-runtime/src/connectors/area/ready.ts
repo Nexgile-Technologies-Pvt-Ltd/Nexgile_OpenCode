@@ -3,6 +3,7 @@
  * before an agent needs it: when an administrator connects or tests one, when a release is installed, and once a day by itself. What is missing
  * is named with the place where somebody gives it, and the operators have it on their list for as long as it is so.
  */
+import { APPS } from '@nexgile/agent-connectors/all'
 import { isInstalled } from '@nexgile/agent-connectors/settings'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../../contracts/index.ts'
@@ -175,6 +176,8 @@ const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.s
 
 /** What of a system the packages use, by the ids of the catalogue. */
 interface Used {
+  /** The systems for which the packages were made, by their ids in the catalogue. */
+  apps: Set<string>
   actions: Set<string>
   starts: Set<string>
 }
@@ -182,20 +185,24 @@ interface Used {
 /** By the names that the connections have in the area: the actions that the reads and actions of these packages call, and what their workflows wait for. */
 async function usedIn(tx: AreaTx, packages: readonly AgentPackage[]): Promise<Map<string, Used>> {
   const used = new Map<string, Used>()
-  const usedOf = (name: string): Used => {
-    const known = used.get(name) ?? { actions: new Set(), starts: new Set() }
+  const usedOf = (name: string, app: string | undefined): Used => {
+    const known = used.get(name) ?? { apps: new Set(), actions: new Set(), starts: new Set() }
     used.set(name, known)
+    if (app !== undefined) known.apps.add(app)
     return known
   }
   // no agent asks for what happens, so the account is always the one of the connection itself
-  for (const pkg of packages) for (const { triggers } of Object.values(pkg.workflows)) for (const trigger of triggers) if (trigger.kind === 'app') usedOf(trigger.connection).starts.add(trigger.start)
-  const own = packages.flatMap((pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap(({ connection, call }) => (pkg.connections?.connections[connection]?.kind === 'app' && 'action' in call ? [{ pkg: pkg.manifest.name, connection, action: String(call.action) }] : [])))
+  for (const pkg of packages) for (const { triggers } of Object.values(pkg.workflows)) for (const trigger of triggers) if (trigger.kind === 'app') usedOf(trigger.connection, pkg.connections?.connections[trigger.connection]?.app).starts.add(trigger.start)
+  const own = packages.flatMap((pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap(({ connection, call }) => {
+    const of = pkg.connections?.connections[connection]
+    return of?.kind === 'app' && 'action' in call ? [{ pkg: pkg.manifest.name, connection, app: of.app, action: String(call.action) }] : []
+  }))
   if (own.length === 0) return used
   const identities = await listIdentities(tx)
-  for (const { pkg, connection, action } of own) {
+  for (const { pkg, connection, app, action } of own) {
     // an agent can have an account of its own, which is another connection of the area
     const others = identities.flatMap((one) => (one.package === pkg && Object.hasOwn(one.connections, connection) ? [one.connections[connection]!] : []))
-    for (const name of others.length > 0 ? others : [connection]) usedOf(name).actions.add(action)
+    for (const name of others.length > 0 ? others : [connection]) usedOf(name, app).actions.add(action)
   }
   return used
 }
@@ -203,12 +210,25 @@ async function usedIn(tx: AreaTx, packages: readonly AgentPackage[]): Promise<Ma
 function needs(known: readonly Known[], used: ReadonlyMap<string, Used>): AccountNeed[] {
   return known.flatMap(({ row, open, granted, standing: { account, way, look } }): AccountNeed[] => {
     const what = used.get(row.name)
-    if (!what || way === 'person') return []
-    const state = account?.state ?? STATE_OF[look?.problem?.code ?? ''] ?? 'ready'
-    const lacks = state === 'ready' ? rightsLackingIn(open, granted, what) : null
-    return state === 'ready' && lacks === null ? [] : [{ connection: row.name, system: open.app.name, state, rights: lacks?.rights ?? [], page: open.app.rights_page }]
+    if (!what) return []
+    const need = { connection: row.name, system: open.app.name, page: open.app.rights_page }
+    const other = [...what.apps].find((app) => app !== open.app.id)
+    if (other !== undefined) return [{ ...need, state: 'ready', rights: [], madeFor: (Object.hasOwn(APPS, other) && APPS[other]!.name) || other }]
+    const notAllowed = notAllowedIn(open, what)
+    // of an account that each person has for themselves, nobody knows more here
+    const state = way === 'person' ? 'ready' : account?.state ?? STATE_OF[look?.problem?.code ?? ''] ?? 'ready'
+    const lacks = way !== 'person' && state === 'ready' ? rightsLackingIn(open, granted, what) : null
+    return state === 'ready' && lacks === null && notAllowed.length === 0 ? [] : [{ ...need, state, rights: lacks?.rights ?? [], ...(notAllowed.length > 0 && { notAllowed }) }]
   })
 }
+
+/** What the packages do there and the settings of the connection leave out. An unknown one is named by its id. */
+function notAllowedIn({ app, allowed }: OpenApp, { actions, starts }: Used): Array<{ id: string; title: Words }> {
+  const without = (used: ReadonlySet<string>, may: ReadonlySet<string> | null, titles: Readonly<Record<string, { title: Words }>>) =>
+    may === null ? [] : [...used].filter((id) => !may.has(id)).map((id) => ({ id, title: Object.hasOwn(titles, id) ? titles[id]!.title : { en: id, de: id } }))
+  return [...without(actions, allowed.actions, app.actions), ...without(starts, allowed.starts, app.starts ?? {})]
+}
+type Words = Record<'en' | 'de', string>
 /** What the last look says about a key or a program that signs in. */
 const STATE_OF: Partial<Record<string, AccountNeed['state']>> = { no_secret: 'none', sign_in_needed: 'over' }
 
@@ -217,8 +237,11 @@ const STATE_WORDS: Record<Exclude<AccountNeed['state'], 'ready'>, (system: strin
   over: (system) => `The access to ${system} has ended, so every step with it fails. An administrator of the area connects the account again.`,
   taken_back: (system) => `An administrator has taken back the account of ${system}, so every step with it fails, until one is connected again.`,
 }
-function sayNeed({ connection, system, state, rights, page }: AccountNeed): string {
-  if (state !== 'ready') return `The connection "${connection}": ${STATE_WORDS[state](system)}`
+function sayNeed({ connection, system, state, rights, page, notAllowed = [], madeFor }: AccountNeed): string {
+  if (madeFor !== undefined) return `The connection "${connection}" leads to ${system}, and a release that works with it was made for ${madeFor}, so every step with it fails. An administrator of the area makes a connection to ${madeFor}.`
+  const left = notAllowed.length === 0 ? '' : ` Its settings do not allow ${notAllowed.map(({ title }) => `"${title.en}"`).join(' and ')}, so the steps that need ${notAllowed.length === 1 ? 'it' : 'them'} fail. An administrator of the area ticks ${notAllowed.length === 1 ? 'it' : 'them'} on the page of the connection.`
+  if (state !== 'ready') return `The connection "${connection}": ${STATE_WORDS[state](system)}${left}`
+  if (rights.length === 0) return `The connection "${connection}":${left}`
   const names = rights.map(({ right, title }) => `"${title.en}" (${right})`).join(' and ')
-  return `The connection "${connection}": its account lacks ${rights.length === 1 ? 'the right' : 'the rights'} ${names}, so the steps that need ${rights.length === 1 ? 'it' : 'them'} fail. An administrator of ${system} gives ${rights.length === 1 ? 'it' : 'them'} here: ${page}`
+  return `The connection "${connection}": its account lacks ${rights.length === 1 ? 'the right' : 'the rights'} ${names}, so the steps that need ${rights.length === 1 ? 'it' : 'them'} fail. An administrator of ${system} gives ${rights.length === 1 ? 'it' : 'them'} here: ${page}${left === '' ? '' : `.${left}`}`
 }

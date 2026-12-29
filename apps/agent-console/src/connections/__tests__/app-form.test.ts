@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { boundsOf, draftForApp, formOfApp, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -115,4 +115,10 @@ test('another name on the list of a service account is more than before, and one
   expect([of('mia@acme.test'), of('Mia@acme.test\n\ndesk@acme.test\n'), of('', 'key')].map((after) => worksForMore(before, after))).toEqual([false, false, false])
   // of another way, everything is another one: that needs a second administrator anyway
   expect(worksForMore(of('', 'key'), before)).toBe(false)
+})
+
+test('only a made-up copy that nobody has marked for tests is told apart, whatever way signs in', () => {
+  const of = (at: string, test: boolean, way = 'key'): Draft => ({ way, values: { made_up: at }, pairs: {}, test })
+  expect([of('http://127.0.0.1:4160', false), of('http://127.0.0.1:4160', false, 'area')].map(isUnmarkedCopy)).toEqual([true, true])
+  expect([of('http://127.0.0.1:4160', true), of('  ', false), of('', true), draft()].map(isUnmarkedCopy)).toEqual([false, false, false, false])
 })

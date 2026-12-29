@@ -46,6 +46,25 @@ describe('activate', () => {
     expect(error).toContain(said)
   })
 
+  test('names what the settings of a connection leave out beside what its account lacks, and a connection that leads to another system', async () => {
+    const page = 'https://example.test/settings'
+    double.contents.missingAccounts = [
+      { connection: 'to-dos', system: 'Todoist', state: 'none', rights: [], page, notAllowed: [{ title: { en: 'Make a task' } }, { title: { en: 'Delete a task' } }] },
+      { connection: 'notes', system: 'Todoist', state: 'ready', rights: [{ right: 'data:delete', title: { en: 'Delete tasks' } }], page, notAllowed: [{ title: { en: 'Delete a task' } }] },
+      { connection: 'desk', system: 'Todoist', state: 'ready', rights: [], page, madeFor: 'Google Workspace' },
+    ]
+    const { exit, error } = await call('activate', 'refund@1.0.0', ...WHY)
+    expect(exit).toBe(0)
+    expect(error).toContain([
+      'Its steps with these systems fail in Finance until somebody has done this:',
+      '  to-dos: no account is connected yet. An administrator of the area connects one of Todoist.',
+      '  to-dos: its settings do not allow "Make a task", "Delete a task". An administrator of the area ticks that on the page of the connection.',
+      '  notes: its account lacks "Delete tasks" (data:delete). An administrator of Todoist gives that here: https://example.test/settings',
+      '  notes: its settings do not allow "Delete a task". An administrator of the area ticks that on the page of the connection.',
+      '  desk: it leads to Todoist, and the release was made for Google Workspace. An administrator of the area makes a connection to Google Workspace.\n',
+    ].join('\n'))
+  })
+
   test('names the knowledge bases whose owner has not approved them for decisions', async () => {
     expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('knowledge base')
     double.contents.missingBases = [{ base: 'refund-rules', connections: ['rules'], why: 'not_approved' }]

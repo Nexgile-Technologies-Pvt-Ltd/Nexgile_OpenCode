@@ -260,6 +260,19 @@ test('the test of a connection: whose account it is, why it does not work, and w
   expect(t.lines.some(({ event }) => event === 'connection_tested')).toBe(true)
 })
 
+test('what the settings of a connection leave out: the release says so when it is installed and activated, and the connection says which of its calls fail', async () => {
+  const files = Object.fromEntries(Object.entries(TASK_FILES).map(([path, text]) => [path, text.replaceAll('to-dos', 'only-reads')]))
+  const { browser: otto } = await openAs('otto', '/sign-in')
+  const notAllowed = [{ id: 'make-task', title: { en: 'Make a task', de: 'Eine Aufgabe anlegen' } }]
+  const release = await installedRelease(program, { files: packageOf(files), version: '1.9.0' })
+  const missing = [{ connection: 'only-reads', system: 'Todoist', state: 'none', rights: [], page: RIGHTS_PAGE, notAllowed }]
+  expect((await ask(otto, 'GET', `${AREA}/releases/${release}`)).body.missingAccounts).toEqual(missing)
+  const activated = await ask(otto, 'POST', `${AREA}/releases/${release}/activate`, { reason: 'For a test', instead: (await ask(otto, 'GET', `${AREA}/releases`)).body.releases.find(({ isActive }: { isActive: boolean }) => isActive)?.id ?? null })
+  expect([activated.status, activated.body.missingAccounts]).toEqual([200, missing])
+  const [used] = await usesOf(otto, 'only-reads')
+  expect(used.calls.map(({ id, isAllowed }: { id: string; isAllowed: boolean }) => [id, isAllowed])).toEqual([['add-task', false], ['open-tasks', true]])
+})
+
 test('after all of this no code, no token and no secret of the client stands in a table, in the log or in an answer', async () => {
   const secrets = [...world.secrets, DEV_TODOIST.clientSecret, DEV_TODOIST.personalToken('eddie')]
   expect(world.secrets.size).toBeGreaterThan(10)
