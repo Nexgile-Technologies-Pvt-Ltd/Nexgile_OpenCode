@@ -243,9 +243,9 @@ test('SHL-6: one automation and one run for a Viewer, in light and dark, at ever
     await expect(history(touched)).toHaveCount(2)
     expect(await topOf(touched.locator('[data-automation-beside]'))).toBeGreaterThan(await topOf(touched.locator('[data-automation-save]')))
     await bar(touched).locator('[data-page-bar-menu]').tap()
-    await expect(touched.getByRole('menu')).toContainText(long)
-    // what lies behind an open menu is hidden from everybody, so only the menu is looked at
-    await expectNoSeriousViolations(touched, { include: '[role="menu"]' })
+    // a window over the page, with the whole name above the entries
+    await expect(touched.getByRole('dialog').filter({ has: touched.getByRole('menu') })).toContainText(long)
+    await expectNoSeriousViolations(touched)
     await touched.getByRole('menu').locator('[data-automation-go-to-test]').tap()
     await expect(touched.getByRole('menu')).toHaveCount(0)
     await expect(touched.locator('[data-automation-test] h2')).toBeFocused()
