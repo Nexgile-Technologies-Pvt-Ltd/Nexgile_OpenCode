@@ -32,6 +32,8 @@ async function open(bench: Bench, context: BrowserContext, area: string, roles: 
 }
 async function ask(page: Page, question: string): Promise<Locator> {
   const before = await questions(page).count()
+  // whoever types has the field in sight; in WebKit `fill` does not bring it there
+  await field(page).scrollIntoViewIfNeeded()
   await field(page).fill(question)
   await field(page).press('Enter')
   await expect(questions(page)).toHaveCount(before + 1)

@@ -757,6 +757,8 @@ for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, locale, ...(width < 500 && { hasTouch: true, isMobile: true }) })
     const { page } = await open(bench, context, 'bellfoundry')
     for (const place of ['connections', 'connections/all/shop']) {
+      // Playwright's WebKit loses its cookies when a page is left while its requests begin
+      await page.waitForLoadState('networkidle')
       await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
       // on a phone the page of one connection has no list beside it
       if (place !== 'connections' && width < 1200) continue
@@ -764,6 +766,7 @@ for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'
       await expect(list.getByRole('row').nth(1)).toBeVisible()
       expect(await brokenNames(list)).toEqual([])
     }
+    await page.waitForLoadState('networkidle')
     for (const place of PLACES) {
       await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

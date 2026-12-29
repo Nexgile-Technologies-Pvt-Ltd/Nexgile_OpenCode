@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
+import { inSight } from './support/still.ts'
 
 /** What is read out to a person who does not see the page. */
 const voice = (page: Page) => page.getByRole('status')
@@ -304,7 +305,7 @@ test('a program with a certificate: the command that makes it, whose certificate
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=salesforce')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await setUp.getByRole('radio', { name: /shows a certificate/ }).check()
   await expect(setUp).not.toContainText('/connect/callback')
@@ -324,7 +325,7 @@ test('an area without a connection to the system gets the lines for its settings
   await open(page, bench, 'hatchery', '?system=todoist')
   await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
   await expect(card(page, 'Todoist')).toContainText('Not connected')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
   await setUp.getByRole('radio', { name: /With a key or a token/ }).check()
@@ -459,7 +460,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=microsoft-365')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   for (const way of [/as a program, without a person/, /shows a certificate/]) {
     await setUp.getByRole('radio', { name: way }).check()
@@ -484,7 +485,7 @@ test('the page warns that the key of a service account reaches everybody, and ha
   await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=google-workspace')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await setUp.getByRole('radio', { name: /With a service account/ }).check()
   await expect(setUp).toContainText('This key reaches everybody')
