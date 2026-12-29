@@ -292,6 +292,9 @@ describe('making a connection', () => {
       [sharepoint({ clientId: expired, credential: { secret: secrets.find((s) => s.startsWith('made-up-old-')) } }), 'credential', 'credential_expired'],
       [sharepoint({ credentialExpiresAt: new Date(w.clock.now - 1000).toISOString() }), 'credential', 'credential_expired'],
       [sharepoint({ places: [SITE, 'https://evil.test/sites/a'] }), 'places.1', 'place_invalid'],
+      // as it is stored it has 1,120 signs and more
+      [sharepoint({ places: [SITE, `https://contoso.sharepoint.com/sites/${'語'.repeat(120)}`] }), 'places.1', 'place_invalid'],
+      [ownBody({ address: `https://confluence.fabrikam.test/${'語'.repeat(120)}` }), 'address', 'address_invalid'],
       [sharepoint({ credential: { certificate: 'none', privateKey: made('key') } }), 'credential.certificate', 'certificate_invalid'],
       [cloudBody({ credential: { token: made('wrong') } }), 'credential', 'credential_refused'],
       [cloudBody({ credential: { token: narrow } }), 'credential', 'rights_missing'],
@@ -454,6 +457,9 @@ test.skipIf(!openssl)('SharePoint with a certificate: its end is read from it, a
     expect(Math.round((Date.parse(mine.credentialExpiresAt!) - Date.now()) / 86_400_000)).toBe(1)
     expect(reasonOf(await call(P.owner, 'POST', base(), sharepoint({ clientId: id, credential: other })))).toEqual([400, 'credential', 'certificate_unknown'])
     expect(reasonOf(await call(P.owner, 'POST', base(), sharepoint({ clientId: id, credential: { ...mineNow, privateKey: other.privateKey } })))).toEqual([400, 'credential.privateKey', 'key_mismatch'])
+    // what a tool writes beside the certificate counts in bytes, so that what is kept of it fits
+    const described = { certificate: `${mineNow.certificate}${'語'.repeat(30_000)}`, privateKey: `${mineNow.privateKey}${'語'.repeat(30_000)}` }
+    expect(await call(P.owner, 'POST', base(), sharepoint({ clientId: id, credential: described }))).toMatchObject({ status: 400, body: { error: { code: 'validation_failed' } } })
     // after its end nothing is called, and a new one is refused that has ended
     w.clock.now = Date.parse(mine.credentialExpiresAt!) + 1000
     server.forget()
