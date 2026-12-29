@@ -29,7 +29,7 @@ import { studioPath } from '../paths'
 import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
 import { AllProjects } from './AllProjects'
-import { AreaMark, SmallFlow, StateMark } from './parts'
+import { AreaMark, SmallFlow, StateMark, TalksWith } from './parts'
 import { findIn, ownShelves, pathOf, readyOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from './shelf'
 import { AREAS, holdsWords, personWords } from './store-words'
 
@@ -49,6 +49,7 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
         <p dir="auto" className="line-clamp-4 text-label-sm text-secondary wrap-anywhere">{written(description)}</p>
       </div>
       {summary?.flow && <SmallFlow flow={summary.flow} most={FLOW_STEPS} />}
+      {summary?.talks && <TalksWith agents={summary.talks} />}
       {summary && (
         <div className="mt-auto flex min-w-0 flex-col gap-1 border-t border-border pt-3 text-label-sm">
           <dl className="flex min-w-0 flex-col gap-1">

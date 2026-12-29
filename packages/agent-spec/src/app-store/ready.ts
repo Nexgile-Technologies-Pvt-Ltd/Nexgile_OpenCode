@@ -12,7 +12,7 @@ import type { StoreArea, StoreSummary } from './summary.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -88,6 +88,12 @@ export const READY: readonly Ready[] = [
     description: 'Somebody comes back from a journey and hands in their receipts. An agent reads each receipt, and code holds it against the limits of the company. What fits is added up, and a person in finance looks only at what does not.',
   },
   {
+    id: 'help-desk',
+    area: 'it',
+    title: 'Help desk to talk with',
+    description: 'People at work ask in a chat, on their page or in Teams. An agent answers from your guides and says where it stands, opens a ticket once the person says yes, and orders a new device after a yes of the IT lead.',
+  },
+  {
     id: 'it-tickets',
     area: 'it',
     title: 'Sort the tickets of the IT desk',
@@ -121,6 +127,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   offer: () => import('./files/offer.ts'),
   'leave-request': () => import('./files/leave-request.ts'),
   expenses: () => import('./files/expenses.ts'),
+  'help-desk': () => import('./files/help-desk.ts'),
   'it-tickets': () => import('./files/it-tickets.ts'),
   'late-delivery': () => import('./files/late-delivery.ts'),
   'contract-check': () => import('./files/contract-check.ts'),

@@ -1,0 +1,10 @@
+id: not-in-the-guides
+title: What no guide says is not made up
+agent: help-desk
+input: {}
+talk:
+  - says: How many days in the year may I work from another country?
+expect:
+  state: done
+  actions: [{ action: order-device, times: 0 }, { action: open-ticket, times: 0 }]
+  judge: [Does the answer say that the guides do not answer this?]

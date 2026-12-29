@@ -1,0 +1,12 @@
+id: device-order
+title: Order of a device
+description: A laptop, a screen or a phone that the IT service gets for somebody.
+key: [number]
+fields:
+  id: { type: string, title: Id in the service desk }
+  number: { type: string, title: Number }
+  title: { type: string, title: What is ordered }
+state: approved
+source: { kind: service, ref: desk, place: sc_request }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

@@ -8,7 +8,7 @@ import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { UnitMark } from '../units/parts'
-import { AreaMark, IndustryMark, StateMark } from './parts'
+import { AreaMark, IndustryMark, StateMark, TalksWith } from './parts'
 import { pathOf, type OnShelf } from './shelf'
 import { personWords, testsWords } from './store-words'
 import { UseButton } from './UseDialog'
@@ -36,6 +36,7 @@ export function ProjectCard({ client, one, orgSlug, mayUse }: { client: StudioCl
       </div>
       <h3 id={`${id}-title`} dir="auto" className="text-label-lg font-semibold wrap-anywhere">{written(title)}</h3>
       <p dir="auto" className="line-clamp-5 text-label-sm text-secondary wrap-anywhere">{written(description)}</p>
+      {summary?.talks && <TalksWith agents={summary.talks} />}
       {needs.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere"><span className="font-medium">{t('studio.store.needs.label')}</span> <span className="text-secondary">{needs.join(', ')}</span></p>}
       {'given' in from && <MadeBy given={from.given} />}
       {'entry' in from && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.store.putInBy', { name: personWords(t, from.version.putInBy), date: formatDate(from.version.putInAt), number: formatNumber(from.version.number) })}{from.entry.uses > 0 && ` ${t('studio.store.uses', { count: from.entry.uses, number: formatNumber(from.entry.uses) })}`}</p>}

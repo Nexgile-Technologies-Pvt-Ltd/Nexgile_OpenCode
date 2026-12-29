@@ -1,0 +1,10 @@
+id: no-to-the-ticket
+title: Whoever says no to the words of a ticket has none
+agent: help-desk
+input: {}
+talk:
+  - says: My second screen flickers now and then. Please open a ticket.
+answers:
+  - { step: answer, by: role:employee, answer: "no", reason: It has stopped by itself. }
+expect:
+  actions: [{ action: open-ticket, times: 0 }, { action: order-device, times: 0 }]

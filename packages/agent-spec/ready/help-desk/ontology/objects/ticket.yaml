@@ -1,0 +1,13 @@
+id: ticket
+title: Ticket
+description: Something at which somebody of the IT service has to look.
+key: [number]
+fields:
+  id: { type: string, title: Id in the service desk }
+  number: { type: string, title: Number }
+  title: { type: string, title: Title }
+  state: { type: string, title: State }
+state: approved
+source: { kind: service, ref: desk, place: incident }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

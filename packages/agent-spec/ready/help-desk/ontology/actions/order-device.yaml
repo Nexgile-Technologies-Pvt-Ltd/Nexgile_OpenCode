@@ -1,0 +1,36 @@
+id: order-device
+title: Order a device
+description: A new laptop, screen or phone for a person whose own is lost, stolen or broken for good. The IT lead says yes or no.
+object: device-order
+connection: desk
+call:
+  table: sc_request
+  change: create
+  values:
+    short_description: "A new ${input.device} for ${input.person}"
+    description: "${input.why}"
+input:
+  type: object
+  properties:
+    device: { type: string, title: Device, enum: [laptop, screen, phone] }
+    person: { type: string, title: For whom, minLength: 1, maxLength: 100 }
+    why: { type: string, title: Why, minLength: 1, maxLength: 1000 }
+  required: [device, person, why]
+output:
+  type: object
+  properties:
+    sys_id: { type: string }
+    number: { type: string, title: Number of the order }
+  required: [sys_id, number]
+effect: final            # the IT service can cancel the order until the device is sent
+undo: null
+# one device of a kind in one conversation
+key: ["${run.caseId}", "${input.device}"]
+key_sent_as: none
+check: { read: orders-with-words, with: { title: "A new ${input.device} for ${input.person}", text: "${input.why}" }, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { count_of: actions, max: 20, per: day, for: area }
+approval: { when: always, by: role:it-lead, deadline: 8h, stand_in: role:it-head, give_up: 5d }
+state: approved
+source: { kind: document, ref: documents/laptops.md, quote: "A new one comes after two working days, once the IT lead has agreed." }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

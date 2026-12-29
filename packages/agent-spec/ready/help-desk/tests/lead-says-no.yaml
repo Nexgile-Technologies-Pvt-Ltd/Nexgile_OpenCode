@@ -1,0 +1,10 @@
+id: lead-says-no
+title: Without the yes of the IT lead nothing is ordered, and the answer does not promise it
+agent: help-desk
+input: {}
+talk:
+  - says: My phone was stolen yesterday. Please order a new one. I am Mia Member.
+answers:
+  - { step: answer, by: role:it-lead, answer: "no", reason: There is one in the cupboard that is not used. }
+expect:
+  actions: [{ action: order-device, times: 0 }]

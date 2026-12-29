@@ -1,0 +1,12 @@
+id: lead-is-away
+title: When the IT lead does not answer, the head of IT is asked
+action: order-device
+input: { device: laptop, person: Mia Member, why: It was stolen on the train. }
+answers:
+  - { step: action, by: role:it-lead, answer: none }
+  - { step: action, by: role:it-head, answer: "yes" }
+expect:
+  state: done
+  actions: [{ action: order-device, times: 1 }]
+  systems:
+    - { read: orders-with-words, with: { title: A new laptop for Mia Member, text: It was stolen on the train. }, expect: "len(${output}) == 1" }

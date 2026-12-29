@@ -1,0 +1,42 @@
+id: open-ticket
+title: Open a ticket
+description: Somebody of the IT service looks at it. The person of the conversation says yes to its words before it is made.
+object: ticket
+connection: desk
+call:
+  table: incident
+  change: create
+  values:
+    short_description: "${input.title}"
+    description: "${input.text}"
+    category: "${input.category}"
+input:
+  type: object
+  properties:
+    title: { type: string, title: Title, minLength: 1, maxLength: 160 }
+    text: { type: string, title: What is broken and what was tried, minLength: 1, maxLength: 3000 }
+    category: { type: string, title: What it is about, enum: [software, hardware, network, inquiry] }
+  required: [title, text, category]
+output:
+  type: object
+  properties:
+    sys_id: { type: string }
+    number: { type: string, title: Number of the ticket }
+  required: [sys_id, number]
+effect: final            # a ticket can be closed again in the service desk at any time
+undo: null
+# one ticket with these words in one conversation
+key: ["${run.caseId}", "${input.title}"]
+key_sent_as: none
+check: { read: tickets-with-words, with: { title: "${input.title}", text: "${input.text}" }, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { count_of: actions, max: 5, per: day, for: person }
+approval:
+  when: always
+  by: role:employee
+  deadline: 24h
+  stand_in: role:it-lead
+  own: { reason: Everybody may open a ticket for themselves. The yes shows them the words before somebody reads them. }
+state: approved
+source: { kind: document, ref: documents/printers.md, quote: tell the help desk the number on the front of the printer }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

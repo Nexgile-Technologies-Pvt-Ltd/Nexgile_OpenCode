@@ -118,6 +118,25 @@ export function Flow({ opened: { files, read, findings }, query, onPlace }: { op
   )
 }
 
+/** With whom people talk, and what they can ask (#2087): the first thing to see in a project without a flow. */
+function Talk({ agents }: { agents: readonly AgentPackage['agents'][string][] }) {
+  const { t } = useTranslation()
+  return (
+    <Part name="talk" title={t('studio.store.part.talk')}>
+      {agents.map(({ id, title, description, chat }) => (
+        <div key={id} className="flex min-w-0 flex-col gap-2 text-label-sm" data-store-talk={id}>
+          <p dir="auto" className="wrap-anywhere"><span className="font-semibold">{written(title)}</span>{description && <span className="text-secondary"> {written(description)}</span>}</p>
+          {chat!.examples && chat!.examples.length > 0 && (
+            <ul role="list" aria-label={t('studio.store.talk.examples')} className="flex min-w-0 flex-wrap gap-2">
+              {chat!.examples.map((example, index) => <li key={index} dir="auto" className="min-w-0 rounded-lg border border-border bg-sunken px-3 py-1.5 wrap-anywhere">{written(example)}</li>)}
+            </ul>
+          )}
+        </div>
+      ))}
+    </Part>
+  )
+}
+
 const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
@@ -254,6 +273,7 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
   const { from, title, description, area, industry } = one
   const { model } = opened.read.package
   const summary: StudioStoreSummary = useMemo(() => one.summary ?? summaryOf(model as AgentPackage), [one.summary, model])
+  const talking = Object.values((model as AgentPackage).agents ?? {}).filter(({ chat }) => chat !== undefined)
   const mayUse = roleAllows(org.role, 'studio.project.create')
   const onPlace = useCallback((place: Place) => navigateShell(hrefOf(place), { replace: true }), [hrefOf])
   const own = 'entry' in from ? from : null
@@ -288,7 +308,9 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
       {own && before !== null && <StoreDifferent client={client} orgId={org.orgId} entryId={own.entry.id} from={before} to={own.version.number} model={model} hrefOf={hrefOf} />}
       <NeedsAndHolds summary={summary} />
       {change && <Change change={change} model={model} hrefOf={hrefOf} />}
-      <Part name="flow" title={t('studio.store.part.flow')}><Flow opened={opened} query={query} onPlace={onPlace} /></Part>
+      {talking.length > 0 && <Talk agents={talking} />}
+      {/* Nobody misses a flow in a project that people talk with */}
+      {(talking.length === 0 || workflowsOf(opened.files).length > 0) && <Part name="flow" title={t('studio.store.part.flow')}><Flow opened={opened} query={query} onPlace={onPlace} /></Part>}
       <Inside opened={opened} wantedFile={query.get('file')} />
       {isSettled && own.version === own.entry.newest && !org.personal && memberAllows(org, 'studio.store.approve') && <ToOthers entryId={own.entry.id} />}
       {isSettled && decide}

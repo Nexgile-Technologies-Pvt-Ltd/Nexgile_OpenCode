@@ -1,0 +1,28 @@
+id: search-guides
+title: Look into the guides
+description: Finds the parts of the guides that fit a question, by words and by meaning, each with its guide and place.
+connection: guides
+call: { search: "${input.question}", limit: 5 }
+use: explain
+input:
+  type: object
+  properties:
+    question: { type: string, title: What to look for, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      changed_at: { type: string, nullable: true }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: document, ref: documents/ }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

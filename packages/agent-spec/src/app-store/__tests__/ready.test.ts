@@ -32,7 +32,7 @@ describe.each([...READY])('$id', ({ id, title, description }) => {
 
   test('it has tests of whole cases, limits for every workflow, and asks for one model only', async () => {
     const pkg = await open(id)
-    expect(Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).length).toBeGreaterThanOrEqual(8)
+    expect(Object.values(pkg.tests).filter(({ workflow, talk }) => workflow !== undefined || talk !== undefined).length).toBeGreaterThanOrEqual(8)
     expect(Object.values(pkg.workflows).every(({ budget, deadline }) => budget && deadline)).toBeTrue()
     expect(summaryOf(pkg).needs.models.map(({ name }) => name)).toEqual(['main'])
   })

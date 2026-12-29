@@ -50,7 +50,7 @@ const Count = z.number().int().min(0)
 const Number_ = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 const words = (max: number) => z.string().trim().max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
 
-/** `StoreSummary` of `@nexgile/agent-spec/app-store`: what a project needs, what is in it, and the first steps of its flow. */
+/** `StoreSummary` of `@nexgile/agent-spec/app-store`: what a project needs, what is in it, with whom people talk, and the first steps of its flow. */
 export const StudioStoreSummary = z.strictObject({
   needs: z.strictObject({
     connections: z.array(z.strictObject({ name: z.string(), title: z.string(), kind: z.string() })),
@@ -58,6 +58,7 @@ export const StudioStoreSummary = z.strictObject({
     roles: z.array(z.string()),
   }),
   holds: z.strictObject({ agents: Count, workflows: Count, rules: Count, actions: Count, documents: Count, tests: Count }),
+  talks: z.array(z.string()).optional(),
   flow: z.strictObject({ workflow: z.string(), title: z.string(), steps: z.array(z.strictObject({ title: z.string(), kind: z.string() })), more: Count }).nullable(),
 })
 export type StudioStoreSummary = z.infer<typeof StudioStoreSummary>

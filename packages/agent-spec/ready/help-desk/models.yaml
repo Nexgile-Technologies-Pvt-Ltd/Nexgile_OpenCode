@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Talks with the people, searches in the guides, and prepares tickets and orders.

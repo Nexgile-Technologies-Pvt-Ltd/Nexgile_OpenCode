@@ -1,7 +1,7 @@
 /** Small pieces that the pages of the app store share (#1775). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, CircleSlash, Hourglass, Undo2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CircleSlash, Hourglass, MessagesSquare, Undo2, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Industry } from '@nexgile/agent-spec/app-store'
 import type { StudioStoreArea, StudioStoreSummary } from '@nexgile/platform-client'
@@ -66,6 +66,17 @@ export function SmallFlow({ flow, most }: { flow: NonNullable<StudioStoreSummary
       })}
       {more > 0 && <li className="px-1 text-secondary">{t('studio.store.moreSteps', { count: more, number: formatNumber(more) })}</li>}
     </ol>
+  )
+}
+
+/** The agents of a project that people talk with (#2087): such a project often has no flow. */
+export function TalksWith({ agents }: { agents: readonly string[] }) {
+  const { t } = useTranslation()
+  return (
+    <p className="flex min-w-0 items-start gap-1.5 text-label-sm" data-store-talks={agents.length}>
+      <MessagesSquare aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+      <span dir="auto" className="min-w-0 wrap-anywhere">{t('studio.store.talks', { names: agents.map(written).join(', ') })}</span>
+    </p>
   )
 }
 
