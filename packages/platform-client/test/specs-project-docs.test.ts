@@ -15,13 +15,15 @@ import {
 } from '@nexgile/platform-client'
 
 describe('project document routes', () => {
-  test('five organisation routes of a session; create answers 201 and takes an Idempotency-Key, delete 204', () => {
+  test('seven organisation routes of a session; create answers 201 and takes an Idempotency-Key, delete 204', () => {
     expect(Object.values(SPECS_PROJECT_DOCS_ROUTES).map((r) => `${r.method} ${r.path} ${r.id}`)).toEqual([
       'GET /api/v1/orgs/:orgId/spec-projects/:projectId/documents specs.projectDocs.list',
       'POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents specs.projectDocs.create',
       'POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set specs.projectDocs.starterSet',
       'PATCH /api/v1/orgs/:orgId/documents/:documentId specs.projectDocs.update',
       'DELETE /api/v1/orgs/:orgId/documents/:documentId specs.projectDocs.delete',
+      'GET /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents specs.projectDocs.listDeleted',
+      'POST /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents/:documentId/restore specs.projectDocs.restore',
     ])
     for (const r of Object.values(SPECS_PROJECT_DOCS_ROUTES)) {
       expect(ROUTES[r.id]).toBe(r as never)
