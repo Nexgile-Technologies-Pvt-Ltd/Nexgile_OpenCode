@@ -48,7 +48,7 @@ async function whatBecomesOf(name: string, bytes: Uint8Array): Promise<string> {
   if (file.state !== 'ready') return file.why ?? file.state
   if (!takesType(TAKEN, file.type)) return `not taken: ${file.type}`
   if (file.type.startsWith('image/')) {
-    const seen = await pictures.read(bytes, { form: 'picture', page: 1, languages: ['eng'] })
+    const seen = await pictures.read(bytes, { form: 'picture', page: 1, languages: ['eng'], languageFolder: null })
     return seen.ok ? 'seen' : seen.why
   }
   const read = await readAny(reader, { name, type: file.type, bytes }, true)
