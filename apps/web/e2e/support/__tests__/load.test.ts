@@ -98,6 +98,22 @@ describe('gotoReady', () => {
     expect(lines).toHaveLength(2)
   })
 
+  it('a load that Chromium itself begins again at the same address does not count, after a cut; without one it fails at once, and it is waited for twice at most', async () => {
+    const cutLoad = `page.goto: ${NETWORK_CHANGED} at http://localhost:5180/account`
+    const bySame = 'page.goto: Navigation to "http://localhost:5180/account" is interrupted by another navigation to "http://localhost:5180/account"'
+    for (const [errors, visits, fails] of [
+      [[cutLoad, cutLoad, bySame], 4, false],
+      [[cutLoad, bySame, bySame], 4, false],
+      [[cutLoad, bySame, bySame, bySame, bySame], 4, true],
+      [[bySame], 1, true],
+    ] as const) {
+      const { page, visited } = standIn(errors.map((text) => () => { throw new Error(text) }))
+      const went = await gotoReady(page, '/account', async () => {}, { log }).then(() => null, (error: Error) => error.message)
+      expect(visited).toHaveLength(visits)
+      expect(went).toBe(fails ? bySame : null)
+    }
+  })
+
   it('an interruption by another page of the app is not a cut: it fails at once', async () => {
     const { page, visited } = standIn([])
     page.goto = (async (url: string) => {

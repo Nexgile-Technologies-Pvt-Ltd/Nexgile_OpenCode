@@ -597,13 +597,22 @@ test('who was taken out a minute ago sees nothing of the project: on the open pa
   await expect(viewer.page.locator('#main h1').first()).toBeVisible()
   await expect(viewer.page.getByText(project.name)).toHaveCount(0)
 
-  // out of the organisation, at the moment of a press
+  // out of the organisation: the page that is open closes by itself, and one that no event reaches closes at the next press
   const editor = team.people[EDITOR]!
-  await openStill(editor.page, `${base}/items`)
   editor.consoleGuard.allow(/status of 40[134]/)
+  // (another browser: the tabs of one browser tell each other what the first one hears)
+  const elsewhere = await browser.newContext({ storageState: await editor.context.storageState(), viewport: { width: 1280, height: 900 } })
+  const unheard = await elsewhere.newPage()
+  await unheard.route('**/api/v1/me/notifications/stream*', (route) => route.abort())
+  for (const page of [editor.page, unheard]) await openStill(page, `${base}/items`)
+  const { org } = await clientOf(team).call('orgs.get', { params: { orgId: team.orgId } })
   await clientOf(team).call('orgs.members.remove', { params: { orgId: team.orgId, userId: editor.userId } })
-  await place(editor.page, 'design').click()
-  await expect(menu(editor.page)).toHaveCount(0, { timeout: 30_000 })
+  await expect(editor.page.getByRole('heading', { level: 1, name: en('web.shell.notMember.title', { name: org.name }) })).toBeVisible({ timeout: 10_000 })
+  await expect(menu(editor.page)).toHaveCount(0)
+  await place(unheard, 'design').click()
+  await expect(menu(unheard)).toHaveCount(0, { timeout: 30_000 })
+  await expect(unheard.getByText(project.name)).toHaveCount(0)
+  await elsewhere.close()
   await expect(editor.page.getByText(project.name)).toHaveCount(0)
   await editor.page.goto(`${base}/items`)
   await expect(editor.page.getByText(project.name)).toHaveCount(0)
