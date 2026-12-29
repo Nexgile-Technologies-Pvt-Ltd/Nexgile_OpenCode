@@ -15,7 +15,7 @@ number of the sentence | numbers of the passages that speak about it, or "-" | w
 Your word is one of these:
 "yes": the passages say it, in these words, in other words or in another language, or it follows from them. Two or three passages can say it together.
 "no": no passage says it, or a passage says something else, or it is true only under a condition that the sentence does not name. That something is likely, usual or polite to promise does not count, and neither does what you know yourself.
-"nothing": the sentence claims nothing. It greets, thanks, is sorry, offers help, or announces what comes next. So does each sentence that only asks the reader to do something, such as "Please send us the form": it does not matter whether a passage asks for that, as long as none says the opposite. When such a sentence names a number, a day or a name, write the passages that have it.
+"nothing": the sentence claims nothing. It greets, thanks, is sorry, offers help, or announces what comes next. So does each sentence that only asks the reader to do something, such as "Please send us the form": it does not matter whether a passage asks for that, as long as none says the opposite. "I do not know on which day" claims nothing either, as long as no passage names the day. When such a sentence names a number, a day or a name, write the passages that have it.
 
 Look at each part of a sentence before you write your word: who does or pays it, what, how much, when, whether it is so or not, and under which condition. When one part is different, or stands in no passage, it is "no".
 

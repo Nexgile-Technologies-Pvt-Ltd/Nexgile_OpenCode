@@ -89,7 +89,7 @@ What the agent itself has written into its memory or into a file during this ste
 
 An answer has sentences where it has text: a field of the type `text` without a choice, a day or an amount. A choice, a number and a day in a field of their own are not looked at. A list has one sentence for each entry, and a table one for each row. A name, an address or a number that stands alone in a field is held when a source has it just so.
 
-**Sentences that claim nothing do not count:** "Dear customer", "Thank you for your letter", "Kind regards", a question, an offer to help. A sentence with a number, a day or a name in it always claims something.
+**Sentences that claim nothing do not count:** "Dear customer", "Thank you for your letter", "Kind regards", a question, an offer to help, or "I cannot tell you on which day" when no source names the day. A sentence with a number, a day or a name in it always claims something.
 
 ## How a sentence is held against the sources
 
@@ -191,5 +191,11 @@ A program and two models of DeepSeek looked at 180 made-up answers in which ever
 ## What it costs, and how long it takes
 
 One more question to a model for each answer, with everything that the agent has read: about as much as the last question of the agent itself. The answer to it is short, some 30 tokens for each sentence. A question with more than 24 sentences is split and asked side by side. When the numbers of a sentence stand somewhere else than the model says, one more question follows for these.
+
+Ten letters of 3 to 6 sentences about a lost parcel, on 2026-12-29: writing them cost 0.0049 US dollars with deepseek-flash and 0.0235 with deepseek-v4-pro, and the check with deepseek-flash 0.0026 to 0.0029. So give `sources.model` a small model. The same with yours:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sentences/real-models.ts models.yaml
+```
 
 It is in the budget of the agent, in its limits, in [the costs](usage.md) and in the record, like each call of a model. The calls do not count for `max_model_calls`, so an agent cannot run out of them because its sentences are checked.
