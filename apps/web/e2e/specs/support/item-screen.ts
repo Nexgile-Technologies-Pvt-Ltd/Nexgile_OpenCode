@@ -15,6 +15,15 @@ export const itemField = (at: ItemPlace, name: string): Locator => at.locator(`[
 /** The name of an item: a box on the screens of before, for somebody who may change it. */
 export const itemTitle = (at: ItemPlace): Locator => at.locator('[data-item-title], [data-item-field="title"]').first()
 export const itemRow = (at: ItemPlace, name: string): Locator => at.locator(`[data-item-field-row="${name}"]`)
+/** Whether the list of a field is drawn by the page. Firefox and Safari show the one of the system, which no test can see or press. */
+export const drawsItsList = (field: Locator): Promise<boolean> => field.evaluate((at) => getComputedStyle(at).appearance === 'base-select')
+/** A press and a choice, as a person does it. */
+export async function chooseIn(field: Locator, label: string): Promise<void> {
+  if (!(await drawsItsList(field))) return void (await field.selectOption({ label }))
+  await field.click()
+  await field.getByRole('option', { name: label }).click()
+}
+
 /** The fields that are shown, in their order. */
 export const itemRows = (at: ItemPlace): Promise<string[]> => at.locator('[data-item-field-row]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.itemFieldRow!))
 

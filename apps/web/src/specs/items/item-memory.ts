@@ -25,8 +25,8 @@ interface MemoryState {
   isSaving: boolean
   /** Why the last change was not stored. */
   problem: WorkItemProblem | null
-  /** What failed and sets no field, such as a link: Retry does it again. */
-  failed: (() => Promise<unknown>) | null
+  /** What failed and sets no field, such as a link: Retry does it again. After a conflict it is given the version that was read again. */
+  failed: ((fresh?: number) => Promise<unknown>) | null
   /** What the change that failed asked to be told once it is stored. */
   told: (() => void) | null
   /** The changes of fields that are on their way, which the item shows at once. */

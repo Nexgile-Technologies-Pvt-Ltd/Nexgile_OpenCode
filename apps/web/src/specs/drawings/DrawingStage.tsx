@@ -218,6 +218,8 @@ export interface DrawingRoom {
 
 /** What stands over a drawing in the window: the two bars and the buttons. */
 const ABOVE = 208
+/** So much smaller than its width allows is a drawing made at most to be seen whole: a smaller one would leave the screen of a phone empty. */
+const A_LITTLE = 0.95
 /** A page of 16 pixels is then drawn with 12: smaller words are no longer read with ease, so the rest is scrolled to. */
 const STILL_READABLE = 0.75
 
@@ -226,16 +228,17 @@ const EDGES = 16
 
 /**
  * As large as there is room, and at most as large as it is; full screen, slides fill the screen.
- * On the page only the width counts where the drawing has to give way for it anyway. One that has its full width, such as a phone beside its
- * criteria, is drawn a little smaller when it can be seen whole that way.
+ * On the page mostly the width counts where the drawing has to give way for it anyway: only when a little less shows it whole, it is that. One
+ * that has its full width, such as a phone beside its criteria, is drawn smaller when it can be seen whole that way.
  */
 export function scaleOf(own: { width: number; height: number }, free: DrawingRoom | null, isFull: boolean, kind: DrawingKind): number {
   if (!free || free.width <= 0) return 1
   const edges = kind === 'slides' ? 0 : EDGES
   const byWidth = (free.width - edges) / own.width
   if (isFull) return Math.max(Math.min(byWidth, free.height > 0 ? (free.height - edges) / own.height : byWidth, kind === 'slides' ? Number.POSITIVE_INFINITY : 1), 0.1)
-  if (byWidth < 1) return Math.max(byWidth, 0.1)
-  return Math.min(Math.max((free.window - ABOVE) / own.height, STILL_READABLE), 1)
+  const byWindow = (free.window - ABOVE) / own.height
+  if (byWidth < 1) return Math.max(byWindow < byWidth && byWindow >= byWidth * A_LITTLE ? byWindow : byWidth, 0.1)
+  return Math.min(Math.max(byWindow, STILL_READABLE), 1)
 }
 
 /** Opens the browser's print dialog for the drawing alone, where a PDF is saved. No script of the page runs in it. */

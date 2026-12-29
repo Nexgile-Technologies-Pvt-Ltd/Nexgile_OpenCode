@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { Check, Sparkles } from 'lucide-react'
 import type { SkillCategoryName } from '@nexgile/platform-client'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { SKILL_CATEGORY_KEYS } from '../../skills/skills-model'
 import { filterSkills, flatSkills, menuMove, slashQueryAt, suggestedSkills, withoutSlash, type ChatSkill, type SkillGroup, type SkillsState, type SlashQuery } from './skill-menu'
 
@@ -218,6 +219,7 @@ export interface QuestionBoxProps {
 export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, onPaste, onSubmit, questionRef, offer, isDocked = false, chosen = null, onChoose }: QuestionBoxProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLTextAreaElement | null>(null)
+  useFieldSizingFallback(box, value)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const listId = `${id}-skills`
   const state = offer?.state

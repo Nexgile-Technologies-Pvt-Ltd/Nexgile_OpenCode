@@ -58,6 +58,8 @@ export function ReadOn({ lines = 12, children }: { lines?: number; children: Rea
   useBeforePaint(() => {
     const by = scrolled.current
     scrolled.current = 0
+    // Firefox remembers how far a box was scrolled and moves it there again: folded once more, the text begins at its top and stays folded
+    if (!isOpen && box.current) box.current.scrollTop = 0
     // The text begins at its top again, so the page goes on by what the text had been moved
     if (isOpen && by > 0 && box.current) scrollerOf(box.current).scrollBy({ top: by, behavior: 'instant' })
   }, [isOpen])

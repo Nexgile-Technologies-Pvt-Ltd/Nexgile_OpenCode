@@ -278,6 +278,8 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
 const STYLE = [
   '[data-ng-marked]{outline:3px solid #0f766e!important;outline-offset:3px!important;border-radius:6px}',
   'html[data-ng-commenting],html[data-ng-commenting] *{cursor:crosshair!important}',
+  // Safari of an iPhone tells a page only about a press on what looks like a thing to press: any part of a design is one while somebody comments
+  '@media (pointer:coarse){[data-criterion]{cursor:pointer}html[data-ng-commenting] body *{cursor:pointer!important}}',
   'html[data-ng-commenting] :hover:not(:has(:hover)):not(html):not(body){outline:2px dashed #9a3412!important;outline-offset:1px!important}',
   'html[data-ng-slides],html[data-ng-slides] body{margin:0;padding:0;max-width:none;background:#fff}',
   'html[data-ng-slides] section[data-slide]{box-sizing:border-box;width:100%;max-width:none;min-height:100vh;margin:0}',

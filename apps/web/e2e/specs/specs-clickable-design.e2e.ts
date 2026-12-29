@@ -44,7 +44,7 @@ const failed = (page: Page) => page.locator('[data-drawing-failed]')
 const tools = (page: Page) => page.locator('[data-drawing-tools]')
 
 /** What the browser says when the frame stops a page: the attacks cause it on purpose. */
-const STOPPED = /Content[- ]Security[- ]Policy|Refused to|Failed to (fetch|load|navigate|construct|read|execute)|SecurityError|Blocked|sandbox|Unsafe attempt|ERR_|not allowed|Ignored call|frames\/frame\.html|WebSocket|websocket|can.t establish a connection to the server|violates|A loop of this page does not end/i
+const STOPPED = /Content[- ]Security[- ]Policy|Refused to|Failed to (fetch|load|navigate|construct|read|execute)|SecurityError|Blocked|sandbox|Unsafe attempt|ERR_|not allowed|Permission policy|Ignored call|frames\/frame\.html|WebSocket|websocket|can.t establish a connection to the server|violates|A loop of this page does not end/i
 
 interface Shop {
   team: SpecsTeam
@@ -533,8 +533,8 @@ test('KNW-5, slides: one at a time by keys and buttons, full screen, a page of t
   // their own script is stopped by the policy of the page
   eddie.consoleGuard.allow(STOPPED)
   const { page } = eddie
-  // Firefox shows its dialog in a window of its own, where nobody presses anything in a test
-  if (browserName === 'firefox') await page.addInitScript(() => { window.print = () => void window.dispatchEvent(new Event('afterprint')) })
+  // the dialog of Firefox and of Safari's engine stays open, because nobody presses anything in it in a test
+  if (browserName !== 'chromium') await page.addInitScript(() => { window.print = () => void window.dispatchEvent(new Event('afterprint')) })
   const tooMany = await asAgent(team, EDDIE, userIdOf(team, EDDIE), shop.project.id, 'Make slides.', async (tool) => ({
     many: await tool('propose_drawing', { kind: 'slides', title: 'Too many', html: slidesPage(21) }),
     none: await tool('propose_drawing', { kind: 'slides', title: 'None', html: basketPage() }),
@@ -747,7 +747,7 @@ test('KNW-5, when something fails: slow answers, an error, somebody else was qui
 
 // ── how it looks, and without a mouse ────────────────────────────────────────
 
-test('KNW-5: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and right to left; a thumb meets every button; axe finds nothing serious', async ({ browser, specsTeam }) => {
+test('KNW-5: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and right to left; a thumb meets every button; axe finds nothing serious', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [TEAM[0]])
   const shop = await basketShop(team)
@@ -794,7 +794,11 @@ test('KNW-5: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
   }))
   expect(small).toEqual([])
   await thumb.locator('[data-drawing-comment]').tap()
-  await drawnPage(thumb).locator('#socks').tap()
+  const socks = drawnPage(thumb).locator('#socks')
+  // Safari of an iPhone tells the page only about a press on what has this cursor
+  await expect(socks).toHaveCSS('cursor', 'pointer')
+  // Playwright's finger does not reach into a frame in WebKit
+  await (browserName === 'webkit' ? socks.click() : socks.tap())
   await expect(thumb.locator('[data-drawing-comment-place="place"]')).toContainText('Walking socks')
   await phone.close()
 })

@@ -13,6 +13,7 @@ import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { formatList } from '../../format'
 import { AskForEditor } from '../../pages/AskForEditor'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -145,6 +146,7 @@ function NewChange({ org, project, client }: OfProject) {
 
   const view = changeViewOf(state.messages)
   const words = typed ?? (state.chatId ? saidLast(state.messages) : '')
+  useFieldSizingFallback(box, words)
   const ready = files.files.filter((file) => file.state === 'ready')
   const isOff = !isChatOn || readiness.readiness?.reason === 'feature_disabled'
   const noAgent = !isChatOn || needsSetup(readiness, 'chat')

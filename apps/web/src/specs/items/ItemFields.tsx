@@ -6,7 +6,7 @@
  *   change it, it is text. A field that a ticket sets is text too, with the way to the ticket.
  * - A field that is emptied goes, and the focus goes to **Add a field**.
  */
-import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronRight, ExternalLink, Pencil, Plus, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,14 @@ import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, setInJira, s
 import { statusLabel } from './statuses'
 import { TicketLink } from './ticket'
 import type { Person } from './WorkItemView'
+
+/**
+ * The mouse went from an entry straight into the list beside it: quickly, over a remote desktop, or on a computer that is busy. The menu
+ * would take the focus back then, which closes the list and itself before the press.
+ */
+const intoItsList = (event: PointerEvent<HTMLElement>) => {
+  if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-item-add-list]')) event.preventDefault()
+}
 
 export interface ItemFieldsProps {
   orgSlug: string
@@ -366,9 +374,9 @@ export function ItemFields(props: ItemFieldsProps) {
                 <Menu.Group aria-label={t('specs.workItems.page.fields')}>
                   {entries.map(field => isChoice(field) ? (
                     <Menu.Sub key={field}>
-                      <Menu.SubTrigger className="page-bar-entry" data-item-add={field}><span>{name(field)}</span><ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Menu.SubTrigger>
+                      <Menu.SubTrigger className="page-bar-entry" onPointerLeave={intoItsList} data-item-add={field}><span>{name(field)}</span><ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Menu.SubTrigger>
                       <Menu.Portal>
-                        <Menu.SubContent className="page-bar-menu" collisionPadding={12} loop aria-label={name(field)}>
+                        <Menu.SubContent className="page-bar-menu" collisionPadding={12} loop aria-label={name(field)} data-item-add-list="">
                           {choices[field].options.map(option => (
                             <Menu.Item key={option.value} className="page-bar-entry" textValue={option.label} onSelect={() => onChange(choices[field].pick(option.value))} data-item-add-value={option.value}><span>{option.label}</span></Menu.Item>
                           ))}
