@@ -127,8 +127,28 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       // a press in the first moment of a rule does nothing
       await expect(async () => {
         await page.locator('[data-rule-check] [data-answer="right"]').click({ timeout: 1_000 })
-        await expect(page.locator('[data-rule-checks-answered="1"]')).toBeVisible({ timeout: 1_000 })
+        await expect(page.locator('[data-rule-checks-empty="done"]')).toBeVisible({ timeout: 1_000 })
       }).toPass(soon)
+      // the sample waits still, so it thanks for the answer and names what is left
+      await expect(page.locator('[data-rule-checks-empty="done"]')).toContainText(en('specs.ruleChecks.empty.thanks_one', { answered: 1 }))
+      await expect(page.locator('[data-rule-checks-sample="3"]')).toBeVisible()
+    },
+  },
+  rule_sample: {
+    // on the page of the old system, the step with the experts open
+    opens: (page) => page.locator('[data-grade-rule] [data-grade="right"]'),
+    async does(page) {
+      const rule = page.locator('[data-grade-rule]')
+      for (let left = 3; left > 0; left--) {
+        await expect(rule).toBeVisible()
+        const id = (await rule.getAttribute('data-grade-rule'))!
+        // a press in the first moment of a rule does nothing
+        await expect(async () => {
+          await page.locator(`[data-grade-rule="${id}"] [data-grade="right"]`).click({ timeout: 1_000 })
+          await expect(page.locator(`[data-grade-rule="${id}"]`)).toHaveCount(0, { timeout: 1_000 })
+        }).toPass(soon)
+      }
+      await expect(rule).toHaveCount(0)
     },
   },
   question_set: {
@@ -253,7 +273,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)

@@ -124,6 +124,19 @@ test('OLD-5: a goal, a sample, grades by two people and by keyboard, the figure 
   const sampleId = drawn!.id
   expect(drawn!.people.map((p) => p.id).toSorted()).toEqual([eddie.userId, mia.userId].toSorted())
 
+  // it waits for the expert on their home, and on the page of the rules that are sent one by one, which has none
+  await openShown(expert, team, `/o/${team.orgSlug}/specs/${KEY}/checks`, expert.locator('[data-rule-checks-samples]'))
+  await expect(expert.locator('[data-rule-checks-samples]')).toContainText(en('specs.ruleSamples.waiting.go'))
+  for (const none of ['none', 'done']) await expect(expert.locator('main')).not.toContainText(en(`specs.ruleChecks.empty.${none}`))
+  await expectNoSeriousViolations(expert, { include: 'main' })
+  await fitsEverywhere(expert, 'a sample beside the rules to check')
+  await expert.locator('[data-rule-checks-grade]').click()
+  await expect(card(expert)).toBeVisible({ timeout: 30_000 })
+  await openShown(expert, team, `/o/${team.orgSlug}/specs/${KEY}`, expert.locator('[data-wait-kind="rule_sample"]'))
+  await expert.locator('[data-wait-kind="rule_sample"]').getByRole('link').last().click()
+  await expect(expert).toHaveURL(new RegExp(`old-system\\?system=${s.systemId}&step=experts`))
+  await expect(card(expert)).toBeVisible({ timeout: 30_000 })
+
   // the expert is told, and the notice leads to the rule
   await openInbox(expert, team)
   await expert.locator('[data-inbox-item] a, a[data-inbox-link]').first().click()

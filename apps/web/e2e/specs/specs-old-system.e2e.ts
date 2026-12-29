@@ -29,7 +29,7 @@ import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { storedMarkdown } from './support/spec-editor.ts'
+import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -646,5 +646,35 @@ test.describe('To "Check", with runner containers', () => {
     await expect(editor.locator('[data-recovery-rules] h2')).toBeInViewport()
     await expect(editor.locator('[data-recovery-rules-show]')).toHaveValue('all')
     await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toBeVisible()
+
+    // the steps may go on by themselves: with nothing left to start the page does not promise that one does
+    await openShown(owner, team, url, next(owner))
+    await next(owner).getByRole('button', { name: w('auto.button') }).click()
+    await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
+    await owner.keyboard.press('Enter')
+    await expect(dialog(owner)).toHaveCount(0)
+    await expect(owner.locator('[data-old-auto="on"]')).toHaveText(new RegExp(`^${w('auto.none', { budget: '$10.00', spent: '$0.00' }).replace(/[.$]/g, '\\$&')}`))
+    // somebody writes the rule in other words, which starts nothing: the page says that it is checked by itself, and asks for no press
+    await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/features/reminders`, editor.locator('[data-editor-ready="true"]'))
+    const theRule = editorContent(editor).locator('li').filter({ hasText: '14 days late' })
+    await theRule.click()
+    await editor.keyboard.press('End')
+    await editor.keyboard.type(' It goes to the holder of the contract.')
+    await untilStored(team, document.id, (text) => text.includes('holder of the contract'), 'the rule with one more sentence')
+    const itself = next(owner, 'check plan')
+    await expect(itself).toContainText(w('next.itself'), { timeout: 90_000 })
+    await expect(itself.locator('[data-alert-card="info"]').getByRole('button')).toHaveText([w('next.now')])
+    await expect(owner.locator('[data-old-auto="on"]')).toContainText('The next step starts by itself')
+    await openShown(viewer, team, url, next(viewer, 'check plan'))
+    await expect(next(viewer)).toContainText(w('next.itself'))
+    await expect(next(viewer)).not.toContainText(w('next.reader'))
+    await expectNoSeriousViolations(owner, { include: 'main' })
+    await owner.setViewportSize({ width: 320, height: 800 })
+    await fits(owner, 'a step that starts by itself')
+    await owner.setViewportSize({ width: 1280, height: 900 })
+    // who does not want to wait presses once, and the check that this plans begins without another press
+    await itself.getByRole('button', { name: w('next.now') }).click()
+    await expect(card(owner, 'check')).toHaveAttribute('data-state', 'done', { timeout: 240_000 })
+    await expect(owner.locator('[data-old-auto="on"]')).toContainText('No step is left to start by itself now')
   })
 })

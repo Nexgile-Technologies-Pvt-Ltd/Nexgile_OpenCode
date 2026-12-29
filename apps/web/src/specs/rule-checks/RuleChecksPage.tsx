@@ -116,15 +116,15 @@ function Disagree({ place, check }: { place: CheckPlace; check: RuleCheck }) {
   )
 }
 
-export function NothingWaits({ counts, sending, headingRef, onAnswers }: { counts: MyRuleChecks['counts']; sending: number; headingRef?: React.Ref<HTMLHeadingElement>; onAnswers(): void }) {
+/** `isMore`: a sample of rules waits still, below; then it thanks, and does not say that nothing waits. */
+export function NothingWaits({ counts, sending, isMore = false, headingRef, onAnswers }: { counts: MyRuleChecks['counts']; sending: number; isMore?: boolean; headingRef?: React.Ref<HTMLHeadingElement>; onAnswers(): void }) {
   const { t, i18n } = useTranslation()
   const done = counts.answered > 0
+  const thanks = t('specs.ruleChecks.empty.thanks', { count: counts.answered, answered: formatNumber(counts.answered, { locale: i18n.language || 'en' }) })
   return (
     <ProjectEmpty icon={CheckCheck} data-rule-checks-empty={done ? 'done' : 'none'}>
-      <h2 ref={headingRef} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t(sending > 0 ? 'specs.ruleChecks.empty.storing' : done ? 'specs.ruleChecks.empty.done' : 'specs.ruleChecks.empty.none')}</h2>
-      <p className="max-w-xl text-label-sm text-foreground/70">
-        {done ? t('specs.ruleChecks.empty.thanks', { count: counts.answered, answered: formatNumber(counts.answered, { locale: i18n.language || 'en' }) }) : t('specs.ruleChecks.empty.how')}
-      </p>
+      <h2 ref={headingRef} tabIndex={-1} className="text-label-lg font-semibold outline-none">{sending > 0 ? t('specs.ruleChecks.empty.storing') : done && isMore ? thanks : t(done ? 'specs.ruleChecks.empty.done' : 'specs.ruleChecks.empty.none')}</h2>
+      {!isMore && <p className="max-w-xl text-label-sm text-foreground/70">{done ? thanks : t('specs.ruleChecks.empty.how')}</p>}
       {done && <SecondaryButton onClick={onAnswers} data-rule-checks-see-answers="">{t('specs.ruleChecks.empty.see')}</SecondaryButton>}
     </ProjectEmpty>
   )
@@ -334,8 +334,8 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                   keep(check.id)
                 } : null}
               />
-            ) : (wasAsked.current && queue.counts.answered === 0 && queue.sending.size === 0) || queue.samples.length > 0 ? null : (
-              <NothingWaits counts={queue.counts} sending={queue.sending.size} headingRef={emptyHeading} onAnswers={() => setShow('answered')} />
+            ) : (wasAsked.current || queue.samples.length > 0) && queue.counts.answered === 0 && queue.sending.size === 0 ? null : (
+              <NothingWaits counts={queue.counts} sending={queue.sending.size} isMore={queue.samples.length > 0} headingRef={emptyHeading} onAnswers={() => setShow('answered')} />
             )}
             {queue.note && <LastAnswer note={queue.note} place={place} onChange={mayAnswer && queue.note.check.answer ? change : null} />}
             <SamplesToGrade samples={queue.samples} place={place} />

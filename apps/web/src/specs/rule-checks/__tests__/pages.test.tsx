@@ -131,7 +131,10 @@ describe('how far the person is', () => {
     expect(render(<QueueProgress counts={{ waiting: 0, answered: 0 }} sending={0} />)).toBe('')
   })
   test('nothing waits: never asked, all answered, or the last answer still on its way', () => {
-    const view = (waiting: number, answered: number, sending = 0) => textOf(render(<NothingWaits counts={{ waiting, answered }} sending={sending} onAnswers={nothing} />))
+    const view = (waiting: number, answered: number, sending = 0, isMore = false) => textOf(render(<NothingWaits counts={{ waiting, answered }} sending={sending} isMore={isMore} onAnswers={nothing} />))
+    // a sample of rules waits still: it thanks, and does not say that nothing waits
+    expect(view(0, 1, 0, true)).toBe('You answered 1 rule. Thank you. See your answers')
+    expect(view(0, 0, 1, true)).toBe('That was the last one. Storing your answers…')
     expect(view(0, 0)).toBe('Nobody has sent you rules to check When somebody asks you whether a rule is right, you get a notification and find the rule here.')
     expect(view(0, 30)).toBe('Nothing waits for you You answered 30 rules. Thank you. See your answers')
     expect(view(1, 29, 1)).toStartWith('That was the last one. Storing your answers…')
