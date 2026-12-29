@@ -62531,6 +62531,12 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "talks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
                               "flow": {
                                 "anyOf": [
                                   {
@@ -62964,6 +62970,12 @@
                                 "tests"
                               ],
                               "additionalProperties": false
+                            },
+                            "talks": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             },
                             "flow": {
                               "anyOf": [
@@ -64551,6 +64563,12 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "talks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
                                       "flow": {
                                         "anyOf": [
                                           {
@@ -64941,6 +64959,12 @@
                                           "tests"
                                         ],
                                         "additionalProperties": false
+                                      },
+                                      "talks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       },
                                       "flow": {
                                         "anyOf": [
@@ -84098,6 +84122,52 @@
                     },
                     "mayDecide": {
                       "type": "boolean"
+                    },
+                    "approvedByYou": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "keys": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "action",
+                                  "rule",
+                                  "number",
+                                  "example",
+                                  "link",
+                                  "read",
+                                  "object"
+                                ]
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "keys"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -84108,7 +84178,8 @@
                     "states",
                     "facets",
                     "settings",
-                    "mayDecide"
+                    "mayDecide",
+                    "approvedByYou"
                   ],
                   "additionalProperties": false
                 },
@@ -84171,7 +84242,16 @@
                     "peopleForFinal": 1,
                     "approvers": 1
                   },
-                  "mayDecide": false
+                  "mayDecide": false,
+                  "approvedByYou": {
+                    "total": 1,
+                    "keys": [
+                      {
+                        "kind": "action",
+                        "id": "refund-allowed"
+                      }
+                    ]
+                  }
                 }
               }
             }

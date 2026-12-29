@@ -414,8 +414,7 @@ describe('an action that cannot be taken back', () => {
   test('the list says which entries have the approval of whoever asks and wait for somebody else (#2087)', async () => {
     const id = await m.project()
     const { admin, owner } = m.c.members.A
-    const [kind, entryId] = ACTION.split('/')
-    const one = { total: 1, keys: [{ kind, id: entryId }] }
+    const one = { total: 1, keys: [{ kind: 'action' as const, id: 'book-refund' }] }
     const mine = async (who = admin, query = '') => (await m.map(id, query, who)).approvedByYou
     expect(await mine()).toEqual({ total: 0, keys: [] })
     await m.approve(id, ACTION)
