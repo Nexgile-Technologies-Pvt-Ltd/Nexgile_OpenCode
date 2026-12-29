@@ -7,7 +7,7 @@
  */
 import { flagsStore } from '../../../shell/flags'
 import { platform } from '../../../shell/platform'
-import { openAgentDrawer } from './drawer-state'
+import { openForQuestion } from '../setup-wanted'
 import type { DraftReference } from './references'
 import { chatStoreFor, type ChatClient } from './store'
 
@@ -25,6 +25,6 @@ export function addToChatShown(orgId: string): boolean {
 export function addToChat(scope: AddToChatScope, refs: readonly DraftReference[], opts: { from?: Element | null; client?: ChatClient } = {}): number {
   const store = chatStoreFor(opts.client ?? platform, { orgId: scope.orgId, projectId: scope.projectId })
   const added = store.addReferences(refs)
-  openAgentDrawer(opts.from !== undefined ? { from: opts.from } : {})
+  openForQuestion(opts.from !== undefined ? { from: opts.from } : {})
   return added
 }

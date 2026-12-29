@@ -53,6 +53,7 @@ import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, selectionText, targetBody } from './model'
 import { agentMayStart } from './readiness'
+import { wantSetup } from './setup-wanted'
 import { agentJobStoreFor, resetAgentJobStores } from './store'
 import { CHAT_PANEL_ID } from './chat/AskAgentPanel'
 import { AgentDrawerTab } from './chat/AgentDrawer'
@@ -82,7 +83,7 @@ const CHAT_WRITES_FLAGS = ['specs.agent_chat', 'specs.agent_writes'] as const
 function unlessBlocked(ctx: SpecDocumentContext, then: () => void): void {
   void agentMayStart(platform, ctx.orgId, ctx.projectId).then((may) => {
     if (may) then()
-    else showSpecSidePanel(AGENT_PANEL_ID)
+    else if (!wantSetup()) showSpecSidePanel(AGENT_PANEL_ID)
   })
 }
 
