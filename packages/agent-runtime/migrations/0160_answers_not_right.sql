@@ -1,4 +1,4 @@
--- 0159_answers_not_right: what was wrong about an answer out of tables, and whoever answers for the meaning behind it hears of it (DAT-6, #2008).
+-- 0160_answers_not_right: what was wrong about an answer out of tables, and whoever answers for the meaning behind it hears of it (DAT-6, #2008).
 
 alter table run_marks add column wrong text check (wrong in ('number', 'time', 'rows')); -- null: the person did not say
 alter table run_marks add constraint run_marks_wrong_check1 check (wrong is null or not is_good);
