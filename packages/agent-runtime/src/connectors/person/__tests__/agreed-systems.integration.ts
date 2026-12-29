@@ -105,5 +105,5 @@ test('notion: a token that has ended is renewed when the system refuses it, and 
   expect(await connector.account('finance', 'notion', 'sam')).toMatchObject({ ok: true, name: expect.stringContaining('Mia Member') })
   expect(sent.filter(({ url }) => url.endsWith('/oauth/token')).map(({ body }) => JSON.parse(body).grant_type)).toEqual(['refresh_token'])
   await apps.do('notion', 'revoke', { person: 'mia' })
-  expect(await connector.account('finance', 'notion', 'sam')).toMatchObject({ ok: false, code: 'sign_in_needed' })
+  expect(await connector.account('finance', 'notion', 'sam')).toMatchObject({ ok: false, code: 'no_person_access', message: expect.stringContaining('connect their account again') })
 })
