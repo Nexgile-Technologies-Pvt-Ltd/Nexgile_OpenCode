@@ -1220,7 +1220,8 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   const before = settings
   const made = (name: string) => `{ connection: own, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
   settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]\n    improvesIn: try-out')
-    .replaceAll(/^ {4}(finance|try-out): \{ main: \{.*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
+    // the area may have more models by now, and the first of them another name
+    .replaceAll(/^ {4}(finance|try-out): \{ .*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
   const [NAME, FIX] = ['Does not say by which day to pay', 'Always say by which day an invoice has to be paid.']
