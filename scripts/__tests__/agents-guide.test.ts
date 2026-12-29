@@ -6,6 +6,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 
 const ROOT = join(import.meta.dir, '../..')
 const DOCS = join(ROOT, 'docs/agents')
@@ -101,4 +102,60 @@ test.each([...pagesIn(DOCS), ...GUIDE])('$name: every command that somebody type
     return rows === undefined || (rest!.match(/--[a-z][a-z-]*/g) ?? []).some((option) => !['--help', '--json'].includes(option) && !rows.includes(option))
   })
   expect(wrong.map(([line]) => line)).toEqual([])
+})
+
+/** The words of a line for a shell, with the values that a guide leaves open: `$KEY`, `"$RUNTIME/…"`, `$(cat body.json)`. */
+function wordsOfShell(line: string): string[] {
+  const words = line.replaceAll(/\\\n\s*/g, ' ').match(/(?:'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|[^\s'"\\])+/g) ?? []
+  return words.map((word) => word.replaceAll(/'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"|\\([\s\S])/g, (_, exact?: string, open?: string, one?: string) => exact ?? open?.replaceAll(/\\(["\\$`])/g, '$1') ?? one!))
+}
+const operations = (path: string) => Object.entries((JSON.parse(readFileSync(join(ROOT, path), 'utf8')) as { paths: Record<string, Record<string, Operation>> }).paths)
+  .flatMap(([address, methods]) => Object.entries(methods).map(([method, one]) => ({ method: method.toUpperCase(), parts: places(address), one })))
+interface Operation { description?: string; requestBody?: { content?: Record<string, { schema?: object }> } }
+const OPERATIONS = [...operations('docs/agents/runtime-openapi.json'), ...operations('apps/platform-api/test/__snapshots__/openapi.json')]
+const operationOf = (method: string, address: string) => {
+  const parts = places(address)
+  return OPERATIONS.find((one) => one.method === method && one.parts.length === parts.length && one.parts.every((part, at) => part === parts[at] || part === null || parts[at]!.startsWith('$')))?.one
+}
+/** What is wrong with a call that somebody copies out of a guide. */
+function wrongIn(call: string): string[] {
+  const words = wordsOfShell(call)
+  const after = (...names: string[]) => words.flatMap((word, at) => (names.includes(words[at - 1]!) ? [word] : []))
+  const address = words.find((word) => word.includes('/api/v1/') && /^(?:https?:|\$)/.test(word))
+  if (!address) return []
+  const data = after('-d', '--data', '--data-binary', '--json')
+  const method = after('-X', '--request')[0] ?? (data.length > 0 ? 'POST' : 'GET')
+  const its = operationOf(method, address.slice(address.indexOf('/api/v1/')))
+  if (!its) return [`no request ${method} ${address}`]
+  const headers = after('-H', '--header').map((one) => one.toLowerCase())
+  const wrong: string[] = []
+  // a session is a cookie, and what changes something says from where it comes
+  if (/Not with an access key/.test(its.description ?? '') && !headers.some((one) => one.startsWith('cookie:')) && !words.includes('-b')) wrong.push('needs the cookie of a session')
+  if (method !== 'GET' && (headers.some((one) => one.startsWith('cookie:')) || words.includes('-b')) && !headers.some((one) => one.startsWith('origin:'))) wrong.push('needs the header Origin')
+  const kinds = Object.keys(its.requestBody?.content ?? {})
+  if (data.length > 0) {
+    const kind = headers.find((one) => one.startsWith('content-type:'))?.slice(13).trim()
+    if (!kind || !kinds.includes(kind)) wrong.push(`says ${kind ?? 'no content type'}, and it takes ${kinds.join(', ')}`)
+  }
+  const body = data.find((one) => one.startsWith('{'))
+  const schema = its.requestBody?.content?.['application/json']?.schema
+  if (body && schema) {
+    // zod reads a pattern without the flag that `\p{…}` and `\P{…}` need
+    const plain = JSON.parse(JSON.stringify(schema), (key, value) => (key === 'pattern' && /\\p\{/i.test(String(value)) ? undefined : value))
+    const read = z.fromJSONSchema(plain).safeParse(JSON.parse(body.replaceAll(/\$\([^)]*\)|\$[A-Z]+/g, 'x')))
+    if (!read.success) wrong.push(...read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`))
+  }
+  return wrong
+}
+
+test('what is wrong with a call is found', () => {
+  const mark = 'https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark'
+  expect(wrongIn(`curl -X PUT -H "Authorization: Bearer $SESSION" -d '{"good": "no"}' \\\n  ${mark}`)).toEqual(['needs the cookie of a session', 'says no content type, and it takes application/json', expect.stringContaining('good: ')])
+  expect(wrongIn(`curl -X PUT -H "Cookie: $SESSION" -H "Origin: $RUNTIME" -H 'Content-Type: application/json' -d '{"good": false}' ${mark}`)).toEqual([])
+  expect(wrongIn('curl -X PUT https://agents.example.com/api/v1/areas/finance/nothing')).toEqual(['no request PUT https://agents.example.com/api/v1/areas/finance/nothing'])
+})
+
+test.each([...pagesIn(DOCS), ...GUIDE])('$name: every call that somebody can copy is taken as it stands', ({ text }) => {
+  const calls = [...text.matchAll(/^( *)```sh\n([\s\S]*?)^\1```/gm)].flatMap(([, , block]) => block!.match(/\bcurl (?:'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\\n|[^\n'"|])+/g) ?? [])
+  expect(calls.flatMap((call) => wrongIn(call).map((wrong) => `${wrong}: ${call.slice(0, 120)}`))).toEqual([])
 })

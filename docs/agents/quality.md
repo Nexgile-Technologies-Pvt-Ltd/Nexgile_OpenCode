@@ -94,9 +94,11 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 Everybody who sees a run says whether it was good: a thumb up or down, with one line why. Of an answer out of [tables](questions.md#was-that-right) they also say what was wrong: the number, the time or the rows. In the Console the question stands on the page of each run that is over, and in a [conversation](work.md#chat) below each answer. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
 
+A mark is what a person thinks, so no access key can set one. `$SESSION` is the cookie of the person who is signed in:
+
 ```sh
-curl -X PUT -H "Authorization: Bearer $SESSION" -d '{"good": false, "why": "It never says when the money comes."}' \
-  https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark
+curl -X PUT "$RUNTIME/api/v1/areas/finance/runs/$RUN/mark" -H "Cookie: $SESSION" -H "Origin: $RUNTIME" \
+  -H 'Content-Type: application/json' -d '{"good": false, "why": "It never says when the money comes."}'
 ```
 
 A bad mark has the run judged, also one of yesterday that no lot has chosen. Marks stand beside the scores: they are never added to them. `quality/days` says of how many runs both a person and a judge have said something, and how often they say the same. **When they often disagree, look at the judge first**: read what it wrote, and [make it sharper](judges.md#a-judge-of-your-own).

@@ -284,6 +284,7 @@ tables too, so no database is asked, and the right answer does not change with t
 
 ```yaml
 id: turnover-by-country
+title: The turnover of each country
 agent: figures
 person: { account: mia, roles: [role:finance-lead] }
 start:
