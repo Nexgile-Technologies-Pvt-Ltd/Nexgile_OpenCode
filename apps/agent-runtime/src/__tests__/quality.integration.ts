@@ -349,7 +349,7 @@ describe('when something is away', () => {
     world.judge.script = ({ asked }) => (world.asked.push(asked[0]!), { says: { reason: 'It is great', level: 900 } })
     await answered(program, people.olga, letters(2))
     await nextMorning()
-    expect((await days()).days).toMatchObject([{ judged: 0, noResult: 2, average: null, problem: 'judge_unclear' }])
+    expect(await days()).toMatchObject({ days: [{ judged: 0, noResult: 2, average: null, problem: 'judge_unclear' }], judges: [{ title: 'Speaks with respect', average: null, judged: 0, low: 0, noResult: 2, problem: 'judge_unclear' }] })
     expect(world.asked).toHaveLength(4)
     expect((await get(people.olga, '/quality/runs')).runs).toMatchObject([{ state: 'none', problem: 'judge_unclear', score: null, judges: [{ result: null, problem: 'judge_unclear' }] }, { state: 'none' }])
     expect(await lowRuns()).toEqual([])

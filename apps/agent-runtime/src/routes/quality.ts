@@ -121,8 +121,8 @@ const DaysOfAgent = z.object({
   })),
   /** When a release became the active one. */
   releases: z.array(z.object({ version: z.string(), day: Day, at: Time })),
-  /** What each judge said, on the scale from 1 to 5 that all share. */
-  judges: z.array(JudgeNamed.extend({ average: Score, judged: z.int(), low: z.int() })),
+  /** What each judge said, on the scale from 1 to 5 that all share. `noResult`: in so many runs it gave none, and `problem` says why in the last one. `average` is null when it never gave one. */
+  judges: z.array(JudgeNamed.extend({ average: Score.nullable(), judged: z.int(), low: z.int(), noResult: z.int(), problem: Problem })),
   /** Runs that both a person and the judges have looked at, and in how many of them both say that it was good, or that it was not. */
   people: z.object({ good: z.int(), bad: z.int(), compared: z.int(), agreed: z.int() }),
 })
@@ -283,7 +283,7 @@ export const qualityRoutes = [
           versions: its.toSorted((a, b) => (a.installedAt?.getTime() ?? 0) - (b.installedAt?.getTime() ?? 0)).map((one) => ({ version: one.version, average: roundedOf([one]), judged: one.judged, runs: one.runs })),
         })),
         releases: releases.map(({ version, at }) => ({ version, day: dayOf(at, timeZone), at })),
-        judges: judges.map(({ judge, title, judged, low, sum }) => ({ id: judge, title, judged, low, average: round1(sum / judged) })),
+        judges: judges.map(({ judge, title, judged, low, sum, noResult, problem }) => ({ id: judge, title, judged, low, average: judged === 0 ? null : round1(sum / judged), noResult, problem })),
         people: { good: sumOf(rows, ({ marksGood }) => marksGood), bad: sumOf(rows, ({ marksBad }) => marksBad), compared: both.both, agreed: both.same },
       }
     },

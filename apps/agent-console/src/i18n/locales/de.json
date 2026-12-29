@@ -9116,6 +9116,8 @@
   "quality.judges": "Was jeder Gutachter sagt",
   "quality.judges.low_one": "{{count}} Lauf beurteilt, {{low}} mit niedriger Wertung",
   "quality.judges.low_other": "{{count}} Läufe beurteilt, {{low}} mit niedriger Wertung",
+  "quality.judges.noResult_one": "Kein Ergebnis in {{count}} Lauf: {{why}}",
+  "quality.judges.noResult_other": "Kein Ergebnis in {{count}} Läufen: {{why}}",
   "quality.mark.back": "Drücken Sie noch einmal, um es zurückzunehmen.",
   "quality.mark.bad": "Nicht gut",
   "quality.mark.bad.by": "{{who}}: nicht gut",

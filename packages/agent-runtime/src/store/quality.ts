@@ -296,14 +296,27 @@ export interface QualityJudgeDays {
   judged: number
   low: number
   sum: number
+  /** In so many runs that are still here it gave no result, and why in the last one. */
+  noResult: number
+  problem: string | null
 }
 
-/** What each judge has said of an agent in these days, all together. */
+/** What each judge has said of an agent in these days, all together. One that never gave a result stands here too: others may have given one, so the day itself does not tell it. */
 export async function listJudgesOfDays(tx: AreaTx, of: AgentOfPackage, { from, to }: { from: string; to: string }): Promise<QualityJudgeDays[]> {
   return all(
     await sqlOf(tx)<QualityJudgeDays>`
-      select judge, (array_agg(title order by day desc))[1] as title, sum(judged)::int as judged, sum(low)::int as low, sum(score_sum)::float8 as sum
-      from quality_day_scores where area_id = ${tx.area} and package = ${of.package} and agent = ${of.agent} and day between ${from}::text::date and ${to}::text::date group by judge order by judge`,
+      with said as (
+        select judge, (array_agg(title order by day desc))[1] as title, sum(judged)::int as judged, sum(low)::int as low, sum(score_sum)::float8 as sum
+        from quality_day_scores where area_id = ${tx.area} and package = ${of.package} and agent = ${of.agent} and day between ${from}::text::date and ${to}::text::date group by judge
+      ), silent as (
+        select s.judge, (array_agg(s.title order by q.day desc, s.at desc))[1] as title, count(*)::int as no_result, (array_agg(s.problem order by q.day desc, s.at desc))[1] as problem
+        from quality_runs q join quality_scores s on s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent
+        where q.area_id = ${tx.area} and q.package = ${of.package} and q.agent = ${of.agent} and q.why = 'sample' and q.state in ('judged', 'none') and q.day between ${from}::text::date and ${to}::text::date and s.result is null
+        group by s.judge
+      )
+      select coalesce(said.judge, silent.judge) as judge, coalesce(said.title, silent.title) as title, coalesce(said.judged, 0) as judged, coalesce(said.low, 0) as low, coalesce(said.sum, 0) as sum,
+        coalesce(silent.no_result, 0) as "noResult", silent.problem
+      from said full join silent on silent.judge = said.judge order by 1`,
   )
 }
 

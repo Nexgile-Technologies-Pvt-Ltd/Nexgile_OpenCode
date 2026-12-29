@@ -27375,9 +27375,16 @@
                             "type": "string"
                           },
                           "average": {
-                            "type": "number",
-                            "minimum": 1,
-                            "maximum": 5
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "judged": {
                             "type": "integer",
@@ -27388,6 +27395,17 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "noResult": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "problem": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -27395,7 +27413,9 @@
                           "title",
                           "average",
                           "judged",
-                          "low"
+                          "low",
+                          "noResult",
+                          "problem"
                         ],
                         "additionalProperties": false
                       }

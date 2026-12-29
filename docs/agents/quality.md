@@ -86,7 +86,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 - **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
 - **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
 - **Runs with a low score**: what each judge said that did not find it good, and why. A click opens the run, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
-- **What each judge says, and what people think**, for the days that are shown.
+- **What each judge says, and what people think**, for the days that are shown. A judge that gave no result for some runs, or never one, stands here with how many and why, also when the others judged the same runs.
 
 **What is judged** lists the entries. An administrator chooses an agent and one to five judges there, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
 

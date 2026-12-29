@@ -3351,9 +3351,11 @@ export interface ApiRoutes {
       judges: Array<{
         id: string
         title: string
-        average: number
+        average: number | null
         judged: number
         low: number
+        noResult: number
+        problem: string | null
       }>
       people: {
         good: number

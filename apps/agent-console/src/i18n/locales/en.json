@@ -9116,6 +9116,8 @@
   "quality.judges": "What each judge says",
   "quality.judges.low_one": "{{count}} run judged, {{low}} with a low score",
   "quality.judges.low_other": "{{count}} runs judged, {{low}} with a low score",
+  "quality.judges.noResult_one": "No result in {{count}} run: {{why}}",
+  "quality.judges.noResult_other": "No result in {{count}} runs: {{why}}",
   "quality.mark.back": "Press it again to take it back.",
   "quality.mark.bad": "Not good",
   "quality.mark.bad.by": "{{who}}: not good",
