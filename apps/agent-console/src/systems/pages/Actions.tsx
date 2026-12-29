@@ -205,6 +205,7 @@ function Rights({ app, one, missing }: { app: AppDescription; one: Needing; miss
     all.map((right) => (
       <span key={right} title={app.rights[right]?.title[language]} className="block">
         <Right name={right} />
+        {app.rights[right]?.by_administrator && <span className="ms-1 text-muted-foreground">{t('connections.actions.right.administrator')}</span>}
         {missing.has(right) && <span className="ms-1 font-medium text-destructive">{t('connections.actions.missing')}</span>}
       </span>
     ))

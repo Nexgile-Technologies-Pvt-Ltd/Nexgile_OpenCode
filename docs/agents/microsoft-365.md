@@ -78,6 +78,13 @@ The page **Accounts** of the system in the Console shows what the actions that y
 | `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
 | `Mail.ReadWrite.Shared` | Read, draft, move and mark mails in shared mailboxes | `Mail.ReadWrite` | With `mailbox`: Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send.Shared` | Send mails from shared mailboxes | `Mail.Send` | With `mailbox`: Send a mail, Answer a mail |
+| `Calendars.ReadBasic` | See when people are busy | `Calendars.ReadBasic.All` | Find free times. With `mailbox`: Find free times |
+| `Calendars.Read` | Read the own calendar | None: it has no mailbox of its own | Find events, Read an event |
+| `Calendars.ReadWrite` | Read the own calendar, and make, change and cancel events in it | None: it has no mailbox of its own | Make an event and invite people, Change an event, Cancel an event |
+| `Calendars.Read.Shared` | Read the calendars of shared mailboxes | `Calendars.Read` | With `mailbox`: Find events, Read an event |
+| `Calendars.ReadWrite.Shared` | Read the calendars of shared mailboxes, and make, change and cancel events in them | `Calendars.ReadWrite` | With `mailbox`: Make an event and invite people, Change an event, Cancel an event |
+| `Place.Read.All` | Look up the rooms of the company. An administrator has to agree, also for the account of a person | `Place.Read.All` | Find a room |
+| `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person |
 <!-- /rights -->
 
 `User.Read` comes along when a person or an account signs in: it says whose account it is. `offline_access` lets the access last longer than an hour.

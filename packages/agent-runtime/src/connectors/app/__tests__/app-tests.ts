@@ -352,7 +352,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const raw of examples.actions[id]!) {
           const one = exampleOf(action, raw)
           const { connector, seen } = connect(playing(action, one), one)
-          expect(await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))).toMatchObject({ kind: 'refused', code: 'version_changed' })
+          const outcome = await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))
+          // where the try before this one has made the change, the newer version is its own, and nothing is left to do
+          const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
+          expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
           const asked = [...(one.before ?? []), ...exchangesOf(one).filter(isQuestion)]
           expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }

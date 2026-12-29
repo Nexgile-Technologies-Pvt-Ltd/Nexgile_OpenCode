@@ -6,7 +6,8 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
-import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, minuteIn, momentAt, weekday, written, zoneIn } from '../clock.ts'
+import { asPage, askedTimes, freeTimes, looksLikePage, mustKeepDay, mustKnow } from '../calendars.ts'
+import { dateOf, dayAt, dayOf, minuteAt, momentAt, written, zoneIn } from '../clock.ts'
 import { addressesIn, type Asks, got, sent, timeIn } from '../asking.ts'
 import { isText } from '../common.ts'
 import { listed } from './common.ts'
@@ -53,7 +54,7 @@ function shown(event: Event, zone: string): JsonObject {
   const isCancelled = event.status === 'cancelled'
   const text = event.description ?? ''
   return {
-    event: event.id, title: event.summary ?? '', from: at(event.start), until: at(event.end), isAllDay, where: event.location ?? null, text: /<[a-z!/]|&#?\w+;/i.test(text) ? textOfPage(text) : text,
+    event: event.id, title: event.summary ?? '', from: at(event.start), until: at(event.end), isAllDay, where: event.location ?? null, text: looksLikePage(text) ? textOfPage(text) : text,
     organizer: event.organizer?.email ?? null,
     guests: (event.attendees ?? []).map(({ email, displayName, responseStatus = 'needsAction', resource, optional }) => ({ mail: email, name: displayName ?? null, answer: ANSWERS[responseStatus] ?? 'open', isRoom: resource === true, isOptional: optional === true })),
     meeting: event.hangoutLink ?? null, link: event.htmlLink ?? null, series: event.recurringEventId ?? null, isRepeated: event.recurrence !== undefined || event.recurringEventId !== undefined, isCancelled,
@@ -64,63 +65,20 @@ function shown(event: Event, zone: string): JsonObject {
 
 // ── Free times ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const WORK_DAYS = [1, 2, 3, 4, 5]
-const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 /** https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query */
 const MOST_CALENDARS = 50
 const WHY: Readonly<Record<string, string>> = { notFound: 'there is no such calendar, or this account may not see it', groupTooBig: 'this group has too many people', tooManyCalendarsRequested: 'these are too many calendars at once', internalError: 'Google could not read it now' }
 
 const findFreeTimes: AppFunction = async (parts) => {
-  const { input } = parts
-  const people = addressesIn(input.people)
-  if (people.length === 0) throw new BadInput('Say for whom.')
-  if (people.length > MOST_CALENDARS) throw new BadInput(`These are ${people.length} calendars, and Google looks at ${MOST_CALENDARS} at once.`)
-  const [from, until] = [Math.max(timeIn(input.from, 'from'), 0), timeIn(input.until, 'until')]
-  if (until <= from) throw new BadInput('"until" is not later than "from".')
-  if (until - from > 90 * DAY) throw new BadInput('This is a longer time than Google looks at: take at most 90 days.')
-  const length = Number(input.minutes) * MINUTE
-  const zone = zoneIn(input.zone) ?? (await zoneOf(parts, 'primary'))
-  const [opens, closes] = [minuteIn(input.dayFrom, 'dayFrom', 0), minuteIn(input.dayUntil, 'dayUntil', 24 * 60)]
-  if (closes <= opens) throw new BadInput('"dayUntil" is not later than "dayFrom".')
-  const days = Array.isArray(input.days) && input.days.length > 0 ? input.days.map((day) => DAYS.indexOf(String(day)) + 1) : WORK_DAYS
-
+  const { limit, input } = parts
+  const asked = await askedTimes(input, () => zoneOf(parts, 'primary'), { calendars: MOST_CALENDARS, who: 'Google' })
+  const { people, from, until } = asked
   const { value } = await sent(parts, 'POST', '/freeBusy', { at: 'calendar', body: { timeMin: written(from, 'UTC'), timeMax: written(until, 'UTC'), timeZone: 'UTC', calendarExpansionMax: MOST_CALENDARS, items: people.map((id) => ({ id })) } })
   const { calendars = {}, groups = {} } = value as unknown as Record<'calendars' | 'groups', Record<string, { errors?: Array<{ reason: string }>; busy?: Array<{ start: string; end: string }>; calendars?: string[] }>>
-  // nobody is free only because nobody can see their calendar
   const isKnown = (mail: string): boolean => Object.keys({ ...calendars, ...groups }).some((id) => id.toLowerCase() === mail.toLowerCase())
   const wrong = [...Object.entries({ ...calendars, ...groups }).flatMap(([id, { errors = [] }]) => (errors.length > 0 ? [`${id}: ${WHY[errors[0]!.reason] ?? errors[0]!.reason}`] : [])), ...people.filter((mail) => !isKnown(mail)).map((mail) => `${mail}: Google says nothing about it`)]
-  if (wrong.length > 0) throw new BadInput(`Nobody knows when everybody is free. ${wrong.slice(0, 5).join('; ')}.`)
-
-  const busy = Object.values(calendars).flatMap(({ busy: spans = [] }) => spans.map(({ start, end }) => [Date.parse(start), Date.parse(end)] as const)).sort(([a], [b]) => a - b)
-  const free: JsonObject[] = []
-  const add = (start: number, end: number): void => {
-    if (end - start >= length) free.push({ from: written(start, zone), until: written(end, zone), minutes: Math.floor((end - start) / MINUTE) })
-  }
-  for (const [start, end] of openTimes(from, until, zone, days, opens, closes)) {
-    let at = start
-    for (const [begins, ends] of busy) {
-      if (begins >= end) break
-      if (ends <= at) continue
-      add(at, begins)
-      at = Math.max(at, ends)
-    }
-    add(at, end)
-    if (free.length > parts.limit) break
-  }
-  return { times: free }
-}
-/** The hours of each day in which a meeting can be, joined where one goes on into the next. */
-function openTimes(from: number, until: number, zone: string, days: readonly number[], opens: number, closes: number): Array<[number, number]> {
-  const open: Array<[number, number]> = []
-  for (let day = dayAt(from, zone); day <= dayAt(until, zone); day++) {
-    if (!days.includes(weekday(day))) continue
-    const start = Math.max(from, momentAt(day, opens, zone))
-    const end = Math.min(until, closes === 24 * 60 ? momentAt(day + 1, 0, zone) : momentAt(day, closes, zone))
-    if (end <= start) continue
-    if (open.at(-1)?.[1] === start) open.at(-1)![1] = end
-    else open.push([start, end])
-  }
-  return open
+  mustKnow(wrong)
+  return { times: freeTimes(asked, Object.values(calendars).flatMap(({ busy: spans = [] }) => spans.map(({ start, end }) => [Date.parse(start), Date.parse(end)] as const)), limit) }
 }
 
 // ── Finding and reading ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -151,7 +109,7 @@ const readEvent: AppFunction = async (parts) => {
 // ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a person wrote stays what they wrote: a calendar shows its text as HTML. */
-const asText = (text: string): string => (/<[a-z!/]|&#?\w+;/i.test(text) ? text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>') : text)
+const asText = (text: string): string => (looksLikePage(text) ? asPage(text) : text)
 /** https://developers.google.com/workspace/calendar/api/v3/reference/events */
 const MOST_GUESTS = 200
 const EVERY: Readonly<Record<string, string>> = { day: 'FREQ=DAILY', 'work-day': 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', week: 'FREQ=WEEKLY', 'two-weeks': 'FREQ=WEEKLY;INTERVAL=2', month: 'FREQ=MONTHLY', year: 'FREQ=YEARLY' }
@@ -224,6 +182,7 @@ function changesOf(event: Event, input: JsonObject, add: readonly string[], away
     const from = isText(input.from) ? timeIn(input.from, 'from') : begins
     // one that only begins at another time stays as long as it was
     const until = isText(input.until) ? timeIn(input.until, 'until') : from + (ends - begins)
+    if (event.recurrence !== undefined) mustKeepDay(begins, from, zone)
     if (from !== begins || until !== ends) Object.assign(body, times(from, until, event.start?.date !== undefined, zone))
   }
   const same = (mail: string) => (guest: Guest): boolean => guest.email.toLowerCase() === mail.toLowerCase()

@@ -152,8 +152,41 @@ describe('times', () => {
     expect((await get('/me/calendarView?startDateTime=2027-03-01&endDateTime=2027-05-01', {}, adam)).body.value.map((d: any) => d.start.dateTime.slice(0, 10))).toEqual(['2027-03-15', '2027-03-23', '2027-04-05'])
     expect(await refusal(get('/me/calendarView'))).toEqual([400, 'ErrorInvalidParameter'])
     expect(await refusal(get(`/me/events/${dates[2].id}`))).toEqual([404, 'ErrorItemNotFound'])
-    expect((await make({ recurrence: { pattern: { type: 'absoluteMonthly', interval: 1, dayOfMonth: 1 }, range: { type: 'noEnd' } } })).status).toBe(501)
+    expect((await make({ recurrence: { pattern: { type: 'relativeMonthly', interval: 1, daysOfWeek: ['monday'], index: 'first' }, range: { type: 'noEnd', startDate: '2027-01-12' } } })).status).toBe(501)
   })
+})
+
+describe('a series of months and of years', () => {
+  const pattern = (type: string, more: Record<string, unknown>, startDate: string, range: Record<string, unknown> = { type: 'noEnd' }) => ({ pattern: { type, interval: 1, ...more }, range: { startDate, recurrenceTimeZone: BERLIN, ...range } })
+  const days = async (from: string, until: string) => (await get(`/me/calendarView?startDateTime=${from}T00:00:00Z&endDateTime=${until}T00:00:00Z&$orderby=start/dateTime`)).body.value.map((e: any) => e.start.dateTime.slice(0, 16))
+
+  it('goes on the same day at the same hour, and on the last day of a short month', async () => {
+    const made = await make({ start: at('2027-01-31T10:00:00'), end: at('2027-01-31T11:00:00'), recurrence: pattern('absoluteMonthly', { dayOfMonth: 31 }, '2027-01-31', { type: 'endDate', endDate: '2027-05-30' }) })
+    expect(made.body.recurrence).toMatchObject({ pattern: { type: 'absoluteMonthly', dayOfMonth: 31 }, range: { type: 'endDate', endDate: '2027-05-30' } })
+    expect(await days('2027-01-01', '2027-12-31')).toEqual(['2027-01-31T09:00', '2027-02-28T09:00', '2027-03-31T08:00', '2027-04-30T08:00'])
+  })
+  it('of years', async () => {
+    await make({ start: at('2027-07-12T10:00:00'), end: at('2027-07-12T11:00:00'), recurrence: pattern('absoluteYearly', { dayOfMonth: 12, month: 7 }, '2027-07-12') })
+    expect(await days('2027-01-01', '2029-12-31')).toEqual(['2027-07-12T08:00', '2028-07-12T08:00', '2029-07-12T08:00'])
+  })
+  it('is refused without its day, its month or the day of its start', async () => {
+    const wrong = (recurrence: unknown) => refusal(make({ recurrence }))
+    for (const one of [pattern('absoluteMonthly', {}, '2027-01-12'), pattern('absoluteYearly', { dayOfMonth: 12 }, '2027-01-12'), pattern('daily', {}, '2027-01-13'), { ...pattern('daily', {}, ''), range: { type: 'noEnd' } }]) expect(await wrong(one)).toEqual([400, 'ErrorPropertyValidationFailure'])
+    expect(await wrong(pattern('daily', {}, '2027-01-12', { type: 'noEnd', recurrenceTimeZone: 'Berlin' }))).toEqual([400, 'TimeZoneNotSupportedException'])
+    expect(calendar('mia')).toEqual([])
+  })
+})
+
+it('a meeting of Teams says below its text how to join, and is no online meeting any more without that part', async () => {
+  const { id, body, onlineMeeting } = (await make({ isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness', body: { contentType: 'text', content: 'Bring 2 < 3\nand more' } })).body
+  expect(body.contentType).toBe('html')
+  expect(body.content).toContain('Bring 2 &lt; 3<br>and more')
+  expect(body.content).toContain('_'.repeat(80))
+  expect(body.content).toContain(onlineMeeting.joinUrl)
+  const kept = await call(mia, 'PATCH', `/me/events/${id}`, { body: { contentType: 'html', content: body.content.replace('Bring', 'Bring only') } })
+  expect(kept.body).toMatchObject({ isOnlineMeeting: true, onlineMeeting })
+  expect((await call(mia, 'PATCH', `/me/events/${id}`, { subject: 'Other' })).body.isOnlineMeeting).toBe(true)
+  expect((await call(mia, 'PATCH', `/me/events/${id}`, { body: { contentType: 'html', content: 'Bring nothing' } })).body).toMatchObject({ isOnlineMeeting: false, onlineMeeting: null })
 })
 
 describe('free times', () => {
@@ -204,6 +237,24 @@ describe('whose calendar', () => {
     expect((await get(`/places/${rooms[1].id}`, {}, access)).body.address.city).toBe('New York')
     expect((await get('/users/room-new-york@fabrikam.test/mailboxSettings', {}, access)).body.timeZone).toBe(NEW_YORK)
     expect((await get('/places/microsoft.graph.room')).status).toBe(403)
+  })
+})
+
+describe('the search among the people', () => {
+  const search = (text: string, headers: Record<string, string> = { ConsistencyLevel: 'eventual' }) => get(`/users?$search=${encodeURIComponent(text)}&$count=true&$orderby=displayName`, headers, reader)
+  let reader = ''
+  beforeEach(async () => void (reader = await asPerson('mia', 'User.ReadBasic.All')))
+  it('finds words of a name from their beginning, and a mail address from its beginning', async () => {
+    const names = async (text: string) => (await search(text)).body.value.map((one: any) => one.displayName)
+    expect(await names('"displayName:mem"')).toEqual(['Gus Globex Member', 'Mia Member'])
+    expect(await names('"displayName:member mia"')).toEqual(['Mia Member'])
+    expect(await names('"displayName:ember"')).toEqual([])
+    expect(await names('"displayName:nobody" OR "mail:admin@"')).toEqual(['Adam Admin'])
+    expect((await search('"mail:admin@"')).body['@odata.count']).toBe(1)
+  })
+  it('is refused without the header, and without quotation marks', async () => {
+    expect(await refusal(search('"displayName:mia"', {}))).toEqual([400, 'Request_UnsupportedQuery'])
+    expect(await refusal(search('displayName:mia'))).toEqual([400, 'BadRequest'])
   })
 })
 

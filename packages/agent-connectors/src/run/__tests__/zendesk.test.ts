@@ -12,7 +12,7 @@ const TICKET: RecordKind = { kind: 'ticket', title: 'Ticket', fields: [{ name: '
 function parts(input: JsonObject, { answer, run = {} }: { answer?: Json; run?: PrepareParts['run'] } = {}): PrepareParts & { asked: AppRequest[] } {
   const asked: AppRequest[] = []
   return {
-    asked, input, run, now: () => new Date(), own: [], note: () => {}, me: async () => '1', fields: async () => TICKET,
+    asked, input, run, now: () => new Date(), own: [], note: () => {}, isProgram: false, me: async () => '1', fields: async () => TICKET,
     ask: async (request) => {
       asked.push(request)
       return { value: answer, headers: new Headers() } as never

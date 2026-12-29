@@ -1037,6 +1037,1154 @@ actions:
         flag: {flagStatus: notFlagged}
       repeats: true
       output: {isFlagged: true}
+  find-free-times:
+    - input:
+        people: [editor@acme.test, room-berlin@fabrikam.test]
+        minutes: 60
+        from: 2027-03-29T07:00:00+02:00
+        until: 2027-03-30T00:00:00+02:00
+        zone: Europe/Berlin
+        dayFrom: 09:00
+        dayUntil: 17:00
+      request:
+        method: POST
+        path: /me/calendar/getSchedule
+        body:
+          schedules: [editor@acme.test, room-berlin@fabrikam.test]
+          startTime: {dateTime: 2027-03-29T05:00:00, timeZone: UTC}
+          endTime: {dateTime: 2027-03-29T22:00:00, timeZone: UTC}
+          availabilityViewInterval: 30
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.scheduleInformation)
+        value:
+          - scheduleId: editor@acme.test
+            availabilityView: "0000220000000000000000000000000000"
+            scheduleItems:
+              - isPrivate: false
+                status: busy
+                isMeeting: false
+                isRecurring: false
+                isException: false
+                isReminderSet: true
+                start: {dateTime: 2027-03-29T07:00:00.0000000, timeZone: UTC}
+                end: {dateTime: 2027-03-29T08:00:00.0000000, timeZone: UTC}
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+          - scheduleId: room-berlin@fabrikam.test
+            availabilityView: "0000000000000000000000000000000000"
+            scheduleItems: []
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+      output: [{from: 2027-03-29T10:00:00+02:00, until: 2027-03-29T17:00:00+02:00, minutes: 420}]
+    - input: {people: [editor@acme.test], minutes: 60, from: 2027-03-29T09:00:00+02:00, until: 2027-03-29T10:00:00+02:00, zone: Europe/Berlin}
+      request:
+        method: POST
+        path: /me/calendar/getSchedule
+        body:
+          schedules: [editor@acme.test]
+          startTime: {dateTime: 2027-03-29T07:00:00, timeZone: UTC}
+          endTime: {dateTime: 2027-03-29T08:00:00, timeZone: UTC}
+          availabilityViewInterval: 30
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.scheduleInformation)
+        value:
+          - scheduleId: editor@acme.test
+            availabilityView: "22"
+            scheduleItems:
+              - isPrivate: false
+                status: busy
+                isMeeting: false
+                isRecurring: false
+                isException: false
+                isReminderSet: true
+                start: {dateTime: 2027-03-29T07:00:00.0000000, timeZone: UTC}
+                end: {dateTime: 2027-03-29T08:00:00.0000000, timeZone: UTC}
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+      output: []
+  make-event:
+    - input:
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        guests: [editor@acme.test]
+        rooms: [room-berlin@fabrikam.test]
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        isMeeting: true
+        zone: Europe/Berlin
+      request:
+        method: POST
+        path: /me/events
+        body:
+          subject: Paper for Größe 4
+          start: {dateTime: 2027-03-30T10:00:00, timeZone: W. Europe Standard Time}
+          end: {dateTime: 2027-03-30T11:00:00, timeZone: W. Europe Standard Time}
+          transactionId: ${run.uuid}
+          body: {contentType: html, content: "Hello Eddie,<br>how much do we need?"}
+          location: {displayName: room-berlin@fabrikam.test, locationEmailAddress: room-berlin@fabrikam.test, locationType: conferenceRoom}
+          attendees: [{type: required, emailAddress: {address: editor@acme.test}}, {type: resource, emailAddress: {address: room-berlin@fabrikam.test}}]
+          isOnlineMeeting: true
+          onlineMeetingProvider: teamsForBusiness
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        createdDateTime: 2027-03-22T09:00:00.000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.000Z
+        changeKey: 9u2qkJkJ9taNDRaP87xJwzPdo2jg
+        categories: []
+        transactionId: ${run.uuid}
+        originalStartTimeZone: W. Europe Standard Time
+        originalEndTimeZone: W. Europe Standard Time
+        iCalUId: 040000008200E00074C5B7101A82E008D64DAC4ED5CF4455824445CB7BA15D6D
+        reminderMinutesBeforeStart: 15
+        isReminderOn: true
+        hasAttachments: false
+        subject: Paper for Größe 4
+        bodyPreview: "\r
+
+          \r
+
+          \r
+
+          \r
+
+          \r
+
+          Hello Eddie,how much do we need?\r
+
+          ________________________________________________________________________________\r
+
+          \r
+
+          Microsoft Teams meeting\r
+
+          \r
+
+          Click here to join the meeting\r
+
+          \r
+
+          \r
+
+          ________________________________________________________________"
+        importance: normal
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        responseRequested: true
+        seriesMasterId: null
+        showAs: busy
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        onlineMeetingUrl: null
+        isOnlineMeeting: true
+        onlineMeetingProvider: teamsForBusiness
+        allowNewTimeProposals: true
+        isDraft: false
+        hideAttendees: false
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        responseStatus: {response: organizer, time: 0001-01-01T00:00:00Z}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        recurrence: null
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      repeats: true
+      takes: [409]
+      written: {begun: true}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - input:
+        title: Inventory
+        from: 2027-03-31T00:00:00+02:00
+        until: 2027-04-01T00:00:00+02:00
+        isAllDay: true
+        zone: Europe/Berlin
+        every: month
+        lastDay: 2027-12-31
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: createdDateTime desc
+          $top: "50"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events
+        value:
+          - "@odata.etag": W/"GE2WlX-8roNQot1hVhn0HVSQaR9F"
+            id: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+            transactionId: ${run.uuid}
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Inventory
+            sensitivity: normal
+            isAllDay: true
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: seriesMaster
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: false
+            onlineMeeting: null
+            body: {contentType: html, content: ""}
+            start: {dateTime: 2027-03-31T00:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-04-01T00:00:00.0000000, timeZone: UTC}
+            location: {displayName: "", locationType: default, uniqueIdType: unknown, address: {}, coordinates: {}}
+            locations: []
+            attendees: []
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          - "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+        title: Inventory
+        from: 2027-03-31T00:00:00+02:00
+        until: 2027-04-01T00:00:00+02:00
+        isAllDay: true
+        where: null
+        text: ""
+        organizer: member@acme.test
+        guests: []
+        meeting: null
+        link: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: true
+        isCancelled: false
+        isPrivate: false
+  find-events:
+    - input: {from: 2027-03-29T00:00:00+02:00, until: 2027-04-03T00:00:00+02:00}
+      request:
+        method: GET
+        path: /me/calendarView
+        query:
+          startDateTime: 2027-03-28T22:00:00Z
+          endDateTime: 2027-04-02T22:00:00Z
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: start/dateTime
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events
+        value:
+          - "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          - "@odata.etag": W/"GE2WlX-8roNQot1hVhn0HVSQaR9F"
+            id: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D_20270331
+            transactionId: 4805bdc4-841f-5ad6-a6dd-03ac6a01a856
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Inventory
+            sensitivity: normal
+            isAllDay: true
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+            type: occurrence
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: false
+            onlineMeeting: null
+            body: {contentType: html, content: ""}
+            start: {dateTime: 2027-03-31T00:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-04-01T00:00:00.0000000, timeZone: UTC}
+            location: {displayName: "", locationType: default, uniqueIdType: unknown, address: {}, coordinates: {}}
+            locations: []
+            attendees: []
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        - event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+          title: Paper for Größe 4
+          from: 2027-03-30T10:00:00+02:00
+          until: 2027-03-30T11:00:00+02:00
+          isAllDay: false
+          where: room-berlin@fabrikam.test
+          text: |-
+            Hello Eddie,
+            how much do we need?
+          organizer: member@acme.test
+          guests:
+            - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+            - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+          link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+          series: null
+          isRepeated: false
+          isCancelled: false
+          isPrivate: false
+        - event: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D_20270331
+          title: Inventory
+          from: 2027-03-31T00:00:00+02:00
+          until: 2027-04-01T00:00:00+02:00
+          isAllDay: true
+          where: null
+          text: ""
+          organizer: member@acme.test
+          guests: []
+          meeting: null
+          link: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+          series: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+          isRepeated: true
+          isCancelled: false
+          isPrivate: false
+    - input: {from: 2027-03-29T00:00:00+02:00, until: 2027-04-03T00:00:00+02:00, mailbox: invoices@fabrikam.test}
+      request:
+        method: GET
+        path: /users/invoices%40fabrikam.test/calendarView
+        query:
+          startDateTime: 2027-03-28T22:00:00Z
+          endDateTime: 2027-04-02T22:00:00Z
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: start/dateTime
+          $top: "100"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/events, value: []}
+      output: []
+  read-event:
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper for Größe 4
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  change-event:
+    - input:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        from: 2027-03-30T14:00:00+02:00
+        addGuests: [admin@acme.test]
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": ${run.version}
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper for Größe 4
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      then:
+        - request:
+            method: PATCH
+            path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+            query:
+              $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+            body:
+              start: {dateTime: 2027-03-30T14:00:00, timeZone: W. Europe Standard Time}
+              end: {dateTime: 2027-03-30T15:00:00, timeZone: W. Europe Standard Time}
+              attendees:
+                - {type: required, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+                - {type: resource, emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}}
+                - {type: required, emailAddress: {address: admin@acme.test}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+            "@odata.etag": W/"fJaZFquGsJEY60Lnu5GPdbwdQ9Cu"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          takes: [412]
+      written: {begun: true}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T14:00:00+02:00
+        until: 2027-03-30T15:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=, title: Paper}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"lFBO5pdrrgIf8R-XpvpXTdvBDoiu"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper
+        from: 2027-03-30T14:00:00+02:00
+        until: 2027-03-30T15:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  cancel-event:
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=, message: We have enough paper.}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": ${run.version}
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      then:
+        - request:
+            method: POST
+            path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D/cancel
+            body: {comment: We have enough paper.}
+          status: 202
+          takes: [404]
+      written: {begun: true}
+      output: {}
+    - input: {event: AAkALhQTfyR1PFGuCaRejB5_i8E_XOL3r4CPcix6TgXuxWBYrmhKSpksPdwxPPbHjc9n7V=}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events/AAkALhQTfyR1PFGuCaRejB5_i8E_XOL3r4CPcix6TgXuxWBYrmhKSpksPdwxPPbHjc9n7V%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      status: 404
+      answer:
+        error:
+          code: ErrorItemNotFound
+          message: The specified object was not found in the store.
+          innerError: {date: 2027-03-22T09:00:00, request-id: 97a057b8-3519-4397-86d6-fc7b8f7d64df, client-request-id: 97a057b8-3519-4397-86d6-fc7b8f7d64df}
+      takes: [404]
+      output: {}
+  find-rooms:
+    - input: {seats: 6}
+      request: {method: GET, path: /places/microsoft.graph.room, query: {$top: "100"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#places/microsoft.graph.room
+        value:
+          - "@odata.type": "#microsoft.graph.room"
+            id: af4e0dcd-46b6-4531-a67f-520423735a11
+            displayName: Berlin
+            emailAddress: room-berlin@fabrikam.test
+            capacity: 8
+            bookingType: standard
+            building: House Berlin
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: Berlin
+            phone: ""
+            address: {street: "", city: Berlin, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+          - "@odata.type": "#microsoft.graph.room"
+            id: c90c270c-5ebe-4be6-a1e4-4f85f49d7313
+            displayName: New York
+            emailAddress: room-new-york@fabrikam.test
+            capacity: 4
+            bookingType: standard
+            building: House New York
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: New York
+            phone: ""
+            address: {street: "", city: New York, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+      output:
+        - room: room-berlin@fabrikam.test
+          name: Berlin
+          seats: 8
+          building: House Berlin
+          floor: "1"
+          city: Berlin
+          isAccessible: true
+          equipment: []
+          marks: []
+    - input: {words: Nowhere}
+      request: {method: GET, path: /places/microsoft.graph.room, query: {$top: "100"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#places/microsoft.graph.room
+        value:
+          - "@odata.type": "#microsoft.graph.room"
+            id: af4e0dcd-46b6-4531-a67f-520423735a11
+            displayName: Berlin
+            emailAddress: room-berlin@fabrikam.test
+            capacity: 8
+            bookingType: standard
+            building: House Berlin
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: Berlin
+            phone: ""
+            address: {street: "", city: Berlin, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+          - "@odata.type": "#microsoft.graph.room"
+            id: c90c270c-5ebe-4be6-a1e4-4f85f49d7313
+            displayName: New York
+            emailAddress: room-new-york@fabrikam.test
+            capacity: 4
+            bookingType: standard
+            building: House New York
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: New York
+            phone: ""
+            address: {street: "", city: New York, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+      output: []
+  find-people:
+    - input: {words: Adam}
+      request:
+        method: GET
+        path: /users
+        query:
+          $search: '"displayName:Adam" OR "mail:Adam"'
+          $select: id,displayName,mail,userPrincipalName
+          $orderby: displayName
+          $count: "true"
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users
+        "@odata.count": 1
+        value: [{id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin, mail: admin@acme.test, userPrincipalName: admin@acme.test}]
+      output: [{person: a0f5274e-4870-44dd-a359-5b4962028b43, name: Adam Admin, mail: admin@acme.test}]
+    - input: {words: Zacharias}
+      request:
+        method: GET
+        path: /users
+        query:
+          $search: '"displayName:Zacharias" OR "mail:Zacharias"'
+          $select: id,displayName,mail,userPrincipalName
+          $orderby: displayName
+          $count: "true"
+          $top: "100"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users, "@odata.count": 0, value: []}
+      output: []
 tasks:
   - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
   - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
@@ -1064,3 +2212,19 @@ tasks:
   - {language: de, text: Nimm das Verschieben der E-Mail zurück, finds: return-mail}
   - {language: de, text: Markiere die E-Mail als gelesen, finds: mark-mail}
   - {language: de, text: Nimm die Markierung der E-Mail zurück, finds: put-marks-back}
+  - {language: en, text: When do Eddie and Adam both have an hour next week?, finds: find-free-times}
+  - {language: en, text: What is on my calendar today?, finds: find-events}
+  - {language: en, text: Did everybody accept the meeting?, finds: read-event}
+  - {language: en, text: Schedule a meeting with the customer on Tuesday at ten, finds: make-event}
+  - {language: en, text: Move the meeting to the afternoon, finds: change-event}
+  - {language: en, text: Call off the appointment, finds: cancel-event}
+  - {language: en, text: Is there a conference room for ten people?, finds: find-rooms}
+  - {language: en, text: What is the mail address of our colleague Adam?, finds: find-people}
+  - {language: de, text: Wann haben Eddie und Adam nächste Woche beide Zeit?, finds: find-free-times}
+  - {language: de, text: Was steht heute in meinem Kalender?, finds: find-events}
+  - {language: de, text: Haben alle zur Besprechung zugesagt?, finds: read-event}
+  - {language: de, text: Setz für Dienstag um zehn eine Besprechung mit dem Kunden an, finds: make-event}
+  - {language: de, text: Verschieb die Besprechung auf den Nachmittag, finds: change-event}
+  - {language: de, text: Sag den Termin ab, finds: cancel-event}
+  - {language: de, text: Gibt es einen Konferenzraum für zehn Personen?, finds: find-rooms}
+  - {language: de, text: Wie ist die E-Mail-Adresse unseres Kollegen Adam?, finds: find-people}
