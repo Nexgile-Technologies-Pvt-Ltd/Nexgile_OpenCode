@@ -34,6 +34,25 @@ const NOBODY = [
   'a calendar page with the word friday', 'a red apple on a pile of books', 'ein bagger auf einer baustelle, spielzeug-stil', 'A lighthouse in a storm, wood engraving', 'Five steps as five round pictures in a row, numbered 1 to 5',
   'A handshake in front of a globe', 'Ein leerer Besprechungsraum mit Whiteboard', 'A barcode scanner that beeps, comic style', 'Safety shoes, gloves and a helmet on a shelf', 'A happy team celebrates in front of a shelf, seen from behind',
 ]
+/** Descriptions as a model writes them for a training page, and a sentence that puts somebody into each. */
+const SCENES: ReadonlyArray<readonly [scene: string, somebody: string]> = [
+  ['Querschnitt-Illustration einer Baugrube für ein Handbuch. Stationen mit Labels: "Baugrube", "Verbau", "Böschung", "Entwässerung" und "Kontrolle". Technische, klare Zeichnung, Schraffuren nur sparsam, Farben Braun, Grau und Hellblau. Keine Personen, keine Zahlenangaben, keine Logos.', 'Ilka Brandtner steht daneben und erklärt den Ablauf.'],
+  ['Illustriere den Empfang im Büro mit Tresen, Besucherstuhl und Pflanzen. Die Stationen heißen "Ankunft", "Ausweis" und "Wegweiser". Stil: freundliche flache Illustration, gut für Handbücher. Farben: Türkis, Weiß und Senfgelb. Keine Firmenlogos oder realen Namen.', 'Rechts trägt Frau Kellermeyer eine Kiste.'],
+  ['Bild zur Obstverarbeitung: Obstkiste „Annahme“, Waschbecken „Waschen“, Schneidetisch mit Apfelstücken „Verarbeitung“, Gläser im Regal „Abfüllung“. Helle Flat-Illustration, Rot-, Grün- und Cremetöne, saubere Konturen. Keine Etiketten mit Namen, keine Zahlen.', 'Im Vordergrund kniet Friedrich Amselbach.'],
+  ['Zeichne eine Kursküche mit Kochinsel, Backofen und Spüle. Beschrifte „Kochinsel“, „Backofen“ und „Spüle“. Stil: freundliche Illustration, runde Formen. Farben: Hellblau, Holz, Weiß. Keine Personen, keine Lebensmittelmarken, keine zusätzlichen Texte.', 'Auf einem Stuhl sitzt Priya Raghunathan und lächelt.'],
+  ['Ein Bahnsteig mit einfahrendem Zug und Türen, die sich öffnen. Beschriftete Hinweise: „Türen öffnen“, „Einsteigen“, „Zurückbleiben“. Stil: klare Vektorillustration, ruhige Komposition. Farben: Dunkelblau, Weiß, Rot als Akzent, Grau. Keine Personen, keine realen Zugnamen.', 'Am Rand winkt Ilka Winter.'],
+  ['Querschnitt eines Lagers: Regalreihen mit Paletten, Gabelstapler, Warenannahme und Versandbereich. Beschrifte die Stationen mit "Wareneingang", "Regalzone", "Kommissionierung", "Versand". Klare Isometrie, helle Blautöne und Grau, orangefarbene Akzente.', 'Die Fachkraft Swetlana Klein zeigt auf das erste Schild.'],
+  ['Zeichne eine Lager-Schulungstafel mit den Grundbegriffen der Logistik. Stationen: „Wareneingang“, „Lagerung“, „Kommissionierung“, „Verpackung“, „Versand“. Stil: übersichtliche Tafelillustration, piktogrammartig. Farben: Grün, Weiß, Dunkelblau.', 'Links prüft Herr Müller eine Liste.'],
+  ['Sicherheitszeichen an einer Baustelle: Warnschild, Gebotszeichen mit Helm und Verbotsschild vor Betreten. Labels: „Warnschild“, „Gebotszeichen“, „Verbotsschild“, „Absperrung“. Flacher Piktogramm-Stil, Farben Gelb, Blau, Rot und Weiß. Keine realen Gesichter.', 'Hiroshi Tanemura schaut zu.'],
+  ['Ein Krankenhausaufzug mit Etagenanzeige und den Labels "Ebene 1: Empfang", "Ebene 2: Station", "Ebene 3: OP" und "Ebene 4: Verwaltung". Klare, isometrische Illustration, Farben Weiß, Blau und Gelb. Keine realen Gebäudenamen.', 'Vorn arbeitet Petra Kaiser.'],
+  ['Zeichne eine Kunstwerkstatt mit Staffeleien, Farbtischen und Trockengestell. Beschrifte „Staffelei“, „Farbtisch“ und „Trockengestell“. Stil: Aquarell-Look, weiche Kanten. Farben: Pastellrosa, Mint, Gelb. Keine Künstlernamen, keine Logos.', 'Kwame Obuasi hält ein Tablett.'],
+  ['A hospital staff break room in warm flat vector style. Label stations "Kitchenette", "Lockers", and "Rest Table". Use soft yellow, white and light grey. Friendly and tidy for training materials. No people, no personal names, no logos, no extra text.', 'Cook Lucía Morandell stands beside it and smiles.'],
+  ['A plumbing or heating course workshop. Draw three stations marked "Pipe Bench", "Soldering Area" and "Tool Store", tidy and spacious. Clean technical vector style, slate grey and copper orange. No company signs, no faces, no loose hazardous clutter.', 'Instructor Sofia Bellandi points at the first sign.'],
+  ['A safety equipment station on a wall: hard hat rack, harness rack and fire extinguisher, labelled "PPE Rack", "Harness Store" and "Fire Point". Soft flat vector style, cream wall, red and navy accents. No people, no faces, no brand marks.', 'Mrs. Hathersage opens the door.'],
+  ['Watercolor-style scene of a building site at sunset, featuring a cement silo, a conveyor belt, and a fenced storage yard, labeled "Cement Silo", "Conveyor", and "Storage Yard". Warm oranges, soft purples, and muted greens. No vehicles with text.', 'Show Fatima Al-Zahiri sitting by the window, looking out.'],
+  ['Process diagram of goods receipt: "Unloading", "Counting", "Quality Check", "Put-Away". Flat vector with rounded boxes, arrows left to right, mild blue-green palette. Include simple icons for pallet, clipboard, magnifier, and rack. No real product labels.', 'Priya Stone carries a box.'],
+  ['A modern language classroom for a speaking course. Show desks arranged in a semicircle, a whiteboard and signs reading "Listening booth", "Pair talk" and "Word wall". Minimal line-and-fill style, mint green and cream colours. No faces, no brand names.', 'On the left, Will Carter reads a list.'],
+]
 const check = (value: string, by = checks, more: object = {}) => by.check({ ...ASKED, value, ...more })
 const refusedOf = async (texts: readonly string[], by = checks): Promise<string[]> => {
   const refused: string[] = []
@@ -55,6 +74,19 @@ describe('words for a picture', () => {
     expect(NOBODY).toHaveLength(50)
     expect(await refusedOf(NOBODY)).toEqual([])
     expect(await check(NOBODY[0]!)).toMatchObject({ verdict: 'pass', value: NOBODY[0]!, found: [] })
+  })
+
+  test('that describe a whole scene, with labels, a style and colours, name nobody by that, and one sentence with a name is enough', async () => {
+    const asked = async (texts: readonly string[]) => (await Promise.all(texts.map(async (text) => ((await check(text)).verdict === 'pass' ? [] : [text])))).flat()
+    expect(await asked(SCENES.map(([scene]) => scene))).toEqual([])
+    const [behind, before] = [SCENES.map(([scene, somebody]) => `${scene} ${somebody}`), SCENES.map(([scene, somebody]) => `${somebody} ${scene}`)]
+    expect(await asked(behind)).toEqual(behind)
+    expect(await asked(before)).toEqual(before)
+  })
+
+  test('may hold a word that people are called too, also where nothing has a capital', async () => {
+    const texts = ['a lily with a bee', 'an iris under glass', 'a robin on a branch, flat style, blue', 'a ruby between stones', 'ein kai mit booten, von oben', 'eine heide auf einem hügel', 'a pearl near water', 'a chip behind the gate']
+    expect(await refusedOf(texts)).toEqual([])
   })
 
   test('are refused whatever the area says about names: the caller names the rule, not the settings', async () => {
@@ -85,9 +117,9 @@ describe('words for a picture', () => {
 })
 
 describe('the other spelling', () => {
-  test('has a capital at each word, in the same places, when the text has none but at the beginning of its sentences', () => {
-    expect(respelled('A box. on it sits anna.')).toBe('A Box. On It Sits Anna.')
-    expect(respelled('EIN SCHILD FÜR OLGA')).toBe('Ein Schild Für Olga')
+  test('has a capital at each word but the small ones, in the same places, when the text has none but at the beginning of its sentences', () => {
+    expect(respelled('A box. on it sits anna.')).toBe('A Box. on it Sits Anna.')
+    expect(respelled('EIN SCHILD FÜR OLGA')).toBe('ein Schild für Olga')
     expect(respelled('A label with OLGA BERG and ISO')).toBe('A label with Olga Berg and Iso')
   })
 

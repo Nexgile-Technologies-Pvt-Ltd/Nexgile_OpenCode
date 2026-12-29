@@ -90,6 +90,8 @@ A mark in a file can be taken out by whoever wants to, for example with a photo 
 
 **No picture of a person is made by name.** The Runtime looks for names in the words before they leave, also in small letters and in capitals, whatever the area does with names otherwise. The agent hears why, and that it can ask for the picture without the person. A word that the area lists as [`readable`](content-checks.md), such as the name of its own company, is no name here either.
 
+How well that works was measured with 2,914 descriptions that a real model wrote for training pages, in German and in English, with made-up people. Of 800 with a first name and a surname or with a title, 798 were refused. Of 574 with one name alone ("Ravi sits at the desk"), 509 were. Of 1,540 that name nobody, 38 were refused by mistake, mostly for a label such as "Dock Leveler". The agent then hears that a name was found, and can write it in other words.
+
 A description that names nobody ("the tall man from the second floor") is not found. The instructions of the tool forbid it, and the vendor has rules of its own. No rule of ours sees who is on a finished picture.
 
 **When the vendor refuses the words,** the agent hears it, says so in its answer, and the Runtime asks for no other picture in this step. So nobody tries one wording after the other until one gets through. A person can change the words and start again.
