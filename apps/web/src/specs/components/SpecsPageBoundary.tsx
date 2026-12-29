@@ -3,6 +3,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
 import { useAddHelpEntry } from '../../shell/help-entry'
 import { FirstStepsDrawer } from '../first-steps/FirstStepsDrawer'
+import type { PanelOfPage } from '../editor/document-frame'
 import { useFirstSteps } from '../first-steps/use-first-steps'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
@@ -47,6 +48,9 @@ const isViewer = (page: SpecsRoute['page'], newScreens: boolean) => page === 'do
 const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set([
   'spec', 'contract', 'specImpact', 'specPlan', 'feature', 'projectDoc', 'designDoc', 'designComponent', 'skill', 'knowledge', 'knowledgeFile', 'drawings', 'drawing',
 ])
+
+/** Which tabs the panel of `page` has: the start of Knowledge, the list of drawings and the map of the designs show no document yet. */
+const panelOf = (page: SpecsRoute['page']): PanelOfPage => (page === 'knowledge' || page === 'drawings' || page === 'design' ? 'few' : DOCUMENT_PAGES.has(page) ? 'document' : null)
 
 /** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
 const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
@@ -112,7 +116,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   }, [newScreens])
   const project = isWithMenu && frame ? frame.project : null
   // HLP-1: the steps to the first change that is built
-  const firstSteps = useFirstSteps(project && org, project, address)
+  const firstSteps = useFirstSteps(project && org, project, address, panelOf(route.page))
   useAddHelpEntry('getStarted', firstSteps && 'specs.firstSteps.help', () => firstSteps?.open())
   return (
     <>

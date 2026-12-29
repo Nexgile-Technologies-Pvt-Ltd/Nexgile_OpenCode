@@ -303,7 +303,7 @@ let isOpenForPage = false
 /**
  * DOC-7: a page of a project is there, one of the specification (`here`) or another one; null while that is not known. For somebody who
  * never opened or closed the drawer in this browser it stands open beside the specification, on a screen that has the room, and closes
- * on the project's other pages. Nothing is kept of that, so the choice stays theirs. `isRoomTaken`: the steps to get started stand there.
+ * on the project's other pages. Nothing is kept of that, so the choice stays theirs. `isRoomTaken`: the person has the steps to get started open.
  */
 export function useAgentDrawerOpenHere(here: boolean | null, from: number = DRAWER_FROM_START_MIN_PX, isRoomTaken = false): void {
   // Asked when the page opens and not when the room is free again: whoever closes the steps wants the room

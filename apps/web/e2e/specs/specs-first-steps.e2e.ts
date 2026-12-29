@@ -6,6 +6,7 @@
  * - Each step: its button leads to the exact control in one press, or puts the first sentence into the agent's box without sending it.
  * - A step that another person or a program does is ticked within five seconds, said once, and loses its tick when it is undone.
  * - The card of a page nobody wrote yet puts the same request into the agent's box; the form of the page's menu has the whole tab.
+ * - Beside a document in a window of a usual width they wait for a press, also when the agent closes, and then take turns with its panel.
  * - Who has them; an answer that fails, is late, or is asked for twice; the end after six of six; and how they look at every width.
  * - With runner containers: all six in a new project, up to the pull request that Cowork makes.
  */
@@ -115,7 +116,8 @@ test('the steps stand beside every page of the project, the same after a reload 
   // by address, each place of the project and the pages below them
   const places = (await projectTabs(page)).map(({ path }) => path)
   expect(places.length).toBeGreaterThan(15)
-  const below = [specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements'), specsPaths.item(team.orgSlug, 'SHOP', item.key), specsPaths.settings(team.orgSlug, 'SHOP', 'members'), `${base}/tools`]
+  const document = specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements')
+  const below = [specsPaths.item(team.orgSlug, 'SHOP', item.key), specsPaths.settings(team.orgSlug, 'SHOP', 'members'), `${base}/tools`]
   for (const path of [...places, ...below]) {
     await openShown(page, team, path, step(page, 'documents'))
     await expect(drawer(page), path).toHaveAttribute('data-first-steps', '2')
@@ -123,6 +125,11 @@ test('the steps stand beside every page of the project, the same after a reload 
   }
   await reloadShown(page, team, step(page, 'documents'))
   expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
+  // beside a document where the window has room for its panel too
+  await page.setViewportSize({ width: 1720, height: 900 })
+  await openShown(page, team, document, step(page, 'documents'))
+  expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // a second tab shows the same, and closing them there closes them here
   const second = await page.context().newPage()
@@ -133,7 +140,7 @@ test('the steps stand beside every page of the project, the same after a reload 
   await expect(entry(second)).toBeFocused()
   await expect(drawer(page)).toHaveCount(0)
   await second.close()
-  for (const path of [base, `${base}/items`, below[0]!]) {
+  for (const path of [base, `${base}/items`, document]) {
     await openShown(page, team, path, count(page))
     await expect(count(page)).toHaveAttribute('data-get-started-count', '2')
     await expect(drawer(page), path).toHaveCount(0)
@@ -191,12 +198,14 @@ test('each button leads to the exact control in one press, or to the document wi
     await expect(page.locator('[data-document-frame]'), id).toBeVisible({ timeout: 30_000 })
     await expect(question(page), id).toHaveValue(words, { timeout: 30_000 })
     await expect(question(page), id).toBeFocused()
-    // below 1680 pixels the agent has the room, and gives it back
+    // below 1680 pixels the agent has the room
     await expect(drawer(page)).toHaveCount(0)
     // the box is emptied for the next step
     await question(page).fill('')
-    // on a document's page the agent lies in the panel, where another tab takes its place
+    // on a document's page the agent lies in the panel, where another tab takes its place; the steps wait in the menu
     await showTab(page, 'comments')
+    await holds(() => drawer(page).count(), 0, 500, `${id}: the steps`)
+    await entry(page).click()
     await expect(step(page, 'documents')).toBeVisible()
   }
 
@@ -772,11 +781,16 @@ test('at every width and in both themes: nothing is cut or scrolls sideways, the
   await page.setViewportSize({ width: 1440, height: 900 })
   await openSteps(page, team)
   for (const url of [home(team), document]) {
-    await openShown(page, team, url, step(page, 'documents'))
+    await openShown(page, team, url, entry(page))
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       for (const width of [1720, 1440, 1280, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 800 })
+        // beside the panel of a document there is no room: they wait for a press, and stay from there on
+        if (url === document && width === 1440) {
+          await expect(drawer(page)).toHaveCount(0)
+          await entry(page).click()
+        }
         await expect(step(page, 'documents')).toBeVisible()
         expect(await sideways(page), `${url} at ${width}`).toEqual([])
         expect(await wrongIn(page, false), `${url} at ${width}`).toEqual([])
@@ -845,6 +859,109 @@ test('at every width and in both themes: nothing is cut or scrolls sideways, the
   } finally {
     await phone.close()
   }
+})
+
+test('beside a document they do not come back by themselves: not when the agent closes, not after a reload; opened there, they take turns with its panel', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const project = await shop(team)
+  const file = (await note(team, project.id)).file
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  await seedDocument(team, docOf(spec, 'requirements'), REQUIREMENTS)
+  const requirements = specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements')
+  const place = (id: string) => page.locator(`nav[data-project-menu] [data-place="${id}"]`)
+  const comments = page.locator('.frame-panel [data-frame-tab="comments"]')
+  /** Which of the two stands beside the text: never both, never a page that scrolls sideways. */
+  const beside = async (which: 'steps' | 'panel' | 'neither', when: string) => {
+    await expect(drawer(page), when).toHaveCount(which === 'steps' ? 1 : 0)
+    await expect(page.locator('.frame-panel'), when).toBeVisible({ visible: which === 'panel' })
+    await expect(entry(page), when).toHaveAttribute('aria-expanded', String(which === 'steps'))
+    expect(await sideways(page), when).toEqual([])
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSteps(page, team)
+
+  // by the menu, from a page where they are open
+  await place('knowledge').click()
+  await expect(step(page, 'documents')).toBeVisible()
+  // no file is open yet: they give way to a tab that the person opens, and come back when it is folded
+  const connections = page.locator('[data-frame-edge] [data-frame-open="connections"]')
+  await connections.click()
+  await beside('panel', 'Connections of Knowledge')
+  await page.locator('[data-frame-close-panel]').click()
+  await beside('steps', 'Connections of Knowledge, folded')
+  await connections.click()
+  await beside('panel', 'Connections of Knowledge once more')
+  await page.locator('[data-frame-part="tree"] [role="treeitem"]').filter({ hasText: 'decisions.md' }).locator('.tree-name').first().click()
+  await expect(page).toHaveURL((url) => url.pathname.endsWith(file.id))
+  await beside('panel', 'a file')
+  await showTab(page, 'comments')
+  await openShown(page, team, requirements, editorContent(page))
+  await beside('panel', 'the requirements')
+  await expect(count(page)).toHaveAttribute('data-get-started-count', '2')
+
+  // F7: the agent was open, and the person goes on with the comments
+  await showTab(page, 'agent')
+  await expect(question(page)).toBeVisible()
+  await showTab(page, 'comments')
+  await holds(() => drawer(page).count(), 0, 1_500, 'the agent closed')
+  await beside('panel', 'after the agent')
+  await reloadShown(page, team, editorContent(page))
+  await holds(() => drawer(page).count(), 0, 1_500, 'a reload')
+  await beside('panel', 'after a reload')
+  // more room for the text is room for the text
+  await page.locator('[data-frame-close-panel]').click()
+  await holds(() => drawer(page).count(), 0, 1_500, 'the panel folded')
+  await beside('neither', 'the panel folded')
+  // from there on by turns too: whoever opens a tab has the panel, and not only until the steps are gone
+  for (const width of [1440, 1300]) {
+    await page.setViewportSize({ width, height: 900 })
+    await entry(page).click()
+    await beside('steps', `opened with the panel folded at ${width}`)
+    await showTab(page, 'comments')
+    await beside('panel', `a tab with the panel folded at ${width}`)
+    await holds(() => page.locator('.frame-panel').isVisible(), true, 500, `the panel at ${width}`)
+    await page.locator('[data-frame-close-panel]').click()
+    await beside('neither', `folded again at ${width}`)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await showTab(page, 'comments')
+
+  // opened there: the panel folds for them, and stays the choice of the person
+  await entry(page).click()
+  await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await beside('steps', 'opened beside the requirements')
+  await page.locator('[data-phase]').getByRole('link', { name: 'Design' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'design'))
+  await beside('steps', 'the next document')
+  await showTab(page, 'history')
+  await beside('panel', 'a tab took the room')
+  await entry(page).click()
+  await beside('steps', 'opened a second time')
+  await page.keyboard.press('Alt+J')
+  await expect(question(page)).toBeVisible()
+  await beside('panel', 'the agent took the room')
+  await showTab(page, 'comments')
+  await beside('panel', 'the agent left again')
+  await entry(page).click()
+  await beside('steps', 'opened a third time')
+  await page.keyboard.press('Escape')
+  await beside('panel', 'closed: the panel is as it was')
+  await expect(comments).toHaveAttribute('aria-selected', 'true')
+
+  // on the other pages they are as they were left
+  await entry(page).click()
+  await place('home').click()
+  await expect(step(page, 'documents')).toBeVisible()
+  await openShown(page, team, requirements, editorContent(page))
+  await beside('panel', 'back at the document')
+  // with room for both, both; the window made small again: the text and its panel
+  await page.setViewportSize({ width: 1720, height: 900 })
+  await expect(drawer(page)).toBeVisible()
+  await expect(comments).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await beside('panel', 'made small again')
 })
 
 test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel }) => {
