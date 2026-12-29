@@ -294,6 +294,29 @@ describe('the stream', () => {
     await streams.close()
   })
 
+  test('what the person reads or archives on one device lowers the count on the other at once; nobody else hears of it, and a read that changes nothing is not told', async () => {
+    const [who, other] = [ctx.members.A.viewer, ctx.members.A.editor]
+    const [one, two] = [await notifyOne(who, 'one'), await notifyOne(who, 'two')]
+    const phone = await open(who)
+    const theirs = await open(other)
+    const counts = (s: Open) => s.events.filter((e) => e.event === 'unread').map((e) => (e.data as { count: number }).count)
+    const before = ((await phone.next((e) => e.event === 'unread')).data as { count: number }).count
+    await theirs.next((e) => e.event === 'unread')
+    const isUnread = (count: number) => (e: Event) => e.event === 'unread' && (e.data as { count: number }).count === count
+    expect((await w.call(who, 'POST', '/api/v1/me/notifications/read', { ids: [one] })).body).toEqual({ updated: 1 })
+    await phone.next(isUnread(before - 1))
+    expect((await w.call(who, 'POST', '/api/v1/me/notifications/read', { ids: [one] })).body).toEqual({ updated: 0 })
+    expect((await w.call(who, 'POST', `/api/v1/me/notifications/${two}/archive`)).status).toBe(200)
+    await phone.next(isUnread(before - 2))
+    await w.call(who, 'POST', '/api/v1/me/notifications/read', { all: true })
+    if (before > 2) await phone.next(isUnread(0))
+    await Bun.sleep(300)
+    expect(counts(phone)).toEqual(before > 2 ? [before, before - 1, before - 2, 0] : [before, before - 1, before - 2])
+    expect(counts(theirs)).toHaveLength(1)
+    expect(phone.events.filter((e) => e.event === 'notification' || e.event === 'resync')).toEqual([])
+    await Promise.all([phone.cancel(), theirs.cancel()])
+  })
+
   test('a comment line keeps the stream open; shutdown ends every stream', async () => {
     const streams = new NotificationStreams({ db: w.t.db, inbox: new Inbox(w.t.db), log: createCapturingLogger().logger, max: 10, commentMs: 200 })
     const app = w.app({ deps: { notificationStreams: streams } })

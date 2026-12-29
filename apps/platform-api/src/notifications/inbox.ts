@@ -9,6 +9,7 @@
 import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
 import { namesOf } from './names.ts'
+import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
 import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
@@ -185,6 +186,11 @@ export class Inbox {
     )
   }
 
+  /** The person's other devices show the new count at once (stream.ts); PostgreSQL delivers it when `tx` commits. */
+  private async tellRead(tx: Tx, userId: string): Promise<void> {
+    await tx.named('notifications.pg_notify_read')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${NOTIFICATIONS_READ}`})`
+  }
+
   /** Marks the given ids, or every unread one (of one organisation); returns how many changed. */
   async markRead(userId: string, sel: { ids?: string[]; all?: boolean; orgId?: string }, at: Date): Promise<number> {
     return this.db.withUser(
@@ -193,6 +199,7 @@ export class Inbox {
         if (sel.ids && sel.ids.length > 0) {
           const rows = await tx.named('notifications.read_ids')`
             update notifications set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) returning id`
+          if (rows.length > 0) await this.tellRead(tx, userId)
           return rows.length
         }
         if (!sel.all) return 0
@@ -200,6 +207,7 @@ export class Inbox {
           update notifications set read_at = ${at}
           where user_id = ${userId} and read_at is null and archived_at is null and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
           returning id`
+        if (rows.length > 0) await this.tellRead(tx, userId)
         return rows.length
       },
       { name: 'notifications.read' },
@@ -216,6 +224,7 @@ export class Inbox {
           where user_id = ${userId} and id = ${id}
             and ${theirs(tx, userId)}
           returning id`
+        if (rows.length > 0) await this.tellRead(tx, userId)
         return rows.length > 0
       },
       { name: 'notifications.archive' },

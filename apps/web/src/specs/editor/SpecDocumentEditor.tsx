@@ -889,6 +889,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
         doc,
         provider,
         user: { name: user.name, color: '#4b5563' },
+        selfId: user.id,
         documentId: ctx.documentId,
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
@@ -904,7 +905,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
           callbacks.current.onContentError()
         },
       }),
-    [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared],
+    [doc, guest, kind, provider, t, user.id, user.name, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared],
   )
   const attributes = useMemo(
     () => ({

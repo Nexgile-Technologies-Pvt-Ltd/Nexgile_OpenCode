@@ -13,18 +13,22 @@ import { reviewOwners } from '../code-owners/model'
 import { useReviewOwners } from '../code-owners/useReviewOwners'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
-import type { ApprovalCallTarget } from './ApproveDialog'
+import { codeOf } from '../../shell/errors'
+import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
+import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
 import { nameWords } from './name-words'
 
-export function RequestReviewDialog({ target, step, approvers, selfId, onClose, onDone }: {
+export function RequestReviewDialog({ target, step, isOver = false, approvers, selfId, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   step: StepView
+  isOver?: boolean
   approvers: SpecApprovals['approvers']
   /** The person asking (listed last: asking oneself is allowed but rare). */
   selfId: string
   onClose(): void
   onDone(): void
+  onStale?(): void
 }) {
   const { t, i18n } = useTranslation()
   const id = useId()
@@ -56,13 +60,16 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
       await target.client.call('specs.phases.requestReview', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { userIds: chosen } })
       if (open.current) onDone()
     } catch (error) {
-      if (open.current) setProblem(approvalProblem(error))
+      if (!open.current) return
+      setProblem(approvalProblem(error))
+      if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
     }
   }
 
+  if (isOver && !busy) return <NothingLeft step={step} action="requestReview" onClose={onClose} />
   return (
     <SettingsDialog
       name="request-review"

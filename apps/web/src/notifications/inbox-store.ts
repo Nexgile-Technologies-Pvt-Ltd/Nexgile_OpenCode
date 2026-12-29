@@ -192,7 +192,7 @@ export class InboxStore {
           this.countAgain = false
           try {
             const { count } = await this.deps.client.call('me.notifications.unreadCount', { query: this.scope.orgId ? { orgId: this.scope.orgId } : {} })
-            if (mine === this.countSeq && !this.countAgain) this.set({ unread: count })
+            if (mine === this.countSeq && !this.countAgain) this.countIs(count)
           } catch {
             // The count stays as it was (stream down: no error shown)
           }
@@ -289,6 +289,12 @@ export class InboxStore {
     return changed
   }
 
+  /** What the platform counts. Fewer than the list shows as unread: some were read on another device, so the list is read again. */
+  private countIs(count: number): void {
+    this.set({ unread: count })
+    if (this.snap.status === 'ready' && !this.loading && this.snap.items.filter(item => item.readAt === null).length > count) void this.reload()
+  }
+
   private onCenter(event: CenterEvent): void {
     switch (event.kind) {
       case 'notification': {
@@ -304,7 +310,7 @@ export class InboxStore {
       }
       case 'unread':
         if (this.snap.status === 'idle') return
-        if (this.scope.orgId === null) this.set({ unread: event.count })
+        if (this.scope.orgId === null) this.countIs(event.count)
         else void this.refreshCount()
         return
       case 'resync':

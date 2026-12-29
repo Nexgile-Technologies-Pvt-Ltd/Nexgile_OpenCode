@@ -111,6 +111,8 @@ export interface SpecEditorSetup {
   provider: Pick<CollabProvider, 'awareness'>
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
+  /** Whose page it is: their caret of another tab or device is named so, not like somebody else's. */
+  selfId?: string
   /**
    * A paste was refused (`pasteTooLarge`), text that its program hides was left out (`hiddenLeftOut`), its pictures were left out (`picturesLeftOut`: only their addresses came with
    * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
@@ -703,9 +705,9 @@ export const SpecLargeDocument = Extension.create({
   },
 })
 
-/** A remote caret: the person's colour behind a readable label with their name (text only). */
-export function renderCaret(user: Record<string, unknown>, doc: Document = document): HTMLElement {
-  const name = typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
+/** A remote caret: the person's colour behind a readable label with their name (text only). `own`: whose page this is, and what their caret of another tab or device is called. */
+export function renderCaret(user: Record<string, unknown>, doc: Document = document, own?: { id: string; label: string }): HTMLElement {
+  const name = own && user.id === own.id ? own.label : typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
   const { background, text } = caretLabelColours(typeof user.color === 'string' ? user.color : '')
   const caret = doc.createElement('span')
   caret.className = 'collaboration-carets__caret'
@@ -734,6 +736,6 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecBlockEdgeKeys, SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
-    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),
+    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user, document, setup.selfId === undefined ? undefined : { id: setup.selfId, label: setup.t('specs.editor.presence.elsewhere') }), selectionRender: renderSelection }),
   ]
 }

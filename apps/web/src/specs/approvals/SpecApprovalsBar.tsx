@@ -263,6 +263,12 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     void reload()
     onChanged(true)
   }
+  const readAgain = () => void reload()
+  /** The step of an open dialog as it is now, and whether what the dialog does is over: done in another tab, on another device, or by somebody else. */
+  const stepNow = (asked: { action: StepAction; step: StepView }) => {
+    const step = steps.find((one) => one.phase === asked.step.phase)
+    return { step: step ?? asked.step, isOver: step !== undefined && !step.actions.includes(asked.action) }
+  }
   const doneTo = (step: StepView, what: keyof typeof SAID) => () => done(t(SAID[what], { file: step.file }))
   const approved = (result: Pick<SpecPhaseApprovalResult, 'phase' | 'approved' | 'count' | 'required'>) => {
     const file = words.document(result.phase)
@@ -292,13 +298,13 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         onAction={act}
         onManagePolicy={openPolicy}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, words, userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
       {/* SGN-11: back from the sign-in of a signature */}
       <SignReturn client={client} orgId={orgId} onSigned={approved} />
-      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} />}
-      {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} />}
-      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} />}
-      {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} />}
+      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} {...stepNow(open)} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} onStale={readAgain} />}
+      {open?.action === 'sendBack' && <SendBackDialog target={target} {...stepNow(open)} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} onStale={readAgain} />}
+      {open?.action === 'reopen' && <ReopenDialog target={target} {...stepNow(open)} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} onStale={readAgain} />}
+      {open?.action === 'requestReview' && <RequestReviewDialog target={target} {...stepNow(open)} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} onStale={readAgain} />}
       {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
     </div>
   )

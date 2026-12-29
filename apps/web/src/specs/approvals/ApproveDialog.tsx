@@ -42,10 +42,12 @@ import { ApisApproveNotice } from '../api-callers/SpecApis'
 import { ImpactApproveNotice } from '../impact/ImpactApproveNotice'
 import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
 import { TopicsApproveNotice } from '../topics/TopicsApproveNotice'
+import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { leaveToSignIn, signingBody } from '../signatures/model'
 import { MeaningField, meaningFor } from '../signatures/SignatureFields'
-import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
+import { NothingLeft } from './NothingLeft'
+import { approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -132,11 +134,16 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, at, step, policy, rehearsal, points, assumptions, proposed, impactHref, contractHref, onClose, onDone, onStale }: {
+/** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
+export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
+
+export function ApproveDialog({ target, at, step, isOver = false, policy, rehearsal, points, assumptions, proposed, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
   step: StepView
+  /** The person can no longer approve the step (they did in another tab, or it is approved). */
+  isOver?: boolean
   policy: ApprovalPolicy
   rehearsal: RehearsalState | null
   /** Null while open points are switched off. */
@@ -151,7 +158,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   contractHref(documentId: string): string
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
-  /** An API contract changed, came or went since, an open point came, or the policy asks for other signatures: the page reads the approvals again. */
+  /** An API contract changed, came or went since, an open point came, the policy asks for other signatures, or the step is over: the page reads the approvals again. */
   onStale?(): void
 }) {
   const { t } = useTranslation()
@@ -219,13 +226,14 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
         setRound((n) => n + 1)
         onStale?.()
       }
-      if (next.signature || next.key === APPROVAL_CODE_KEYS.open_points) onStale?.()
+      if (next.signature || STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
     }
   }
 
+  if (isOver && !busy) return <NothingLeft step={step} action="approve" written={note} onClose={onClose} />
   return (
     <SettingsDialog
       name="approve-phase"
@@ -292,7 +300,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
 }
 
 /** Finish approval and Withdraw: one sentence and one button. */
-export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; kind: 'finish' | 'withdraw'; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
+export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose, onDone, onStale }: { target: ApprovalCallTarget; step: StepView; isOver?: boolean; kind: 'finish' | 'withdraw'; onClose(): void; onDone(result: SpecPhaseApprovalResult): void; onStale?(): void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
@@ -309,7 +317,9 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
       const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await target.client.call('specs.phases.withdrawApproval', { params })
       if (open.current) onDone(result)
     } catch (error) {
-      if (open.current) setProblem(approvalProblem(error))
+      if (!open.current) return
+      setProblem(approvalProblem(error))
+      if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -323,6 +333,7 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
       ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
       : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
   const name = step.approvedForMe ?? ''
+  if (isOver && !busy) return <NothingLeft step={step} action={kind} onClose={onClose} />
   return (
     <SettingsDialog
       name={kind === 'finish' ? 'finish-phase' : 'withdraw-approval'}

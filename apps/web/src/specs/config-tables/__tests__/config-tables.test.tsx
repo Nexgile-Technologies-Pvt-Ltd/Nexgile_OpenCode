@@ -166,7 +166,7 @@ describe('refusals', () => {
   test('a newer reason than this page knows, and everything else that can stand in the way', () => {
     expect(said(refused(422, 'config_table_refused', { reason: 'something_new' }))).toBe('This file cannot be imported.')
     expect(said(refused(409, 'conflict', { reason: 'name_taken', tableId: TABLE }))).toStartWith('This project has a table of this name')
-    expect(said(refused(409, 'conflict', { reason: 'changed_meanwhile', version: 3 }))).toStartWith('Somebody else imported this table again meanwhile.')
+    expect(said(refused(409, 'conflict', { reason: 'changed_meanwhile', version: 3 }))).toStartWith('This table was imported again meanwhile.')
     expect(said(refused(422, 'limit_reached', { limit: 'config_tables_per_project', max: 200 }))).toBe('200 tables are the most for one project. Remove one first.')
     expect(said(refused(413, 'payload_too_large'))).toStartWith('This file holds too much. It can have at most 5 MB')
     expect(said(refused(403, 'feature_disabled', { flag: 'specs.config_tables' }))).toStartWith('Configuration tables are turned off')

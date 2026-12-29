@@ -145,6 +145,15 @@ export function CommentComposer(props: CommentComposerProps) {
     [draftKey, drafts, props.initial],
   )
 
+  // the same words went from the tab that this one was copied from; an edit closes there and here with what was stored
+  const isEdit = props.initial !== undefined
+  useEffect(() => {
+    if (isEdit) return
+    return drafts.onSent?.((sent) => {
+      if (sent.key === draftKey && sent.text === writtenComment(newest.current)) update(NO_COMMENT, 0)
+    })
+  }, [draftKey, drafts, isEdit, update])
+
   // it may be drawn in a tab that is not shown yet, where nothing takes the focus
   const wantsFocus = props.autoFocus === true
   useEffect(() => {
@@ -191,6 +200,7 @@ export function CommentComposer(props: CommentComposerProps) {
     if (sendAgain) sendAgain.current = again
     const sent = await props.onSend(body.trim())
     if (!sent) return
+    drafts.sent?.(draftKey, body)
     // the next comment may be begun by now; an edit closes with the answer
     const next = props.initial === undefined ? commentSince(shown, newest.current) : NO_COMMENT
     emptyAtOnce(() => update(next, next.text.length))

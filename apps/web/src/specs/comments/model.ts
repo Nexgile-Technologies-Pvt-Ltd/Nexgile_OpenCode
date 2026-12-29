@@ -9,6 +9,7 @@ import { writtenSince } from '@nexgile/ui/after-sending'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
+import { createDraftTabs, DRAFT_TABS_CHANNEL, forgetIn, type DraftTabs, type SentDraft } from './draft-tabs'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { folded } from '../../shell/find-words'
 import { steadyStorage } from '../../shell/steady-storage'
@@ -292,10 +293,15 @@ export function unsentIn(drafts: Pick<DraftStore, 'get'>, documentId: string, th
 export interface DraftStore {
   get(key: string): string
   set(key: string, text: string): void
+  /** The draft was sent: a tab that was copied from this one forgets the same words (`draft-tabs.ts`). */
+  sent?(key: string, text: string): void
+  /** Told of a draft that another tab sent. */
+  onSent?(listener: (sent: SentDraft) => void): () => void
 }
 
 /** Drafts in `sessionStorage`, or in memory where it cannot be used (a private window that refuses it). */
-export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = steadyStorage('session')): DraftStore {
+export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = steadyStorage('session'), tabs: DraftTabs = draftTabs()): DraftStore {
+  // only what the storage refused: another part of the page, or another tab's word, may empty it
   const memory = new Map<string, string>()
   return {
     get(key) {
@@ -307,12 +313,22 @@ export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 're
     },
     set(key, text) {
       memory.set(key, text)
+      if (!storage) return
       try {
-        if (text === '') storage?.removeItem(key)
-        else storage?.setItem(key, text.slice(0, COMMENT_LIMITS.bodyChars + 1000))
+        if (text === '') storage.removeItem(key)
+        else storage.setItem(key, text.slice(0, COMMENT_LIMITS.bodyChars + 1000))
+        memory.delete(key)
       } catch {
         // kept in memory only
       }
     },
+    sent: (key, text) => tabs.tell({ key, text }),
+    onSent: (listener) => tabs.subscribe(listener),
   }
+}
+
+let tabsOfBrowser: DraftTabs | null = null
+function draftTabs(): DraftTabs {
+  tabsOfBrowser ??= createDraftTabs(typeof window === 'undefined' || typeof BroadcastChannel !== 'function' ? null : new BroadcastChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
+  return tabsOfBrowser
 }

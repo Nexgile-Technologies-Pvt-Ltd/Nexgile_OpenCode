@@ -94,6 +94,13 @@ describe('script injection (T9)', () => {
     for (const value of [caret.style.borderColor, (caret.childNodes[0] as FakeElement).style.backgroundColor]) expect(value).toMatch(/^#[0-9a-f]{6}$/i)
   })
 
+  test('the caret of the person\'s own other tab says so; everybody else\'s has their name', () => {
+    const own = { id: 'u1', label: 'You, elsewhere' }
+    const label = (id: string) => (renderCaret({ id, name: 'Olivia Owner', color: '#b45309' }, new FakeDocument() as unknown as Document, own) as unknown as FakeElement).textContent
+    expect(label('u1')).toBe('You, elsewhere')
+    expect(label('u2')).toBe('Olivia Owner')
+  })
+
   test('a raw block or front matter with <script> is drawn as a label and an empty <pre><code> that ProseMirror fills with text', () => {
     const schema = specSchema('requirements')
     const node = schema.nodes[N.rawBlock]!.create(null, schema.text(HOSTILE))

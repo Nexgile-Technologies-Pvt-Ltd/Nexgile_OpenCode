@@ -1424,6 +1424,8 @@ export const SentAgentChatMessage = z.strictObject({
   answer: AgentChatMessage,
   /** AGT-9: what the send did (absent before AGT-9 clients asked: `started`). */
   delivered: z.enum(AGENT_CHAT_DELIVERED).optional(),
+  /** How many messages the chat has with these: more than a page shows, when the person asked on another device meanwhile (absent from an older server). */
+  messageCount: z.number().int().min(0).optional(),
 })
 export type SentAgentChatMessage = z.infer<typeof SentAgentChatMessage>
 

@@ -322,7 +322,7 @@ describe('moving, and the history', () => {
     expect(notice({ moved: 1, undo: [moved] })).toContain('data-desk-undo')
     expect(notice({ moved: 1, what: 'undone', undo: [moved] })).not.toContain('data-desk-undo')
     const mixed = notice({ moved: 1, conflicts: 2, failed: 1, to: { id: 'T', key: 'THM-3' }, undo: [moved] })
-    expect(textOf(mixed)).toContain('1 message moved into THM-3. 2 messages were changed by somebody else meanwhile and stay as they are. 1 message could not be moved. Try again.')
+    expect(textOf(mixed)).toContain('1 message moved into THM-3. 2 messages changed meanwhile and stay as they are. 1 message could not be moved. Try again.')
     expect(notice({ conflicts: 1 })).not.toContain('data-desk-undo')
   })
 

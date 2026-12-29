@@ -111,7 +111,7 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     // the page that was open since before overwrites nothing, and has what is there now
     adam.consoleGuard.allow(/code-owners\/people/)
     await field(owner(setting(other), TEAM)).selectOption({ label: 'Victor Viewer' })
-    await expect(owner(setting(other), TEAM).locator('[data-specs-problem]')).toHaveText('Somebody else chose people for this owner meanwhile. The list was loaded again.')
+    await expect(owner(setting(other), TEAM).locator('[data-specs-problem]')).toHaveText('The people for this owner changed meanwhile. The list was loaded again.')
     await expect(people(owner(setting(other), TEAM))).toHaveText(['Adam Admin'])
     await other.close()
 

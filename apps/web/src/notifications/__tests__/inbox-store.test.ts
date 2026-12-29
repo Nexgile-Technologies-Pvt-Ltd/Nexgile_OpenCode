@@ -258,6 +258,39 @@ describe('following the stream and the other tabs', () => {
     expect(one.inbox.snapshot().unread).toBe(4)
   })
 
+  test('read on another device: fewer unread than the list shows, so the list is read again, once; as many, and it is not', async () => {
+    let read = false
+    const answers = {
+      'me.notifications.list': () => page([item(2, read ? { readAt: '2026-12-01T11:00:00.000Z' } : {}), item(1)]),
+      'me.notifications.unreadCount': () => ({ count: read ? 1 : 2 }),
+    }
+    for (const orgId of [null, ORG_A]) {
+      read = false
+      const { inbox, client, center } = store({ orgId }, answers)
+      const lists = () => client.calls.filter(c => c.id === 'me.notifications.list').length
+      await inbox.ensureLoaded()
+      center.send({ kind: 'unread', count: 2 })
+      await settle()
+      expect(lists()).toBe(1)
+      read = true
+      center.send({ kind: 'unread', count: 1 })
+      center.send({ kind: 'unread', count: 1 })
+      await settle()
+      expect(lists()).toBe(2)
+      expect(inbox.snapshot().items.map(i => i.readAt !== null)).toEqual([true, false])
+      expect(inbox.snapshot().unread).toBe(1)
+    }
+  })
+
+  test('a list that stays behind the count is not asked for without end', async () => {
+    const { inbox, client, center } = store({ orgId: null }, { 'me.notifications.list': () => page([item(2), item(1)]), 'me.notifications.unreadCount': () => ({ count: 0 }) })
+    await inbox.ensureLoaded()
+    center.send({ kind: 'unread', count: 0 })
+    await settle()
+    await settle()
+    expect(client.calls.filter(c => c.id === 'me.notifications.list')).toHaveLength(2)
+  })
+
   test('a message that takes the place of the one before: the older one leaves the list, one of another type or organisation stays', async () => {
     const type = 'specs.drift.differences_waiting'
     const payload = (differences: number) => ({ projectId: itemId(900), projectKey: 'NEX', differences, number: null })

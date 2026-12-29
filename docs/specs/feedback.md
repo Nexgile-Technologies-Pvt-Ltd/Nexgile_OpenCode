@@ -706,7 +706,7 @@ project.
 | "That feature is no longer in the project. Pick another one." (theme details) | The feature was moved to the trash or deleted while the page was open. | Pick another feature, or none. |
 | "That person can no longer own this theme…" (theme details) | The person left the project or no longer may triage feedback. | Pick someone else. |
 | "Keep this under 8192 bytes…" (brief) | The brief is longer than 8 KB in bytes. | Shorten it; the counter under it shows the bytes used. |
-| "Someone else changed this case since you opened it. What you wrote is still here." (business case) | Another person saved or decided the case first. | **Show the case as it is now**, or **Save mine over it**. |
+| "This case changed since you opened it. What you wrote is still here." (business case) | Another person saved or decided the case first. | **Show the case as it is now**, or **Save mine over it**. |
 | "This case was decided. Open it again, with a reason, before you change it." (business case) | Someone decided it while the form was open. | **Change decision**, then **Open it again**. |
 | "This is the reason of the last decision. Say what is different now." (business case) | A changed decision needs a reason of its own. | Write what changed since. |
 | "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |

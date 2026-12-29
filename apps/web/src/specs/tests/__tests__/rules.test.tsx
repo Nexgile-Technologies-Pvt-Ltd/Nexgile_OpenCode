@@ -118,8 +118,8 @@ describe('the page of the proposals', () => {
   test('what a decision came to', () => {
     const said = (...args: Parameters<typeof decidedWords>) => decidedWords(...args).map((w) => en(w.key, w.values)).join(' ')
     expect(said('accept', { decided: 1, skipped: 0 })).toBe('1 proposal accepted.')
-    expect(said('decline', { decided: 12, skipped: 1 })).toBe('12 proposals declined. The agent will not propose them again. 1 was left as it is: somebody else decided it, or its test case or rule is gone.')
-    expect(said('accept', { decided: 0, skipped: 2 })).toBe('2 were left as they are: somebody else decided them, or their test case or rule is gone.')
+    expect(said('decline', { decided: 12, skipped: 1 })).toBe('12 proposals declined. The agent will not propose them again. 1 was left as it is: it was decided already, or its test case or rule is gone.')
+    expect(said('accept', { decided: 0, skipped: 2 })).toBe('2 were left as they are: they were decided already, or their test case or rule is gone.')
   })
   test('refusals have a sentence of their own', () => {
     const refused = (code: string, details: Record<string, unknown> = {}, status = 400) => {

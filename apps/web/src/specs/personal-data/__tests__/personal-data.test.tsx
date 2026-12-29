@@ -147,7 +147,7 @@ describe('the dialog', () => {
     expect(textOf(listed)).toContain('This file was stored before anyone checked it for personal data.')
     expect(textOf(listed)).toContain('2 earlier versions of this file are deleted too')
     expect(textOf(listed)).toContain('Delete the file')
-    expect(textOf(dialog({ problem: { key: 'specs.personalData.errors.decided' } }))).toContain('Someone else decided about this file already.')
+    expect(textOf(dialog({ problem: { key: 'specs.personalData.errors.decided' } }))).toContain('This file was decided about already.')
   })
 
   test('names and headings are text, never HTML; while a decision runs nothing can be pressed', () => {
@@ -232,7 +232,7 @@ describe('the hint and the errors', () => {
     expect(foundOf(new Error('offline'))).toEqual([])
     const conflict = (reason: string) => en(knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason } })).key)
     expect(conflict('held')).toContain('nobody has decided about it yet')
-    expect(conflict('nothing_to_decide')).toContain('Someone else decided')
+    expect(conflict('nothing_to_decide')).toContain('This file was decided about already')
     expect(conflict('cannot_hide')).toContain("can't be hidden")
   })
 
