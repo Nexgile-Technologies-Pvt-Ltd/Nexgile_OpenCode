@@ -941,6 +941,18 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
 
   const ready = synced || hasContent
   const wait = ready ? null : waitsFor
+  // The editor draws the text before this component hears that it is there. What stands for the text goes in that moment:
+  // it lies after the text, which would push it down the page first.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !wait) return
+    const onText = () => {
+      if (!editor.isEmpty) for (const one of area.current?.querySelectorAll<HTMLElement>('[data-editor-loading], [data-editor-not-here]') ?? []) one.hidden = true
+    }
+    editor.on('transaction', onText)
+    return () => {
+      editor.off('transaction', onText)
+    }
+  }, [editor, wait])
   const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
   const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
   useEffect(() => {
