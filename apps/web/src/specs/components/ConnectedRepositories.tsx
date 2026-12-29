@@ -10,6 +10,7 @@ import { FolderGit2 } from 'lucide-react'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
+import { canInstallApp } from '../../cloud/agents/agents-model'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { CodeReadCell, type CodeReads } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
@@ -18,8 +19,11 @@ import type { CodeRepositoriesState } from '../agent/chat/code-repositories'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
+import { orgGitSettingsPath } from '../paths'
+import { ShellLink } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { ProjectSettingsHeading } from './ProjectSettingsParts'
+import { SPECS_LINK_ACTION } from './specs-styles'
 
 /** Where a repository has its specs and its steering documents. */
 export function RepositoryFolders({ repository, className }: { repository: Pick<SpecProjectRepository, 'specsRoot' | 'steeringRoot'>; className: string }) {
@@ -40,6 +44,19 @@ export function WhyUnread({ repository: { removed, unread } }: { repository: Pic
   return <span className="text-destructive" data-repository-unread={unread?.why ?? 'removed'}>{t(why)}</span>
 }
 
+/** Under the list: where the access of what cannot be read is given again, or who can do that. */
+export function RepairUnread({ org, repositories }: { org: Pick<CurrentOrg, 'slug' | 'role'>; repositories: readonly Pick<SpecProjectRepository, 'removed' | 'unread'>[] }) {
+  const { t } = useTranslation()
+  if (!repositories.some(r => r.removed || r.unread)) return null
+  return (
+    <p className="text-label-sm" data-repositories-repair="">
+      {canInstallApp(org.role)
+        ? <ShellLink href={orgGitSettingsPath(org.slug)} className={`${SPECS_LINK_ACTION} font-medium text-accent`}>{t('specs.unread.repair')}</ShellLink>
+        : t('specs.unread.ask')}
+    </p>
+  )
+}
+
 export function ConnectedRepositories({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [connected, list] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
@@ -58,6 +75,7 @@ export function ConnectedRepositories({ org, project, client }: { org: CurrentOr
         onLoadMore={() => void list.loadMore()}
         onRetry={() => void (connected.status === 'error' ? list.load() : list.loadMore())}
       />
+      <RepairUnread org={org} repositories={connected.items} />
       {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
     </div>
   )
@@ -80,7 +98,7 @@ export function ConnectedRepositoriesList({ project, connected, codeRead, onLoad
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           <WhyUnread repository={r} />
-          {codeRead && !r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
+          {codeRead && !r.removed && !r.unread && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {/* uploaded code and an imported database have no folders of ours */}
           {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex @2xl:hidden" />}
         </div>

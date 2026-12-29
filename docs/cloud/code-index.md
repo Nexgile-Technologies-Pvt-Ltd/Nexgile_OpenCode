@@ -632,6 +632,9 @@ the main ones.
   says what it `waits` for: the next `question` (the machine sleeps), its `turn` (the machine runs, or starts, and copies the files), or
   the `first_commit` of an empty repository. A `ready` one with an `error` could not be updated: the code from before is read. While an
   update runs, the code from before is read too.
+- **When the access ended** (the app is suspended or was taken away, the host refuses the token), a repository that nobody read yet is
+  `not_read` with the reason `suspended`, `refused` or `removed`: the next question would not read it either. One that was read stays
+  `ready`, because its code is still there. Having either read now answers 409 `repository_unread` with `why`.
 - **Partly read** means that code somebody may ask about is missing: files past the room of the index or of the computer,
   files that are too large, more than one file in twenty of a type nothing reads, or a submodule whose repository is not
   connected. Pictures, downloaded libraries, generated files, lock files, files kept by Git LFS and what the project leaves out on

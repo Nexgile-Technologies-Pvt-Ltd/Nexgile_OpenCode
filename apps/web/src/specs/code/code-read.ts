@@ -124,6 +124,8 @@ export const isRepairedAtGit = (error: string | null): boolean => ['access', 'go
 
 const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> = {
   removed: 'specs.codeRead.notRead.removed',
+  suspended: 'specs.codeRead.notRead.suspended',
+  refused: 'specs.codeRead.notRead.refused',
   turned_off: 'specs.codeRead.notRead.turnedOff',
   not_linked: 'specs.codeRead.notRead.notLinked',
   no_access: 'specs.codeRead.notRead.noAccess',

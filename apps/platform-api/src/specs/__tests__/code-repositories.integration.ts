@@ -192,6 +192,44 @@ describe('how much of the code is read', () => {
     expect(inShort(await shown(p))[0]).toEqual(['ready', 'auth_failed', 3, 3, false])
   })
 
+  // the next question would not read it: the page may not promise that
+  test('the access ends: a repository that nobody read yet waits for nothing, one that was read stays read; given back, both go on', async () => {
+    const p = await project()
+    const [first, second] = p.repositories
+    const installationOf = async (id: string) => ((await w.t.admin`select installation_id::text as id from repositories where id = ${id}`) as Array<{ id: string }>)[0]!.id
+    const suspend = async (id: string, at: Date | null) => { await w.t.admin`update git_installations set suspended_at = ${at} where id = ${await installationOf(id)}` }
+    const reasons = async () => (await shown(p)).repositories.map((r) => [r.place, r.state, r.reason ?? r.waits])
+    expect(await reasons()).toEqual([['main', 'not_indexed', 'question'], ['main', 'not_indexed', 'question']])
+
+    await suspend(second!, new Date(w.clock.now))
+    expect(await reasons()).toEqual([['main', 'not_indexed', 'question'], ['not_read', 'not_read', 'suspended']])
+    const refused = await read(p, P.projectAdmin, { repositoryId: second })
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'repository_unread', why: 'suspended' }])
+    expect([await workspaceOf(p), again().length]).toEqual([null, 0])
+
+    // the host refuses the token of the first one
+    await w.t.admin`insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, state, validated_at) values (${await installationOf(first!)}, ${A}, 'https://git.example.test', 'git.example.test', 'x', 'x', '\\x00', 'invalid', now())`
+    expect(await reasons()).toEqual([['not_read', 'not_read', 'refused'], ['not_read', 'not_read', 'suspended']])
+    expect((await read(p, P.projectAdmin, { repositoryId: first })).body.error.details).toEqual({ reason: 'repository_unread', why: 'refused' })
+
+    // the connection itself was taken away
+    await w.t.admin`update git_installations set removed_at = now() where id = ${await installationOf(second!)}`
+    expect((await reasons())[1]).toEqual(['not_read', 'not_read', 'removed'])
+
+    await w.t.admin`update git_installations set removed_at = null, suspended_at = null where id = ${await installationOf(second!)}`
+    await w.t.admin`delete from git_token_credentials where installation_id = ${await installationOf(first!)}`
+    expect(await reasons()).toEqual([['main', 'not_indexed', 'question'], ['main', 'not_indexed', 'question']])
+
+    // what was read is still there to answer from
+    const q = await running()
+    onRunner = { [q.names[0]]: { state: 'ready', fileCount: 3, fileTotal: 3, commit: COMMIT, updatedAt: 1 }, [q.names[1]]: { state: 'ready', fileCount: 2, fileTotal: 2, commit: COMMIT, updatedAt: 1 } }
+    expect(inShort(await shown(q)).map((r) => r[0])).toEqual(['ready', 'ready'])
+    await suspend(q.repositories[0]!, new Date(w.clock.now))
+    expect(inShort(await shown(q))).toEqual([['ready', null, 3, 3, false], ['ready', null, 2, 2, false]])
+    expect((await read(q, P.projectAdmin, { repositoryId: q.repositories[0] })).status).toBe(409)
+    expect(again()).toHaveLength(0)
+  })
+
   test('stopped in the middle of the first reading: it waits for the next question again', async () => {
     const p = await running()
     onRunner = { [p.names[0]]: { state: 'indexing', progress: { done: 214, total: 542 } } }

@@ -49,7 +49,7 @@ import { NewChecksOffer } from '../differences/ChecksOffer'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
-import { RepositoryFolders, WhyUnread } from './ConnectedRepositories'
+import { RepairUnread, RepositoryFolders, WhyUnread } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -227,7 +227,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           <WhyUnread repository={r} />
           {!r.removed && relayNote(r.gitRepositoryId)}
-          {!r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
+          {!r.removed && !r.unread && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {choosesReads && !r.removed && (
             <span className="text-foreground/70" data-agent-reads={r.agentReads}>
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}
@@ -304,6 +304,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onRetry={() => void (connected.status === 'error' ? connectedList.load() : connectedList.loadMore())}
         />
       )}
+      <RepairUnread org={org} repositories={hosted} />
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {/* RPO-12: who owns the code, and who that is here */}
