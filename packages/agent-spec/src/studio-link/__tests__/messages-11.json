@@ -1,0 +1,50 @@
+{
+  "groups": {
+    "do": "groups", "id": "0194b6a2-0000-7000-8000-0000000000f9", "link": 11, "area": "try-out", "from": "help-desk",
+    "groups": { "package": "helpdesk", "days": 14, "usd": "1.50", "tests": [{ "id": "says-where-it-stands", "title": "Says where it stands", "why": "It names no document." }], "spentUsd": "0.03" }
+  },
+  "improve": {
+    "do": "improve", "id": "0194b6a2-0000-7000-8000-0000000000fa", "link": 11, "area": "try-out", "from": "help-desk",
+    "improve": {
+      "package": "helpdesk", "group": "0194b6a2-1111-4000-8000-000000000001", "ways": 3, "usd": "2.50",
+      "refused": [
+        { "edits": [{ "do": "say", "agent": "help-desk", "text": "Ask “Mac or Windows?” first." }], "why": "The ticket says it already." },
+        { "edits": null, "missing": { "kind": "document", "what": "Who pays for a broken screen." }, "why": "We never pay." }
+      ],
+      "others": ["0194b6a2-1111-4000-8000-000000000002"]
+    }
+  },
+  "own": [
+    { "do": "say", "agent": "help-desk", "text": "Read the ticket first.", "insteadOf": "Answer from the help texts only." },
+    { "do": "example", "agent": "help-desk", "asked": "It is broken.", "answer": "Which device is it?" },
+    { "do": "know", "agent": "help-desk", "what": "object:device" },
+    { "do": "limit", "agent": "help-desk", "limit": "max_model_calls", "to": 16 }
+  ],
+  "looking": { "groups": { "looked": 12, "of": 41 }, "spentUsd": "0.03" },
+  "found": {
+    "end": "money", "looked": { "low_score": 38, "mark": 0, "repair": 0, "said_no": 0, "test": 3 },
+    "groups": [
+      {
+        "id": "0194b6a2-1111-4000-8000-000000000001", "name": "Answers about Windows when a Mac is meant", "cause": "instructions", "cases": 14, "from": { "low_score": 13, "mark": 0, "repair": 0, "said_no": 0, "test": 1 },
+        "agent": "help-desk", "since": { "version": "1.8.0", "isNew": true }, "last": "2026-12-27"
+      },
+      { "id": "0194b6a2-1111-4000-8000-000000000003", "name": "Weiß nicht, wer bezahlt", "cause": "document", "cases": 9, "from": { "low_score": 9, "mark": 0, "repair": 0, "said_no": 0, "test": 0 }, "agent": null, "since": null, "last": "2026-12-20" }
+    ],
+    "alone": 4, "waiting": 7, "unreadable": 1, "costUsd": "1.5", "model": "careful-1"
+  },
+  "state": {
+    "cases": ["0194b6a2-2222-4000-8000-000000000001", "0194b6a2-2222-4000-8000-000000000002"],
+    "before": [{ "result": "not_good", "usd": "0.018", "ms": 4200, "scores": [{ "judge": "answers-the-question", "value": 25 }] }, { "result": "not_there", "usd": "0", "ms": 0 }],
+    "ways": [
+      { "edits": [{ "do": "say", "agent": "help-desk", "text": "Look into the ticket for the computer." }], "missing": null, "why": "The agent never read that field.", "left": null, "runs": [{ "result": "good", "usd": "0.019", "ms": 4300 }, { "result": "not_there", "usd": "0", "ms": 0 }] },
+      { "edits": null, "missing": null, "why": "", "left": "from_a_case", "runs": [] },
+      { "edits": null, "missing": { "kind": "document", "what": "Which computers there are." }, "why": "No text says it.", "left": null, "runs": [] }
+    ],
+    "best": 0,
+    "tests": [
+      { "id": "says-where-it-stands", "title": "Says where it stands", "of": "package", "before": [{ "result": "good", "usd": "0.01", "ms": 900 }], "after": [{ "result": "not_good", "usd": "0.01", "ms": 950 }], "why": "It names no document." },
+      { "id": "0194b6a2-2222-4000-8000-000000000009", "title": "Asks for the room number twice", "of": "other", "before": [{ "result": "good", "usd": "0.01", "ms": 900 }], "after": [{ "result": "unknown", "usd": "0.01", "ms": 950 }], "why": null }
+    ],
+    "testsOf": 2, "spentUsd": "0.4"
+  }
+}

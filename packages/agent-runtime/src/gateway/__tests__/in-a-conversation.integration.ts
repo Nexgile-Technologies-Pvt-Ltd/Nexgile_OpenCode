@@ -37,6 +37,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   undo: () => import('./undo.integration.ts'),
   uses: () => import('./uses.integration.ts'),
   version: () => import('./version.integration.ts'),
+  web: () => import('./web.integration.ts'),
   workers: () => import('./workers.integration.ts'),
 }
 /** Those that have no run of an agent, one whose runs are all talks, one that only measures, and one whose runs wait for a repair, which no conversation does. */

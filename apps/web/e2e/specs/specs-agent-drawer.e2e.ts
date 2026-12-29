@@ -333,6 +333,13 @@ test.describe('the agent drawer', () => {
     const chatBox = (await agentPage.locator('[data-chat-column]').boundingBox())!
     expect(listBox.x + listBox.width).toBeLessThanOrEqual(chatBox.x)
     expect(Math.abs(listBox.y - chatBox.y)).toBeLessThan(2)
+    // who sees the chats, and what the agent may do: above them before, and one press away on the new screens, which begin with the chats
+    const help = agentPage.locator('[data-chat-help]')
+    if (HAS_NEW_SCREENS) {
+      await expect(help).toContainText(en('specs.agent.drawer.help'))
+      await help.locator('summary').click()
+    }
+    await expect(agentPage.getByText(en('specs.agent.chat.intro'))).toBeVisible()
     await expectNoSeriousViolations(page)
 
     // a chat started on the page (about nothing in particular)

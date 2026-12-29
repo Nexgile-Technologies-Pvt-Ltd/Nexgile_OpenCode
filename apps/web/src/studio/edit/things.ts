@@ -24,9 +24,13 @@ export function placeOfThing({ part, id }: Thing): { file: string; path: StepPat
   return { file: filePath(part, id), path: [] }
 }
 
+/** What stands at a place in a file. */
+export const valueIn = (files: PackageFiles, file: string, path: StepPath): unknown =>
+  path.reduce<unknown>((value, name) => (typeof value === 'object' && value !== null && Object.hasOwn(value, name) ? (value as Record<string | number, unknown>)[name] : undefined), lookAt(files, file)?.value)
+
 export function valueOfThing(files: PackageFiles, thing: Thing): unknown {
   const { file, path } = placeOfThing(thing)
-  return path.reduce<unknown>((value, name) => (typeof value === 'object' && value !== null && Object.hasOwn(value, name) ? (value as Record<string | number, unknown>)[name] : undefined), lookAt(files, file)?.value)
+  return valueIn(files, file, path)
 }
 
 /** The title that a person gave it, or its name in the files. */

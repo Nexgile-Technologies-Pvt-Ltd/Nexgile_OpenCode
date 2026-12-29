@@ -1,11 +1,12 @@
 # The part of GitHub's GraphQL schema that the fake GitHub Issues serves (fake-github-issues.ts): the types and fields that
-# src/trackers/github asks for, as in the schema that https://docs.github.com/en/graphql/overview/public-schema gives (27 December 2026).
+# src/trackers/github and the ready connection of the agents ask for, as in the schema that https://docs.github.com/en/graphql/overview/public-schema gives (27 December 2026).
 # A field that a new question asks for fails validation with its name: add it here as it is there.
 
 type Query implements Node {
   node(id: ID!): Node
   repository(name: String!, owner: String!): Repository
   repositoryOwner(login: String!): RepositoryOwner
+  viewer: User!
   id: ID!
 }
 
@@ -16,6 +17,10 @@ interface Node {
 type Repository implements Node {
   id: ID!
   name: String!
+  nameWithOwner: String!
+  description: String
+  isPrivate: Boolean!
+  defaultBranchRef: Ref
   hasIssuesEnabled: Boolean!
   owner: RepositoryOwner!
   issues(after: String, filterBy: IssueFilters, first: Int, orderBy: IssueOrder): IssueConnection!
@@ -24,6 +29,24 @@ type Repository implements Node {
   issueTypes(first: Int): IssueTypeConnection
   planningStatuses(first: Int): PlanningStatusConnection
   issueFields(first: Int): IssueFieldsConnection
+  labels(after: String, first: Int): LabelConnection
+  milestones(after: String, first: Int, states: [MilestoneState!]): MilestoneConnection
+  assignableUsers(after: String, first: Int, query: String): UserConnection!
+}
+
+type Ref implements Node {
+  id: ID!
+  name: String!
+}
+
+enum MilestoneState {
+  CLOSED
+  OPEN
+}
+
+type MilestoneConnection {
+  pageInfo: PageInfo!
+  nodes: [Milestone]
 }
 
 interface RepositoryOwner {
@@ -38,6 +61,8 @@ type IssueConnection {
 }
 
 scalar DateTime
+
+scalar URI
 
 input IssueOrder {
   field: IssueOrderField!
@@ -58,6 +83,7 @@ type PageInfo {
 type Issue implements Node {
   number: Int!
   title: String!
+  url: URI!
   body: String!
   state: IssueState!
   stateReason(enableDuplicate: Boolean = false): IssueStateReason
@@ -68,7 +94,8 @@ type Issue implements Node {
   assignees(first: Int): UserConnection!
   labels(first: Int): LabelConnection
   milestone: Milestone
-  timelineItems(itemTypes: [IssueTimelineItemsItemType!], last: Int): IssueTimelineItemsConnection!
+  timelineItems(after: String, first: Int, itemTypes: [IssueTimelineItemsItemType!], last: Int, since: DateTime): IssueTimelineItemsConnection!
+  userContentEdits(after: String, first: Int, last: Int): UserContentEditConnection
   comments(before: String, last: Int): IssueCommentConnection!
   issueType: IssueType
   parent: Issue
@@ -98,6 +125,7 @@ interface Actor {
 }
 
 type UserConnection {
+  pageInfo: PageInfo!
   nodes: [User]
 }
 
@@ -115,12 +143,29 @@ type Organization implements Actor & Node & RepositoryOwner {
 type User implements Actor & Node & RepositoryOwner {
   databaseId: Int
   login: String!
+  name: String
   id: ID!
   repositories(after: String, first: Int, orderBy: RepositoryOrder, ownerAffiliations: [RepositoryAffiliation] = [OWNER, COLLABORATOR]): RepositoryConnection!
 }
 
 type LabelConnection {
+  pageInfo: PageInfo!
   nodes: [Label]
+}
+
+type UserContentEditConnection {
+  nodes: [UserContentEdit]
+}
+
+type UserContentEdit implements Node {
+  editedAt: DateTime!
+  editor: Actor
+  id: ID!
+}
+
+type Mannequin implements Actor & Node {
+  login: String!
+  id: ID!
 }
 
 type Label implements Node {
@@ -129,36 +174,135 @@ type Label implements Node {
 }
 
 type Milestone implements Node {
+  number: Int!
   title: String!
   id: ID!
 }
 
 type IssueTimelineItemsConnection {
+  pageInfo: PageInfo!
   nodes: [IssueTimelineItems]
 }
 
 enum IssueTimelineItemsItemType {
+  ASSIGNED_EVENT
   CLOSED_EVENT
+  DEMILESTONED_EVENT
+  ISSUE_FIELD_ADDED_EVENT
+  ISSUE_FIELD_CHANGED_EVENT
+  ISSUE_FIELD_REMOVED_EVENT
   ISSUE_TYPE_ADDED_EVENT
   ISSUE_TYPE_CHANGED_EVENT
   ISSUE_TYPE_REMOVED_EVENT
+  LABELED_EVENT
+  MILESTONED_EVENT
+  RENAMED_TITLE_EVENT
   REOPENED_EVENT
+  UNASSIGNED_EVENT
+  UNLABELED_EVENT
 }
 
-union IssueTimelineItems = ClosedEvent | IssueComment | IssueTypeAddedEvent | IssueTypeChangedEvent | IssueTypeRemovedEvent | ReopenedEvent
+union IssueTimelineItems = AssignedEvent | ClosedEvent | DemilestonedEvent | IssueComment | IssueFieldAddedEvent | IssueFieldChangedEvent | IssueFieldRemovedEvent | IssueTypeAddedEvent | IssueTypeChangedEvent | IssueTypeRemovedEvent | LabeledEvent | MilestonedEvent | RenamedTitleEvent | ReopenedEvent | UnassignedEvent | UnlabeledEvent
+
+union Assignee = Bot | Mannequin | Organization | User
+
+type LabeledEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  label: Label!
+  id: ID!
+}
+
+type UnlabeledEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  label: Label!
+  id: ID!
+}
+
+type AssignedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  assignee: Assignee
+  id: ID!
+}
+
+type UnassignedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  assignee: Assignee
+  id: ID!
+}
+
+type MilestonedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  milestoneTitle: String!
+  id: ID!
+}
+
+type DemilestonedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  milestoneTitle: String!
+  id: ID!
+}
+
+type RenamedTitleEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  previousTitle: String!
+  currentTitle: String!
+  id: ID!
+}
+
+type IssueFieldAddedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  issueField: IssueFields
+  value: String
+  options: [IssueFieldTimelineOption!]
+  id: ID!
+}
+
+type IssueFieldChangedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  issueField: IssueFields
+  previousValue: String
+  newValue: String
+  previousOptions: [IssueFieldTimelineOption!]
+  newOptions: [IssueFieldTimelineOption!]
+  id: ID!
+}
+
+type IssueFieldRemovedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  issueField: IssueFields
+  options: [IssueFieldTimelineOption!]
+  id: ID!
+}
+
+type IssueFieldTimelineOption {
+  name: String!
+}
 
 type ClosedEvent implements Node {
+  actor: Actor
   createdAt: DateTime!
   stateReason: IssueStateReason
   id: ID!
 }
 
 type ReopenedEvent implements Node {
+  actor: Actor
   createdAt: DateTime!
   id: ID!
 }
 
 type IssueTypeAddedEvent implements Node {
+  actor: Actor
   createdAt: DateTime!
   issueType: IssueType
   id: ID!
@@ -171,6 +315,7 @@ type IssueType implements Node {
 }
 
 type IssueTypeChangedEvent implements Node {
+  actor: Actor
   createdAt: DateTime!
   issueType: IssueType
   prevIssueType: IssueType
@@ -178,6 +323,7 @@ type IssueTypeChangedEvent implements Node {
 }
 
 type IssueTypeRemovedEvent implements Node {
+  actor: Actor
   createdAt: DateTime!
   issueType: IssueType
   id: ID!
@@ -234,6 +380,7 @@ union IssueFields = IssueFieldDate | IssueFieldMultiSelect | IssueFieldNumber | 
 type IssueFieldSingleSelect implements Node {
   id: ID!
   name: String!
+  description: String
   fullDatabaseId: BigInt
   options: [IssueFieldSingleSelectOption!]!
 }
@@ -241,24 +388,29 @@ type IssueFieldSingleSelect implements Node {
 type IssueFieldMultiSelect implements Node {
   id: ID!
   name: String!
+  description: String
   fullDatabaseId: BigInt
+  options: [IssueFieldSingleSelectOption!]!
 }
 
 type IssueFieldDate implements Node {
   id: ID!
   name: String!
+  description: String
   fullDatabaseId: BigInt
 }
 
 type IssueFieldNumber implements Node {
   id: ID!
   name: String!
+  description: String
   fullDatabaseId: BigInt
 }
 
 type IssueFieldText implements Node {
   id: ID!
   name: String!
+  description: String
   fullDatabaseId: BigInt
 }
 

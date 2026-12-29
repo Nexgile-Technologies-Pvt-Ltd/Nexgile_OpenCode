@@ -151,8 +151,8 @@ function ViewOnlyBanner() {
   const { t } = useTranslation()
   return (
     <div role="status" data-view-only="" className="flex shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-border bg-background px-4 py-1.5 font-sans text-label-sm text-foreground">
-      <span className="font-semibold">{t('cloud.workspace.viewOnly')}</span>
-      <span className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</span>
+      <p className="font-semibold">{t('cloud.workspace.viewOnly')}</p>
+      <p className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</p>
     </div>
   )
 }

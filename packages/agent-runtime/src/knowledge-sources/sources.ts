@@ -7,10 +7,11 @@ import { createHash } from 'node:crypto'
 import { cronProblem } from '@nexgile/agent-spec/schema'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type InsideRules, wayTo } from '../http/index.ts'
-import { baseFor, BaseRefused } from '../knowledge-bases/allowed.ts'
+import { baseFor, BaseRefused, standsOutside } from '../knowledge-bases/allowed.ts'
 import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
 import type { Asker, BaseRights } from '../knowledge-bases/rights.ts'
 import { addAreaEvent } from '../record/index.ts'
+import type { OutsideOfBases } from '../search/index.ts'
 import {
   addChange, addSource, type AreaTx, basesOfConnection, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setSource,
   type SourceNow, type SourceRow, sourcesNow, type Store, takePagesAgain, titlesOfSources,
@@ -55,6 +56,8 @@ export interface Report {
 export interface SourcesParts {
   store: Store
   clock: Pick<Clock, 'now'>
+  /** Which bases are searched in an index of the company. */
+  outside?: Pick<OutsideOfBases, 'of'>
   insideOf(areaId: string): InsideRules
   signInOf(areaId: string, connection: string): Promise<SiteSignIn | null>
   /** There is a reading to begin, or one has ended. */
@@ -99,6 +102,8 @@ export class KnowledgeSources {
   async add(areaId: string, asker: Asker, base: string, given: GivenWebsite): Promise<SourceView> {
     const { store, clock } = this.parts
     await store.inArea(areaId, (tx) => baseFor(tx, asker, base, 'set'), 'sources.may_add')
+    const index = this.parts.outside?.of(areaId, base)
+    if (index) throw standsOutside(index, 'What a source reads would be found by nobody.')
     const website = await this.checked(areaId, asker, { ...USUAL_WEBSITE, ...given }, null)
     const { title, repeats } = saidOf({ title: given.title ?? new URL(website.start[0]!).host, repeats: given.repeats === undefined ? USUAL_REPEAT : given.repeats })
     const id = Bun.randomUUIDv7()

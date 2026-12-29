@@ -6,6 +6,7 @@
  */
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { idFrom } from '@nexgile/agent-spec/edit'
+import { applyEdits, type ChangedFile, type ProposedEdit } from '@nexgile/agent-spec/improve'
 import { bytesOfDraft, bytesOfWords, type OpenPackage, type PackageModel, readPackage, valueOfFile, wordsOf as wordsOfFile, writePackage } from '@nexgile/agent-spec/files'
 import { costOfEach, plannedJudges } from '@nexgile/agent-spec/judges'
 import {
@@ -48,6 +49,8 @@ export type TestsTask =
   | { task: 'read_case'; test: string }
   /** The same test as a file of this package, and what the check says about it there. */
   | { task: 'place_case'; files: Texts; test: string }
+  /** What a proposed change does with these files (QUA-5): those that it names are enough. */
+  | { task: 'change'; files: Texts; edits: ProposedEdit[] }
   /** Cases as tests of the package. */
   | { task: 'tests'; files: Texts; sets: Array<{ tests: StudioTested; cases: ReadyCase[] }> }
 
@@ -116,7 +119,9 @@ export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
               ? { title: string } | null
               : T extends { task: 'place_case' }
                 ? PlacedCase
-                : { tests: PackageTest[] }
+                : T extends { task: 'change' }
+                  ? ChangedFile[] | null
+                  : { tests: PackageTest[] }
 
 const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
@@ -145,6 +150,10 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
       return readCase(task.test)
     case 'place_case':
       return placeCase(task)
+    case 'change': {
+      const done = applyEdits(new Map(task.files.map(([path, content]) => [path, bytesOfWords(content)])), task.edits)
+      return done.ok ? done.changed : null
+    }
     case 'tests': {
       const { pkg } = open(task.files)
       return { tests: task.sets.flatMap(({ tests, cases }) => cases.flatMap((one) => testOf(pkg, tests, one) ?? [])) }

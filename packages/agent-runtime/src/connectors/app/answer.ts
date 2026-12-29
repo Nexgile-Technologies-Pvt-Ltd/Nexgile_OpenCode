@@ -15,7 +15,7 @@ export type Run = Partial<Record<RunName, string | null>>
 const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_possible: 422, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412, still_running: 425 }
 
 /** A good status with a refusal behind it, as the failure that it is. Null: the system did what it was asked. */
-export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets }: { system: string; headers: Headers; at: Date; secrets: readonly string[] }): CallFailure | null {
+export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets, refusals }: { system: string; headers: Headers; at: Date; secrets: readonly string[]; refusals?: AppDescription['refusals'] }): CallFailure | null {
   const refusal = refusalIn(answer, no, run)
   if (refusal === null) return null
   if (refusal === 'unclear') return new CallFailure('unusable', 'bad_answer', `${system} did not say whether it did this.`)
@@ -26,11 +26,21 @@ export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, 
   if (meaning === 'day_used_up') return usedUp(system, said)
   const status = meaning === null ? refusal.status : STATUS[meaning]
   if (status === null) return new CallFailure('refused', 'error_in_answer', `${system} refused this.${said}`)
-  return failureOf(status, { system, headers, now: at, words: said, said: meaning === null ? `(it answered ${status} for this)` : code === null || code === words ? '' : `("${/^[\w.-]{1,60}$/.test(code) ? code : 'a code of its own'}")` })
+  return failureOf(status, { system, headers, now: at, words: said, waitMs: untilReset(refusals, headers, at), said: meaning === null ? `(it answered ${status} for this)` : code === null || code === words ? '' : `("${/^[\w.-]{1,60}$/.test(code) ? code : 'a code of its own'}")` })
+}
+
+/** How long its limit still holds. Null: no header of its own says it. The last one counts where several limits are reached. */
+function untilReset(refusals: AppDescription['refusals'], headers: Headers, now: Date): number | null {
+  const all = (refusals?.resets ?? []).flatMap(({ header, in: unit, while: only }) => {
+    const value = headers.get(header)?.trim() ?? ''
+    if (!/^\d{1,15}(?:\.\d+)?$/.test(value) || (only && headers.get(only.header)?.trim() !== only.is)) return []
+    return [Math.ceil(Number(value) * (unit === 'seconds' ? 1000 : 1)) - now.getTime()]
+  })
+  return all.length === 0 ? null : Math.max(0, ...all)
 }
 
 /** What a bad status means here, by the code in the answer and by what else the description knows of it, and which field is wrong. */
-export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals'], isChange = false): Meant {
+export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals'], { isChange = false, headers = new Headers(), now = new Date(0) }: { isChange?: boolean; headers?: Headers; now?: Date } = {}): Meant {
   if (!refusals) return { as: null, words: null }
   const { code: at, codes, unless = [], statuses = {}, details = [] } = refusals
   const found = answer === undefined ? undefined : valueAt(answer, at)
@@ -41,7 +51,8 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const meaning = other?.means ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
   const line = (one: Json, says: string | undefined) => (says === undefined ? one : (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words)
   const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
-  return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' ') }
+  const wait = untilReset(refusals, headers, now)
+  return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' '), ...(wait !== null && { waitMs: wait }) }
 }
 /** Every value at a place. Here "*" is each field of an object too: some systems write what is wrong below the name of its field. */
 function valuesAt(value: Json, [step, ...rest]: ReadonlyArray<string | number>): Json[] {

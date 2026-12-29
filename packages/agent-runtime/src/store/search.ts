@@ -140,6 +140,10 @@ export interface ShelfModelRow {
 /** Has the documents of the shelf read with this model, too. False: that was said before. */
 export async function addShelfModel(tx: AreaTx, shelf: string, model: { model: string; uses: JsonObject }, at: Date): Promise<boolean> {
   const sql = sqlOf(tx)
+  // this is asked again and again for every shelf, and nearly always the answer is that it was said before
+  if ((await sql`select 1 from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model.model}`).length > 0) return false
+  // whoever puts a document on the shelf at this moment ends first, or waits: otherwise neither of the two would see the other, and nobody would ever read that document
+  await sql`select 1 from search_shelves where area_id = ${tx.area} and id = ${shelf}::uuid for update`
   const made = await sql`
     insert into search_models (area_id, shelf_id, model, uses, made_at) values (${tx.area}, ${shelf}::uuid, ${model.model}, ${JSON.stringify(model.uses)}::text::jsonb, ${at})
     on conflict (area_id, shelf_id, model) do nothing returning model`

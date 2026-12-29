@@ -86,12 +86,14 @@ test('GRN-8: Are the requirements done? is a chip on requirements and feature do
   await expect(chip(editor)).toHaveText('Are the requirements done?')
   await expect(chip(editor)).toHaveAttribute('aria-pressed', 'false')
 
-  // by keyboard: Enter chooses it, Enter again removes it; nothing is sent
+  // by keyboard: Enter chooses it and leads into the box, where the question is still to be written; Enter on it again
+  // removes it; nothing is sent
   await chip(editor).focus()
   await editor.keyboard.press('Enter')
   await expect(chip(editor)).toHaveAttribute('aria-pressed', 'true')
   await expect(drawer(editor).locator('[data-chat-skill="requirements-done"]')).toBeVisible()
-  await expect(chip(editor)).toBeFocused()
+  await expect(drawer(editor).locator('[data-chat-question]')).toBeFocused()
+  await chip(editor).focus()
   await editor.keyboard.press('Enter')
   await expect(chip(editor)).toHaveAttribute('aria-pressed', 'false')
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)

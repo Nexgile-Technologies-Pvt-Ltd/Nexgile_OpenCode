@@ -20,6 +20,13 @@ function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Reco
   app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
   return app.sign_in.certificate
 }
+/** An app that somebody has installed over there. */
+function withInstalled(app: Record<string, any>): Record<string, any> {
+  return (app.sign_in.certificate = {
+    token_url: 'https://todoist.com/installed/${account}/tokens', as: 'bearer', algorithm: 'RS256', answer: { token: 'token', ends_at: 'expires_at' },
+    account: { title: { en: 'Installation', de: 'Installation' }, example: '12', pattern: '^[0-9]+$' },
+  })
+}
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
   a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
@@ -154,6 +161,13 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a certificate with an address without encryption', (a) => { withCertificate(a, 'client').token_url = 'http://todoist.com/token' }, 'Write a full address that begins with "https:".'],
   ['a certificate for the site of nobody', (a) => { withCertificate(a, 'client').audience = 'https://${settings.site}.todoist.com' }, '"settings" has no field "site".'],
   ['a secret of a program that has a certificate in place of one', (a) => { delete a.sign_in.consent; withCertificate(a, 'client') }, 'so there is no such secret. Write "own".'],
+  ['an installed app without the place of its access', (a) => { delete withInstalled(a).answer }, 'where a "bearer" finds its token'],
+  ['an installed app whose address has no account', (a) => { withInstalled(a).token_url = 'https://todoist.com/tokens' }, 'has the account in it'],
+  ['an installed app without an account', (a) => { delete withInstalled(a).account }, 'so say with "account" what it is called'],
+  ['an installed app that asks for a scope', (a) => { withInstalled(a).scope = 'all' }, 'A "bearer" says only who the app is'],
+  ['a pattern of an account that is none', (a) => { withInstalled(a).account.pattern = '([' }, 'This is no pattern.'],
+  ['an account in the address of another way', (a) => { withCertificate(a, 'client').token_url = 'https://todoist.com/${account}/tokens' }, 'No other one has.'],
+  ['a limit whose end stands in no unit', (a) => { a.refusals = { code: ['code'], codes: { X: 'day_used_up' }, resets: [{ header: 'x-reset' }] } }, 'refusals.resets.0.in'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
   ['a field that nobody knows', (a) => { a.actions['read-task'].retries = 3 }, 'Unrecognized key'],
@@ -167,6 +181,8 @@ const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
   ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
   ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
+  ['an app that is installed', (a) => { withInstalled(a) }],
+  ['a limit whose end stands in a header, and a refusal in an answer with 200, for all actions', (a) => { a.refusals = { code: ['code'], codes: { X: 'day_used_up' }, resets: [{ header: 'x-reset', in: 'seconds', while: { header: 'x-left', is: '0' } }], says_no: { at: ['errors', 0], code: 'type', codes: { GONE: 'not_found' }, words: 'message' } } }],
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],

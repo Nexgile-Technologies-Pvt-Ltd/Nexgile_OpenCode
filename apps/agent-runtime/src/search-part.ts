@@ -5,13 +5,13 @@
  * remember in areas that have the part `memory` (#2081).
  */
 import { MemoryReader, MemorySearch, type MemoryServices } from '@nexgile/agent-runtime/agent-memory'
-import { asksPerson, CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type AzureTokens, EMBEDDING_ROLE, labelsInWords, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
-import { createVectorModels, DocumentSearch, QuestionVectors, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
+import { createVectorModels, DocumentSearch, QuestionVectors, type ReleaseIndex, type SearchedRelease, SearchIndexer, SecondReader, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import type { SecretSource } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listBases, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -71,8 +71,16 @@ export interface SearchInProgram {
   /** An entry was written: somebody reads it now, and not only at the next round. */
   memoryWritten(): void
   models: VectorModels
+  /** The connections to models of an area that can make vectors, for whoever says which of them made those of an index. */
+  connectionsOf(areaId: string): string[]
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing. Rejects when nobody can look at it now. */
   forModel(areaId: string, text: string, release?: string): Promise<string | null>
+  /** The same for a system outside. */
+  forSystem(areaId: string, what: Json, release?: string): Promise<Json | null>
+  /** Makes the vectors of questions, and knows those of a moment ago. */
+  questions: QuestionVectors
+  /** Reads the best parts again. */
+  second: SecondReader
   /** There is another release: look now, and not only at the next round. */
   ring(): void
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -98,13 +106,10 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and only words are compared.`)
     return forModel(areaId, what, release)
   }
-  const forModel = async <T extends Json>(areaId: string, what: T, release?: string): Promise<T | null> => {
+  const forModel = <T extends Json>(areaId: string, what: T, release?: string): Promise<T | null> => forOther('to_model', areaId, what, release)
+  const forOther = async <T extends Json>(place: 'to_model' | 'to_system', areaId: string, what: T, release?: string): Promise<T | null> => {
     try {
-      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', ...(release !== undefined && { release }), place: 'to_model', value: what })
-      const away = note.checks?.find(({ isAway }) => isAway)
-      if (away) throw new VectorProblem('away', `The check "${away.check}" does not answer.`)
-      // nobody is asked about a search. A value that a person would have to allow is hidden in it, and a whole sentence cannot be
-      return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : (value as unknown as T)
+      return await mayLeave(checks, { areaId, caseId: 'search', ...(release !== undefined && { release }), place, value: what })
     } catch (err) {
       // the index waits as for a model that is away, and a question is answered by its words
       throw err instanceof MeaningsAway || err instanceof CheckAway ? new VectorProblem('away', err.message) : err
@@ -127,10 +132,8 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     log.info('search_without_meaning', { area, why, details })
     if (why === 'away') indexer.notAnswering(area, details)
   }
-  const search = new DocumentSearch({
-    store, clock, models, forVendor, neverPgvector, questions, onWithout,
-    onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }),
-  })
+  const second = new SecondReader({ clock, models, forVendor, onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }) })
+  const search = new DocumentSearch({ store, clock, models, forVendor, neverPgvector, questions, second, onWithout })
   const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
   const counted = settings.telemetry.openTelemetry?.metrics && {
     onTokens: (areaId: string, model: string, tokens: number) =>
@@ -174,7 +177,11 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     memory,
     memoryWritten: () => memories.length > 0 && reader.ring(),
     models,
+    connectionsOf: (areaId) => Object.entries(areaSettings.of(areaId, 'modelConnections')).flatMap(([name, { kind }]) => (kind === 'anthropic' ? [] : [name])).sort(),
     forModel,
+    forSystem: (areaId, what, release) => forOther('to_system', areaId, what, release),
+    questions,
+    second,
     documents: {
       async ask({ release, ...question }) {
         return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null

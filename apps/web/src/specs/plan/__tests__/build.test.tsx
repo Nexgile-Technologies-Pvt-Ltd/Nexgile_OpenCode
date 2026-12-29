@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
 import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, NobodyBuilds, TicketNotes } from '../BuildCard'
-import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, isBeingBuilt, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
+import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, isBeingBuilt, keepBuild, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
+import { KEPT_FOR_MS } from '../../new-workspace'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
 const story = (id: string, items: Array<WorkPlanItem | null>, over: Partial<WorkPlanStory> = {}): WorkPlanStory => ({ id, title: `Story ${id}`, criteria: 1, notNow: false, tasks: items.map((of, n) => ({ id: `${id}.${n}`, title: `Step ${n}`, line: n + 1, optional: false, under: null, item: of })), ...over })

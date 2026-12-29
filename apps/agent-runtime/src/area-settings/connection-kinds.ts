@@ -19,6 +19,8 @@ export interface NamedAddress {
   address: string | null
   /** Where somebody says that the way there is encrypted, when the address does not say it itself. */
   encryptedBy?: string[]
+  /** The name stands for several machines, which are listed in the DNS under this one. */
+  servers?: string
 }
 type Way = Array<[string[], unknown]>
 
@@ -81,9 +83,8 @@ const service = (own: KindOfPages['switch']): KindOfPages => ({
 const MACHINE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i
 const ofWay = (settings: JsonObject, name: string): string => String(wayOfDatabase(settings).find(([field]) => field === name)![1])
 /** Of a database: `https:` stands for an encrypted line, because the rules for addresses speak of that. */
-function databaseAddress(settings: JsonObject): string | null {
-  const { port, tls } = settings
-  const name = ofWay(settings, 'host')
+const databaseAddress = (settings: JsonObject): string | null => hostAddress(ofWay(settings, 'host'), settings)
+function hostAddress(name: string, { port, tls }: JsonObject): string | null {
   if (isIP(name) === 0 && !MACHINE.test(name)) return null
   const address = `${tls === 'off' ? 'http' : 'https'}://${isIP(name) === 6 ? `[${name}]` : name}${port === undefined ? '' : `:${String(port)}`}`
   return URL.canParse(address) ? address : null
@@ -104,6 +105,32 @@ function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...Object.entries(after.skills).flatMap(([id, way]) => (way === 'reads' && Object.hasOwn(before.skills, id) && before.skills[id] === 'changes' ? [{ path: ['settings', 'skills', id], message: 'would only read, and it counts as a change now' }] : [])),
   ]
 }
+/** Which parts somebody sees is what the field of the rights says, or that there is none. Another index or another base brings other parts to other people. */
+function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map((settings) => ({ ...settings, field: (settings.fields as JsonObject | undefined)?.rights ?? null })) as [IndexRules, IndexRules]
+  const isOpened = after.open_to_all !== undefined && before.open_to_all === undefined
+  const isOther = (name: 'field' | 'rights' | 'everybody') => (before[name] ?? null) !== (after[name] ?? null)
+  const says = 'is not what holds now, and it decides who sees which part'
+  return [
+    ...(before.base !== after.base ? [{ path: ['settings', 'base'], message: 'is another knowledge base: whoever searches there would see what stands in this index' }] : []),
+    ...(before.use !== after.use ? [{ path: ['settings', 'use'], message: after.use === 'write' ? 'is "write": the Runtime would make an index there, and send the vectors of the documents to it' : 'is "read": agents would search in what the company has there, and not in the documents of the knowledge base' }] : []),
+    ...(isOpened ? [{ path: ['settings', 'open_to_all'], message: 'opens the index: everybody who may search in the knowledge base would see all of it' }] : []),
+    ...(!isOpened && isOther('field') ? [{ path: ['settings', 'fields', 'rights'], message: says }] : []),
+    ...(!isOpened && isOther('rights') ? [{ path: ['settings', 'rights'], message: says }] : []),
+    ...(!isOpened && isOther('everybody') ? [{ path: ['settings', 'everybody'], message: says }] : []),
+    ...(after.open_to_all !== undefined && !isOpened && before.index !== after.index ? [{ path: ['settings', 'index'], message: 'is another index, and everybody who may search in the knowledge base would see all of it' }] : []),
+  ]
+}
+interface IndexRules {
+  base: string
+  use: string
+  index?: string
+  open_to_all?: unknown
+  field: string | null
+  rights?: string
+  everybody?: string
+}
+
 interface AgentRules {
   skills: Record<string, string>
   hide: string[]
@@ -179,6 +206,21 @@ const KINDS = {
     allowsMore: appAllowsMore,
   },
   http,
+  // where the parts of a knowledge base are searched: a service with an address, or a database
+  index: {
+    switch: 'knowledge',
+    addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
+      path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
+      // without a port it is the name of a cluster
+      ...(settings.store === 'mongodb-atlas' && settings.port === undefined && { servers: `_mongodb._tcp.${settings.host}` }),
+    }]),
+    way: ({ store, host, port, database, user, ...settings }) => [
+      [['settings', 'store'], store], ...http.way(settings).filter(([path]) => path[1] !== 'client_certificate'),
+      [['settings', 'host'], host ?? null], [['settings', 'port'], port ?? null], [['settings', 'database'], database ?? null], [['settings', 'user'], user ?? null],
+    ],
+    machineAt: ({ sign_in: signIn, url, host }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(url as string).hostname : String(host)) : null),
+    allowsMore: indexAllowsMore,
+  },
   mcp: service('mcp'),
   servicenow: http,
   // the sites are words of a search, and nothing is sent there

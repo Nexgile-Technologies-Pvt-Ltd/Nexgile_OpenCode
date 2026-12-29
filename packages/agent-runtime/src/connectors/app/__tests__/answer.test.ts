@@ -1,7 +1,7 @@
 /** What the Runtime takes out of an answer beside its values: the version of the record, and what a refusal means. */
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../../contracts/index.ts'
-import { meantBy, type Run, versionIn } from '../answer.ts'
+import { meantBy, refusedBehind, type Run, versionIn } from '../answer.ts'
 
 const run = { input: {}, settings: {} } as unknown as Run
 const version = (answer: Json, how: Parameters<typeof versionIn>[1], headers = {}) => versionIn(answer, how, new Headers(headers), run)
@@ -42,7 +42,7 @@ describe('what a refusal means', () => {
   })
   test('is told by the status and the words where a gate in front of the system writes in a form of its own, and for a change alone', () => {
     expect([meant({ message: 'Unauthorized; SCOPE does not match' }, 401).as, meant({ message: 'Unauthorized' }, 401).as, meant({ message: 'scope' }, 400).as]).toEqual([403, null, null])
-    expect([true, false].map((isChange) => meantBy({ message: 'Not Found' }, 404, refusals, isChange).as)).toEqual([403, null])
+    expect([true, false].map((isChange) => meantBy({ message: 'Not Found' }, 404, refusals, { isChange }).as)).toEqual([403, null])
   })
   test('has the words of each field, from a list or an object', () => {
     const { words } = meant([{ code: 'NEW', fields: [{ name: 'Subject', message: 'is too long' }, { name: 'Origin' }], others: { a: [{ message: 'A rule says no.' }] } }])
@@ -50,5 +50,29 @@ describe('what a refusal means', () => {
     expect(words).toContain('A rule says no.')
     expect(words).not.toContain('Origin')
     expect(meant([{ code: 'NEW', message: 'No.' }]).words).toBeNull()
+  })
+
+  test('has the time until which a limit holds, from the headers that the system has for it', () => {
+    const now = new Date('2027-03-31T09:00:00Z')
+    const resets = [{ header: 'x-reset', in: 'seconds', while: { header: 'x-left', is: '0' } }, { header: 'x-heavy-reset', in: 'milliseconds' }] as const satisfies NonNullable<Parameters<typeof meantBy>[2]>['resets']
+    const waits = (headers: Record<string, string>, own: Parameters<typeof meantBy>[2] = { ...refusals, resets }) => meantBy({}, 403, own, { headers: new Headers(headers), now }).waitMs
+    const at = (ms: number) => now.getTime() + ms
+    expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '0' })).toBe(40_000)
+    // the header stands in every answer, and says something only when nothing is left
+    expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '12' })).toBeUndefined()
+    // with two limits, the one that holds longer
+    expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '0', 'x-heavy-reset': String(at(90_000)) })).toBe(90_000)
+    // it is over already
+    expect(waits({ 'x-heavy-reset': String(at(-5_000)) })).toBe(0)
+    for (const odd of ['', 'soon', '-1', '1e9', '9'.repeat(16)]) expect(waits({ 'x-heavy-reset': odd })).toBeUndefined()
+    expect(waits({ 'x-heavy-reset': String(at(90_000)) }, refusals)).toBeUndefined()
+  })
+  test('stands in an answer with 200 of a system that answers everything so, and a limit in it has its time too', () => {
+    const no = { at: ['errors', 0], code: 'type', codes: { GONE: 'not_found', LIMIT: 'too_many_calls' }, words: 'message' } as const satisfies Parameters<typeof refusedBehind>[1]
+    const now = new Date('2027-03-31T09:00:00Z')
+    const refused = (answer: Json) => refusedBehind(answer, no, run, { system: 'Odd', headers: new Headers({ 'x-reset': String(now.getTime() / 1000 + 30) }), at: now, secrets: [], refusals: { ...refusals, resets: [{ header: 'x-reset', in: 'seconds' }] } })
+    expect(refused({ data: { one: 1 } })).toBeNull()
+    expect(refused({ data: null, errors: [{ type: 'GONE', message: 'There is none.' }] })).toMatchObject({ code: 'not_found' })
+    expect(refused({ errors: [{ type: 'LIMIT', message: 'Too fast.' }] })).toMatchObject({ code: 'too_many_calls', waitMs: 30_000 })
   })
 })

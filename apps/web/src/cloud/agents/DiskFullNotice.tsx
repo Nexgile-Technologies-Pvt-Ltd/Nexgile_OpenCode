@@ -44,8 +44,8 @@ export function DiskFullNotice({ runner }: { runner: StartupRunner | null }) {
     <div role="status" data-disk-full="">
       {full && (
         <div className="flex shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-border bg-background px-4 py-1.5 font-sans text-label-sm text-foreground">
-          <span className="font-semibold">{t('cloud.errors.diskFull')}</span>
-          <span className="text-foreground/75">{t('cloud.workspace.diskFull')}</span>
+          <p className="font-semibold">{t('cloud.errors.diskFull')}</p>
+          <p className="text-foreground/75">{t('cloud.workspace.diskFull')}</p>
         </div>
       )}
     </div>

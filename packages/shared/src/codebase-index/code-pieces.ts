@@ -16,6 +16,7 @@
  */
 import { fileTypeOf } from './file-types.ts'
 import { canBeMember, languageByContent, languageIn, wordColumns } from './mainframe-code.ts'
+import { DELPHI_FORM, partEnd, PASCAL, withoutNotes } from './pascal-symbols.ts'
 import { extractSymbols, fileExtension, type CodeSymbol, type SymbolKind } from './symbols.ts'
 
 export const CODE_PIECE_KINDS = ['function', 'paragraph', 'section', 'step', 'rule', 'declarations', 'lines'] as const
@@ -56,6 +57,8 @@ export function isCodeToSort(relPath: string, lines?: readonly string[]): boolea
   // a member of a library, and an ending that others use too: only the lines say what it is
   if (!type) return lines === undefined ? canBeMember(relPath) || endsAsMember(base) : languageByContent(relPath, lines) !== undefined
   if (NOT_SORTED.has(type.language)) return false
+  // of a window only its queries say what the business does: which of them has one, its lines say
+  if (type.language === DELPHI_FORM && lines !== undefined) return extractSymbols(relPath, lines).some((s) => s.kind === 'dataset')
   return type.index && (type.group === 'source' || type.group === 'page' || DATABASE.has(type.language))
 }
 
@@ -87,6 +90,15 @@ function isNote(language: string, words: string): boolean {
   const text = words.trim()
   if (text === '') return true
   return language === 'COBOL' ? COBOL_NOTE.test(words) || text.startsWith('*>') : (NOTES[language] ?? SLASHES).test(text)
+}
+
+/** `own`: where its own code begins, below a header that stands with it. */
+interface Range {
+  kind: CodePieceKind
+  name: string
+  from: number
+  own: number
+  to: number
 }
 
 interface Start {
@@ -151,9 +163,20 @@ function headerLines(language: string, kind: CodePieceKind, words: readonly stri
 
 const ONLY_EXIT = /^(?:[\p{L}\p{N}_-]+\s*\.\s*)?(?:EXIT|CONTINUE)\s*\.?$/iu
 
-function startsOf(relPath: string, language: string, lines: readonly string[], words: readonly string[]): Start[] {
+/** The queries of a form, each with the part it stands in. How a window looks, with its pictures written out in numbers, is in no piece. */
+function queriesOf(relPath: string, lines: readonly string[]): Range[] {
+  const ranges: Range[] = []
+  for (const s of extractSymbols(relPath, lines)) {
+    if (s.kind !== 'dataset' || s.line <= (ranges.at(-1)?.to ?? 0)) continue
+    ranges.push({ kind: 'function', name: (s.of ? `${s.of}.${s.name}` : s.name).slice(0, CODE_PIECE_LIMITS.nameChars), from: s.line, own: s.line, to: partEnd(lines, s.line) })
+  }
+  return ranges
+}
+
+function startsOf(relPath: string, language: string, lines: readonly string[], words: readonly string[], file: string): Start[] {
   const found = extractSymbols(relPath, lines)
-  const symbols = ON_CARDS.has(language) ? found : outerOnly(language === 'Java' || language === 'C#' ? withJavaMethods(found, lines) : found, lines)
+  // the reader of Pascal says itself which routine stands inside another one
+  const symbols = language === PASCAL ? found.filter((s) => s.kind !== 'function' || s.of === undefined) : ON_CARDS.has(language) ? found : outerOnly(language === 'Java' || language === 'C#' ? withJavaMethods(found, lines) : found, lines)
   const starts: Start[] = []
   const classes: Array<{ name: string; indent: number }> = []
   for (const s of symbols) {
@@ -182,18 +205,16 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
   if (lines.length === 0) return []
   const language = languageIn(relPath, lines)
   const words = wordColumns(language, lines).map((l) => l ?? '')
-  const code = words.map((w) => !isNote(language, w))
+  const code = language === PASCAL ? withoutNotes(lines).map((l) => l.trim() !== '') : words.map((w) => !isNote(language, w))
   const codeIn = (from: number, to: number) => {
     let n = 0
     for (let i = from; i <= to; i++) if (code[i - 1]) n++
     return n
   }
   const file = relPath.slice(relPath.lastIndexOf('/') + 1).slice(0, CODE_PIECE_LIMITS.nameChars)
-  const all = startsOf(relPath, language, lines, words)
+  const all = startsOf(relPath, language, lines, words, file)
 
-  /** `own`: where its own code begins, below a header that stands with it. */
-  type Open = { kind: CodePieceKind; name: string; from: number; own: number }
-  const pieces: Open[] = [{ kind: all.some((s) => !s.label) ? 'declarations' : 'lines', name: file, from: 1, own: 1 }]
+  const pieces: Array<Omit<Range, 'to'>> = [{ kind: all.some((s) => !s.label) ? 'declarations' : 'lines', name: file, from: 1, own: 1 }]
   for (const s of all) {
     const open = pieces.at(-1)!
     let { line } = s
@@ -207,8 +228,8 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
   }
 
   const ranges = pieces.map((p, i) => ({ ...p, to: (pieces[i + 1]?.from ?? lines.length + 1) - 1 }))
-  const joined: typeof ranges = []
-  for (const r of ranges) {
+  const joined: Range[] = language === DELPHI_FORM ? queriesOf(relPath, lines) : []
+  for (const r of language === DELPHI_FORM ? [] : ranges) {
     const only = words.slice(r.from - 1, r.to).filter((_, i) => code[r.from - 1 + i]).map((w) => w.trim())
     const before = joined.at(-1)
     if (before && r.kind === 'paragraph' && ONLY_EXIT.test(only.join(' '))) before.to = r.to

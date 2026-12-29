@@ -162,7 +162,7 @@ describe('the list', () => {
     expect(pointFiltersOf('?kind=contradiction&verdict=keep').verdict).toBeNull()
     expect(pointFiltersOf('?kind=behaviour&verdict=x').verdict).toBeNull()
     expect(statesOf('behaviour')).toEqual(['open', 'proposed', 'decided', 'dismissed', 'all'])
-    const bar = (filters: PointFilters) => render(<PointFiltersBar filters={filters} counts={null} members={[]} specs={[]} me={ME} onFilters={noop} />)
+    const bar = (filters: PointFilters) => render(<PointFiltersBar at={AT} filters={filters} counts={null} members={[]} specs={[]} me={ME} onFilters={noop} />)
     expect(bar(stays)).toContain('data-point-filter-verdict')
     expect(bar(NO_FILTERS)).not.toContain('data-point-filter-verdict')
   })

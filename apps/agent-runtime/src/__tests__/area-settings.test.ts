@@ -95,6 +95,7 @@ describe('the kinds', () => {
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
+    runQuestions: [{}, { model: 'fast', money: '0.50' }],
     schedules: [
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },

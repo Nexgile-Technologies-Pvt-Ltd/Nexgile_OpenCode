@@ -1,19 +1,32 @@
 /** The indexes that companies have already, or that a knowledge base of an area writes for itself. The search asks them; nothing here knows what a question is. */
 import * as stores from '../../search/stores/index.ts'
-import type { CommandLine, HttpLine, IndexStore, SqlLine } from '../../search/stores/index.ts'
-import { DatabaseLines } from './databases.ts'
-import { type Around, HttpLines, type LineParts } from './line.ts'
-import { aboutStore, type StoreName } from './settings.ts'
+import type { CommandLine, HttpLine, IndexStore, SqlLine, Work } from '../../search/stores/index.ts'
+import { asDatabase, DatabaseLines } from './databases.ts'
+import { type Around, asHttp, HttpLines, type LineParts } from './line.ts'
+import type { HttpSettings } from '../http/settings.ts'
+import { secretOf as databaseSecret } from '../sql/secret.ts'
+import { aboutStore, type CompanyIndexSettings, type StoreName, wayOf } from './settings.ts'
 
-export { type Around, IndexAway, type LineParts, type OpenConnection } from './line.ts'
+export { IndexAway, StoreProblem, type Work } from '../../search/stores/index.ts'
+export type { Around, LineParts, OpenConnection } from './line.ts'
+export { type IndexForm, indexForms, type WayIntoIndex } from './forms.ts'
 export * from './settings.ts'
+export { testOfIndex } from './test.ts'
 
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
   'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
 }
 
-/** One store with its line, whichever protocol it speaks. */
-export type Work<T> = <Line>(store: IndexStore<Line>, line: Line, signal: AbortSignal) => Promise<T>
+/** What a secret of an index is held to before it is kept: the settings of a service, or nothing more where `secretOf` of a database reads it. */
+export function settingsOfSecret(settings: CompanyIndexSettings, secret: string): { http: HttpSettings; text: string } | null {
+  if (aboutStore(settings.store).over !== 'http') {
+    if (wayOf(settings.sign_in) === 'certificate') databaseSecret(asDatabase(settings), secret)
+    return null
+  }
+  const { settings: http, secret: text } = asHttp({ settings, secret })
+  return { http: http as unknown as HttpSettings, text: text ?? secret }
+}
+export const certificateOfIndex = (settings: CompanyIndexSettings, secret: string): string => databaseSecret(asDatabase(settings), secret).certificate!.pem
 
 export class CompanyIndexLines {
   private readonly http: HttpLines

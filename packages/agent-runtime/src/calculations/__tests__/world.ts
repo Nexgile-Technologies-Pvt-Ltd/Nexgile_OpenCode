@@ -65,7 +65,7 @@ export class CalculatingWorld {
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
       saidAmounts: new SaidAmounts({ store, keys: KEYS, observations, files: files! }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
-      filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), mustBeRead: async () => false }), rights: new StoredRights({ store, clock }),
+      filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
 

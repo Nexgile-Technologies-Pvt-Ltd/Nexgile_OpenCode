@@ -1089,28 +1089,31 @@ export function AskAgentView(props: AskAgentViewProps) {
       ids={{ questionId, hintId }}
     />
   )
+  const help = (
+    <details className="group text-label-sm text-secondary" data-chat-help="">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 hover:text-accent">
+        <Info aria-hidden className="size-4 text-accent" />
+        {t('specs.agent.drawer.help')}
+        <ChevronDown aria-hidden className="ms-auto size-3.5 group-open:rotate-180" />
+      </summary>
+      <p className="mt-1 rounded-lg border border-border bg-raised p-3 leading-relaxed">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
+    </details>
+  )
+  // the page of the new screens has its name in its bar, and begins with the chats; who sees them and what the agent may do stands at the end
+  const newScreens = useNewScreens()
+  const hasHeader = split && !newScreens
   return (
     <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-4'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
-      <header className={split ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
-        {split && (
+      <header className={hasHeader ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
+        {hasHeader && (
           <SpecsIcon><Bot className="size-5" /></SpecsIcon>
         )}
-        <div className={split ? 'min-w-0 flex-1' : 'contents'}>
-          <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
+        <div className={hasHeader ? 'min-w-0 flex-1' : 'contents'}>
+          <h2 id={headingId} className={hasHeader ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
             {t('specs.agent.chat.title')}
           </h2>
-          {split ? (
-            <p className="mt-1 text-label-sm text-muted-foreground">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
-          ) : (
-            <details className="group text-label-sm text-secondary" data-chat-help="">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 hover:text-accent">
-                <Info aria-hidden className="size-4 text-accent" />
-                {t('specs.agent.drawer.help')}
-                <ChevronDown aria-hidden className="ms-auto size-3.5 group-open:rotate-180" />
-              </summary>
-              <p className="mt-1 rounded-lg border border-border bg-raised p-3 leading-relaxed">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
-            </details>
-          )}
+          {hasHeader && <p className="mt-1 text-label-sm text-muted-foreground">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>}
+          {!split && help}
         </div>
       </header>
       {split ? (
@@ -1122,6 +1125,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           </div>
           <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-5" data-chat-column="">
             {chat}
+            {!hasHeader && help}
           </div>
         </div>
       ) : (

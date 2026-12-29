@@ -30,4 +30,4 @@ export function usePointsAgent(orgId: string): { changes: boolean; find: boolean
 }
 
 /** Opens the drawer with a request. `source`: the built-in skill whose project copy is chosen; null: none. */
-export const askAboutPoints = (at: { orgId: string; projectId: string }, request: string, source: string | null, from: Element) => openChatWithSkill({ ...at, request, source, from })
+export const askAboutPoints = (at: { orgId: string; projectId: string }, request: string, source: string | null, from: Element | null) => openChatWithSkill({ ...at, request, source, from })

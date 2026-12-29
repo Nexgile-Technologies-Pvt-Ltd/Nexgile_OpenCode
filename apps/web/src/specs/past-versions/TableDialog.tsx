@@ -4,7 +4,7 @@
  * rows that cannot be taken over, and then takes over the others at once. A file that changed in between is read again
  * first. Shown to people who may restore versions while `specs.past_versions` is on.
  */
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PAST_VERSION_LIMITS, type PastVersionRowProblem, type PastVersionTable, type PastVersionTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -38,17 +38,12 @@ export const ROW_PROBLEM_KEYS: Readonly<Record<PastVersionRowProblem, string>> =
 /** The most rows drawn of each list; the counts are of all. */
 export const ROWS_SHOWN = 100
 
-export function PastVersionTableButton({ client, orgId, project }: { client: PastVersionsClient; orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'> }) {
-  const { t } = useTranslation()
+/** Taking over what a table says about earlier versions: whether this person may, what opens it, and the window. */
+export function usePastVersionTable({ client, orgId, project }: { client: PastVersionsClient; orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'> }): { may: boolean; open(): void; dialog: ReactNode } {
   const on = useFlag(PAST_VERSIONS_FLAG, orgId)
-  const [open, setOpen] = useState(false)
-  if (!on || !projectAllows(project, 'version.restore')) return null
-  return (
-    <>
-      <SecondaryButton onClick={() => setOpen(true)} aria-haspopup="dialog" data-past-table-open="">{t('specs.pastVersions.table.open')}</SecondaryButton>
-      {open && <TableDialog client={client} orgId={orgId} projectId={project.id} onClose={() => setOpen(false)} />}
-    </>
-  )
+  const [isOpen, setOpen] = useState(false)
+  const may = on && projectAllows(project, 'version.restore')
+  return { may, open: () => setOpen(true), dialog: may && isOpen && <TableDialog client={client} orgId={orgId} projectId={project.id} onClose={() => setOpen(false)} /> }
 }
 
 /** What a row says, in the words an entry will have. */

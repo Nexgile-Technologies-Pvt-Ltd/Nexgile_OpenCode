@@ -30,6 +30,11 @@ Each step says where it stands:
 
 The numbers are the ones that the page of each step shows. Nothing is counted in another way.
 
+**What was not read is named.** Some files are of a kind that nothing here reads, such as the programs of FoxPro (`.prg`) or a form whose
+file is not text. The step "Read" says how many they are and which endings they have, because a page that names only what was
+read says that this is all there is. If they are code of the old system, their rules are missing in every step after it. The languages that
+are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
+
 ## What the page shows
 
 - **Seven cards in a row**, each with its one number, and one that says **Next**: what to do now, what it will cost, and one button.
@@ -54,6 +59,10 @@ A second tab, a reload and a link show the same step: it stands in the address. 
 Give the old system a name, and say which of the project's repositories are its code. Without a choice it gets every one that belongs
 to no other system. A project can have several old systems, such as the policies and the claims of an insurer. Each has its own seven steps,
 and a repository belongs to one of them at most.
+
+Where it begins: words about an old system on Home or on the page where a spec begins offer **Find out what it does**, which makes the project,
+connects its code and opens this page. In a project the first steps have the way **Have an old system instead?**, and the menu has the entry. A
+repository is connected for its code alone here: nothing in it is changed, and the folders for the project's own specs stay out of the way.
 
 Naming a system has its code read and a recovery run planned. **Both cost nothing.** A project has one recovery run at a time, so the
 run of a second system is planned once the first one's has ended.

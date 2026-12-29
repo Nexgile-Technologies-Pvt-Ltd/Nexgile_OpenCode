@@ -29,7 +29,7 @@ describe('files of a record', () => {
     const [mine] = there()
     expect([mine!.file_name, mine!.sha256, mine!.content_type]).toEqual(['Bild 1 – ü.png', sha256(BYTES), 'image/png'])
     expect(sentThere.output).toEqual({ id: mine!.sys_id, name: 'Bild 1 – ü.png', type: 'image/png', size: BYTES.length, address: `${world.urls.servicely}/incident.do?sys_id=${RECORD}`, changed_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}Z$/), sha256: sha256(BYTES), is_new: true })
-    expect(sentThere.placed).toEqual({ file: ID, table: 'incident', record: 'INC0010001', name: 'Bild 1 – ü.png', address: `${world.urls.servicely}/incident.do?sys_id=${RECORD}` })
+    expect(sentThere.placed).toEqual({ file: ID, table: 'incident', record: 'INC0010001', name: 'Bild 1 – ü.png', there: mine!.sys_id, address: `${world.urls.servicely}/incident.do?sys_id=${RECORD}`, isNew: true })
 
     const known = done(await desk.read(callOf({ files_in: PLACE, limit: 10 }, { ticket: RECORD }, { outputSchema: list({ id: text(), name: text(), size: { type: 'integer' } }, ['id', 'name']) })))
     expect([known.output, known.files]).toEqual([[{ id: mine!.sys_id, name: 'Bild 1 – ü.png', size: BYTES.length }], undefined])

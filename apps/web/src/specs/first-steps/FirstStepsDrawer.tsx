@@ -99,7 +99,8 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, oldSy
         )}
         {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
         {oldSystemHref && now !== null && !isAllDone(now.steps) && (
-          <ShellLink href={oldSystemHref} className="first-steps-old" data-first-steps-old="">
+          // whoever goes this way has another first step: two lists of what is next would stand side by side
+          <ShellLink href={oldSystemHref} className="first-steps-old" onClick={steps.leave} data-first-steps-old="">
             <strong>{t('specs.firstSteps.oldSystem')}</strong>
             <span>{t('specs.firstSteps.oldSystemSays')}</span>
           </ShellLink>

@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldAlert } from 'lucide-react'
+import { ShieldAlert, Users } from 'lucide-react'
 import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -23,6 +23,7 @@ import { platform } from '../../shell/platform'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectSettingsPath, securityFindingPath, workItemPath } from '../paths'
@@ -44,6 +45,7 @@ export interface FindingsViewProps {
 
 export function FindingsView({ orgSlug, projectKey, list, contact, state, now, onState, onMore, onRetry }: FindingsViewProps) {
   const { t, i18n } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const problem = list.error ? findingProblem(list.error) : null
   const nothing = list.status === 'ready' && list.items.length === 0
@@ -51,16 +53,19 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
   const head = 'px-3 py-2 text-left font-medium text-foreground/70'
   const contacts = projectSettingsPath(orgSlug, projectKey, 'security-contacts')
   return (
-    <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-4" data-security-findings="">
-      <header className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={`${id}-h`} className="text-xl font-semibold tracking-tight">{t('specs.security.title')}</h2>
-          <p className="max-w-3xl text-label-sm text-muted-foreground">
-            {t('specs.security.intro')} <ShellLink href={contacts} className="underline underline-offset-2" data-security-contacts-link="">{t('specs.security.seeContacts')}</ShellLink>
-          </p>
-        </div>
+    <section aria-labelledby={`${id}-h`} className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-4'}`} data-security-findings="">
+      {newScreens && <h2 id={`${id}-h`} className="sr-only">{t('specs.security.title')}</h2>}
+      <header className={newScreens ? 'flex min-w-0 empty:hidden' : 'specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'}>
+        {!newScreens && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id={`${id}-h`} className="text-xl font-semibold tracking-tight">{t('specs.security.title')}</h2>
+            <p className="max-w-3xl text-label-sm text-muted-foreground">
+              {t('specs.security.intro')} <ShellLink href={contacts} className="underline underline-offset-2" data-security-contacts-link="">{t('specs.security.seeContacts')}</ShellLink>
+            </p>
+          </div>
+        )}
         {(contact || list.items.length > 0 || state !== null) && (
-          <div className="flex shrink-0 flex-col gap-1">
+          <div className={`flex shrink-0 ${newScreens ? 'items-center gap-2' : 'flex-col gap-1'}`}>
             <label htmlFor={`${id}-state`} className="text-label-sm font-medium">{t('specs.security.field.state')}</label>
             <select id={`${id}-state`} value={state ?? ''} onChange={event => onState((event.target.value || null) as SecurityFindingState | null)} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-findings-filter="">
               <option value="">{t('specs.security.filter.all')}</option>
@@ -113,6 +118,7 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
 }
 
 function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
   const [state, setState] = useState<SecurityFindingState | null>(() => stateFilterOf(typeof window === 'undefined' ? '' : window.location.search))
   const [contact, setContact] = useState(false)
   const [list, pages] = usePagedList<SecurityFindingSummary>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, async cursor => {
@@ -127,7 +133,12 @@ function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProj
   }, [state])
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="security">
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="security"
+      own={{ fact: t('specs.security.fact'), entries: [{ id: 'contacts', label: t('specs.security.seeContacts'), icon: Users, href: projectSettingsPath(org.slug, project.key, 'security-contacts'), data: { 'data-security-contacts-link': '' } }] }}
+    >
       <FindingsView orgSlug={org.slug} projectKey={project.key} list={list} contact={contact} state={state} now={serverNow()} onState={setState} onMore={() => void pages.loadMore()} onRetry={() => void pages.load()} />
     </ProjectFrame>
   )

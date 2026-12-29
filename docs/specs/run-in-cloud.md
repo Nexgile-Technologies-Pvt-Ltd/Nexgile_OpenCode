@@ -14,7 +14,7 @@ when the pull request is open. It reaches Done only when a person merges the pul
 ## The button
 
 **Run in cloud** is on the item page's header. The address `?runInCloud=1` on an item's page opens the dialog (the way
-back from **Create a workspace** uses it).
+back from a new workspace uses it).
 
 - While the item has a run that has not ended, the button reads **View run** and goes to the item's **Cloud run** panel.
 - It is turned off for a Done or Canceled item ("Done and canceled items cannot run in the cloud.") and for people who
@@ -24,6 +24,16 @@ back from **Create a workspace** uses it).
   cloud is turned off for now."
 
 ## The dialog
+
+On the new screens you see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
+model where there is a choice, and what the item waits for. The rest of the table stands folded under **Workspace, branch and read
+only**, and opens by itself when a refusal is about it.
+
+You need no workspace first. When none of yours holds the repository, the agent gets one of its own: the same button makes it and opens its page,
+which shows what the repository brings along. Confirm it there once (**Trust**), and you are back at the item, where the run starts by itself with
+what you chose. Your browser tab remembers the choice for an hour and uses it once; when something came up meanwhile (the item waits for another
+one now, somebody else has it), the dialog says so first and starts nothing. To choose the size of the workspace or put several repositories into
+it, open the folded part and press **Choose its size and repositories yourself**.
 
 | Field | What it does |
 |---|---|
@@ -134,7 +144,9 @@ A step that cannot be done says why, and the run goes on with the next one:
   long the agents worked and what it cost of what it may ("18 minutes, $1.40 of $5"), **Watch** and **Stop**. A step is on the screen
   within five seconds. Time in which a run waits, for a person or for its turn, does not count.
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
-  agent, **Ask for a change** and **Read pull request 219**. Its address can be sent to anybody who may see the item.
+  agent, **Ask for a change** and **Read pull request 219**. While the pull request waits, the page says where a person merges it: **Merge it on
+  GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Its address can be sent to anybody who
+  may see the item.
 - **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
   A model of a server of your own has a price only when somebody entered it ([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)).
   Without one the run says "cost not known" instead of "$0 of $5" once something is built, because its limit stops nothing.

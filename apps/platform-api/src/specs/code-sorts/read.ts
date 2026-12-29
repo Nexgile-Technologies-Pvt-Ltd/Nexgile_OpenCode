@@ -18,6 +18,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_SORT_LIMITS, PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
 import { codeFileOf, isCodeToSort } from '@nexgile/shared/codebase-index/code-pieces'
+import { leftOutLabel } from '@nexgile/shared/codebase-index/file-rules'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -47,6 +48,7 @@ import {
   type PieceRow,
   type RepositoryRow,
 } from './store.ts'
+import { unknownKinds } from './unknown.ts'
 import { queueWork } from './work.ts'
 
 export const CODE_SORTS_READ_JOB = 'specs.code_sorts.read'
@@ -80,14 +82,28 @@ interface ReadFile {
   text: string
 }
 
-/** The code of the repository at its head: each file's blob, and which of them agents may not read. */
+/** The code of the repository at its head: each file's blob, which of them agents may not read, and how many files are of no kind that is read. */
 async function codeNow(env: CodeSortsEnv, orgId: string, repo: ProjectRepository, exportPaths: Parameters<typeof exclusionsOf>[0]) {
   const { tree, code } = await headCode(env.coverage, orgId, repo, { stale: false, cachedHead: false })
   const host = env.coverage.host(orgId, repo)
   const ref = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const isHidden = await env.hidden(host, ref, repo)
   const excluded = { ...exclusionsOf(exportPaths, repo), code: code.of, tests: true }
-  const all = [...tree.files].filter(([path, file]) => isFile(file) && isCodeToSort(path) && leftOutOf(path, file, excluded) === null).sort(([a], [b]) => (a < b ? -1 : 1))
+  const large = new Set<string>()
+  const unknown: string[] = []
+  const all = [...tree.files]
+    .filter(([path, file]) => {
+      if (!isFile(file)) return false
+      const reason = leftOutOf(path, file, excluded)?.reason ?? null
+      if (!isCodeToSort(path)) {
+        if (reason === 'unknown_type') unknown.push(path)
+        return false
+      }
+      // it is code of the system all the same, so it counts among the files that could not be read
+      if (reason === 'too_large') large.add(path)
+      return reason === null || reason === 'too_large'
+    })
+    .sort(([a], [b]) => (a < b ? -1 : 1))
   const paths = all.slice(0, CODE_SORT_LIMITS.files).map(([path]) => path)
   // a list that was made from a comparison does not name the blobs of what changed
   const slot = atMost(READS_AT_ONCE)
@@ -95,17 +111,18 @@ async function codeNow(env: CodeSortsEnv, orgId: string, repo: ProjectRepository
   const files = new Map(
     paths.map((path) => {
       const { sha } = tree.files.get(path)!
-      return [path, { sha: sha || NO_BLOB, hidden: isHidden(path) }]
+      return [path, { sha: sha || NO_BLOB, hidden: isHidden(path), large: large.has(path) }]
     }),
   )
-  return { commitSha: tree.commitSha, files, truncated: tree.truncated || all.length > files.size, host, ref }
+  return { commitSha: tree.commitSha, files, truncated: tree.truncated || all.length > files.size, unknown: unknownKinds(unknown.map((path) => ({ ending: leftOutLabel(path, 'unknown_type'), files: 1 }))), host, ref }
 }
 type CodeNow = Awaited<ReturnType<typeof codeNow>>
 
 async function readOne({ host, ref, commitSha, files }: CodeNow, path: string, codePage: ProjectRepository['codePage']): Promise<ReadFile> {
-  const { sha, hidden } = files.get(path)!
+  const { sha, hidden, large } = files.get(path)!
   const without = (reason: FileReason): ReadFile => ({ path, blobSha: sha, reason, text: '' })
   if (hidden) return without('hidden')
+  if (large) return without('too_large')
   const got = await host.readFileAt(ref, commitSha, path, CODE_FILE_MAX_BYTES)
   if (!got) return without('no_text')
   if (!got.bytes) return without('too_large')
@@ -128,11 +145,11 @@ async function begin(env: CodeSortsEnv, tx: OrgTx, id: string, now: CodeNow): Pr
     return was?.blobSha === f.sha && (was.reason === 'hidden') === f.hidden && (was.reason !== null || was.language !== null) ? [] : [path]
   })
   if (row.state === 'read' && pending.length === 0 && gone.length === 0) {
-    if (row.commitSha !== now.commitSha) await writeRepository(tx, { ...row, commitSha: now.commitSha, truncated: now.truncated, readAt: new Date(env.now()) })
+    if (row.commitSha !== now.commitSha || !Bun.deepEquals(row.unknown, now.unknown)) await writeRepository(tx, { ...row, commitSha: now.commitSha, truncated: now.truncated, unknown: now.unknown, readAt: new Date(env.now()) })
     return { pending: [], tookOver: false, isOver: true }
   }
   await deleteFiles(tx, gone.map((f) => f.id))
-  await writeRepository(tx, { ...row, state: 'reading', error: null, commitSha: now.commitSha, truncated: now.truncated })
+  await writeRepository(tx, { ...row, state: 'reading', error: null, commitSha: now.commitSha, truncated: now.truncated, unknown: now.unknown })
   return { pending, tookOver: row.state === 'reading' && row.commitSha !== now.commitSha, isOver: false }
 }
 

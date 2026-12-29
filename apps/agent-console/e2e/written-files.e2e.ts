@@ -14,8 +14,8 @@ const DIFFERENCES: Writing = { name: 'Differences', as: 'xlsx', content: 'Differ
 /** More than two pages of the made-up service that prints. */
 const LONG: Writing = { name: 'Terms', content: Array.from({ length: 60 }, (_, n) => `Paragraph ${n + 1} of the terms.`).join('\n\n') }
 
-async function open(bench: Bench, context: BrowserContext, area: string, writes: Writing[], { roles = ['operator'], at = -1 } = {}) {
-  const made: { run: string; files: string[] } = await bench.tell('files', { area, files: [{ name: 'invoice.png' }], writes })
+async function open(bench: Bench, context: BrowserContext, area: string, writes: Writing[], { roles = ['operator'], at = -1, went = [] as object[] } = {}) {
+  const made: { run: string; files: string[] } = await bench.tell('files', { area, files: [{ name: 'invoice.png' }], writes, went })
   await bench.signInAs(context, 'Olga', { [area]: roles })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/runs/${made.run}/files/${made.files.at(at)}`)
@@ -237,4 +237,50 @@ test('in a conversation the letter of the agent stands below the answer, and a p
   await expect(letter.nth(1).locator('ins')).toHaveText([/^New:\s+in 14 days$/])
   await expectAccessible(page)
   await fits(page)
+})
+
+const IN_LIBRARY = { connection: 'contracts', kind: 'sharepoint', there: '01ABC' }
+const AT_TICKET = { connection: 'tickets', kind: 'servicenow', there: '0b1c' }
+
+test('below the files stands where they went, and the way there opens in a new tab', async ({ context, bench }) => {
+  // the pages of the other systems, which a test does not ask
+  await context.route(/^https:\/\/[a-z]+\.example\.com\//, (route) => route.fulfill({ contentType: 'text/html', body: `<title>There</title>` }))
+  const { page } = await open(bench, context, 'outbox', [letter(30), DIFFERENCES], {
+    went: [
+      { file: 1, is: { ...IN_LIBRARY, folder: 'Claims/2026', address: 'https://files.example.com/Claims/2026/Letter.docx' } },
+      { file: 1, is: { ...AT_TICKET, table: 'incident', record: 'INC0012', address: 'https://desk.example.com/incident.do?sys_id=12' } },
+      { file: 2, is: { connection: 'archive', kind: 'sftp', there: '2026/Differences.xlsx', folder: '2026' } }, { gone: { connection: 'archive', kind: 'sftp', there: '2026/Differences.xlsx' } },
+    ],
+  })
+  const went = page.getByRole('region', { name: 'Where the files went' })
+  const lines = went.getByRole('listitem')
+  await expect(lines).toHaveCount(3)
+  await expect(lines.nth(0)).toContainText(/^Put into SharePoint, folder Claims\/2026, at \d\d:\d\dLetter to the supplier\.docx · contractsOpen$/)
+  await expect(lines.nth(1)).toContainText(/^Added to ticket INC0012 in ServiceNow, at \d\d:\d\dLetter to the supplier\.docx · tickets/)
+  await expect(lines.nth(2)).toContainText(/^Put into archive, folder 2026, at \d\d:\d\dDifferences\.xlsxTaken away again at \d\d:\d\d$/)
+  await expectAccessible(page)
+  const opened = context.waitForEvent('page')
+  await lines.nth(0).getByRole('link', { name: 'Open Letter to the supplier.docx in SharePoint' }).click()
+  const there = await opened
+  await expect(there).toHaveURL('https://files.example.com/Claims/2026/Letter.docx')
+  // the page over there does not hear from which case somebody came
+  expect(await there.evaluate(() => [document.referrer, window.opener])).toEqual(['', null])
+  // and the whole record says the same
+  await page.goto(page.url().replace(/\/files.*$/, '/events'))
+  await expect(page.getByRole('main')).toContainText('A file is in “contracts” now.')
+  await expect(page.getByRole('main')).toContainText('A file was taken away from “archive”.')
+})
+
+test('where files went, on a phone in German and at twice the size, with a folder that is long', async ({ browser, bench }) => {
+  const context = await phone(browser, { viewport: { width: 320, height: 700 } })
+  const folder = `Schadensfälle/${'Donaudampfschifffahrt'.repeat(6)}/2026`
+  const { page } = await open(bench, context, 'courier', [letter(30)], { went: [{ file: 1, is: { ...IN_LIBRARY, folder, address: 'https://files.example.com/x', isNew: false } }] })
+  const line = page.getByRole('region', { name: 'Wohin die Dateien gingen' }).getByRole('listitem')
+  await expect(line).toContainText(`Abgelegt in SharePoint, Ordner ${folder}, um `)
+  await expect(line).toContainText('dort lag schon eine mit diesem Namen')
+  const box = await line.getByRole('link', { name: /^Öffnen/ }).boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+  await fits(page)
+  await expectAccessible(page)
+  await context.close()
 })

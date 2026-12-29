@@ -13,7 +13,7 @@ import type { ChatFiles } from '../cloud/agents/use-chat-files'
 import { START_TEXT_MAX, type HomeDraft } from './draft'
 import { PRODUCTS } from './products'
 import { startProduct } from './start-product'
-import type { HomeProduct } from './suggest-product'
+import { isAboutOldSystem, type HomeProduct } from './suggest-product'
 
 export function StartBox({ orgSlug, draft, files, code, onText, product, slim }: {
   orgSlug: string
@@ -30,8 +30,9 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
   const { t } = useTranslation()
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
-  const words = product ? PRODUCTS[product] : null
   const { text } = draft
+  const words = product ? PRODUCTS[product] : null
+  const reason = product === 'specs' && isAboutOldSystem(text) ? 'web.home.products.specs.reasonOldSystem' : words?.reason
   const [isCodeOpen, setCodeOpen] = useState(false)
   useLayoutEffect(() => {
     // the box is as high as its words, up to ten lines
@@ -76,7 +77,7 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
             )}
           </div>
         )}
-        <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{words ? t(words.reason) : slim ? '' : t('web.home.box.hint')}</p>
+        <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{reason ? t(reason) : slim ? '' : t('web.home.box.hint')}</p>
         <button type="submit" className="home-button" data-area={product ?? 'agents'} data-home-start="">
           {words ? t(words.start) : t('web.home.box.start')}
           <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />

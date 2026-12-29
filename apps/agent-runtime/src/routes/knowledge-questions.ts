@@ -194,7 +194,7 @@ export const knowledgeQuestionRoutes = [
     body: z.strictObject({ question: Question, right: z.array(Right).max(50).default([]) }),
     answer: KnownQuestion,
     status: 201,
-    errors: ['too_many'],
+    errors: ['conflict', 'too_many'],
     handle: async (ctx) => questionOf(ctx, await asked(ctx.runtime.questionsOfBases.add(...at(ctx), ctx.body))),
   }),
   route({
@@ -259,6 +259,7 @@ export const knowledgeQuestionRoutes = [
     params: BasePath,
     query: z.object({ /** `true`: the answer says what would come, and nothing is kept. */ try: z.enum(['true', 'false']).default('false').transform((text) => text === 'true') }),
     file: { type: CSV, max: LARGEST_TABLE },
+    errors: ['conflict'],
     answer: z.object({
       /** Different questions that came, or would come. */
       questions: z.int(),

@@ -199,9 +199,15 @@ export class ImproveWorld {
     return { ...this.t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }
   }
 
-  settings(change: (text: string) => string = (text) => text): Settings {
+  /** The settings as a file has them. */
+  text(change: (text: string) => string = (text) => text): string {
     let text = ''
     this.t.settings((sound) => (text = change(sound)))
+    return text
+  }
+
+  settings(change?: (text: string) => string): Settings {
+    const text = this.text(change)
     const file = join(this.t.folder, `runtime-${crypto.randomUUID()}.yaml`)
     writeFileSync(file, text)
     return readSettings(file, this.env)

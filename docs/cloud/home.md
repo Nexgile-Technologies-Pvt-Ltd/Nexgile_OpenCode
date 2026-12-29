@@ -84,6 +84,8 @@ Write what you want to get done. The button changes with your words:
 
 - Something that comes again and again ("every Monday", "whenever a letter arrives") starts in **Studio**.
 - Something to build or to change ("customers should …") starts in **Specs**.
+- An old system that somebody wants to understand ("we took over an old billing system …") starts in **Specs** too, which
+  offers there to [read its code](../specs/old-systems.md) instead of beginning a page.
 - A question or a task with a result at the end starts in **Cowork**, and so does everything else.
 
 The words are read in your browser and sent nowhere for this. The three cards below the box take the same words to another

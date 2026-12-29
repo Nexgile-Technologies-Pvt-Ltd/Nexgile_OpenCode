@@ -113,6 +113,16 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.sent': {
     1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name) }),
   },
+  'file.placed': {
+    1: z.strictObject({
+      type: z.literal('file.placed'), v: v1, requestKey: name, connection: name, kind: name, file: name,
+      // where a file goes is often called like the customer
+      there: personal(words), folder: personal(words.nullable()), table: name.nullable(), record: personal(words.nullable()), name: personal(words), address: personal(words.nullable()), isNew: z.boolean(),
+    }),
+  },
+  'file.taken_away': {
+    1: z.strictObject({ type: z.literal('file.taken_away'), v: v1, requestKey: name, connection: name, kind: name, there: personal(words) }),
+  },
   'file.made': {
     1: z.strictObject({
       type: z.literal('file.made'),

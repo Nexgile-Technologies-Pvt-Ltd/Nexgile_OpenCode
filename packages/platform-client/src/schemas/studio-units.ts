@@ -105,6 +105,8 @@ export const StudioUnitDetail = z.strictObject({
   has: StudioUnitHas,
   /** What the models of its Runtimes, and of its packages in other Runtimes, cost since the first of this month, in US dollars. */
   costUsd: z.string().max(30),
+  /** Left out: false. A Runtime keeps back what its models cost (OBS-5), so the sum can be too small. */
+  isCostPartly: z.boolean().optional(),
   createdAt: Timestamp,
 })
 export type StudioUnitDetail = z.infer<typeof StudioUnitDetail>

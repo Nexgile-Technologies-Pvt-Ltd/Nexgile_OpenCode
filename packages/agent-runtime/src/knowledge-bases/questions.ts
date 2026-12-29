@@ -13,7 +13,8 @@ import {
   addKnownQuestion, type AreaTx, type BaseDocumentRow, type BaseRow, beginDrafting, countKnownQuestions, documentCalled, type DraftingRow, endDrafting, findKnownQuestion, getBaseDocument, getDrafting, getKnownQuestion, type KnownQuestionRow, listKnownQuestions, type Mark, questionCounts, type QuestionCounts, type QuestionFilter, type QuestionFrom,
   readDocumentParts, readersOf, removeKnownQuestions, setKnownQuestion, setMarks, type Store,
 } from '../store/index.ts'
-import { baseFor, type BaseRefusal, BaseRefused, editionFor } from './allowed.ts'
+import type { OutsideOfBases } from '../search/index.ts'
+import { baseFor, type BaseRefusal, BaseRefused, editionFor, standsOutside } from './allowed.ts'
 import { isSameText } from './known.ts'
 import { actorOf, madeByOf } from './of-version.ts'
 import { type Asker, mayRead, readerOf } from './rights.ts'
@@ -70,12 +71,20 @@ export interface QuestionProblem {
 export interface QuestionsParts {
   store: Store
   clock: Pick<Clock, 'now'>
+  /** Which bases are searched in an index of the company. */
+  outside?: Pick<OutsideOfBases, 'of'>
   /** There is something to write or to measure. */
   ring(): void
 }
 
 export class KnownQuestions {
   constructor(private readonly parts: QuestionsParts) {}
+
+  /** The places of an answer are kept by the documents and versions of the base, and an index of the company has neither. */
+  private staysHere(areaId: string, id: string): void {
+    const index = this.parts.outside?.of(areaId, id)
+    if (index) throw standsOutside(index, 'Known questions are for bases whose documents lie in the Runtime.')
+  }
 
   /** The newest first. */
   list(areaId: string, asker: Asker, id: string, { after = null, limit, ...filter }: QuestionFilter & { after?: string | null; limit?: number }): Promise<{ questions: QuestionView[]; count: number; counts: QuestionCounts; drafting: DraftingRow | null }> {
@@ -94,6 +103,7 @@ export class KnownQuestions {
     const asked = usable(question)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
+      this.staysHere(areaId, id)
       const document = await documentAt(tx, base, seen.document, await editionFor(tx, base, may, seen.version))
       const part = document && (await readDocumentParts(tx, document.id)).find(({ number }) => number === seen.part)
       if (!document || !part) throw new BaseRefused('not_there', 'There is no such part in this version of the knowledge base.')
@@ -127,6 +137,7 @@ export class KnownQuestions {
   async add(areaId: string, asker: Asker, id: string, given: GivenQuestion): Promise<QuestionView> {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
+      this.staysHere(areaId, id)
       const { problems, taken } = await this.take(tx, base, asker, [given], 'hand')
       if (problems[0]) throw refusedFor(problems[0])
       await this.note(tx, base, asker, 'added', 1)
@@ -144,6 +155,7 @@ export class KnownQuestions {
     try {
       return await this.parts.store.inArea(areaId, async (tx) => {
         const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
+        this.staysHere(areaId, id)
         const { problems, taken } = await this.take(tx, base, asker, given, 'file')
         const answer = { added: new Set(taken).size, problems }
         if (isTry) throw new OnlyATry(answer)
@@ -197,6 +209,7 @@ export class KnownQuestions {
     const { store, clock } = this.parts
     const drafting = await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
+      this.staysHere(areaId, id)
       if (base.inUse === base.startsAfter) throw new BaseRefused('nothing_to_measure', 'There is no document in this knowledge base yet, so there is nothing to ask about.')
       await hasRoom(tx, id, 1)
       const at = clock.now()

@@ -6,10 +6,10 @@ import { MEASURES, SPANS, type Measure, type Span } from '../trend/values'
 export const CASE_LISTS = ['open', 'ready', 'locked', 'left_out'] as const
 export type CaseList = (typeof CASE_LISTS)[number]
 
-/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). `proposed`: tests from real cases (QUA-3). `report`: one test report (QUA-6). `simulate`: simulated users (QUA-4). `scores`: whether the scores of a step are right (FLW-6). */
-const PAGES = ['new', 'edit', 'file', 'judges', 'proposed', 'report', 'simulate', 'scores'] as const
+/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). `proposed`: tests from real cases (QUA-3). `report`: one test report (QUA-6). `simulate`: simulated users (QUA-4). `scores`: whether the scores of a step are right (FLW-6). `improve`: what goes wrong most, and a change for it (QUA-5). */
+const PAGES = ['new', 'edit', 'file', 'judges', 'proposed', 'report', 'simulate', 'scores', 'improve'] as const
 /** They belong to no set. */
-const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges', 'proposed', 'report', 'simulate', 'scores']
+const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges', 'proposed', 'report', 'simulate', 'scores', 'improve']
 export type TestsPage = (typeof PAGES)[number]
 
 export interface TestsPlace {
@@ -31,6 +31,8 @@ export interface TestsPlace {
   /** The round of simulated users that is open, and the place of one of its conversations (QUA-4). Null: the newest one, and the one that is read first. */
   round: string | null
   talk: number | null
+  /** The group of cases that went wrong in the same way (QUA-5). Null: the largest one. */
+  group: string | null
   /** The step whose scores are looked at, with its workflow: both, or neither. */
   workflow: string | null
   step: string | null
@@ -68,13 +70,14 @@ export function placeOf(search: string): TestsPlace {
     proposal: page === 'proposed' && set === null && UUID.test(query.get('proposal') ?? '') ? query.get('proposal')!.toLowerCase() : null,
     report: page === 'report' && set === null && UUID.test(query.get('report') ?? '') ? query.get('report')!.toLowerCase() : null,
     round, talk: round !== null && /^\d{1,3}$/.test(query.get('talk') ?? '') ? Number(query.get('talk')) : null,
+    group: page === 'improve' && set === null && UUID.test(query.get('group') ?? '') ? query.get('group')!.toLowerCase() : null,
     workflow: isOfStep ? workflow : null, step: isOfStep ? step : null,
     measure: hasTrend ? among(query.get('trend'), MEASURES) : null, span: hasTrend ? spanOf(query.get('last')) : SPANS[0],
   }
 }
 
 /** The query of the address, for `studioProjectPath`. */
-export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false, proposal = null, report = null, round = null, talk = null, workflow = null, step = null, measure = null, span = SPANS[0] }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file, proposal, report, round, talk: talk === null ? null : String(talk), workflow, step, trend: measure, last: span === SPANS[0] ? null : spanWord(span) })
+export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false, proposal = null, report = null, round = null, talk = null, group = null, workflow = null, step = null, measure = null, span = SPANS[0] }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file, proposal, report, round, talk: talk === null ? null : String(talk), group, workflow, step, trend: measure, last: span === SPANS[0] ? null : spanWord(span) })
 
 /** What the service is asked for. */
 export const LIST_QUERY: Readonly<Record<CaseList, { state?: 'open' | 'ready' | 'left_out'; locked?: 'true' | 'false' }>> = {

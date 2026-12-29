@@ -1249,6 +1249,23 @@ describe('code of every kind', () => {
     expect(kinds(await pieces(s, done.id, 'path=secret'))).toEqual({ 'HIDDEN.cbl': 'technical', '1000-FEE': 'business' })
   })
 
+  test('Delphi is read; files of a kind that nothing reads are named with their number, and code over the limit counts as not read', async () => {
+    const UNIT = 'unit uFee;\ninterface\nfunction Fee(Age: Integer): Integer;\nimplementation\nfunction Fee(Age: Integer): Integer;\nbegin\n  if Age < 18 then Result := 0 else Result := 12;\nend;\nend.\n'
+    await only(BANK, { 'src/uFee.pas': UNIT, 'src/fmFee.dfm': 'object fmFee: TfmFee\nend\n', 'fox/age.prg': 'x', 'fox/pay.PRG': 'x', 'fox/form.scx': 'x', 'fox/logo.png': 'x', 'README.md': '# Bank\n', 'src/uHuge.pas': `{${'x'.repeat(4 * 1024 * 1024)}}\n` })
+    const s = await scene(BANK)
+    const done = await whole(s)
+    expect(new Set((await pieces(s, done.id)).map((p) => `${p.path} ${p.name}`))).toEqual(new Set(['src/uFee.pas uFee.pas', 'src/uFee.pas Fee']))
+    expect(done.repositories).toMatchObject([{ files: 2, unreadable: 1, unknown: [{ ending: '.prg', files: 2 }, { ending: '.scx', files: 1 }] }])
+    expect((await fileRows(done.id)).map((f) => [f.path, f.reason])).toEqual([['src/fmFee.dfm', 'not_code'], ['src/uFee.pas', null], ['src/uHuge.pas', 'too_large']])
+    // a push that changes no code changes the list all the same
+    await push(BANK, { 'fox/pay.PRG': null, 'fox/form.scx': null })
+    await settle()
+    expect((await get(s, done.id)).repositories).toMatchObject([{ files: 2, unknown: [{ ending: '.prg', files: 1 }] }])
+    await push(BANK, { 'fox/age.prg': null })
+    await settle()
+    expect((await get(s, done.id)).repositories).toMatchObject([{ files: 2, unknown: [] }])
+  })
+
   test('a file with a NUL far down is code like any other, also when a name has it', async () => {
     const far = Array.from({ length: 300 }, (_, i) => `% line ${i} of a long comment before the code`).join('\n')
     await only(BANK, { 'src/odd.erl': `-module(odd).\n${far}\n'fee\0of'(Age) ->\n  Age * 2.\n` })

@@ -30,7 +30,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
-import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, closeAgentDrawer, DRAWER_WITH_STEPS_MIN_PX, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
 import { textScale } from '../components/text-scale'
@@ -38,7 +38,7 @@ import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
 import { PageList } from './page-list'
-import { chooseFrame, chooseInFrame, fitFrame, keepFirstChoice, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
+import { askPanel, chooseFrame, chooseInFrame, fitFrame, holdPanel, keepFirstChoice, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, usePanelRoom, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
 import { SIDE_TABS, type SideTab } from './side-panel-places'
 import { nameWithMark, SideTabMarksContext, TabMark, useSideTabMarks, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
 import './document-frame.css'
@@ -115,6 +115,11 @@ let treeTop = 0
 const PAGE_AT_FIRST = 1440
 /** With letters twice as large a page holds half as much: it is measured in pixels of letters of 16. */
 const widthOf = (frame: HTMLElement | null): number => (frame ? frame.clientWidth / textScale() : PAGE_AT_FIRST)
+/** The same for something that is asked for in the panel: Get started, where it stands beside the page and has no room next to the panel, goes for it. */
+function widthForPanel(frame: HTMLElement | null): number {
+  const steps = window.innerWidth < DRAWER_WITH_STEPS_MIN_PX ? document.querySelector<HTMLElement>('[data-first-steps]') : null
+  return widthOf(frame) + (steps && getComputedStyle(steps).position !== 'fixed' ? steps.offsetWidth / textScale() : 0)
+}
 
 /** On a phone one button opens the panel; while the agent works behind it a ring turns around it (LIV-4). */
 const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
@@ -163,6 +168,19 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   /** The person opened a tab on this page: it stays, also one that has nothing here. */
   const [isTabChosen, setTabChosen] = useState(false)
   useBeforePaint(() => setTabChosen(false), [tabsWithWords, isWithoutComments])
+  // Get started has the room, or has to go: also for a tab that the person opened where no document is open yet
+  const { isHeld } = usePanelRoom()
+  const isAsked = askedTab !== null || (isTabChosen && (choice.panel.isOpen || over === 'panel'))
+  useEffect(() => {
+    askPanel(isAsked)
+    return () => askPanel(false)
+  }, [isAsked])
+  useBeforePaint(() => {
+    if (!isHeld) return
+    setAskedTab(null)
+    setTabChosen(false)
+    setOver((part) => (part === 'panel' ? null : part))
+  }, [isHeld])
 
   useBeforePaint(() => {
     if (!frame.current) return
@@ -181,7 +199,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
   const keeps: FramePart = isTreeFirst ? 'tree' : 'panel'
   const hasWords = isTabChosen || (tabsWithWords?.includes(choice.tab) ?? true)
-  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: (choice.panel.isOpen && hasWords) || isAgentOpen || askedTab !== null } }, over, keeps)
+  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: (choice.panel.isOpen && hasWords && !isHeld) || isAgentOpen || askedTab !== null } }, over, keeps)
   const { isPhone } = fit
   const text = useRef<HTMLDivElement>(null)
   const isMeasured = measured !== null
@@ -231,12 +249,13 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   }
   const standPanel = useCallback(() => {
     const { fit: at, userId: who } = now.current
-    if (at.panel.place === 'beside' || canStand(at.panel.place, widthOf(frame.current), 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
+    if (canStand(at.panel.place, widthForPanel(frame.current), 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
     setOver('panel')
   }, [])
   const reveal = useCallback((which: SideTab, by: RevealedBy = 'person') => {
+    holdPanel(false)
     const { userId: who, fit: at, isAgentOpen: isChatOpen, hasAgent: canAsk } = now.current
-    const stands = canStand(at.panel.place, widthOf(frame.current), 'panel', now.current.keeps)
+    const stands = canStand(at.panel.place, widthForPanel(frame.current), 'panel', now.current.keeps)
     if (which === 'agent') {
       if (!canAsk) return
       setAskedTab(null)

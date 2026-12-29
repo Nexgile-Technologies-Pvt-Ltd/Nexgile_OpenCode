@@ -1,0 +1,246 @@
+/** Every sentence of an answer with its source (SAF-5, docs/agents/sources-of-answers.md) in the Console: in a conversation, in the question whether an answer goes on, in the approval after it, and in the story of the run. The models do what the message says (`sources-desk.ts`). */
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { type Bench, expect, test } from './support/bench.ts'
+import { answerOf, read, talking } from './support/talk.ts'
+
+const main = (page: Page) => page.getByRole('main')
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** On a wide page and on a phone, light and dark. */
+async function looksRight(page: Page): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  const size = page.viewportSize()!
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+    await expectAccessible(page)
+  }
+  await page.setViewportSize(size)
+  await page.emulateMedia({ colorScheme: 'light' })
+}
+const inGerman = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+/** The last answer of the agent. */
+const lastAnswer = (page: Page) => main(page).getByRole('article', { name: /^Refunds/ }).last()
+
+/** An operator has started the answer to a letter. `who`: somebody signs in in a browser of their own. */
+async function letterIn(bench: Bench, area: string, contextOf: () => Promise<BrowserContext>, letter = 'My order 4711 did not come. Please send my money within two days. Ada Example') {
+  await bench.tell('citedAnswers', { area })
+  const api = `${bench.address}/api/v1/areas/${area}`
+  const number = `L-${crypto.randomUUID().slice(0, 8)}`
+  const otto = await contextOf()
+  await bench.signInAs(otto, 'Otto Operator', { [area]: ['operator'] })
+  const started = await otto.request.post(`${api}/workflows/reply/runs`, { headers: { origin: new URL(bench.address).origin }, data: { input: { number, letter, to: 'Ada Example', address: 'Example Street 1, 24103 Kiel' } } })
+  if (!started.ok()) throw new Error(`${started.status()} ${await started.text()}`)
+  const { runId: run } = await started.json()
+  const look = async (): Promise<any> => (await otto.request.get(`${api}/runs/${run}`)).json()
+  return {
+    number, run, otto, look,
+    async waits(about: string): Promise<string> {
+      let id = ''
+      await expect(async () => {
+        const { state, waitsFor = [] } = await look()
+        id = waitsFor.find((one: { about: string }) => one.about === about)?.id ?? ''
+        expect({ state, waitsFor, id }).toMatchObject({ id: expect.stringMatching(/./) })
+      }).toPass({ timeout: 60_000 })
+      return id
+    },
+    async open(name: string, role: string, path: string): Promise<Page> {
+      const context = await contextOf()
+      await bench.signInAs(context, name, { [area]: [role] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/${area}/${path}`)
+      return page
+    },
+  }
+}
+const sendAnswer = async (page: Page, choice: string) => {
+  await main(page).getByRole('radio', { name: choice }).check()
+  const send = main(page).getByRole('button', { name: 'Send the answer' })
+  await read(send)
+  await send.click()
+}
+/** The sentences of the list with what stands behind each. */
+const marks = (list: Locator) => list.locator('[data-sentence]').allTextContents()
+
+test('in a conversation each sentence says where it stands, and the one that stands nowhere says so', async ({ bench, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-says' })
+  const { page } = talk
+  const answer = lastAnswer(page)
+  await expect(answer).toContainText('2 of 3 sentences have a source.')
+  await expect(answer.locator('[data-sentence=none]')).toHaveCount(1)
+  await looksRight(page)
+
+  // the sentence without a source: what it says, and what the sources say
+  const none = answer.getByRole('button', { name: 'No source says this' })
+  await none.click()
+  const beside = page.getByRole('complementary', { name: 'No source says this' })
+  await expect(beside).toContainText('The money is on your account within two days.')
+  await expect(beside).toContainText('No source says: two days')
+  await looksRight(page)
+  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(beside).toHaveCount(0)
+  await expect(none).toBeFocused()
+
+  // the mark at a sentence opens the place in the document
+  await answer.getByRole('button', { name: 'Source 1 Returns and refunds' }).last().click()
+  const source = page.getByRole('complementary', { name: 'Returns and refunds' })
+  await expect(source).toContainText('After that it can be exchanged, and no money is given back.')
+  await page.keyboard.press('Escape')
+
+  // whoever takes the answer along takes along which sentence has no source
+  await answer.getByRole('button', { name: 'Copy this answer' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('The money is on your account within two days. (no source says this)')
+
+  // a list and a table, and what a system said
+  await talk.write('And when something is broken?')
+  await expect(lastAnswer(page)).toContainText('2 of 4 sentences have a source.', { timeout: 30_000 })
+  await expect(lastAnswer(page).getByRole('listitem').filter({ hasText: 'We pay the postage.' })).toContainText('No source says this')
+  await expect(lastAnswer(page).getByRole('row').filter({ hasText: 'The boss decides about it.' })).toContainText('No source says this')
+  await talk.write('Is INV-1 paid?')
+  await expect(lastAnswer(page)).toContainText('Every sentence has a source.', { timeout: 30_000 })
+  await lastAnswer(page).getByRole('button', { name: /^Source 1 Read an invoice/ }).first().click()
+  // the agent has read it with the access of the company, so nobody else reads it here
+  await expect(page.getByRole('complementary', { name: /Read an invoice/ })).toContainText('the agent read it with the access of the company')
+
+  // one digit is wrong: a program finds it, and says which number
+  await talk.write('Is INV-1 paid? Say it wrongly')
+  await expect(lastAnswer(page)).toContainText('1 of 2 sentences have a source.', { timeout: 30_000 })
+  await lastAnswer(page).getByRole('button', { name: 'No source says this' }).click()
+  await expect(page.getByRole('complementary', { name: 'No source says this' })).toContainText(/No source says: (EUR )?121\.00/)
+
+  await inGerman(page)
+  await expect(main(page)).toContainText('1 von 2 Sätzen haben eine Quelle.')
+  await expect(main(page).getByRole('button', { name: 'Das sagt keine Quelle' }).first()).toBeVisible()
+  await looksRight(page)
+})
+
+test('an answer that waits for a person: nobody reads it before, and then without the sentence that was taken out', async ({ bench, context, browser }) => {
+  const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-asks' })
+  const { page } = talk
+  const waiting = async (): Promise<any> => (await answerOf(talk, 1))
+  await expect.poll(async () => JSON.stringify(await waiting()), { timeout: 30_000 }).toContain('"question"')
+  await expect(main(page)).not.toContainText('two days')
+  await looksRight(page)
+
+  const hers = await browser.newContext()
+  await bench.signInAs(hers, 'Anna Approver', { 'cited-asks': ['approver'] })
+  const inbox = await hers.newPage()
+  await inbox.goto(`${bench.address}/areas/cited-asks/inbox`)
+  await main(inbox).getByRole('link', { name: /May the answer of/ }).first().click()
+  await expect(main(inbox).getByRole('heading', { level: 1 })).toHaveText('May this answer go on?')
+  const list = main(inbox).getByRole('region', { name: 'Does every sentence have a source?' })
+  await expect(list).toContainText('The money is on your account within two days.')
+  await sendAnswer(inbox, 'It goes on without sentences that have no source')
+
+  await expect(lastAnswer(page)).toContainText('After that it can be exchanged.', { timeout: 30_000 })
+  await expect(lastAnswer(page)).toContainText('Every sentence has a source. A person took sentences without a source out.')
+  await expect(main(page)).not.toContainText('two days')
+  await hers.close()
+})
+
+test('an agent that answers once more: only its second answer is seen', async ({ bench, context }) => {
+  const { page } = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-again' })
+  await expect(lastAnswer(page)).toContainText('Every sentence has a source.', { timeout: 30_000 })
+  await expect(main(page)).not.toContainText('two days')
+  await expect(lastAnswer(page).locator('[data-sentence=none]')).toHaveCount(0)
+})
+
+test('a letter with a sentence that stands nowhere: a person sees each source, takes the sentence out, and the letter goes', async ({ bench, browser }) => {
+  test.slow()
+  const letter = await letterIn(bench, 'cited-asks', () => browser.newContext())
+  const page = await letter.open('Anna Approver', 'approver', `inbox/${await letter.waits('question')}`)
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('May this answer go on?')
+  const list = main(page).getByRole('region', { name: 'Does every sentence have a source?' })
+  await expect(list).toContainText('2 of 3')
+  await expect(list).toContainText('67% have a source, and that is under the limit of 80%: a person decides before the answer goes on.')
+  expect(await marks(list)).toEqual(['Look at an order: 4711', 'Look at an order: 4711 · Refund rules, rules 1', 'No source says this'])
+
+  // with the keyboard: what stands in both sources, and then why the third has none
+  const both = list.getByRole('button', { name: /^Look at an order: 4711 ·/ })
+  await both.focus()
+  await page.keyboard.press('Enter')
+  await expect(both).toHaveAttribute('aria-expanded', 'true')
+  const behind = list.getByRole('group')
+  await expect(behind).toContainText('amount: EUR 129.00')
+  await expect(behind).toContainText('A parcel that the parcel service has lost is paid back in full.')
+  await looksRight(page)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(both).toHaveAttribute('aria-expanded', 'false')
+  await expect(behind).toHaveText('What the sources say: no passage speaks about it')
+
+  // which sentences are taken out is asked once some are
+  await expect(main(page).getByRole('checkbox')).toHaveCount(0)
+  await main(page).getByRole('radio', { name: 'It goes on without sentences that have no source' }).check()
+  await main(page).getByRole('checkbox', { name: /The money is there within two days\./ }).check()
+  await inGerman(page)
+  await expect(main(page)).toContainText('67 % haben eine Quelle. Das liegt unter der Grenze von 80 %: Eine Person entscheidet, bevor die Antwort weitergeht.')
+  await expect(main(page).getByRole('radio', { name: 'Sie geht ohne Sätze weiter, die keine Quelle haben' })).toBeChecked()
+  await looksRight(page)
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+  await sendAnswer(page, 'It goes on without sentences that have no source')
+
+  // the approval of the letter: without the sentence, and each of the others with its source
+  const approval = await letter.open('Lea Lead', 'finance-lead', `inbox/${await letter.waits('approval')}`)
+  const sources = main(approval).getByRole('region', { name: 'Does every sentence have a source?' })
+  await expect(sources).toContainText('2 of 2')
+  await expect(sources).toContainText('A person took sentences without a source out. Now 100% have one.')
+  await expect(sources).not.toContainText('two days')
+  await looksRight(approval)
+  const yes = main(approval).getByRole('button', { name: /^Send a letter/ })
+  await read(yes)
+  await yes.click()
+  await expect.poll(async () => (await letter.look()).state, { timeout: 30_000 }).toBe('done')
+
+  // the question says what was answered, and the run who has decided
+  await page.goto(page.url().replace(/inbox\/.*/, `inbox`))
+  const story = await letter.otto.newPage()
+  await story.goto(`${bench.address}/areas/cited-asks/runs/${letter.run}`)
+  await expect(main(story)).toContainText('A person decides about the answer of “Writes the answer”: 2 of 3 sentences have a source.')
+  await expect(main(story).getByText('“The money is there within two days.”')).toBeVisible()
+  await expect(main(story)).toContainText('Anna Approver took sentences without a source out of the answer of “Writes the answer”. Now 2 of 2 have one.')
+  await looksRight(story)
+  await inGerman(story)
+  await expect(main(story).getByText('„The money is there within two days.“')).toBeVisible()
+})
+
+test('an answer that a person stops goes nowhere, and the run says why', async ({ bench, browser }) => {
+  const letter = await letterIn(bench, 'cited-asks', () => browser.newContext())
+  const page = await letter.open('Anna Approver', 'approver', `inbox/${await letter.waits('question')}`)
+  const address = page.url()
+  await sendAnswer(page, 'It does not go on')
+  await expect.poll(async () => (await letter.look()).state, { timeout: 30_000 }).toBe('failed')
+  await page.goto(address)
+  await expect(main(page)).toContainText('Anna Approver answered this.')
+  await expect(main(page).getByRole('region', { name: 'Does every sentence have a source?' })).toContainText('67% have a source, and that is under the limit of 80%.')
+  const story = await letter.otto.newPage()
+  await story.goto(`${bench.address}/areas/cited-asks/runs/${letter.run}`)
+  await expect(main(story)).toContainText('Anna Approver stopped the answer of “Writes the answer”: 2 of 3 sentences have a source.')
+  await looksRight(story)
+})
+
+for (const [what, kind, about, name, role] of [['with a source', '', 'approval', 'Lea Lead', 'finance-lead'], ['without one', ' numbered', 'question', 'Anna Approver', 'approver']] as const)
+  test(`an answer of a thousand sentences ${what} is there in less than a second`, async ({ bench, browser }) => {
+    test.setTimeout(240_000)
+    const letter = await letterIn(bench, 'cited-long', () => browser.newContext(), `My order 4711 did not come. Please answer in 1000${kind} sentences.`)
+    const page = await letter.open(name, role, `inbox/${await letter.waits(about)}`)
+    const list = main(page).getByRole('region', { name: 'Does every sentence have a source?' })
+    await expect(list).toContainText(kind === '' ? '1,000 of 1,000' : /\d of 1,000/)
+    const address = page.url()
+    const took: number[] = []
+    for (let n = 0; n < 20; n++) {
+      await page.goto('about:blank')
+      const from = performance.now()
+      await page.goto(address, { waitUntil: 'commit' })
+      await expect(list.locator('[data-sentence]')).toHaveCount(1000)
+      took.push(performance.now() - from)
+    }
+    took.sort((one, other) => one - other)
+    console.log(`${about} about an answer of 1,000 sentences: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)
+    expect(took[18]).toBeLessThan(1_000)
+    await looksRight(page)
+  })

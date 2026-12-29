@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { WentWrong } from '@nexgile/agent-spec/improve'
-import { type AgentPackage, type PackageJudge, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type PackageJudge, type PackageTest, saidInTest, TestSchema } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
 import { buildCase, buildTalk, type CaseData, type Finder, madeUp, makeUp, NotLookedAt, peopleOf, type SeenCase, seeCase, type SeenOptions, testOfCase } from '../case-tests/index.ts'
 import { MeaningsAway } from '../content-checks/index.ts'
@@ -16,7 +16,7 @@ import { fileOfJudge } from '../quality/judge-work.ts'
 import type { JudgeOfSetting } from '../quality/setting.ts'
 import { readCaseKey } from '../record/index.ts'
 import { getRelease, getRun, listJudgedRuns, listTurnsNumbered, type WrongCaseRow } from '../store/index.ts'
-import { type CaseWordsOptions, wordsOfCase } from './words.ts'
+import { type CaseWordsOptions, speaksToModel, wordsOfCase } from './words.ts'
 
 /** Messages of a conversation that are said again: the last ones before the answer that went wrong, and the one before it. */
 const MOST_MESSAGES = 8
@@ -47,7 +47,7 @@ export interface MadeCase {
   did: string[]
   /** What was written about it. Null: it speaks to a model, so nobody who writes a change reads it. */
   said: string | null
-  /** The same, when nobody may read it: what is written must not repeat it. */
+  /** What speaks to a model in this case, so that nobody who writes a change reads any of it: what is written must not repeat it either. */
   order: string | null
   began: string
   came: string
@@ -105,10 +105,16 @@ export class CasesOfGroup {
       expect: { state: 'done', ...(judges.length > 0 && { judges: judges.map(({ id }) => ({ judge: id })) }) },
     })
     if (!test) return null
+    const messages = saidInTest(test).map(({ says }) => says)
+    const began = shorten(test.talk ? messages.join('\n') : text(test.input as Json), '', MOST_CHARS, false).text
+    const ended = shorten(text(madeCame), '', MOST_CHARS, false).text
+    // A letter can give orders to whoever reads it, as well as what somebody wrote about the answer to it. Each text is looked at alone, because
+    // the words of one that holds an order may not be said again in any way, and those of the others may
+    const orders = words?.hasOrder ? [text(madeSaid)] : []
+    for (const one of [...(test.talk ? messages : [began]), ended]) if (await speaksToModel(this.options, { areaId, caseId }, one, signal)) orders.push(one)
     return {
       id: row.id, kind: row.kind, test, question: judges.length > 0 ? null : questionAbout(group), mayFail: seen.runs[0].state !== 'done', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
-      said: words === null || words.hasOrder ? null : text(madeSaid), order: words?.hasOrder ? text(madeSaid) : null,
-      began: shorten(test.talk ? test.talk.join('\n') : text(test.input as Json), '', MOST_CHARS, false).text, came: shorten(text(madeCame), '', MOST_CHARS, false).text,
+      said: words === null || orders.length > 0 ? null : text(madeSaid), order: orders.length === 0 ? null : orders.join('\n'), began, came: ended,
       values: made.state.pieces.map((piece) => piece.made),
     }
   }

@@ -46,6 +46,8 @@ const Ready = z.object({
    * a service account that works in the name of the people on a list.
    */
   way: z.enum(['key', 'program', 'certificate', 'area', 'person', 'service_account']),
+  /** It signs in as an app that somebody has installed over there. Its `way` is a certificate, because it signs a statement of its own too. */
+  isInstalled: z.boolean(),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
   account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
   /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */
@@ -99,9 +101,9 @@ const FormField = z.object({
   /** What holds when nothing is chosen. */
   usual: z.union([z.string(), z.number()]).optional(),
 })
-const Fields = z.array(FormField.extend({ fields: z.array(FormField).optional() }))
+export const Fields = z.array(FormField.extend({ fields: z.array(FormField).optional() }))
 /** One part of a secret. `isLong`: several lines, such as a certificate with its key. */
-const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })
+export const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })
 export const Settings = z.record(z.string(), z.unknown())
 /** By the names of its parts. */
 export const GivenParts = z.record(z.string().max(100), z.string().max(200_000))
@@ -234,7 +236,7 @@ export const WasSaved = z.object({
 /** Of a database, whose account must be able to read and to do nothing else. */
 const notRight = ({ code, message }: ConnectionTest): HttpError =>
   new HttpError('conflict', `Nothing was kept, because the test of this database went wrong. ${message ?? ''}`.trimEnd(), { reason: code === 'too_many_rights' ? 'too_many_rights' : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
-const onlyInFile = (): HttpError => new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+export const onlyInFile = (): HttpError => new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
 
 /** Saves a connection and its secret, for each kind that a page saves with its settings as a whole. */
 export async function saveConnection(runtime: Runtime, area: string, connection: ConnectionToSave): Promise<z.infer<typeof WasSaved>> {
@@ -612,10 +614,10 @@ function changeOf({ before, after }: NonNullable<ConnectionEventRow['settings']>
 
 const wrongTime = (field: string, message: string): HttpError => new HttpError('bad_request', `"${field}" ${message}.`, { fields: [{ field, message }] })
 /** `message`: what is wrong with a part, or a whole sentence about all of it. None of them holds what was given. */
-const wrongSecret = (field: string, message: string): HttpError => new HttpError('bad_request', /^[A-Z]/.test(message) ? message : `The field "${field}" ${message}.`, { reason: 'wrong_secret', fields: [{ field, message }] })
+export const wrongSecret = (field: string, message: string): HttpError => new HttpError('bad_request', /^[A-Z]/.test(message) ? message : `The field "${field}" ${message}.`, { reason: 'wrong_secret', fields: [{ field, message }] })
 
 /** A setting calls the whole of a connection "value". */
-const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
+export const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
   new HttpError(code, message, { ...more, ...(more.fields && { fields: more.fields.map((one) => ({ ...one, field: one.field.replace(/^value\./, '') })) }) })
 
 async function testReady(runtime: Runtime, asked: TestAsked): Promise<{ test: ConnectionTest | null; ready?: z.input<typeof Ready> }> {

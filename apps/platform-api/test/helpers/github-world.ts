@@ -97,7 +97,7 @@ export function sign(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
 }
 
-export async function githubWorld(opts: { statelessTokens?: boolean; previousSecret?: string; fixtures?: FakeGitHubFixtures } = {}): Promise<GitHubWorld> {
+export async function githubWorld(opts: { statelessTokens?: boolean; previousSecret?: string; fixtures?: FakeGitHubFixtures; /** More jobs for the worker. */ jobs?: (registry: JobRegistry, w: OrgsWorld) => void } = {}): Promise<GitHubWorld> {
   const fixtures = opts.fixtures ?? testFixtures(opts)
   const fake = await startFakeGitHub({ port: 0, fixtures, callbackUrl: `${BASE}/api/v1/git/github/callback`, lazyRepos: true })
   const w = await orgsWorld({ config: { github: githubConfigOf(fake, { previousSecret: opts.previousSecret ?? null }) } })
@@ -112,6 +112,7 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
   }
   const registry = new JobRegistry()
   registerGitJobs(registry, git)
+  opts.jobs?.(registry, w)
   const removeOrgHook = registerGitOrgHooks(git)
   const { logger, lines: workerLines } = createCapturingLogger({ env: 'test', version: 'test' })
   const lifecycle = new Lifecycle()

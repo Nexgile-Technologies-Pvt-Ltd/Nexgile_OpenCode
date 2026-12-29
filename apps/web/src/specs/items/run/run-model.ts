@@ -327,6 +327,14 @@ export function stageOf(run: CloudRun, now: number, pullRequest: PullRequestStat
 /** A person who asks for a change is told when less than a fifth of the limit is left: the agent stops there and asks. */
 export const isNearLimit = (run: Pick<CloudRun, 'seesCosts' | 'spentUsd' | 'budgetUsd'>): boolean => run.seesCosts && (run.spentUsd ?? 0) >= run.budgetUsd * 0.8
 
+/** The Git host on which a person merges, by the way it writes the address of a pull request, on any server. */
+export function pullRequestHost(url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' | 'Bitbucket' | null {
+  if (/\/merge_requests\/\d/.test(url)) return 'GitLab'
+  if (/\/pullrequest\/\d/i.test(url)) return 'Azure DevOps'
+  if (/\/pull-requests\/\d/.test(url)) return 'Bitbucket'
+  return /\/pull\/\d/.test(url) ? 'GitHub' : null
+}
+
 /** The number in the address of a pull request, or null for a Git host that writes it in another way. */
 export const pullRequestNumber = (url: string): string | null => /\/(?:pull|pulls|pull-requests|pullrequest|merge_requests)\/(\d+)\/?(?:[?#].*)?$/.exec(url)?.[1] ?? null
 

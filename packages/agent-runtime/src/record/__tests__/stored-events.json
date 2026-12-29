@@ -1916,6 +1916,51 @@
       },
       "private": "AAEH6ugklS/u6ihzH89J+kHlo22jviFJtRw/jVsBahFwtiwWtvUfNoHJi6XMRDsxAPudrgmSYzImo/43AttjHyX9Y9bqaA9WQG6q4n8eltJYIZ790s8HbXNlsndw8pS4YjRhuJqogyCLSPPzPTMrMdGo06J5dSb3BuMRrQ7FWlb5tSuTfarEPf7suZiVZEYsmkRampBQ9D4UAbt9HH6X/wFGvG2xUUAZo0WJrPWr0cwGGkZG3G917DHSEyEy9kKBOu/WL4k9XpwkdH+psZkso5iw0CtawKgJV3Ye1uEnogdhqocsYAxpB3di2pmVx0bchAPyhEx3LTh2HSX/sfTdCLHYjotvuzesyfNLqTvMw+M/2qXsJD/eC1V0MYXHYNQe5y0jsr3U7nc5GN2Q3l7BhEWAn8UCvHAJxEOVOkHgj71tHNjo03fGbwVnXYoPRavTkfPaG9FdmRYg7pZN984nP5LRmDNIHadkDDQCMUmtMD3QXZHaR4JgKWl7J40+avLnAlcjDMPJfNEdFi/XAX5QiAeo+16YCMuQMGIzjmEynDjokX3mcOgs150+dJVAmz03UyigIETu1HLZ/G+qd0pSvowlDclfbtha5OtKnib7/utR8wL1o+yGCdRqVUdIEffc5BN6t2ehaHQZHq35VCAjZBBa69isI2s2pr9uHVQk6HcpP8WtrhYK6VZyB4QZCe3xPT5WqK2vAQi58ROs7GKOzh8rMveKedYHBfj84oGE7x4vXMaGIe2jdcvND0wFP0VjqoUWeTstP/TZTasOevrUCq15trvD2QackOhT7lNz/LT7AUzevvC7sMDSeo0sVNg1oqR9QcmnR5gsx23Tb9x9DTJXo7fQL2xiuz9TfPkLqG/FOo8YJpvl/fJMkw4cTTGUoEXT5GJJPWaPWnQTAW3OM5awmE6QaleBCKtNkUBP1lK8MU03DTK4TCAzBw5psKHLhfPLJmNJKMcbjeE1Lv85vl35h/fXOHuRNSilhe8MmHtsnw5633PSVJy2cbxReYg9P9OgN1LXyZxW/t3Qj5fM7WsfzmZTRINrYBQNw/dSiixmTnPeZJ36ccENF5+OcrDL0vCwCsxwutHRC//GS2xW8TVw8kx9MiGCmciFP0Tqk0QrAs6B7PBgzpxKdSqDG1Noz/vXTG9nWYr4vTzA1AOXXQdPshK2IiS6qzaJ9mWUanJP1mcFuMRPoOY/w3Ib/PY=",
       "digest": "76e9159b824d40d90fd4fb28a1f8beb0adf1fa543d0cc5c2ef5aed7d90079e21"
+    },
+    {
+      "number": 74,
+      "key": "example-74",
+      "at": "2026-12-04T10:01:14.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.placed",
+      "v": 1,
+      "previousDigest": "76e9159b824d40d90fd4fb28a1f8beb0adf1fa543d0cc5c2ef5aed7d90079e21",
+      "details": {
+        "type": "file.placed",
+        "v": 1,
+        "requestKey": "work/2",
+        "connection": "drive",
+        "kind": "sharepoint",
+        "file": "file-1",
+        "table": null,
+        "isNew": true
+      },
+      "private": "AAEX2AsDnwxw7gPR5Nke43wLv2K90A47ZCeELXGYiIfIj4jNEfeqmeznyQwsxcK2rXLcyDTc3+766RUuVpcSmpspMzKzMIehIIC25EXDq6iplSJSFcYn7L0R3Bcy1fVaoAylMYD+bsf81jhiENHXriW73sPmn6WfIxObldJzXovjRT9fcT6X3fQmghy6HXls25PdrsaLR7h34xAK7HSWmSEsXbMDai2UPnpeBCRD2sl+lxRLcPeUVKioBZklBlaosEEUtekviv6zF1CKY2TI",
+      "digest": "b79d91036caee7a6090226a3d6b697d24d06578c2d5832c96d1e30e967035531"
+    },
+    {
+      "number": 75,
+      "key": "example-75",
+      "at": "2026-12-04T10:01:15.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.taken_away",
+      "v": 1,
+      "previousDigest": "b79d91036caee7a6090226a3d6b697d24d06578c2d5832c96d1e30e967035531",
+      "details": {
+        "type": "file.taken_away",
+        "v": 1,
+        "requestKey": "work/3",
+        "connection": "drive",
+        "kind": "sharepoint"
+      },
+      "private": "AAGKvKubdijzgSHkSBEl5t/+sUOcyz/kA5jLKJSDMX8kLZog0KmoC1AgpQa8ElPVZ1IANG3m",
+      "digest": "162266e9309870081655e9a8bc31ee36fafaf4d68a14b6a2a453612e8c1b96a1"
     }
   ]
 }

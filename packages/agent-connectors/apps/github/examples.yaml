@@ -1,0 +1,2901 @@
+# Written from the strict made-up GitHub (infra/dev/fake-apps/github.ts): what it answers, without what no action reads.
+settings: {}
+account: { request: { method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }, answer: { data: { viewer: { login: eddie, id: U_1003 } } }, name: eddie, id: U_1003 }
+fields_of:
+  kind: issue
+  asks:
+    - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+      answer:
+        - id: 1
+          name: shop
+          full_name: acme/shop
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/shop
+          pushed_at: 2026-11-30T11:00:01Z
+          updated_at: 2026-11-30T11:00:01Z
+        - id: 1
+          name: handbook
+          full_name: acme/handbook
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/handbook
+          pushed_at: 2026-09-11T11:00:01Z
+          updated_at: 2026-09-11T11:00:01Z
+        - id: 1
+          name: notes
+          full_name: mia/notes
+          private: true
+          owner: { login: mia, type: User }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/mia/notes
+          pushed_at: null
+          updated_at: 1970-01-01T00:00:00Z
+    - request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data:
+          repository:
+            issueFields:
+              nodes:
+                - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+  gives:
+    - { name: field_501, key: "501", title: Severity, type: choice, choices: [ { value: Low, title: Low }, { value: High, title: High }, { value: Critical, title: Critical } ] }
+    - { name: field_502, key: "502", title: Customer, type: text }
+    - { name: field_503, key: "503", title: Points, type: decimal }
+    - { name: field_504, key: "504", title: Due, type: date }
+    - { name: field_505, key: "505", title: Regions, type: choices, choices: [ { value: Nord, title: Nord }, { value: Süd, title: Süd }, { value: West, title: West } ] }
+actions:
+  find-issues:
+    - input: { repos: [ acme/shop ], state: open, kind: Bug, labels: [ bug ], assignee: mia, changedSince: 2027-02-01T00:00:00Z }
+      own: { field_501: { type: string, nullable: true }, field_505: { type: array, items: { type: string }, nullable: true } }
+      before:
+        - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+          answer:
+            - id: 1
+              name: shop
+              full_name: acme/shop
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/shop
+              pushed_at: 2026-11-30T11:00:01Z
+              updated_at: 2026-11-30T11:00:01Z
+            - id: 1
+              name: handbook
+              full_name: acme/handbook
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/handbook
+              pushed_at: 2026-09-11T11:00:01Z
+              updated_at: 2026-09-11T11:00:01Z
+            - id: 1
+              name: notes
+              full_name: mia/notes
+              private: true
+              owner: { login: mia, type: User }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/mia/notes
+              pushed_at: null
+              updated_at: 1970-01-01T00:00:00Z
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop }
+          answer:
+            data:
+              repository:
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      request:
+        method: GET
+        path: /repos/acme/shop/issues
+        query: { state: open, sort: updated, direction: desc, per_page: "100", labels: bug, type: Bug, assignee: mia, since: 2027-02-01T00:00:00Z, page: "1" }
+      answer:
+        - id: 9001014
+          url: https://api.github.com/repos/acme/shop/issues/2
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/2
+          number: 2
+          state: open
+          state_reason: null
+          title: A payment over 1,000 € fails
+          body: |
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+          user: { id: 1003, login: eddie, type: User }
+          labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+          assignees: [ { id: 1004, login: mia, type: User } ]
+          milestone: { number: 1, title: Spring }
+          comments: 2
+          created_at: 2027-03-10T11:00:01Z
+          updated_at: 2027-03-12T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Bug }
+          status: { id: 1, name: Backlog, category: backlog }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values:
+            - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+            - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+            - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output:
+        - repo: acme/shop
+          issue: 2
+          title: A payment over 1,000 € fails
+          text: |
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+          state: open
+          reason: null
+          status: Backlog
+          kind: Bug
+          author: eddie
+          assignees: [ mia ]
+          labels: [ bug, checkout ]
+          milestone: Spring
+          parent: acme/shop#1
+          parts: 0
+          comments: 2
+          madeAt: 2027-03-10T11:00:01Z
+          changedAt: 2027-03-12T11:00:01Z
+          closedAt: null
+          link: https://github.com/acme/shop/issues/2
+          more: { field_501: High, field_505: [ Nord, West ] }
+    - title: With the search, in all repositories of an owner
+      input: { words: payment fails, owner: acme, status: Backlog, milestone: Spring, author: "@eddie", madeSince: 2027-01-01T00:00:00Z, query: commenter:adam OR label:urgent }
+      request:
+        method: GET
+        path: /search/issues
+        query:
+          q: is:issue user:acme status:"Backlog" author:eddie milestone:"Spring" created:>=2027-01-01T00:00:00Z (commenter:adam OR label:urgent) "payment" "fails"
+          advanced_search: "true"
+          sort: updated
+          order: desc
+          per_page: "100"
+          page: "1"
+      answer:
+        total_count: 1
+        incomplete_results: false
+        items:
+          - id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: A payment over 1,000 € fails
+            body: |
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 2
+            created_at: 2027-03-10T11:00:01Z
+            updated_at: 2027-03-12T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output:
+        - repo: acme/shop
+          issue: 2
+          title: A payment over 1,000 € fails
+          text: |
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+          state: open
+          reason: null
+          status: Backlog
+          kind: Bug
+          author: eddie
+          assignees: [ mia ]
+          labels: [ bug, checkout ]
+          milestone: Spring
+          parent: acme/shop#1
+          parts: 0
+          comments: 2
+          madeAt: 2027-03-10T11:00:01Z
+          changedAt: 2027-03-12T11:00:01Z
+          closedAt: null
+          link: https://github.com/acme/shop/issues/2
+          more: {}
+    - title: Nothing fits
+      input: { words: zebra, repos: [ acme/shop, mia/notes ] }
+      request: { method: GET, path: /search/issues, query: { q: is:issue (repo:acme/shop OR repo:mia/notes) "zebra", advanced_search: "true", sort: updated, order: desc, per_page: "100", page: "1" } }
+      answer: { total_count: 0, incomplete_results: false, items: [] }
+      output: []
+  read-issue:
+    - input: { repo: acme/shop, issue: 2 }
+      own: { field_501: { type: string, nullable: true }, field_502: { type: string, nullable: true }, field_503: { type: string, format: decimal, nullable: true } }
+      before:
+        - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+          answer:
+            - id: 1
+              name: shop
+              full_name: acme/shop
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/shop
+              pushed_at: 2026-11-30T11:00:01Z
+              updated_at: 2026-11-30T11:00:01Z
+            - id: 1
+              name: handbook
+              full_name: acme/handbook
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/handbook
+              pushed_at: 2026-09-11T11:00:01Z
+              updated_at: 2026-09-11T11:00:01Z
+            - id: 1
+              name: notes
+              full_name: mia/notes
+              private: true
+              owner: { login: mia, type: User }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/mia/notes
+              pushed_at: null
+              updated_at: 1970-01-01T00:00:00Z
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop }
+          answer:
+            data:
+              repository:
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer:
+        id: 9001014
+        url: https://api.github.com/repos/acme/shop/issues/2
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/2
+        number: 2
+        state: open
+        state_reason: null
+        title: A payment over 1,000 € fails
+        body: |
+          The customer sees `Error 500` and tries again.
+
+          - It began on **Monday**.
+          - See #1.
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+        assignees: [ { id: 1004, login: mia, type: User } ]
+        milestone: { number: 1, title: Spring }
+        comments: 2
+        created_at: 2027-03-10T11:00:01Z
+        updated_at: 2027-03-12T11:00:01Z
+        closed_at: null
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Bug }
+        status: { id: 1, name: Backlog, category: backlog }
+        parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+        issue_field_values:
+          - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+          - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+          - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output:
+        repo: acme/shop
+        issue: 2
+        title: A payment over 1,000 € fails
+        text: |
+          The customer sees `Error 500` and tries again.
+
+          - It began on **Monday**.
+          - See #1.
+        state: open
+        reason: null
+        status: Backlog
+        kind: Bug
+        author: eddie
+        assignees: [ mia ]
+        labels: [ bug, checkout ]
+        milestone: Spring
+        parent: acme/shop#1
+        parts: 0
+        comments: 2
+        madeAt: 2027-03-10T11:00:01Z
+        changedAt: 2027-03-12T11:00:01Z
+        closedAt: null
+        link: https://github.com/acme/shop/issues/2
+        more: { field_501: High, field_502: Kunde GmbH, field_503: null }
+  read-comments:
+    - input: { repo: acme/shop, issue: 2 }
+      request: { method: GET, path: /repos/acme/shop/issues/2/comments, query: { per_page: "100", page: "1" } }
+      answer:
+        - id: 70001030
+          body: I can see it too.
+          user: { id: 1004, login: mia, type: User }
+          created_at: 2027-03-11T11:00:01Z
+          updated_at: 2027-03-11T11:00:01Z
+          issue_url: https://api.github.com/repos/acme/shop/issues/2
+          html_url: https://github.com/acme/shop/issues/2#issuecomment-70001030
+        - id: 70001031
+          body: Only with a card, @eddie?
+          user: { id: 1002, login: adam, type: User }
+          created_at: 2027-03-12T11:00:01Z
+          updated_at: 2027-03-12T11:00:01Z
+          issue_url: https://api.github.com/repos/acme/shop/issues/2
+          html_url: https://github.com/acme/shop/issues/2#issuecomment-70001031
+      output:
+        - { comment: "70001030", by: mia, text: I can see it too., at: 2027-03-11T11:00:01Z, changedAt: 2027-03-11T11:00:01Z, link: https://github.com/acme/shop/issues/2#issuecomment-70001030 }
+        - { comment: "70001031", by: adam, text: "Only with a card, @eddie?", at: 2027-03-12T11:00:01Z, changedAt: 2027-03-12T11:00:01Z, link: https://github.com/acme/shop/issues/2#issuecomment-70001031 }
+    - { title: Nobody has said anything, input: { repo: acme/shop, issue: 3 }, request: { method: GET, path: /repos/acme/shop/issues/3/comments, query: { per_page: "100", page: "1" } }, answer: [], output: [] }
+  find-repositories:
+    - input: { words: shop }
+      request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+      answer:
+        - id: 1
+          name: shop
+          full_name: acme/shop
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/shop
+          pushed_at: 2026-11-30T11:00:01Z
+          updated_at: 2026-11-30T11:00:01Z
+        - id: 1
+          name: handbook
+          full_name: acme/handbook
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/handbook
+          pushed_at: 2026-09-11T11:00:01Z
+          updated_at: 2026-09-11T11:00:01Z
+        - id: 1
+          name: notes
+          full_name: mia/notes
+          private: true
+          owner: { login: mia, type: User }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/mia/notes
+          pushed_at: null
+          updated_at: 1970-01-01T00:00:00Z
+      takes: [ 403 ]
+      output: [ { repo: acme/shop, about: null, isPrivate: true, isArchived: false, language: null, changedAt: 2026-11-30T11:00:01Z, link: https://github.com/acme/shop } ]
+    - title: None is called so
+      input: { words: zebra }
+      request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+      answer:
+        - id: 1
+          name: shop
+          full_name: acme/shop
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/shop
+          pushed_at: 2026-11-30T11:00:01Z
+          updated_at: 2026-11-30T11:00:01Z
+        - id: 1
+          name: handbook
+          full_name: acme/handbook
+          private: true
+          owner: { login: acme, type: Organization }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/acme/handbook
+          pushed_at: 2026-09-11T11:00:01Z
+          updated_at: 2026-09-11T11:00:01Z
+        - id: 1
+          name: notes
+          full_name: mia/notes
+          private: true
+          owner: { login: mia, type: User }
+          description: null
+          archived: false
+          language: null
+          default_branch: main
+          html_url: https://github.com/mia/notes
+          pushed_at: null
+          updated_at: 1970-01-01T00:00:00Z
+      takes: [ 403 ]
+      output: []
+  read-repository:
+    - input: { repo: acme/shop }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: |-
+            query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+              nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+              labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+              issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+          variables: { owner: acme, name: shop, after: null }
+      answer:
+        data:
+          repository:
+            nameWithOwner: acme/shop
+            description: null
+            isPrivate: true
+            hasIssuesEnabled: true
+            viewerPermission: WRITE
+            defaultBranchRef: { name: main }
+            labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+            milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+            issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+            planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+            issueFields:
+              nodes:
+                - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/shop
+        about: null
+        branch: main
+        isPrivate: true
+        hasIssues: true
+        labels: [ bug, checkout, urgent, good first issue, "needs: answer" ]
+        milestones: [ Spring, Summer ]
+        kinds: [ Bug, Feature, Task ]
+        statuses: [ Backlog, Todo, In progress, In review, Done, Not planned, Duplicate ]
+        fields:
+          - { field: field_501, title: Severity, choices: [ Low, High, Critical ] }
+          - { field: field_502, title: Customer, choices: [] }
+          - { field: field_503, title: Points, choices: [] }
+          - { field: field_504, title: Due, choices: [] }
+          - { field: field_505, title: Regions, choices: [ Nord, Süd, West ] }
+  find-people:
+    - input: { repo: acme/shop, words: mia }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $words: String, $first: Int!, $after: String) { repository(owner: $owner, name: $name) { assignableUsers(first: $first, after: $after, query: $words) { nodes { login name } pageInfo { hasNextPage endCursor } } } }"
+          variables: { owner: acme, name: shop, words: mia, first: 100, after: null }
+      answer: { data: { repository: { assignableUsers: { nodes: [ { login: mia, name: Mia Member } ], pageInfo: { hasNextPage: false, endCursor: MA== } } } } }
+      prepares: true
+      repeats: true
+      output: [ { person: mia, name: Mia Member } ]
+    - title: Nobody has this name
+      input: { repo: acme/shop, words: zoe }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $words: String, $first: Int!, $after: String) { repository(owner: $owner, name: $name) { assignableUsers(first: $first, after: $after, query: $words) { nodes { login name } pageInfo { hasNextPage endCursor } } } }"
+          variables: { owner: acme, name: shop, words: zoe, first: 100, after: null }
+      answer: { data: { repository: { assignableUsers: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } }
+      prepares: true
+      repeats: true
+      output: []
+  find-files:
+    - input: { repo: acme/shop, folder: docs }
+      request: { method: GET, path: /repos/acme/shop/contents/docs }
+      answer:
+        - type: file
+          name: a page (draft).md
+          path: docs/a page (draft).md
+          sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2
+          size: 13
+          url: https://api.github.com/repos/acme/shop/contents/docs/a page (draft).md?ref=main
+          html_url: https://github.com/acme/shop/blob/main/docs/a page (draft).md
+        - type: file
+          name: logo.png
+          path: docs/logo.png
+          sha: 08cd6f2bfd1b53ec5a4db72bed55f40907e8bdfa
+          size: 70
+          url: https://api.github.com/repos/acme/shop/contents/docs/logo.png?ref=main
+          html_url: https://github.com/acme/shop/blob/main/docs/logo.png
+        - type: file
+          name: prices.csv
+          path: docs/prices.csv
+          sha: e1905618182dc94855a8dd9148a2851c80045791
+          size: 26
+          url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
+          html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
+      output: [ { path: docs/a page (draft).md, kind: file, bytes: 13 }, { path: docs/logo.png, kind: file, bytes: 70 }, { path: docs/prices.csv, kind: file, bytes: 26 } ]
+    - title: By words, everywhere
+      input: { repo: acme/shop, words: checkout }
+      request: { method: GET, path: /repos/acme/shop }
+      answer:
+        id: 1
+        name: shop
+        full_name: acme/shop
+        private: true
+        owner: { login: acme, type: Organization }
+        description: null
+        archived: false
+        language: null
+        default_branch: main
+        html_url: https://github.com/acme/shop
+        pushed_at: 2026-11-30T11:00:01Z
+        updated_at: 2026-11-30T11:00:01Z
+      output: [ { path: src/checkout.ts, kind: file, bytes: 77 } ]
+      then:
+        - request: { method: GET, path: /repos/acme/shop/git/trees/main, query: { recursive: "1" } }
+          answer:
+            sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442
+            tree:
+              - { path: README.md, mode: "100644", type: blob, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb, size: 61 }
+              - { path: docs, mode: "040000", type: tree, sha: 71ab8b6afb1bae3df247e0286da35e0da16564ff }
+              - { path: docs/a page (draft).md, mode: "100644", type: blob, sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2, size: 13 }
+              - { path: docs/logo.png, mode: "100644", type: blob, sha: 08cd6f2bfd1b53ec5a4db72bed55f40907e8bdfa, size: 70 }
+              - { path: docs/prices.csv, mode: "100644", type: blob, sha: e1905618182dc94855a8dd9148a2851c80045791, size: 26 }
+              - { path: src, mode: "040000", type: tree, sha: f27fede2220bcd326aee3e86ddfd4ebd0fe58cb9 }
+              - { path: src/checkout.ts, mode: "100644", type: blob, sha: 91842e9eb853946a433db9eb9d65759dacc2fed8, size: 77 }
+              - { path: src/index.ts, mode: "100644", type: blob, sha: 6ed466b7e61c6699f9a29408fd931abcd380adfc, size: 38 }
+            truncated: false
+    - title: Nothing is called so
+      input: { repo: acme/shop, words: zebra }
+      request: { method: GET, path: /repos/acme/shop }
+      answer:
+        id: 1
+        name: shop
+        full_name: acme/shop
+        private: true
+        owner: { login: acme, type: Organization }
+        description: null
+        archived: false
+        language: null
+        default_branch: main
+        html_url: https://github.com/acme/shop
+        pushed_at: 2026-11-30T11:00:01Z
+        updated_at: 2026-11-30T11:00:01Z
+      output: []
+      then:
+        - request: { method: GET, path: /repos/acme/shop/git/trees/main, query: { recursive: "1" } }
+          answer:
+            sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442
+            tree:
+              - { path: README.md, mode: "100644", type: blob, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb, size: 61 }
+              - { path: docs, mode: "040000", type: tree, sha: 71ab8b6afb1bae3df247e0286da35e0da16564ff }
+              - { path: docs/a page (draft).md, mode: "100644", type: blob, sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2, size: 13 }
+              - { path: docs/logo.png, mode: "100644", type: blob, sha: 08cd6f2bfd1b53ec5a4db72bed55f40907e8bdfa, size: 70 }
+              - { path: docs/prices.csv, mode: "100644", type: blob, sha: e1905618182dc94855a8dd9148a2851c80045791, size: 26 }
+              - { path: src, mode: "040000", type: tree, sha: f27fede2220bcd326aee3e86ddfd4ebd0fe58cb9 }
+              - { path: src/checkout.ts, mode: "100644", type: blob, sha: 91842e9eb853946a433db9eb9d65759dacc2fed8, size: 77 }
+              - { path: src/index.ts, mode: "100644", type: blob, sha: 6ed466b7e61c6699f9a29408fd931abcd380adfc, size: 38 }
+            truncated: false
+  read-file:
+    - input: { repo: acme/shop, path: docs/prices.csv }
+      request: { method: GET, path: /repos/acme/shop/contents/docs/prices.csv }
+      answer:
+        type: file
+        name: prices.csv
+        path: docs/prices.csv
+        sha: e1905618182dc94855a8dd9148a2851c80045791
+        size: 26
+        url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
+        html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
+        encoding: base64
+        content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTIwMAo=
+      output: { path: docs/prices.csv, name: prices.csv, bytes: 26, text: "name;price\nLaser 300;1200\n", content: prices.csv, link: https://github.com/acme/shop/blob/main/docs/prices.csv }
+      kept: { prices.csv: { type: text/plain, text: "name;price\nLaser 300;1200\n" } }
+  find-pull-requests:
+    - input: { repos: [ acme/shop ], state: open }
+      request: { method: GET, path: /repos/acme/shop/issues, query: { state: open, sort: updated, direction: desc, per_page: "100", page: "1" } }
+      answer:
+        - id: 9001032
+          url: https://api.github.com/repos/acme/shop/issues/5
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/pull/5
+          number: 5
+          state: open
+          state_reason: null
+          title: Round the total
+          body: "Closes #2."
+          user: { id: 1003, login: eddie, type: User }
+          labels: [ { id: 1, name: checkout } ]
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2027-03-25T11:00:01Z
+          updated_at: 2027-03-25T11:00:01Z
+          closed_at: null
+          pull_request: { url: null, merged_at: null }
+          draft: false
+          type: null
+          status: null
+          issue_field_values: []
+        - id: 9001023
+          url: https://api.github.com/repos/acme/shop/issues/3
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/3
+          number: 3
+          state: open
+          state_reason: null
+          title: Pay with an invoice
+          body: null
+          user: { id: 1001, login: olivia, type: User }
+          labels: []
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2027-03-15T11:00:01Z
+          updated_at: 2027-03-15T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Feature }
+          status: { id: 1, name: Backlog, category: backlog }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+        - id: 9001014
+          url: https://api.github.com/repos/acme/shop/issues/2
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/2
+          number: 2
+          state: open
+          state_reason: null
+          title: A payment over 1,000 € fails
+          body: |
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+          user: { id: 1003, login: eddie, type: User }
+          labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+          assignees: [ { id: 1004, login: mia, type: User } ]
+          milestone: { number: 1, title: Spring }
+          comments: 2
+          created_at: 2027-03-10T11:00:01Z
+          updated_at: 2027-03-12T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Bug }
+          status: { id: 1, name: Backlog, category: backlog }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values:
+            - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+            - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+            - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+        - id: 9001012
+          url: https://api.github.com/repos/acme/shop/issues/1
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/1
+          number: 1
+          state: open
+          state_reason: null
+          title: Payments for shops
+          body: null
+          user: { id: 1001, login: olivia, type: User }
+          labels: []
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2026-12-30T11:00:01Z
+          updated_at: 2026-12-30T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 2, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Feature }
+          status: { id: 1, name: In progress, category: started }
+          issue_field_values: []
+      output:
+        - repo: acme/shop
+          pull: 5
+          title: Round the total
+          text: "Closes #2."
+          state: open
+          isDraft: false
+          author: eddie
+          assignees: []
+          labels: [ checkout ]
+          milestone: null
+          comments: 0
+          madeAt: 2027-03-25T11:00:01Z
+          changedAt: 2027-03-25T11:00:01Z
+          closedAt: null
+          mergedAt: null
+          link: https://github.com/acme/shop/pull/5
+    - title: Nothing fits
+      input: { words: zebra, repos: [ acme/shop ] }
+      request: { method: GET, path: /search/issues, query: { q: is:pr repo:acme/shop "zebra", advanced_search: "true", sort: updated, order: desc, per_page: "100", page: "1" } }
+      answer: { total_count: 0, incomplete_results: false, items: [] }
+      output: []
+  read-pull-request:
+    - input: { repo: acme/shop, pull: 5 }
+      request: { method: GET, path: /repos/acme/shop/pulls/5 }
+      answer:
+        id: 9001032
+        url: https://api.github.com/repos/acme/shop/pulls/5
+        html_url: https://github.com/acme/shop/pull/5
+        number: 5
+        state: open
+        title: Round the total
+        body: "Closes #2."
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: checkout } ]
+        assignees: []
+        milestone: null
+        created_at: 2027-03-25T11:00:01Z
+        updated_at: 2027-03-25T11:00:01Z
+        closed_at: null
+        draft: false
+        merged_at: null
+        head: { ref: round, label: acme:round, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06 }
+        base: { ref: main, label: acme:main, sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442 }
+        requested_reviewers: [ { id: 1002, login: adam, type: User } ]
+        requested_teams: [ { slug: checkout } ]
+        merged: false
+        mergeable: true
+        merged_by: null
+        comments: 0
+        commits: 1
+        additions: 2
+        deletions: 1
+        changed_files: 2
+      output:
+        repo: acme/shop
+        pull: 5
+        title: Round the total
+        text: "Closes #2."
+        state: open
+        isDraft: false
+        author: eddie
+        assignees: []
+        labels: [ checkout ]
+        milestone: null
+        comments: 0
+        madeAt: 2027-03-25T11:00:01Z
+        changedAt: 2027-03-25T11:00:01Z
+        closedAt: null
+        mergedAt: null
+        link: https://github.com/acme/shop/pull/5
+        from: acme:round
+        into: main
+        commit: a79885a089f043dc9d2fb4bf09d30f20ce45ad06
+        canMerge: true
+        mergedBy: null
+        commits: 1
+        files: 2
+        added: 2
+        removed: 1
+        askedForReview: [ adam, checkout ]
+  read-changes:
+    - input: { repo: acme/shop, pull: 5 }
+      request: { method: GET, path: /repos/acme/shop/pulls/5/files, query: { per_page: "100", page: "1" } }
+      answer:
+        - {
+            sha: 808c08a2429cebf6eaab7fe7c72fdb9a34e926ff,
+            filename: src/checkout.test.ts,
+            status: added,
+            additions: 1,
+            deletions: 0,
+            changes: 0,
+            patch: "@@ -0,0 +1,1 @@
+
+              +import { total } from './checkout.ts'"
+          }
+        - sha: 076ead9ba1275ca8fc50495f5461cd6d3d18bddc
+          filename: src/checkout.ts
+          status: modified
+          additions: 1
+          deletions: 1
+          changes: 0
+          patch: |-
+            @@ -1,1 +1,1 @@
+            -export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)
+            +export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100
+      output:
+        - {
+            path: src/checkout.test.ts,
+            was: null,
+            change: added,
+            added: 1,
+            removed: 0,
+            lines: "@@ -0,0 +1,1 @@
+
+              +import { total } from './checkout.ts'"
+          }
+        - path: src/checkout.ts
+          was: null
+          change: changed
+          added: 1
+          removed: 1
+          lines: |-
+            @@ -1,1 +1,1 @@
+            -export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)
+            +export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100
+    - { title: What it changed was taken back, input: { repo: acme/shop, pull: 6 }, request: { method: GET, path: /repos/acme/shop/pulls/6/files, query: { per_page: "100", page: "1" } }, answer: [], output: [] }
+  read-reviews:
+    - input: { repo: acme/shop, pull: 5 }
+      request: { method: GET, path: /repos/acme/shop/pulls/5/reviews, query: { per_page: "100", page: "1" } }
+      answer:
+        - id: 5000004
+          user: { id: 1002, login: adam, type: User }
+          state: CHANGES_REQUESTED
+          body: Please add a test.
+          html_url: https://github.com/acme/shop/pull/5#pullrequestreview-5000004
+          submitted_at: 2027-03-26T11:00:01Z
+      output:
+        - { by: adam, verdict: changes_wanted, text: Please add a test., path: null, line: null, at: 2027-03-26T11:00:01Z, link: https://github.com/acme/shop/pull/5#pullrequestreview-5000004 }
+        - { by: adam, verdict: null, text: Why 100?, path: src/checkout.ts, line: 1, at: 2027-03-26T11:00:01Z, link: https://github.com/acme/shop/pull/5#discussion_r5000005 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/5/comments, query: { per_page: "100", page: "1" } }
+          answer:
+            - id: 5000005
+              user: { id: 1002, login: adam, type: User }
+              path: src/checkout.ts
+              line: 1
+              original_line: 1
+              body: Why 100?
+              created_at: 2027-03-26T11:00:01Z
+              updated_at: 2027-03-26T11:00:01Z
+              html_url: https://github.com/acme/shop/pull/5#discussion_r5000005
+    - title: Nobody has said anything
+      input: { repo: acme/shop, pull: 6 }
+      request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }
+      answer: []
+      output: []
+      then: [ { request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { per_page: "100", page: "1" } }, answer: [] } ]
+  read-checks:
+    - input: { repo: acme/shop, pull: 5 }
+      request: { method: GET, path: /repos/acme/shop/pulls/5 }
+      answer:
+        id: 9001032
+        url: https://api.github.com/repos/acme/shop/pulls/5
+        html_url: https://github.com/acme/shop/pull/5
+        number: 5
+        state: open
+        title: Round the total
+        body: "Closes #2."
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: checkout } ]
+        assignees: []
+        milestone: null
+        created_at: 2027-03-25T11:00:01Z
+        updated_at: 2027-03-25T11:00:01Z
+        closed_at: null
+        draft: false
+        merged_at: null
+        head: { ref: round, label: acme:round, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06 }
+        base: { ref: main, label: acme:main, sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442 }
+        requested_reviewers: [ { id: 1002, login: adam, type: User } ]
+        requested_teams: [ { slug: checkout } ]
+        merged: false
+        mergeable: true
+        merged_by: null
+        comments: 0
+        commits: 1
+        additions: 2
+        deletions: 1
+        changed_files: 2
+      output:
+        commit: a79885a089f043dc9d2fb4bf09d30f20ce45ad06
+        result: failed
+        checks:
+          - { name: build, result: passed, at: 2027-03-25T11:00:01Z, link: https://github.com/acme/shop/runs/1 }
+          - { name: tests, result: failed, at: 2027-03-25T11:00:01Z, link: https://github.com/acme/shop/runs/2 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/commits/a79885a089f043dc9d2fb4bf09d30f20ce45ad06/check-runs, query: { per_page: "100", page: "1" } }
+          answer:
+            total_count: 2
+            check_runs:
+              - { id: 1, name: build, status: completed, conclusion: success, started_at: 2027-03-25T11:00:01Z, completed_at: 2027-03-25T11:00:01Z, html_url: https://github.com/acme/shop/runs/1 }
+              - { id: 2, name: tests, status: completed, conclusion: failure, started_at: 2027-03-25T11:00:01Z, completed_at: 2027-03-25T11:00:01Z, html_url: https://github.com/acme/shop/runs/2 }
+        - request: { method: GET, path: /repos/acme/shop/commits/a79885a089f043dc9d2fb4bf09d30f20ce45ad06/status, query: { per_page: "100" } }
+          answer: { state: pending, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06, total_count: 0, statuses: [] }
+  make-issue:
+    - input:
+        repo: acme/shop
+        title: New printers
+        text: |-
+          The new printers are **here**.
+
+          - [x] Laser 300
+          - [ ] Ink 20
+
+          Ask [Eddie](mention:eddie), or see `src/index.ts`.
+        kind: Task
+        labels: [ Checkout ]
+        assignees: [ mia ]
+        milestone: Summer
+        status: Todo
+        parent: "#1"
+        more: { field_501: Low, field_503: 3 }
+      own: { field_501: { type: string, nullable: true }, field_503: { type: string, format: decimal } }
+      before:
+        - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+          answer:
+            - id: 1
+              name: shop
+              full_name: acme/shop
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/shop
+              pushed_at: 2026-11-30T11:00:01Z
+              updated_at: 2026-11-30T11:00:01Z
+            - id: 1
+              name: handbook
+              full_name: acme/handbook
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/handbook
+              pushed_at: 2026-09-11T11:00:01Z
+              updated_at: 2026-09-11T11:00:01Z
+            - id: 1
+              name: notes
+              full_name: mia/notes
+              private: true
+              owner: { login: mia, type: User }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/mia/notes
+              pushed_at: null
+              updated_at: 1970-01-01T00:00:00Z
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop }
+          answer:
+            data:
+              repository:
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: |-
+            query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+              nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+              labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+              issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+          variables: { owner: acme, name: shop, after: null }
+      answer:
+        data:
+          repository:
+            nameWithOwner: acme/shop
+            description: null
+            isPrivate: true
+            hasIssuesEnabled: true
+            viewerPermission: WRITE
+            defaultBranchRef: { name: main }
+            labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+            milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+            issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+            planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+            issueFields:
+              nodes:
+                - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, issue: 6, link: https://github.com/acme/shop/issues/6 }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/assignees/mia }, status: 204, takes: [ 404 ] }
+        - request: { method: GET, path: /repos/acme/shop/issues/1 }
+          answer:
+            id: 9001012
+            url: https://api.github.com/repos/acme/shop/issues/1
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/1
+            number: 1
+            state: open
+            state_reason: null
+            title: Payments for shops
+            body: null
+            user: { id: 1001, login: olivia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2026-12-30T11:00:01Z
+            updated_at: 2026-12-30T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 2, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Feature }
+            status: { id: 1, name: In progress, category: started }
+            issue_field_values: []
+        - request: { method: GET, path: /repos/acme/shop/issues, query: { state: all, sort: created, direction: desc, per_page: "1" } }
+          answer:
+            - id: 9001032
+              url: https://api.github.com/repos/acme/shop/issues/5
+              repository_url: https://api.github.com/repos/acme/shop
+              html_url: https://github.com/acme/shop/pull/5
+              number: 5
+              state: open
+              state_reason: null
+              title: Round the total
+              body: "Closes #2."
+              user: { id: 1003, login: eddie, type: User }
+              labels: [ { id: 1, name: checkout } ]
+              assignees: []
+              milestone: null
+              comments: 0
+              created_at: 2027-03-25T11:00:01Z
+              updated_at: 2027-03-25T11:00:01Z
+              closed_at: null
+              pull_request: { url: null, merged_at: null }
+              draft: false
+              type: null
+              status: null
+              issue_field_values: []
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /repos/acme/shop/issues
+            body:
+              title: New printers
+              body: |-
+                The new printers are **here**.
+
+                - [x] Laser 300
+                - [ ] Ink 20
+
+                Ask @eddie, or see `src/index.ts`.
+              labels: [ checkout ]
+              assignees: [ mia ]
+              milestone: 2
+              type: Task
+              status: Todo
+              issue_field_values: [ { field_id: 501, value: Low }, { field_id: 503, value: 3 } ]
+              parent_issue_id: 9001012
+          status: 201
+          answer:
+            id: 9001039
+            url: https://api.github.com/repos/acme/shop/issues/6
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/6
+            number: 6
+            state: open
+            state_reason: null
+            title: New printers
+            body: |-
+              The new printers are **here**.
+
+              - [x] Laser 300
+              - [ ] Ink 20
+
+              Ask @eddie, or see `src/index.ts`.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 2, title: Summer }
+            comments: 0
+            created_at: 2027-03-30T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Task }
+            status: { id: 1, name: Todo, category: planned }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: Low, single_select_option: { id: 1, name: Low } }
+              - { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 3 }
+      written: { after: 5 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/issues, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 9001039
+                url: https://api.github.com/repos/acme/shop/issues/6
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/issues/6
+                number: 6
+                state: open
+                state_reason: null
+                title: New printers
+                body: |-
+                  The new printers are **here**.
+
+                  - [x] Laser 300
+                  - [ ] Ink 20
+
+                  Ask @eddie, or see `src/index.ts`.
+                user: { id: 1003, login: eddie, type: User }
+                labels: [ { id: 1, name: checkout } ]
+                assignees: [ { id: 1004, login: mia, type: User } ]
+                milestone: { number: 2, title: Summer }
+                comments: 0
+                created_at: 2027-03-30T11:00:01Z
+                updated_at: 2027-03-30T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: { id: 1, name: Task }
+                status: { id: 1, name: Todo, category: planned }
+                parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+                issue_field_values:
+                  - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: Low, single_select_option: { id: 1, name: Low } }
+                  - { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 3 }
+              - id: 9001032
+                url: https://api.github.com/repos/acme/shop/issues/5
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/pull/5
+                number: 5
+                state: open
+                state_reason: null
+                title: Round the total
+                body: "Closes #2."
+                user: { id: 1003, login: eddie, type: User }
+                labels: [ { id: 1, name: checkout } ]
+                assignees: []
+                milestone: null
+                comments: 0
+                created_at: 2027-03-25T11:00:01Z
+                updated_at: 2027-03-25T11:00:01Z
+                closed_at: null
+                pull_request: { url: null, merged_at: null }
+                draft: false
+                type: null
+                status: null
+                issue_field_values: []
+              - id: 9001023
+                url: https://api.github.com/repos/acme/shop/issues/3
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/issues/3
+                number: 3
+                state: open
+                state_reason: null
+                title: Pay with an invoice
+                body: null
+                user: { id: 1001, login: olivia, type: User }
+                labels: []
+                assignees: []
+                milestone: null
+                comments: 0
+                created_at: 2027-03-15T11:00:01Z
+                updated_at: 2027-03-15T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: { id: 1, name: Feature }
+                status: { id: 1, name: Backlog, category: backlog }
+                parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+                issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+              - id: 9001014
+                url: https://api.github.com/repos/acme/shop/issues/2
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/issues/2
+                number: 2
+                state: open
+                state_reason: null
+                title: A payment over 1,000 € fails
+                body: |
+                  The customer sees `Error 500` and tries again.
+
+                  - It began on **Monday**.
+                  - See #1.
+                user: { id: 1003, login: eddie, type: User }
+                labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+                assignees: [ { id: 1004, login: mia, type: User } ]
+                milestone: { number: 1, title: Spring }
+                comments: 2
+                created_at: 2027-03-10T11:00:01Z
+                updated_at: 2027-03-12T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: { id: 1, name: Bug }
+                status: { id: 1, name: Backlog, category: backlog }
+                parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+                issue_field_values:
+                  - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+                  - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+                  - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+              - id: 9001026
+                url: https://api.github.com/repos/acme/shop/issues/4
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/issues/4
+                number: 4
+                state: closed
+                state_reason: completed
+                title: Clean up the old checkout
+                body: null
+                user: { id: 1004, login: mia, type: User }
+                labels: []
+                assignees: [ { id: 1004, login: mia, type: User } ]
+                milestone: null
+                comments: 0
+                created_at: 2027-01-29T11:00:01Z
+                updated_at: 2027-01-29T11:00:01Z
+                closed_at: 2027-03-30T11:00:01Z
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: { id: 1, name: Task }
+                status: { id: 1, name: Done, category: completed }
+                issue_field_values: []
+              - id: 9001012
+                url: https://api.github.com/repos/acme/shop/issues/1
+                repository_url: https://api.github.com/repos/acme/shop
+                html_url: https://github.com/acme/shop/issues/1
+                number: 1
+                state: open
+                state_reason: null
+                title: Payments for shops
+                body: null
+                user: { id: 1001, login: olivia, type: User }
+                labels: []
+                assignees: []
+                milestone: null
+                comments: 0
+                created_at: 2026-12-30T11:00:01Z
+                updated_at: 2026-12-30T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 3, completed: 0, percent_completed: 0 }
+                type: { id: 1, name: Feature }
+                status: { id: 1, name: In progress, category: started }
+                issue_field_values: []
+        output: { repo: acme/shop, issue: 6, link: https://github.com/acme/shop/issues/6 }
+    - title: With the least, and not for the first time
+      input: { repo: mia/notes, title: Holidays }
+      request: { method: GET, path: /repos/mia/notes/issues, query: { state: all, sort: created, direction: desc, per_page: "1" } }
+      answer:
+        - id: 9001037
+          url: https://api.github.com/repos/mia/notes/issues/1
+          repository_url: https://api.github.com/repos/mia/notes
+          html_url: https://github.com/mia/notes/issues/1
+          number: 1
+          state: open
+          state_reason: null
+          title: A better name for the shop
+          body: null
+          user: { id: 1004, login: mia, type: User }
+          labels: [ { id: 1, name: idea } ]
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2027-02-18T11:00:01Z
+          updated_at: 2027-02-18T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: null
+          status: null
+          issue_field_values: []
+      prepares: true
+      repeats: true
+      output: { repo: mia/notes, issue: 2, link: https://github.com/mia/notes/issues/2 }
+      then:
+        - request: { method: POST, path: /repos/mia/notes/issues, body: { title: Holidays } }
+          status: 201
+          answer:
+            id: 9001039
+            url: https://api.github.com/repos/mia/notes/issues/2
+            repository_url: https://api.github.com/repos/mia/notes
+            html_url: https://github.com/mia/notes/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: Holidays
+            body: null
+            user: { id: 1003, login: eddie, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-30T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: null
+            status: null
+            issue_field_values: []
+      known: { after: 1 }
+      written: { after: 1 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/mia/notes/issues, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 9001039
+                url: https://api.github.com/repos/mia/notes/issues/2
+                repository_url: https://api.github.com/repos/mia/notes
+                html_url: https://github.com/mia/notes/issues/2
+                number: 2
+                state: open
+                state_reason: null
+                title: Holidays
+                body: null
+                user: { id: 1003, login: eddie, type: User }
+                labels: []
+                assignees: []
+                milestone: null
+                comments: 0
+                created_at: 2027-03-30T11:00:01Z
+                updated_at: 2027-03-30T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: null
+                status: null
+                issue_field_values: []
+              - id: 9001037
+                url: https://api.github.com/repos/mia/notes/issues/1
+                repository_url: https://api.github.com/repos/mia/notes
+                html_url: https://github.com/mia/notes/issues/1
+                number: 1
+                state: open
+                state_reason: null
+                title: A better name for the shop
+                body: null
+                user: { id: 1004, login: mia, type: User }
+                labels: [ { id: 1, name: idea } ]
+                assignees: []
+                milestone: null
+                comments: 0
+                created_at: 2027-02-18T11:00:01Z
+                updated_at: 2027-02-18T11:00:01Z
+                closed_at: null
+                sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+                type: null
+                status: null
+                issue_field_values: []
+        output: { repo: mia/notes, issue: 2, link: https://github.com/mia/notes/issues/2 }
+  change-issue:
+    - input: { repo: acme/shop, issue: 2, addText: Adam has called., status: In review }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer:
+        id: 9001014
+        url: https://api.github.com/repos/acme/shop/issues/2
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/2
+        number: 2
+        state: open
+        state_reason: null
+        title: A payment over 1,000 € fails
+        body: |
+          The customer sees `Error 500` and tries again.
+
+          - It began on **Monday**.
+          - See #1.
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+        assignees: [ { id: 1004, login: mia, type: User } ]
+        milestone: { number: 1, title: Spring }
+        comments: 2
+        created_at: 2027-03-10T11:00:01Z
+        updated_at: 2027-03-12T11:00:01Z
+        closed_at: null
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Bug }
+        status: { id: 1, name: Backlog, category: backlog }
+        parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+        issue_field_values:
+          - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+          - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+          - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer:
+            data:
+              repository:
+                nameWithOwner: acme/shop
+                description: null
+                isPrivate: true
+                hasIssuesEnabled: true
+                viewerPermission: WRITE
+                defaultBranchRef: { name: main }
+                labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+                milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+          prepares: true
+          repeats: true
+        - request:
+            {
+              method: PATCH,
+              path: /repos/acme/shop/issues/2,
+              body:
+                {
+                  body: "The customer sees `Error 500` and tries again.
+
+
+                    - It began on **Monday**.
+
+                    - See #1.
+
+
+                    Adam has called.",
+                  status: In review
+                }
+            }
+          answer:
+            id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: A payment over 1,000 € fails
+            body: |-
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+
+              Adam has called.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 2
+            created_at: 2027-03-10T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: In review, category: started }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/2 }
+        answer:
+          id: 9001014
+          url: https://api.github.com/repos/acme/shop/issues/2
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/2
+          number: 2
+          state: open
+          state_reason: null
+          title: A payment over 1,000 € fails
+          body: |-
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+
+            Adam has called.
+          user: { id: 1003, login: eddie, type: User }
+          labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+          assignees: [ { id: 1004, login: mia, type: User } ]
+          milestone: { number: 1, title: Spring }
+          comments: 2
+          created_at: 2027-03-10T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Bug }
+          status: { id: 1, name: In review, category: started }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values:
+            - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+            - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+            - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: |-
+                  query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                    nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                    labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                    issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+                variables: { owner: acme, name: shop, after: null }
+            answer:
+              data:
+                repository:
+                  nameWithOwner: acme/shop
+                  description: null
+                  isPrivate: true
+                  hasIssuesEnabled: true
+                  viewerPermission: WRITE
+                  defaultBranchRef: { name: main }
+                  labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+                  milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                  issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                  planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+                  issueFields:
+                    nodes:
+                      - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                      - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                      - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                      - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                      - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+            prepares: true
+            repeats: true
+        output: {}
+      version: 2027-03-12T11:00:01Z
+    - title: The whole text, other people, and a field is emptied
+      input:
+        repo: acme/shop
+        issue: 2
+        title: It fails
+        text: |-
+          The new printers are **here**.
+
+          - [x] Laser 300
+          - [ ] Ink 20
+
+          Ask [Eddie](mention:eddie), or see `src/index.ts`.
+        assignees: [ eddie ]
+        labels: []
+        kind: null
+        milestone: null
+        more: { field_502: null, field_501: Critical }
+      own: { field_501: { type: string, nullable: true }, field_502: { type: string, nullable: true } }
+      before:
+        - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+          answer:
+            - id: 1
+              name: shop
+              full_name: acme/shop
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/shop
+              pushed_at: 2026-11-30T11:00:01Z
+              updated_at: 2026-11-30T11:00:01Z
+            - id: 1
+              name: handbook
+              full_name: acme/handbook
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/handbook
+              pushed_at: 2026-09-11T11:00:01Z
+              updated_at: 2026-09-11T11:00:01Z
+            - id: 1
+              name: notes
+              full_name: mia/notes
+              private: true
+              owner: { login: mia, type: User }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/mia/notes
+              pushed_at: null
+              updated_at: 1970-01-01T00:00:00Z
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop }
+          answer:
+            data:
+              repository:
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer:
+        id: 9001014
+        url: https://api.github.com/repos/acme/shop/issues/2
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/2
+        number: 2
+        state: open
+        state_reason: null
+        title: A payment over 1,000 € fails
+        body: |
+          The customer sees `Error 500` and tries again.
+
+          - It began on **Monday**.
+          - See #1.
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+        assignees: [ { id: 1004, login: mia, type: User } ]
+        milestone: { number: 1, title: Spring }
+        comments: 2
+        created_at: 2027-03-10T11:00:01Z
+        updated_at: 2027-03-12T11:00:01Z
+        closed_at: null
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Bug }
+        status: { id: 1, name: Backlog, category: backlog }
+        parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+        issue_field_values:
+          - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+          - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+          - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer:
+            data:
+              repository:
+                nameWithOwner: acme/shop
+                description: null
+                isPrivate: true
+                hasIssuesEnabled: true
+                viewerPermission: WRITE
+                defaultBranchRef: { name: main }
+                labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+                milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+          prepares: true
+          repeats: true
+        - { request: { method: GET, path: /repos/acme/shop/assignees/eddie }, status: 204, takes: [ 404 ] }
+        - request:
+            method: PATCH
+            path: /repos/acme/shop/issues/2
+            body:
+              title: It fails
+              body: |-
+                The new printers are **here**.
+
+                - [x] Laser 300
+                - [ ] Ink 20
+
+                Ask @eddie, or see `src/index.ts`.
+              labels: []
+              assignees: [ eddie ]
+              milestone: null
+              type: null
+              issue_field_values: [ { field_id: 501, value: Critical } ]
+          answer:
+            id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: It fails
+            body: |-
+              The new printers are **here**.
+
+              - [x] Laser 300
+              - [ ] Ink 20
+
+              Ask @eddie, or see `src/index.ts`.
+            user: { id: 1003, login: eddie, type: User }
+            labels: []
+            assignees: [ { id: 1003, login: eddie, type: User } ]
+            milestone: null
+            comments: 2
+            created_at: 2027-03-10T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: null
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: Critical, single_select_option: { id: 3, name: Critical } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+        - { request: { method: DELETE, path: /repos/acme/shop/issues/2/issue-field-values/502 }, status: 204, takes: [ 404 ] }
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/2 }
+        answer:
+          id: 9001014
+          url: https://api.github.com/repos/acme/shop/issues/2
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/2
+          number: 2
+          state: open
+          state_reason: null
+          title: It fails
+          body: |-
+            The new printers are **here**.
+
+            - [x] Laser 300
+            - [ ] Ink 20
+
+            Ask @eddie, or see `src/index.ts`.
+          user: { id: 1003, login: eddie, type: User }
+          labels: []
+          assignees: [ { id: 1003, login: eddie, type: User } ]
+          milestone: null
+          comments: 2
+          created_at: 2027-03-10T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: null
+          status: { id: 1, name: Backlog, category: backlog }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values:
+            - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: Critical, single_select_option: { id: 3, name: Critical } }
+            - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: |-
+                  query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                    nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                    labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                    issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+                variables: { owner: acme, name: shop, after: null }
+            answer:
+              data:
+                repository:
+                  nameWithOwner: acme/shop
+                  description: null
+                  isPrivate: true
+                  hasIssuesEnabled: true
+                  viewerPermission: WRITE
+                  defaultBranchRef: { name: main }
+                  labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+                  milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                  issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                  planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+                  issueFields:
+                    nodes:
+                      - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                      - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                      - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                      - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                      - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+            prepares: true
+            repeats: true
+          - { request: { method: GET, path: /repos/acme/shop/assignees/eddie }, status: 204, takes: [ 404 ] }
+        output: {}
+      version: 2027-03-12T11:00:01Z
+  label-issue:
+    - input: { repo: acme/shop, issue: 2, add: [ urgent ], remove: [ checkout ] }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: |-
+            query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+              nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+              labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+              issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+          variables: { owner: acme, name: shop, after: null }
+      answer:
+        data:
+          repository:
+            nameWithOwner: acme/shop
+            description: null
+            isPrivate: true
+            hasIssuesEnabled: true
+            viewerPermission: WRITE
+            defaultBranchRef: { name: main }
+            labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+            milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+            issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+            planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+            issueFields:
+              nodes:
+                - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - { request: { method: POST, path: /repos/acme/shop/issues/2/labels, body: { labels: [ urgent ] } }, answer: [ { id: 1, name: bug }, { id: 1, name: checkout }, { id: 1, name: urgent } ] }
+        - { request: { method: DELETE, path: /repos/acme/shop/issues/2/labels/checkout }, answer: [ { id: 1, name: bug }, { id: 1, name: urgent } ], takes: [ 404 ] }
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/2 }
+        answer:
+          id: 9001014
+          url: https://api.github.com/repos/acme/shop/issues/2
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/2
+          number: 2
+          state: open
+          state_reason: null
+          title: A payment over 1,000 € fails
+          body: |
+            The customer sees `Error 500` and tries again.
+
+            - It began on **Monday**.
+            - See #1.
+          user: { id: 1003, login: eddie, type: User }
+          labels: [ { id: 1, name: bug }, { id: 1, name: urgent } ]
+          assignees: [ { id: 1004, login: mia, type: User } ]
+          milestone: { number: 1, title: Spring }
+          comments: 2
+          created_at: 2027-03-10T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Bug }
+          status: { id: 1, name: Backlog, category: backlog }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values:
+            - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+            - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+            - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+        output: {}
+  close-issue:
+    - input: { repo: acme/shop, issue: 3 }
+      request: { method: PATCH, path: /repos/acme/shop/issues/3, body: { state: closed, state_reason: completed } }
+      answer:
+        id: 9001023
+        url: https://api.github.com/repos/acme/shop/issues/3
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/3
+        number: 3
+        state: closed
+        state_reason: completed
+        title: Pay with an invoice
+        body: null
+        user: { id: 1001, login: olivia, type: User }
+        labels: []
+        assignees: []
+        milestone: null
+        comments: 0
+        created_at: 2027-03-15T11:00:01Z
+        updated_at: 2027-03-30T11:00:01Z
+        closed_at: 2027-03-30T11:00:01Z
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Feature }
+        status: { id: 1, name: Done, category: completed }
+        parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+        issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+      output: {}
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/3 }
+        answer:
+          id: 9001023
+          url: https://api.github.com/repos/acme/shop/issues/3
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/3
+          number: 3
+          state: closed
+          state_reason: completed
+          title: Pay with an invoice
+          body: null
+          user: { id: 1001, login: olivia, type: User }
+          labels: []
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2027-03-15T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: 2027-03-30T11:00:01Z
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Feature }
+          status: { id: 1, name: Done, category: completed }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+        output: {}
+    - title: It is the same as another one
+      input: { repo: acme/shop, issue: 3, reason: duplicate, duplicateOf: "#2" }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer:
+        id: 9001014
+        url: https://api.github.com/repos/acme/shop/issues/2
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/2
+        number: 2
+        state: open
+        state_reason: null
+        title: A payment over 1,000 € fails
+        body: |
+          The customer sees `Error 500` and tries again.
+
+          - It began on **Monday**.
+          - See #1.
+        user: { id: 1003, login: eddie, type: User }
+        labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+        assignees: [ { id: 1004, login: mia, type: User } ]
+        milestone: { number: 1, title: Spring }
+        comments: 2
+        created_at: 2027-03-10T11:00:01Z
+        updated_at: 2027-03-12T11:00:01Z
+        closed_at: null
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Bug }
+        status: { id: 1, name: Backlog, category: backlog }
+        parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+        issue_field_values:
+          - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+          - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+          - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+      output: {}
+      then:
+        - request: { method: PATCH, path: /repos/acme/shop/issues/3, body: { state: closed, state_reason: duplicate, duplicate_issue_id: 9001014 } }
+          answer:
+            id: 9001023
+            url: https://api.github.com/repos/acme/shop/issues/3
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/3
+            number: 3
+            state: closed
+            state_reason: duplicate
+            title: Pay with an invoice
+            body: null
+            user: { id: 1001, login: olivia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-15T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            closed_at: 2027-03-30T11:00:01Z
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Feature }
+            status: { id: 1, name: Duplicate, category: duplicate }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/3 }
+        answer:
+          id: 9001023
+          url: https://api.github.com/repos/acme/shop/issues/3
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/3
+          number: 3
+          state: closed
+          state_reason: duplicate
+          title: Pay with an invoice
+          body: null
+          user: { id: 1001, login: olivia, type: User }
+          labels: []
+          assignees: []
+          milestone: null
+          comments: 0
+          created_at: 2027-03-15T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: 2027-03-30T11:00:01Z
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Feature }
+          status: { id: 1, name: Duplicate, category: duplicate }
+          parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+          issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+        output: {}
+  reopen-issue:
+    - input: { repo: acme/shop, issue: 4 }
+      request: { method: PATCH, path: /repos/acme/shop/issues/4, body: { state: open } }
+      answer:
+        id: 9001026
+        url: https://api.github.com/repos/acme/shop/issues/4
+        repository_url: https://api.github.com/repos/acme/shop
+        html_url: https://github.com/acme/shop/issues/4
+        number: 4
+        state: open
+        state_reason: null
+        title: Clean up the old checkout
+        body: null
+        user: { id: 1004, login: mia, type: User }
+        labels: []
+        assignees: [ { id: 1004, login: mia, type: User } ]
+        milestone: null
+        comments: 0
+        created_at: 2027-01-29T11:00:01Z
+        updated_at: 2027-03-30T11:00:01Z
+        closed_at: null
+        sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+        type: { id: 1, name: Task }
+        status: { id: 1, name: Backlog, category: backlog }
+        issue_field_values: []
+      output: {}
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/4 }
+        answer:
+          id: 9001026
+          url: https://api.github.com/repos/acme/shop/issues/4
+          repository_url: https://api.github.com/repos/acme/shop
+          html_url: https://github.com/acme/shop/issues/4
+          number: 4
+          state: open
+          state_reason: null
+          title: Clean up the old checkout
+          body: null
+          user: { id: 1004, login: mia, type: User }
+          labels: []
+          assignees: [ { id: 1004, login: mia, type: User } ]
+          milestone: null
+          comments: 0
+          created_at: 2027-01-29T11:00:01Z
+          updated_at: 2027-03-30T11:00:01Z
+          closed_at: null
+          sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+          type: { id: 1, name: Task }
+          status: { id: 1, name: Backlog, category: backlog }
+          issue_field_values: []
+        output: {}
+  write-comment:
+    - input: { repo: acme/shop, issue: 2, text: "It is **repaired**, [Mia](mention:mia)." }
+      request: { method: GET, path: /repos/acme/shop/issues/comments, query: { sort: created, direction: desc, per_page: "1" } }
+      answer:
+        - id: 70001031
+          body: Only with a card, @eddie?
+          user: { id: 1002, login: adam, type: User }
+          created_at: 2027-03-12T11:00:01Z
+          updated_at: 2027-03-12T11:00:01Z
+          issue_url: https://api.github.com/repos/acme/shop/issues/2
+          html_url: https://github.com/acme/shop/issues/2#issuecomment-70001031
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, comment: "70001039", link: https://github.com/acme/shop/issues/2#issuecomment-70001039 }
+      then:
+        - request: { method: POST, path: /repos/acme/shop/issues/2/comments, body: { body: "It is **repaired**, @mia." } }
+          status: 201
+          answer:
+            id: 70001039
+            body: It is **repaired**, @mia.
+            user: { id: 1003, login: eddie, type: User }
+            created_at: 2027-03-30T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            issue_url: https://api.github.com/repos/acme/shop/issues/2
+            html_url: https://github.com/acme/shop/issues/2#issuecomment-70001039
+      written: { after: 70001031 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/issues/2/comments, query: { since: 2027-03-30T09:59:00Z, per_page: "100", page: "1" } }
+            answer:
+              - id: 70001039
+                body: It is **repaired**, @mia.
+                user: { id: 1003, login: eddie, type: User }
+                created_at: 2027-03-30T11:00:01Z
+                updated_at: 2027-03-30T11:00:01Z
+                issue_url: https://api.github.com/repos/acme/shop/issues/2
+                html_url: https://github.com/acme/shop/issues/2#issuecomment-70001039
+        output: { repo: acme/shop, comment: "70001039", link: https://github.com/acme/shop/issues/2#issuecomment-70001039 }
+    - title: Not for the first time
+      input: { repo: mia/notes, issue: 1, text: A good one. }
+      request: { method: GET, path: /repos/mia/notes/issues/comments, query: { sort: created, direction: desc, per_page: "1" } }
+      answer: []
+      prepares: true
+      repeats: true
+      output: { repo: mia/notes, comment: "70001039", link: https://github.com/mia/notes/issues/1#issuecomment-70001039 }
+      then:
+        - request: { method: POST, path: /repos/mia/notes/issues/1/comments, body: { body: A good one. } }
+          status: 201
+          answer:
+            id: 70001039
+            body: A good one.
+            user: { id: 1003, login: eddie, type: User }
+            created_at: 2027-03-30T11:00:01Z
+            updated_at: 2027-03-30T11:00:01Z
+            issue_url: https://api.github.com/repos/mia/notes/issues/1
+            html_url: https://github.com/mia/notes/issues/1#issuecomment-70001039
+      known: { after: 70001030 }
+      written: { after: 0 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/mia/notes/issues/1/comments, query: { since: 2027-03-30T09:59:00Z, per_page: "100", page: "1" } }
+            answer:
+              - id: 70001039
+                body: A good one.
+                user: { id: 1003, login: eddie, type: User }
+                created_at: 2027-03-30T11:00:01Z
+                updated_at: 2027-03-30T11:00:01Z
+                issue_url: https://api.github.com/repos/mia/notes/issues/1
+                html_url: https://github.com/mia/notes/issues/1#issuecomment-70001039
+        output: { repo: mia/notes, comment: "70001039", link: https://github.com/mia/notes/issues/1#issuecomment-70001039 }
+  delete-comment:
+    - input: { repo: acme/shop, comment: "70001030" }
+      request: { method: DELETE, path: /repos/acme/shop/issues/comments/70001030 }
+      status: 204
+      output: {}
+      look: { request: { method: GET, path: /repos/acme/shop/issues/comments/70001030 }, status: 404, answer: { message: Not Found, status: "404" }, output: {} }
+  write-file:
+    - input: { repo: acme/shop, path: docs/holidays 2027.md, text: "# Holidays\n", message: The holidays }
+      request: { method: GET, path: /repos/acme/shop/contents/docs/holidays%202027.md }
+      status: 404
+      answer: { message: Not Found, status: "404" }
+      takes: [ 404 ]
+      output: { path: docs/holidays 2027.md, isNew: true, commit: 3367a0572f72691c2133f2668122470a48a64dbe, link: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe }
+      then:
+        - request: { method: PUT, path: /repos/acme/shop/contents/docs/holidays%202027.md, body: { message: The holidays, content: IyBIb2xpZGF5cwo= } }
+          status: 201
+          answer:
+            content:
+              type: file
+              name: holidays 2027.md
+              path: docs/holidays 2027.md
+              sha: 81557d47da152f2ab0b6b74d94d545dbae47f5a1
+              size: 11
+              url: https://api.github.com/repos/acme/shop/contents/docs/holidays 2027.md?ref=main
+              html_url: https://github.com/acme/shop/blob/main/docs/holidays 2027.md
+            commit:
+              sha: 3367a0572f72691c2133f2668122470a48a64dbe
+              html_url: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe
+              message: The holidays
+              author: { name: eddie, date: 2027-03-30T11:00:01Z }
+      look:
+        request: { method: GET, path: /repos/acme/shop/contents/docs/holidays%202027.md }
+        answer:
+          type: file
+          name: holidays 2027.md
+          path: docs/holidays 2027.md
+          sha: 81557d47da152f2ab0b6b74d94d545dbae47f5a1
+          size: 11
+          url: https://api.github.com/repos/acme/shop/contents/docs/holidays 2027.md?ref=main
+          html_url: https://github.com/acme/shop/blob/main/docs/holidays 2027.md
+          encoding: base64
+          content: IyBIb2xpZGF5cwo=
+        then:
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/holidays 2027.md, per_page: "2" } }
+            answer:
+              - sha: 3367a0572f72691c2133f2668122470a48a64dbe
+                html_url: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe
+                commit: { message: The holidays, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
+        output: { path: docs/holidays 2027.md, isNew: true, commit: 3367a0572f72691c2133f2668122470a48a64dbe, link: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe }
+      version: null
+    - title: A file of the case takes the place of one that is there
+      input: { repo: acme/shop, path: docs/prices.csv, file: prices.csv, branch: main, message: New prices }
+      files: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1100\n" } }
+      request: { method: GET, path: /repos/acme/shop/contents/docs/prices.csv, query: { ref: main } }
+      answer:
+        type: file
+        name: prices.csv
+        path: docs/prices.csv
+        sha: e1905618182dc94855a8dd9148a2851c80045791
+        size: 26
+        url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
+        html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
+        encoding: base64
+        content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTIwMAo=
+      takes: [ 404 ]
+      output: { path: docs/prices.csv, isNew: false, commit: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26, link: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26 }
+      then:
+        - request:
+            method: PUT
+            path: /repos/acme/shop/contents/docs/prices.csv
+            body: { message: New prices, content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTEwMAo=, sha: e1905618182dc94855a8dd9148a2851c80045791, branch: main }
+          answer:
+            content:
+              type: file
+              name: prices.csv
+              path: docs/prices.csv
+              sha: fcf3bba19972eb0399e8ff78477a1d7f6056679f
+              size: 26
+              url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
+              html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
+            commit:
+              sha: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
+              html_url: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
+              message: New prices
+              author: { name: eddie, date: 2027-03-30T11:00:01Z }
+      look:
+        request: { method: GET, path: /repos/acme/shop/contents/docs/prices.csv, query: { ref: main } }
+        answer:
+          type: file
+          name: prices.csv
+          path: docs/prices.csv
+          sha: fcf3bba19972eb0399e8ff78477a1d7f6056679f
+          size: 26
+          url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
+          html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
+          encoding: base64
+          content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTEwMAo=
+        then:
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/prices.csv, sha: main, per_page: "2" } }
+            answer:
+              - sha: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
+                html_url: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
+                commit: { message: New prices, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
+              - sha: 3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
+                html_url: https://github.com/acme/shop/commit/3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
+                commit: { message: The shop as it was, author: { name: olivia, date: 2026-06-03T11:00:01Z } }
+        output: { path: docs/prices.csv, isNew: false, commit: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26, link: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26 }
+      version: e1905618182dc94855a8dd9148a2851c80045791
+  delete-file:
+    - input: { repo: acme/shop, path: docs/a page (draft).md, message: Not needed any more }
+      request: { method: GET, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md }
+      answer:
+        type: file
+        name: a page (draft).md
+        path: docs/a page (draft).md
+        sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2
+        size: 13
+        url: https://api.github.com/repos/acme/shop/contents/docs/a page (draft).md?ref=main
+        html_url: https://github.com/acme/shop/blob/main/docs/a page (draft).md
+        encoding: base64
+        content: Tm90aGluZyB5ZXQuCg==
+      takes: [ 404 ]
+      output: { commit: 878d266aa82b9b555efc9d05f9133f09166132e8, link: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8 }
+      then:
+        - request: { method: DELETE, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md, body: { message: Not needed any more, sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2 } }
+          answer:
+            content: null
+            commit:
+              sha: 878d266aa82b9b555efc9d05f9133f09166132e8
+              html_url: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8
+              message: Not needed any more
+              author: { name: eddie, date: 2027-03-30T11:00:01Z }
+      look:
+        request: { method: GET, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md }
+        status: 404
+        answer: { message: Not Found, status: "404" }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/a page (draft).md, per_page: "2" } }
+            answer:
+              - sha: 878d266aa82b9b555efc9d05f9133f09166132e8
+                html_url: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8
+                commit: { message: Not needed any more, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
+              - sha: 3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
+                html_url: https://github.com/acme/shop/commit/3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
+                commit: { message: The shop as it was, author: { name: olivia, date: 2026-06-03T11:00:01Z } }
+        output: { commit: 878d266aa82b9b555efc9d05f9133f09166132e8, link: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8 }
+      version: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2
+starts:
+  issue-made:
+    - input: { repo: acme/shop }
+      event:
+        body:
+          action: opened
+          issue:
+            id: 9001039
+            url: https://api.github.com/repos/acme/shop/issues/6
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/6
+            number: 6
+            state: open
+            state_reason: null
+            title: The printer is on fire
+            body: Please help.
+            user: { id: 1004, login: mia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            issue_field_values: []
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        request: { method: GET, path: /repos/acme/shop/issues, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
+        answer:
+          - id: 9001039
+            url: https://api.github.com/repos/acme/shop/issues/6
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/6
+            number: 6
+            state: open
+            state_reason: null
+            title: The printer is on fire
+            body: Please help.
+            user: { id: 1004, login: mia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            issue_field_values: []
+          - id: 9001032
+            url: https://api.github.com/repos/acme/shop/issues/5
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/pull/5
+            number: 5
+            state: open
+            state_reason: null
+            title: Round the total
+            body: "Closes #2."
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: checkout } ]
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-25T09:00:00Z
+            updated_at: 2027-03-25T09:00:00Z
+            closed_at: null
+            pull_request: { url: null, merged_at: null }
+            draft: false
+            type: null
+            status: null
+            issue_field_values: []
+          - id: 9001023
+            url: https://api.github.com/repos/acme/shop/issues/3
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/3
+            number: 3
+            state: open
+            state_reason: null
+            title: Pay with an invoice
+            body: null
+            user: { id: 1001, login: olivia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2027-03-15T09:00:00Z
+            updated_at: 2027-03-15T09:00:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Feature }
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values: [ { issue_field_id: 503, issue_field_name: Points, data_type: number, value: 5 } ]
+          - id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: A payment over 1,000 € fails
+            body: |
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 2
+            created_at: 2027-03-10T09:00:00Z
+            updated_at: 2027-03-12T09:00:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+          - id: 9001026
+            url: https://api.github.com/repos/acme/shop/issues/4
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/4
+            number: 4
+            state: closed
+            state_reason: completed
+            title: Clean up the old checkout
+            body: null
+            user: { id: 1004, login: mia, type: User }
+            labels: []
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: null
+            comments: 0
+            created_at: 2027-01-29T09:00:00Z
+            updated_at: 2027-01-29T09:00:00Z
+            closed_at: 2027-03-30T09:00:00Z
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Task }
+            status: { id: 1, name: Done, category: completed }
+            issue_field_values: []
+          - id: 9001012
+            url: https://api.github.com/repos/acme/shop/issues/1
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/1
+            number: 1
+            state: open
+            state_reason: null
+            title: Payments for shops
+            body: null
+            user: { id: 1001, login: olivia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            comments: 0
+            created_at: 2026-12-30T09:00:00Z
+            updated_at: 2026-12-30T09:00:00Z
+            closed_at: null
+            sub_issues_summary: { total: 2, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Feature }
+            status: { id: 1, name: In progress, category: started }
+            issue_field_values: []
+        nothing: []
+      output:
+        repo: acme/shop
+        issue: 6
+        title: The printer is on fire
+        text: Please help.
+        state: open
+        reason: null
+        status: Backlog
+        kind: Bug
+        author: mia
+        assignees: []
+        labels: []
+        milestone: null
+        parent: null
+        parts: 0
+        comments: 0
+        madeAt: 2027-03-30T10:20:00Z
+        changedAt: 2027-03-30T10:20:00Z
+        closedAt: null
+        link: https://github.com/acme/shop/issues/6
+        more: {}
+  issue-changed:
+    - input: { repo: acme/shop }
+      event:
+        body:
+          action: edited
+          issue:
+            id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: It fails
+            body: |
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 2
+            created_at: 2027-03-10T09:00:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: Critical, single_select_option: { id: 3, name: Critical } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+          changes: { title: { from: "A payment over 1,000 € fails" } }
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: |-
+                  query ($owner: String!, $name: String!, $since: DateTime!, $after: String) { repository(owner: $owner, name: $name) { nameWithOwner
+                      issues(first: 50, after: $after, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: ASC }) { pageInfo { hasNextPage endCursor }
+                      nodes { number title url createdAt status { name } issueType { name } userContentEdits(first: 100) { nodes { id editedAt editor { login } } } timelineItems(first: 100, since: $since, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, MILESTONED_EVENT, DEMILESTONED_EVENT, RENAMED_TITLE_EVENT, ISSUE_TYPE_ADDED_EVENT, ISSUE_TYPE_CHANGED_EVENT, ISSUE_TYPE_REMOVED_EVENT, ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]) { pageInfo { hasNextPage } nodes { __typename ... on LabeledEvent { id createdAt actor { login } label { name } } ... on UnlabeledEvent { id createdAt actor { login } label { name } } ... on AssignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } } ... on UnassignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } } ... on MilestonedEvent { id createdAt actor { login } milestoneTitle } ... on DemilestonedEvent { id createdAt actor { login } milestoneTitle } ... on RenamedTitleEvent { id createdAt actor { login } previousTitle currentTitle } ... on IssueTypeAddedEvent { id createdAt actor { login } issueType { name } } ... on IssueTypeChangedEvent { id createdAt actor { login } issueType { name } prevIssueType { name } } ... on IssueTypeRemovedEvent { id createdAt actor { login } issueType { name } } ... on IssueFieldAddedEvent { id createdAt actor { login } value options { name } issueField { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } ... on IssueFieldChangedEvent { id createdAt actor { login } previousValue newValue previousOptions { name } newOptions { name } issueField { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } ... on IssueFieldRemovedEvent { id createdAt actor { login } issueField { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } } } } } }
+                variables: { owner: acme, name: shop, since: 2027-03-30T10:00:00Z, after: null }
+            answer:
+              data:
+                repository:
+                  nameWithOwner: acme/shop
+                  issues:
+                    pageInfo: { hasNextPage: false, endCursor: MA== }
+                    nodes:
+                      - number: 2
+                        title: It fails
+                        url: https://github.com/acme/shop/issues/2
+                        createdAt: 2027-03-10T09:00:00Z
+                        status: { name: Backlog }
+                        issueType: { name: Bug }
+                        userContentEdits: { nodes: [] }
+                        timelineItems:
+                          pageInfo: { hasNextPage: false }
+                          nodes:
+                            - { __typename: RenamedTitleEvent, id: E_1039, createdAt: 2027-03-30T10:20:00Z, actor: { login: mia }, previousTitle: "A payment over 1,000 € fails", currentTitle: It fails }
+                            - { __typename: UnlabeledEvent, id: E_1040, createdAt: 2027-03-30T10:20:00Z, actor: { login: mia }, label: { name: checkout } }
+                            - __typename: IssueFieldChangedEvent
+                              id: E_1041
+                              createdAt: 2027-03-30T10:20:00Z
+                              actor: { login: mia }
+                              previousValue: High
+                              newValue: Critical
+                              previousOptions: null
+                              newOptions: null
+                              issueField: { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+        nothing: { data: { repository: { nameWithOwner: acme/shop, issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } }
+      output:
+        repo: acme/shop
+        issue: 2
+        title: It fails
+        kind: Bug
+        change: E_1041
+        by: mia
+        at: 2027-03-30T10:20:00Z
+        link: https://github.com/acme/shop/issues/2
+        changes: [ { field: title, from: "A payment over 1,000 € fails", to: It fails }, { field: labels, from: checkout, to: null }, { field: Severity, from: High, to: Critical } ]
+  issue-moved:
+    - input: { repo: acme/shop, state: [ closed ] }
+      event:
+        body:
+          action: closed
+          issue:
+            id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: closed
+            state_reason: completed
+            title: A payment over 1,000 € fails
+            body: |
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 2
+            created_at: 2027-03-10T09:00:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: 2027-03-30T10:20:00Z
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Done, category: completed }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: |-
+                  query ($owner: String!, $name: String!, $since: DateTime!, $after: String) { repository(owner: $owner, name: $name) { nameWithOwner
+                      issues(first: 50, after: $after, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: ASC }) { pageInfo { hasNextPage endCursor }
+                      nodes { number title url createdAt status { name } issueType { name }  timelineItems(first: 100, since: $since, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) { pageInfo { hasNextPage } nodes { __typename ... on ClosedEvent { id createdAt actor { login } stateReason } ... on ReopenedEvent { id createdAt actor { login }  } } } } } } }
+                variables: { owner: acme, name: shop, since: 2027-03-30T10:00:00Z, after: null }
+            answer:
+              data:
+                repository:
+                  nameWithOwner: acme/shop
+                  issues:
+                    pageInfo: { hasNextPage: false, endCursor: MA== }
+                    nodes:
+                      - number: 2
+                        title: A payment over 1,000 € fails
+                        url: https://github.com/acme/shop/issues/2
+                        createdAt: 2027-03-10T09:00:00Z
+                        status: { name: Done }
+                        issueType: { name: Bug }
+                        timelineItems: { pageInfo: { hasNextPage: false }, nodes: [ { __typename: ClosedEvent, id: E_1039, createdAt: 2027-03-30T10:20:00Z, actor: { login: mia }, stateReason: COMPLETED } ] }
+        nothing: { data: { repository: { nameWithOwner: acme/shop, issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } }
+      output:
+        repo: acme/shop
+        issue: 2
+        title: A payment over 1,000 € fails
+        kind: Bug
+        state: closed
+        reason: completed
+        status: Done
+        change: E_1039
+        by: mia
+        at: 2027-03-30T10:20:00Z
+        link: https://github.com/acme/shop/issues/2
+  comment-written:
+    - input: { repo: acme/shop }
+      event:
+        body:
+          action: created
+          issue:
+            id: 9001014
+            url: https://api.github.com/repos/acme/shop/issues/2
+            repository_url: https://api.github.com/repos/acme/shop
+            html_url: https://github.com/acme/shop/issues/2
+            number: 2
+            state: open
+            state_reason: null
+            title: A payment over 1,000 € fails
+            body: |
+              The customer sees `Error 500` and tries again.
+
+              - It began on **Monday**.
+              - See #1.
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: bug }, { id: 1, name: checkout } ]
+            assignees: [ { id: 1004, login: mia, type: User } ]
+            milestone: { number: 1, title: Spring }
+            comments: 3
+            created_at: 2027-03-10T09:00:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            sub_issues_summary: { total: 0, completed: 0, percent_completed: 0 }
+            type: { id: 1, name: Bug }
+            status: { id: 1, name: Backlog, category: backlog }
+            parent_issue_url: https://api.github.com/repos/acme/shop/issues/1
+            issue_field_values:
+              - { issue_field_id: 501, issue_field_name: Severity, data_type: single_select, value: High, single_select_option: { id: 2, name: High } }
+              - { issue_field_id: 502, issue_field_name: Customer, data_type: text, value: Kunde GmbH }
+              - { issue_field_id: 505, issue_field_name: Regions, data_type: multi_select, value: "Nord, West", multi_select_options: [ { id: 1, name: Nord }, { id: 3, name: West } ] }
+          comment:
+            id: 70001039
+            body: It is still so.
+            user: { id: 1004, login: mia, type: User }
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            issue_url: https://api.github.com/repos/acme/shop/issues/2
+            html_url: https://github.com/acme/shop/issues/2#issuecomment-70001039
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        request: { method: GET, path: /repos/acme/shop/issues/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
+        answer:
+          - id: 70001039
+            body: It is still so.
+            user: { id: 1004, login: mia, type: User }
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            issue_url: https://api.github.com/repos/acme/shop/issues/2
+            html_url: https://github.com/acme/shop/issues/2#issuecomment-70001039
+          - id: 70001031
+            body: Only with a card, @eddie?
+            user: { id: 1002, login: adam, type: User }
+            created_at: 2027-03-12T09:00:00Z
+            updated_at: 2027-03-12T09:00:00Z
+            issue_url: https://api.github.com/repos/acme/shop/issues/2
+            html_url: https://github.com/acme/shop/issues/2#issuecomment-70001031
+          - id: 70001030
+            body: I can see it too.
+            user: { id: 1004, login: mia, type: User }
+            created_at: 2027-03-11T09:00:00Z
+            updated_at: 2027-03-11T09:00:00Z
+            issue_url: https://api.github.com/repos/acme/shop/issues/2
+            html_url: https://github.com/acme/shop/issues/2#issuecomment-70001030
+        nothing: []
+      output:
+        repo: acme/shop
+        issue: 2
+        isPull: false
+        comment: "70001039"
+        by: mia
+        text: It is still so.
+        at: 2027-03-30T10:20:00Z
+        changedAt: 2027-03-30T10:20:00Z
+        link: https://github.com/acme/shop/issues/2#issuecomment-70001039
+  pull-request-made:
+    - input: { repo: acme/shop }
+      event:
+        body:
+          action: opened
+          number: 6
+          pull_request:
+            id: 9001039
+            url: https://api.github.com/repos/acme/shop/pulls/6
+            html_url: https://github.com/acme/shop/pull/6
+            number: 6
+            state: open
+            title: Another way
+            body: null
+            user: { id: 1004, login: mia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            draft: false
+            merged_at: null
+            head: { ref: round, label: acme:round, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06 }
+            base: { ref: main, label: acme:main, sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442 }
+            requested_reviewers: []
+            requested_teams: []
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        request: { method: GET, path: /repos/acme/shop/pulls, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
+        answer:
+          - id: 9001039
+            url: https://api.github.com/repos/acme/shop/pulls/6
+            html_url: https://github.com/acme/shop/pull/6
+            number: 6
+            state: open
+            title: Another way
+            body: null
+            user: { id: 1004, login: mia, type: User }
+            labels: []
+            assignees: []
+            milestone: null
+            created_at: 2027-03-30T10:20:00Z
+            updated_at: 2027-03-30T10:20:00Z
+            closed_at: null
+            draft: false
+            merged_at: null
+            head: { ref: round, label: acme:round, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06 }
+            base: { ref: main, label: acme:main, sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442 }
+            requested_reviewers: []
+            requested_teams: []
+          - id: 9001032
+            url: https://api.github.com/repos/acme/shop/pulls/5
+            html_url: https://github.com/acme/shop/pull/5
+            number: 5
+            state: open
+            title: Round the total
+            body: "Closes #2."
+            user: { id: 1003, login: eddie, type: User }
+            labels: [ { id: 1, name: checkout } ]
+            assignees: []
+            milestone: null
+            created_at: 2027-03-25T09:00:00Z
+            updated_at: 2027-03-25T09:00:00Z
+            closed_at: null
+            draft: false
+            merged_at: null
+            head: { ref: round, label: acme:round, sha: a79885a089f043dc9d2fb4bf09d30f20ce45ad06 }
+            base: { ref: main, label: acme:main, sha: 2a4c043bb1dcd76890dbd6be088a616bc53f8442 }
+            requested_reviewers: [ { id: 1002, login: adam, type: User } ]
+            requested_teams: [ { slug: checkout } ]
+        nothing: []
+      output:
+        repo: acme/shop
+        pull: 6
+        title: Another way
+        text: null
+        state: open
+        isDraft: false
+        author: mia
+        assignees: []
+        labels: []
+        milestone: null
+        comments: 0
+        madeAt: 2027-03-30T10:20:00Z
+        changedAt: 2027-03-30T10:20:00Z
+        closedAt: null
+        mergedAt: null
+        link: https://github.com/acme/shop/pull/6
+        from: acme:round
+        into: main
+tasks:
+  - { language: en, text: "Which bugs of the shop are still open, and who has them?", finds: find-issues }
+  - { language: en, text: Make an issue in GitHub for this error, finds: make-issue }
+  - { language: en, text: Tell whoever reported the bug that it is repaired, finds: write-comment }
+  - { language: en, text: Has the pull request been approved?, finds: read-reviews }
+  - { language: en, text: Did the tests of the pull request pass?, finds: read-checks }
+  - { language: en, text: Read the changelog in the repository, finds: read-file }
+  - { language: en, text: Close the issue as done, finds: close-issue }
+  - { language: de, text: Welche Fehler im Shop sind noch offen?, finds: find-issues }
+  - { language: de, text: Lege für diesen Fehler ein Issue an, finds: make-issue }
+  - { language: de, text: Schreibe einen Kommentar zum Issue, finds: write-comment }
+  - { language: de, text: Hänge das Label dringend an, finds: label-issue }
+  - { language: de, text: Lies die Datei README, finds: read-file }

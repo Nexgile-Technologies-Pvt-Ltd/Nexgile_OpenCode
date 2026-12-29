@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type TakeFile, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type ToolConnector, type TakeFile, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -59,6 +59,8 @@ export interface Asking {
   exchanged?(connection: string, exchange: Exchange): Promise<void>
   /** Writes down which files leave with a call, before anything leaves. When that cannot be noted, it rejects. */
   sends(connection: string, attemptId: string | null, files: readonly SentFile[]): Promise<void>
+  /** Writes down where a file of the case is now over there, or that one is gone there, with what the area hides hidden. */
+  tellsPlace(attemptId: string | null, event: Extract<RunEvent, { type: 'file.placed' | 'file.taken_away' }>): Promise<void>
   /** Only of the call itself, and of no check beside it. */
   back?: Back
   /** The same: the run can wait for days until the system is done. */
@@ -201,6 +203,7 @@ export class Systems {
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
+    if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
     const seen = { output: await this.answerOf(asking, tool, kept.output ?? null), notes: wordsFrom(kept.notes) }
     return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
   }
@@ -313,11 +316,36 @@ export class Systems {
     await this.exchanged(asking, tool, outcome.exchange)
     const { asked } = outcome
     if (asked) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.asked?.(asked))
+    if (outcome.kind === 'done') await this.tellPlace(asking, tool, to.call, outcome)
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it
     if (kept.output === undefined && way === 'read') return { kind: 'refused', code: 'file_not_kept', message: `The answer is a file, and it cannot be taken here. ${kept.notes.at(-1) ?? ''}`.trim() }
     return { ...outcome, notes: kept.notes, output: kept.output ?? null }
+  }
+
+  /**
+   * Nobody can ask for this again, so a database that is away for a moment must not make it lost. When it cannot be written at all, the action is
+   * done all the same, and its answer says where the file is.
+   */
+  private async tellPlace(asking: Asking, { id, connection: { name: connection, kind } }: PreparedRead | PreparedAction, { attemptId }: ToolCall, { placed, takenAway }: { placed?: PlacedFile; takenAway?: string }): Promise<void> {
+    if (!placed && takenAway === undefined) return
+    const { requestKey, signal } = asking
+    const about = { v: 1 as const, requestKey, connection, kind }
+    try {
+      await untilItAnswers({ clock: this.parts.clock, signal }, async () => {
+        if (!placed) {
+          const shown = await this.shown(asking, takenAway!)
+          return shown && asking.tellsPlace(attemptId, { type: 'file.taken_away', ...about, there: String(shown.value) })
+        }
+        const { file, folder = null, table = null, record = null, name, there, address, isNew } = placed
+        const shown = (await this.shown(asking, { folder, record, name, there, address })) as { value: Record<'folder' | 'record' | 'address', string | null> & Record<'name' | 'there', string> } | null
+        // with a sign in it, it leads nowhere
+        return shown && asking.tellsPlace(attemptId, { type: 'file.placed', ...about, file, table, ...shown.value, address: shown.value.address === address ? address : null, isNew })
+      })
+    } catch (err) {
+      this.parts.log.warn('place_of_file_not_written', { tool: id, problem: errorName(err) })
+    }
   }
 
   /** Nobody can ask for these words again, so a database that is away for a moment must not make them lost. */

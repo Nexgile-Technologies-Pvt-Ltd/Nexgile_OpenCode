@@ -2024,6 +2024,14 @@ The base tables:
   the whole installation. Expand only.
 - `0522_feedback_refused.sql` (QAL-1, [../specs/feedback.md](../specs/feedback.md#connect)) adds `refused_from` and `refused_at` to
   `feedback_senders`: the web address that tried last to send with the sender's key and is not on its list. Expand only.
+- `0523_studio_improve.sql` (QUA-5, [better from what went wrong](../agents/improve.md#in-studio)) adds, on the tenant convention with `project_access`,
+  `studio_wrong_looks` and `studio_improvements`: a look at what goes wrong most in the real work of an agent, and a change that a connected Runtime
+  tries for one group of it, each beside its row in `studio_runtime_orders`, with which they go after 30 days. `studio_improve_decisions`: which change a
+  person took over or refused, and why. It stays with the project, because what was refused does not come back. What is about a group is encrypted with the
+  organisation's key. `studio_runtime_orders.kind` takes `groups` and `improve`. Expand only.
+- `0524_studio_all_runtimes.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md)) adds `studio_runtime_areas` on the tenant convention:
+  what waits for people in an area of a connected Runtime, and what is left of its budget. `studio_runtime_numbers` gets what judges said of a day
+  and which numbers the Runtime keeps back, `studio_runtimes` which it keeps back now. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

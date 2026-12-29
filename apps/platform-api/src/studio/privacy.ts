@@ -23,6 +23,7 @@ import { registerDeletionStep, registerExportPart, type ExportPartContext } from
 import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
 import { CLASS_CASES_EXPORT_PART, classCasesPart } from './classes/privacy.ts'
+import { IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart, myImproveDecisionsPart } from './improve/privacy.ts'
 import { CONTENT_RULES_EXPORT_PART, contentRulesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
 import { purgeStudioOf } from './projects/purge.ts'
@@ -454,7 +455,9 @@ export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   registerExportPart('org', CLASS_CASES_EXPORT_PART, classCasesPart(decryptForOrg))
   registerExportPart('org', CONTENT_RULES_EXPORT_PART, contentRulesPart(decryptForOrg))
   registerExportPart('org', RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart(decryptForOrg))
+  registerExportPart('org', IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart(decryptForOrg))
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)
+  registerExportPart('personal', IMPROVE_DECISIONS_EXPORT_PART, myImproveDecisionsPart(decryptForOrg))
   registered = true
 }
 

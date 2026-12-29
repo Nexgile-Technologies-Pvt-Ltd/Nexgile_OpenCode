@@ -57,10 +57,12 @@ async function aProject(team: SpecsTeam) {
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   return { project, params: { orgId: team.orgId, projectId: project.id }, url: `${specsPaths.project(team.orgSlug, KEY)}/old-system` }
 }
-async function connect(team: SpecsTeam, params: { orgId: string; projectId: string }, fakeGithub: FakeGithubHelpers, repositories: string[]) {
-  const installed = await fakeGithub.installApp(team.org, { repositories })
-  for (const one of installed.repositories) await clientOf(team).call('specs.repositories.connect', { params, body: { gitRepositoryId: one.id } })
-  return installed.repositories
+/** `others`: repositories that the organisation has and the project does not. */
+async function connect(team: SpecsTeam, params: { orgId: string; projectId: string }, fakeGithub: FakeGithubHelpers, repositories: string[], others: string[] = []) {
+  const installed = await fakeGithub.installApp(team.org, { repositories: [...repositories, ...others] })
+  const mine = installed.repositories.filter((one) => !others.some((name) => one.fullName.endsWith(`/${name}`)))
+  for (const one of mine) await clientOf(team).call('specs.repositories.connect', { params, body: { gitRepositoryId: one.id } })
+  return mine
 }
 /** The system as the platform has it, once its code is read and the plan for its rules is there. */
 async function whenRead(team: SpecsTeam, params: { orgId: string; projectId: string }, query: { system?: string } = {}): Promise<NonNullable<OldSystemView['system']>> {
@@ -94,7 +96,24 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await expect(viewer.locator('[data-empty-ways]').getByRole('button')).toHaveCount(0)
   await expect(viewer.locator('[data-empty-ways]').getByRole('link')).toHaveCount(0)
 
-  const [repository] = await connect(team, params, fakeGithub, ['policy-demo'])
+  const [repository] = await connect(team, params, fakeGithub, ['policy-demo'], ['hello-world'])
+  await fakeGithub.pushCommit(repository!.fullName, { 'fox/age.prg': 'IF age < 18', 'fox/PAY.PRG': 'fee = 5', 'fox/screen.scx': 'x' }, 'Programs of FoxPro, which nothing reads')
+  // for an old system the page says that its code is only read, and its folders for texts are out of the way
+  await openShown(owner, team, `${specsPaths.project(team.orgSlug, KEY)}/settings/repositories?for=old-system`, owner.locator('[data-connect-repository]'))
+  await expect(owner.locator('[data-repositories-settings]')).toContainText(w('connect.description'))
+  await expect(owner.locator('[data-old-system-go-on]')).toBeVisible()
+  const folder = owner.getByLabel(en('specs.project.repositories.specsFolder'), { exact: true })
+  await expect(folder).toBeHidden()
+  await owner.getByText(w('connect.folders')).focus()
+  await owner.keyboard.press('Enter')
+  await folder.fill('')
+  await owner.getByText(w('connect.folders')).click()
+  await expect(folder).toBeHidden()
+  await owner.locator('[data-connect-button]').click()
+  await expect(folder).toHaveAttribute('aria-invalid', 'true')
+  await folder.fill('specs')
+  await expect(folder).toBeVisible()
+  await expectNoSeriousViolations(owner, { include: 'main' })
   await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/tools`, editor.getByRole('link', { name: w('title') }).first())
   await editor.getByRole('link', { name: w('title') }).last().click()
   const begin = editor.locator('[data-empty-ways]').getByRole('button')
@@ -130,6 +149,8 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await expect(card(editor, 'read')).toContainText(String(read!.programs + read!.jobs))
   await expect(card(editor, 'read')).toHaveAttribute('data-state', 'done')
   await expect(fact(editor, 'files')).toHaveText(String(read!.files))
+  // what is not read is named: without it the page would say that this is all
+  await expect(editor.locator('[data-old-read-unknown="3"]')).toHaveText(w('read.unknown.files_other', { number: '3', kinds: '2 .prg and 1 .scx' }))
   await expect(editor.locator('[data-old-languages="4"] tbody tr').first()).toHaveText('COBOL13795')
   await expect(editor.locator(`[data-old-repository="${repository!.fullName}"][data-state="read"]`)).toBeVisible()
   await expect(editor.getByRole('list', { name: w('steps') }).getByRole('listitem')).toHaveCount(system.steps.length)

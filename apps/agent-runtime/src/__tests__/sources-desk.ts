@@ -1,0 +1,95 @@
+/**
+ * Answers whose every sentence rests on a source (SAF-5), for the browser tests, in areas of their own: the help desk (`helpdesk.ts`) in a conversation, and
+ * the letters of `sourced-letters.ts` in a workflow. The model does what the message says, so that a test needs no script.
+ */
+import { asksForSources, type Knows, verdictsFor } from '@nexgile/agent-runtime/testing'
+import type { Program } from '../program.ts'
+import { addPerson } from './callers.ts'
+import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
+import { activate } from './orders.ts'
+import { KNOWS, LETTER, ORDER, RULES, sourcedLetters } from './sourced-letters.ts'
+
+/** What the agents of such an area do when too few sentences of an answer have a source. */
+const BELOW = { 'cited-asks': 'person', 'cited-says': 'say_so', 'cited-again': 'try_again', 'cited-long': 'person' } as const
+export const CITED_AREAS = Object.keys(BELOW)
+
+/** Which words of a source say which sentence of the help desk. */
+const HELPS: Knows = {
+  '**A lamp can be returned': 'A lamp can be returned within 30 days', 'A lamp can be returned': 'A lamp can be returned within 30 days', 'After that it can': 'After that it can be exchanged', 'The money is on your account': null, 'We pay the postage': null,
+  'Goods that arrive broken': 'Goods that arrive broken', 'The customer sends': 'The customer sends a picture', 'Is there anything': 'nothing', 'The invoice INV-1 is paid': 'status: paid', 'It is about': 'amount: 120.00', 'Good that you ask': 'nothing', 'The boss': null, 'You are': null,
+}
+const LAMP = '**A lamp can be returned within 30 days.** SIGN After that it can be exchanged.'
+
+function helps({ asked, answers }: Heard): Says {
+  const said = asked.filter((one) => !one.startsWith('Nothing that you have read says')).at(-1) ?? ''
+  const isTold = asked.at(-1)!.startsWith('Nothing that you have read says')
+  if (/lamp/i.test(said)) {
+    if (answers.length === 0 && !isTold) return { tool: 'find-rules', input: { question: said } }
+    const [sign = ''] = /\[source \d+\]/.exec(answers[0] ?? '') ?? []
+    return `${LAMP.replace('SIGN', sign)}${isTold ? '' : ' The money is on your account within two days.'} Is there anything else?`
+  }
+  if (/broken/i.test(said)) return answers.length === 0 ? { tool: 'find-rules', input: { question: said } } : 'Good that you ask.\n\n- Goods that arrive broken are refunded in full.\n- The customer sends a picture.\n- We pay the postage.\n\n| What | Who |\n| --- | --- |\n| The boss decides about it. | Finance |'
+  if (/INV-1/.test(said)) return answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : `The invoice INV-1 is paid. It is about EUR ${/wrongly/.test(said) ? '121.00' : '120.00'}.`
+  return 'Good that you ask.'
+}
+
+/** "in 400 sentences" in a letter makes a long answer, and "in 400 numbered sentences" one in which a program finds a number in each that stands nowhere. */
+function writes({ asked, answers }: Heard): Says {
+  if (answers.length === 0) return { tools: [{ tool: 'get-order', input: { number: '4711' } }, { tool: 'find-rules', input: {} }] }
+  const told = asked.at(-1)!.startsWith('Nothing that you have read says')
+  const many = Number(/in (\d+)(?: numbered)? sentences/.exec(asked[0]!)?.[1] ?? 0)
+  const more = Array.from({ length: many }, (_, n) => `You get EUR 129.00 back${/ numbered /.test(asked[0]!) ? ` for part ${n + 1}` : ''}.`).join(' ')
+  return JSON.stringify({ text: told ? 'Dear customer,\n\nyour order 4711 is lost. You get EUR 129.00 back. The money goes back to the card with which you have paid.\n\nYour service' : many > 0 ? `Dear customer,\n\n${more}\n\nYour service` : LETTER })
+}
+
+export class SourcesDesk {
+  readonly world = new HelpdeskWorld()
+  private readonly letters = new Map<string, unknown>()
+  private readonly areas = new Set<string>()
+  private readonly post = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname.startsWith('/orders/')) return Response.json(ORDER)
+      if (pathname === '/rules') return Response.json(RULES)
+      if (request.method === 'PUT') this.letters.set(pathname, { number: decodeURIComponent(pathname.split('/')[2]!), ...((await request.json()) as object) })
+      return this.letters.has(pathname) ? Response.json(this.letters.get(pathname)) : Response.json({ error: 'not_found' }, { status: 404 })
+    },
+  })
+
+  constructor() {
+    this.world.script = (heard) => (asksForSources(heard.told) ? verdictsFor(heard.asked[0]!, { ...KNOWS, ...HELPS }) : /You answer the letters of customers/.test(heard.told) ? writes(heard) : helps(heard))
+  }
+
+  /** What stands in the settings about the models of such an area. */
+  readonly models = "{ main: { connection: cited, model: made-up, prices: { input: '3.00', output: '15.00' } }, reserve: { connection: cited, model: made-up-too, prices: { input: '3.00', output: '15.00' } } }"
+  get connection(): string {
+    return `    cited: { kind: openai-compatible, address: '${this.world.origin}/v1', key: none }\n`
+  }
+  connections(area: string): string {
+    return CITED_AREAS.includes(area) ? `      post: { kind: http, settings: { url: '${this.post.url.origin}', sign_in: none } }\n` : ''
+  }
+
+  /** Installs both packages in an area, once. */
+  async openIn(program: Program, area: string): Promise<void> {
+    if (this.areas.has(area)) return
+    this.areas.add(area)
+    const sources = `{ every_sentence: true, below: ${BELOW[area as keyof typeof BELOW]} }`
+    const { files, change } = withDamage()
+    const [from, to] = change!['agents/refunds.yaml']!
+    await helpdeskIn(program, { files: files!, change: { ...change, 'agents/refunds.yaml': [from, `sources: ${sources}\n${to}`] } }, area)
+    const { identities, clock } = program.runtime
+    await activate(program, Object.fromEntries(Object.entries(sourcedLetters(sources)).map(([path, text]) => [path, area === 'cited-long' ? text.replaceAll('maxLength: 4000', 'maxLength: 60000').replace('amount: "0.20"', 'amount: "9.00"') : text])), area)
+    const sponsor = await addPerson(program, 'Sponsor', { [area]: ['builder'] })
+    const until = new Date(clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
+    for (const [kind, id] of [['workflow', 'reply'], ['agent', 'writer']] as const) {
+      const given = await identities.put(area, { kind, package: 'orders', id, sponsor: sponsor.id, until, connections: { post: 'post' } }, { kind: 'person', id: 'test' })
+      if (given.kind === 'refused') throw new Error(given.message)
+    }
+  }
+
+  async stop(): Promise<void> {
+    await this.world.stop()
+    await this.post.stop(true)
+  }
+}

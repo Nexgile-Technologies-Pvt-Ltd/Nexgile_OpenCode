@@ -182,7 +182,7 @@ export function OperatorsView({ list, error, reading, find, at, said, onFind, on
       <SaidHere>{said && <p className="text-label-sm" data-trial-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!list && error === null && <LoadingRows label={t('studio.trial.loading')} />}
-      {list && list.trials.length === 0 && <p role="status" className="py-2" data-trial-none="">{t(find.trim() === '' ? 'studio.trial.operators.none' : 'studio.trial.operators.noneFound')}</p>}
+      <SaidHere>{list && list.trials.length === 0 && <p className="py-2" data-trial-none="">{t(find.trim() === '' ? 'studio.trial.operators.none' : 'studio.trial.operators.noneFound')}</p>}</SaidHere>
       {list && list.trials.length > 0 && (
         <table role="table" aria-labelledby={`${id}-title`} className="w-full min-w-0 table-fixed max-md:block">
           <thead role="rowgroup" className="max-md:sr-only">

@@ -43,6 +43,25 @@ type CutImportGuard = { allow(pattern: RegExp): void }
 /** The console guard of each page that `rescueCutLoads` watches, for a `loadUntilShown` that was given none. */
 const guards = new WeakMap<Page, CutImportGuard>()
 
+/** How often `rescueCutLoads` loaded each page again. */
+const rescues = new WeakMap<Page, number>()
+
+/**
+ * Does `act`, then `check`, and both again when `rescueCutLoads` loaded the page anew meanwhile: what a press takes along to the next page
+ * (the focus) does not outlive a load that the machine's networks caused. When nothing was loaded again, what `check` throws is thrown.
+ */
+export async function againWhenRescued(page: Page, act: () => Promise<unknown>, check: () => Promise<unknown>): Promise<void> {
+  for (let left = 3; ; left--) {
+    const before = rescues.get(page) ?? 0
+    try {
+      await act()
+      return void await check()
+    } catch (error) {
+      if (left <= 0 || (rescues.get(page) ?? 0) === before) throw error
+    }
+  }
+}
+
 /**
  * Whether a load failed as a whole because the network changed: its error names `net::ERR_NETWORK_CHANGED`, or it was
  * the next load, which Chromium's own error page for the load cut short interrupted ("… is interrupted by another
@@ -238,6 +257,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     options.guard?.allow(CUT_IMPORT)
     log(`[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
     reloading = true
+    rescues.set(page, (rescues.get(page) ?? 0) + 1)
     await page.reload().catch(() => {})
     reloading = false
   }

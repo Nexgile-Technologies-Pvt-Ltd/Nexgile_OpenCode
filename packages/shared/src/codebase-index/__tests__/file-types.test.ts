@@ -48,7 +48,10 @@ describe('FILE_TYPES', () => {
     // sitemule/noxDB keeps its include files and the exports of its service program under these endings
     expect(fileTypeOf('ifsio.rpginc', 'rpginc')).toMatchObject({ language: 'RPG', index: true, graph: 'rpg' })
     expect(fileTypeOf('jsonxml.binder', 'binder')).toMatchObject({ language: 'IBM i binder language', index: true })
-    expect(fileTypeOf('payroll.pas', 'pas')).toMatchObject({ language: 'Pascal and Delphi', index: false, graph: 'pascal' })
+    expect(fileTypeOf('payroll.pas', 'pas')).toMatchObject({ language: 'Pascal and Delphi', index: true, graph: 'pascal' })
+    expect(fileTypeOf('fmlease.dfm', 'dfm')).toMatchObject({ language: 'Delphi form', group: 'page', index: true, graph: 'pascal' })
+    // Puppet ends its files so too
+    expect(fileTypeOf('site.pp', 'pp')).toMatchObject({ index: false, graph: 'pascal' })
     // of an ending with two parts, and of what stands behind the name of a build file (2600hz/kazoo, magma/magma)
     expect(fileTypeOf('callflow.app.src', 'src')).toMatchObject({ language: 'Erlang application', index: true })
     expect(fileTypeOf('dockerfile.mme.ci.ubuntu18', 'ubuntu18')?.language).toBe('Dockerfile')

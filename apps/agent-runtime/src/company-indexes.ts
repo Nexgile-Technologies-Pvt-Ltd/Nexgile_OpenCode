@@ -1,0 +1,148 @@
+/**
+ * The indexes that companies have already, in the program (KBS-7, #2000): which knowledge base is searched in one of them, the lines to them, and the
+ * search itself. A connection of the kind `index` says it, and it holds for the next question. An area that has the part `knowledge` switched off has
+ * nothing of it. docs/agents/company-index.md is the page.
+ */
+import { createHash } from 'node:crypto'
+import { mayGoOn } from '@nexgile/agent-runtime/connectors'
+import { aboutStore, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import type { Clock, ConnectionTest, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
+import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
+import type { Network } from '@nexgile/agent-runtime/http'
+import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
+import { type OutsideIndex, OutsideSearch, type OutsideSearchParts, readersOf, type TriedIndex, tryIndex } from '@nexgile/agent-runtime/search'
+import { type AreaSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
+import { getConnection, type Store } from '@nexgile/agent-runtime/store'
+import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
+import { hasFeature } from './features.ts'
+import type { Log } from './log.ts'
+import type { SearchInProgram } from './search-part.ts'
+import type { Settings } from './settings.ts'
+
+/** For the look of a test: somebody waits for it. */
+const TEST_MS = 15_000
+
+interface Base {
+  settings: Settings
+  now: Pick<ConnectionsNow, 'of'>
+  store: Store
+  network: Pick<Network, 'fetch'>
+  secrets: Pick<AreaSecrets, 'toTry'>
+  env: Readonly<Record<string, string | undefined>>
+  search: Pick<SearchInProgram, 'models' | 'questions' | 'second' | 'forSystem'>
+  stops: Pick<Stops, 'covering'>
+  clock: Clock
+  log: Log
+}
+
+/** A connection of the kind `index`, with settings that were checked when they were saved. */
+export interface IndexConnection {
+  name: string
+  settings: CompanyIndexSettings
+}
+
+export class CompanyIndexes {
+  readonly search: OutsideSearch
+  private readonly searchParts: OutsideSearchParts
+  private readonly lines: CompanyIndexLines
+  private readonly lineParts: Omit<LineParts, 'connectionOf'>
+  private readonly signIns: StoredSignIns
+  private readonly known = new WeakMap<ConnectionSettings, OutsideIndex>()
+
+  constructor(private readonly base: Base) {
+    const { settings, store, network, secrets, env, search, stops, clock, log } = base
+    this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
+    this.lines = new CompanyIndexLines({
+      ...this.lineParts,
+      async connectionOf(areaId, name) {
+        const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'indexes.connection')
+        if (row?.kind !== 'index') return null
+        const open = { settings: row.settings as unknown as CompanyIndexSettings, secret: null }
+        if (row.secret === null) return open
+        const { value, old } = await secrets.toTry(areaId, row.secret)
+        return { ...open, secret: value, old: old && mayGoOn(row) ? old : null }
+      },
+    })
+    this.signIns = new StoredSignIns({ store, clock, log })
+    this.searchParts = {
+      readers: readersOf(store), clock, models: search.models, questions: search.questions, second: search.second, mayLeave: search.forSystem,
+      isHeld: async (areaId, connection) => (await stops.covering({ areaId, connection })) !== null,
+      onWithout: (area, why, details) => log.info('search_without_meaning', { area, why, details }),
+      onStrange: (area, connection, count) => log.warn('index_gave_other_parts', { area, connection, count }),
+    }
+    this.search = new OutsideSearch(this.searchParts)
+  }
+
+  /** The connection of a base. Null: it has none, and is searched in the database of the Runtime. */
+  connectionOf(areaId: string, base: string): IndexConnection | null {
+    const one = this.find(areaId, base)
+    return one && { name: one.name, settings: one.settings as unknown as CompanyIndexSettings }
+  }
+  private find(areaId: string, base: string): ConnectionSettings | null {
+    if (!hasFeature(this.base.settings, areaId, 'knowledge')) return null
+    return this.base.now.of(areaId).all.find(({ kind, settings }) => kind === 'index' && settings.base === base) ?? null
+  }
+
+  /** Where the parts of a base are searched, for people. Null: in the database of the Runtime. */
+  readonly whereIs = (areaId: string, base: string): IndexOfBase | null => {
+    const one = this.connectionOf(areaId, base)
+    if (one === null) return null
+    const { store, use, index = null } = one.settings
+    return { use, store, title: aboutStore(store).title, index }
+  }
+
+  /** The index of the company in which this base is searched. Null: in the database of the Runtime. */
+  readonly of = (areaId: string, base: string): OutsideIndex | null => {
+    const one = this.find(areaId, base)
+    if (one?.settings.use !== 'read') return null
+    const known = this.known.get(one)
+    if (known) return known
+    const made = outsideOf(one.name, one.settings as unknown as CompanyIndexSettings, async ({ timeoutMs, signal }, work) => {
+      try {
+        return await this.lines.with((one.settings as unknown as CompanyIndexSettings).store, { areaId, connection: one.name, timeoutMs, ...(signal && { signal }) }, work)
+      } catch (error) {
+        if (error instanceof IndexAway && error.code === 'sign_in_needed') await this.signIns.tell(areaId, one.name, 'key')
+        throw error
+      }
+    })
+    this.known.set(one, made)
+    return made
+  }
+
+  /** For the page of the connections and for whoever watches them: does the store answer, does it take the account, and is the index there? Null: there is no such connection. */
+  async test({ areaId, connection, signal }: TestAsked): Promise<ConnectionTest | null> {
+    const row = await this.base.store.inArea(areaId, (tx) => getConnection(tx, connection), 'indexes.test')
+    if (row?.kind !== 'index' || !hasFeature(this.base.settings, areaId, 'knowledge')) return null
+    const { store, index = '', tls, url } = row.settings as unknown as CompanyIndexSettings
+    return testOfIndex({ title: aboutStore(store).title, isEncrypted: url?.startsWith('https:') ?? tls !== 'off' }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, index, within)))
+  }
+
+  /** One look at an index with settings and a secret that nobody has saved yet. Nothing of them stays. `matched`: what of the settings somebody has chosen, and what is only there so that they have the form. */
+  async tryOut(areaId: string, { name, settings }: IndexConnection, secret: string | null, matched: { fields: boolean; rights: boolean }, limits: { withinMs: number; signal: AbortSignal }): Promise<TriedIndex> {
+    const { isHeld, models, questions, readers, onStrange: _, onWithout: __, ...parts } = this.searchParts
+    if (await isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
+    try {
+      const { fields, ...index } = outsideOf(name, settings, ({ timeoutMs, signal }, asked) => lines.with(settings.store, { areaId, connection: name, timeoutMs, ...(signal && { signal }) }, asked))
+      const search = new OutsideSearch({ ...parts, isHeld, models, questions, readers })
+      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null }, limits)
+    } finally {
+      lines.close()
+    }
+  }
+
+  close(): void {
+    this.lines.close()
+  }
+}
+
+/** The settings as the search needs them. */
+export function outsideOf(connection: string, settings: CompanyIndexSettings, run: OutsideIndex['run']): OutsideIndex {
+  const { store, index, fields, rights, everybody = null, model } = settings
+  return {
+    connection, title: aboutStore(store).title, index: index!, fields: fields!, run,
+    rights: fields!.rights === undefined ? null : { in: rights!, everybody },
+    model: (model ?? null) as JsonObject | null,
+    digest: createHash('sha256').update(JSON.stringify(settings)).digest('hex'),
+  }
+}

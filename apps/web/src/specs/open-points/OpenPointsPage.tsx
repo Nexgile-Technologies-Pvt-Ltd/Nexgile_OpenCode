@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
-import { Anchor, CircleHelp } from 'lucide-react'
+import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -23,10 +23,13 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import { FilterFold } from '../components/FilterFold'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
@@ -82,6 +85,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
 }
 
 export interface PointFiltersBarProps {
+  at: Place
   filters: PointFilters
   counts: OpenPointList['counts'] | null
   members: Members
@@ -91,10 +95,66 @@ export interface PointFiltersBarProps {
   onFilters(next: PointFilters): void
 }
 
-export function PointFiltersBar({ filters, counts, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
+export function PointFiltersBar({ at, filters, counts, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
+  const newScreens = useNewScreens()
   const owner = filters.owner === me ? 'me' : filters.owner
+  const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state]))
+  const fields = (
+    <>
+      {kindsOf(view).length > 1 && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
+          <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
+            <option value="">{t('specs.openPoints.filter.anyKind')}</option>
+            {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
+          </select>
+        </div>
+      )}
+      {hasVerdict(filters.kind, view) && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
+          <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
+            <option value="">{t('specs.openPoints.filter.anyVerdict')}</option>
+            {RULE_VERDICTS.map((v) => <option key={v} value={v}>{t(VERDICT_KEYS[v])}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</label>
+        <select id={`${id}-owner`} value={owner ?? 'any'} onChange={(e) => onFilters({ ...filters, owner: e.target.value === 'any' ? null : e.target.value || 'none' })} className={FIELD} data-point-filter-owner="">
+          <option value="any">{t('specs.openPoints.filter.anyOwner')}</option>
+          <option value="me">{t('specs.openPoints.owner.me')}</option>
+          <option value="none">{t('specs.openPoints.owner.nobody')}</option>
+          {members.filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
+          {owner && owner !== 'me' && owner !== 'none' && !members.some((m) => m.userId === owner) && <option value={owner}>{t('specs.members.unnamed')}</option>}
+        </select>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.openPoints.filter.spec')}</label>
+        <select id={`${id}-spec`} value={filters.spec ?? ''} onChange={(e) => onFilters({ ...filters, spec: e.target.value || null })} className={FIELD} data-point-filter-spec="">
+          <option value="">{t('specs.openPoints.filter.anySpec')}</option>
+          {specs.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          {filters.spec && !specs.some((s) => s.id === filters.spec) && <option value={filters.spec}>{t('specs.project.activity.aSpec')}</option>}
+        </select>
+      </div>
+    </>
+  )
+  if (newScreens) return (
+    <div className="min-w-0" data-point-filters="">
+      <FilterFold
+        count={[filters.kind, filters.verdict, filters.owner, filters.spec].filter(Boolean).length}
+        onClear={() => onFilters({ ...filters, kind: null, verdict: null, owner: null, spec: null })}
+        fields={fields}
+      >
+        <PointsNav at={at} current={view ?? 'points'} />
+        <select aria-label={t('specs.openPoints.filter.state')} value={filters.state} onChange={(e) => onFilters({ ...filters, state: e.target.value as PointFilters['state'] })} className={`${FIELD} !w-auto`} data-point-filter-state={filters.state}>
+          {statesOf(filters.kind, view).map((state) => <option key={state} value={state}>{words(state)}</option>)}
+        </select>
+      </FilterFold>
+    </div>
+  )
   return (
     // by the width the page has here, which the agent's drawer beside it takes from
     <div className="@container min-w-0" data-point-filters="">
@@ -109,47 +169,12 @@ export function PointFiltersBar({ filters, counts, members, specs, me, view = nu
               className={`min-h-9 rounded-lg px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filters.state === state ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
               data-point-filter-state={state}
             >
-              {counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state])}
+              {words(state)}
             </button>
           ))}
         </div>
         <div className={`grid min-w-0 grid-cols-1 gap-3 @md:grid-cols-2 @6xl:shrink-0 ${hasVerdict(filters.kind, view) ? '@2xl:grid-cols-4 @6xl:w-2xl' : '@2xl:grid-cols-3 @6xl:w-xl'}`}>
-          {kindsOf(view).length > 1 && (
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
-              <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
-                <option value="">{t('specs.openPoints.filter.anyKind')}</option>
-                {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
-              </select>
-            </div>
-          )}
-          {hasVerdict(filters.kind, view) && (
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
-              <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
-                <option value="">{t('specs.openPoints.filter.anyVerdict')}</option>
-                {RULE_VERDICTS.map((v) => <option key={v} value={v}>{t(VERDICT_KEYS[v])}</option>)}
-              </select>
-            </div>
-          )}
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</label>
-            <select id={`${id}-owner`} value={owner ?? 'any'} onChange={(e) => onFilters({ ...filters, owner: e.target.value === 'any' ? null : e.target.value || 'none' })} className={FIELD} data-point-filter-owner="">
-              <option value="any">{t('specs.openPoints.filter.anyOwner')}</option>
-              <option value="me">{t('specs.openPoints.owner.me')}</option>
-              <option value="none">{t('specs.openPoints.owner.nobody')}</option>
-              {members.filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
-              {owner && owner !== 'me' && owner !== 'none' && !members.some((m) => m.userId === owner) && <option value={owner}>{t('specs.members.unnamed')}</option>}
-            </select>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.openPoints.filter.spec')}</label>
-            <select id={`${id}-spec`} value={filters.spec ?? ''} onChange={(e) => onFilters({ ...filters, spec: e.target.value || null })} className={FIELD} data-point-filter-spec="">
-              <option value="">{t('specs.openPoints.filter.anySpec')}</option>
-              {specs.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-              {filters.spec && !specs.some((s) => s.id === filters.spec) && <option value={filters.spec}>{t('specs.project.activity.aSpec')}</option>}
-            </select>
-          </div>
+          {fields}
         </div>
       </div>
     </div>
@@ -158,8 +183,8 @@ export function PointFiltersBar({ filters, counts, members, specs, me, view = nu
 
 /** What each of the two pages says. */
 const WORDS = {
-  points: { title: 'specs.openPoints.title', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
-  oddities: { title: 'specs.oddities.title', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
+  points: { title: 'specs.openPoints.title', fact: 'specs.openPoints.fact', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
+  oddities: { title: 'specs.oddities.title', fact: 'specs.oddities.fact', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
 } as const
 
 /** The rows, or why there are none. */
@@ -192,6 +217,7 @@ const searchNow = () => (typeof window === 'undefined' ? '' : window.location.se
 
 export function Points({ org, project, client, view = null }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; view?: PointView }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const [filters, setFilters] = useState<PointFilters>(() => pointFiltersOf(searchNow(), view))
@@ -252,25 +278,41 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
     }
   }
 
+  const mayAdd = rights.comment && on
+  const find = (from: Element | null) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t(words.request), view ? FIND_ODDITIES : FIND_CONTRADICTIONS, from)
+  const mayFind = mayAdd && (view ? agent.oddities : agent.find)
+  const own: OwnInBar = {
+    fact: t(words.fact),
+    action: mayAdd && { id: 'add', label: t(words.add), icon: Plus, data: { 'data-point-add': '' }, onSelect: () => setAdding(true) },
+    entries: [
+      mayFind && { id: 'find', label: t(words.find), icon: SearchCheck, data: { 'data-points-find': '' }, onSelect: find },
+      oldSpecsOn && { id: 'oldSpecs', label: t('specs.oldSpecs.link'), icon: FileStack, href: oldSpecsPath(org.slug, project.key), data: { 'data-old-specs-page': '' } },
+    ],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
-      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
-        <PointsNav at={at} current={view ?? 'points'} />
-        <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>
-            {oldSpecsOn && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
-          </div>
-          {rights.comment && on && (
-            <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-              {(view ? agent.oddities : agent.find) && <SecondaryButton onClick={(e) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t(words.request), view ? FIND_ODDITIES : FIND_CONTRADICTIONS, e.currentTarget)} data-points-find="">{t(words.find)}</SecondaryButton>}
-              <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t(words.add)}</PrimaryButton>
+    <ProjectFrame orgSlug={org.slug} project={project} current="openPoints" own={own}>
+      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
+        {!newScreens && <PointsNav at={at} current={view ?? 'points'} />}
+        {newScreens ? (
+          <h2 id={`${id}-title`} className="sr-only">{t(words.title)}</h2>
+        ) : (
+          <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
+              <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>
+              {oldSpecsOn && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
             </div>
-          )}
-        </div>
-        <PointFiltersBar filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
-        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={rights.comment && on} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
+            {mayAdd && (
+              <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
+                {mayFind && <SecondaryButton onClick={(e) => find(e.currentTarget)} data-points-find="">{t(words.find)}</SecondaryButton>}
+                <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t(words.add)}</PrimaryButton>
+              </div>
+            )}
+          </div>
+        )}
+        <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>
       {adding && view === 'oddities' && (
         <AddOddityDialog client={client} at={at} projectId={project.id} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />

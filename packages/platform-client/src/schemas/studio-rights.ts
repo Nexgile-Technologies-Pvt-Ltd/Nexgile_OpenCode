@@ -24,7 +24,7 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `skills`: what every project may take from the library of skills;
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
  * - `git`: connect a project with a repository, and choose a side when both were changed;
- * - `assistant`: talk with the assistant, and take or refuse what it proposes;
+ * - `assistant`: talk with the assistant, and take or refuse what it proposes, and what a Runtime proposes after real work;
  * - `settings`: what holds for the agents of the whole organisation.
  */
 export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'marks', 'store', 'skills', 'runtimes', 'git', 'assistant', 'settings'] as const

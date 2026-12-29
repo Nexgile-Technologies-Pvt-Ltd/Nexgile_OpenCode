@@ -11,6 +11,7 @@ import { actorOf } from '../projects/routes.ts'
 import { askSystem, stopSystem, systemsPlaces, systemsWork, type SystemsEnv } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+const STOPS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** Each one asks a system of a customer, which counts its calls. */
 const ASKS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
@@ -27,6 +28,6 @@ export function studioSystemsHandlers(deps: AppDeps): Handlers<typeof STUDIO_SYS
     'studio.systems.places': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => systemsPlaces(env, orgScope(ctx).tx, params.projectId) },
     'studio.systems.ask': { authz: EDIT, rateLimit: ASKS, audit: OWN_ROWS, handle: (ctx, { params, body }) => askSystem(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
     'studio.systems.work': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => systemsWork(env, orgScope(ctx).tx, params.projectId, params.workId) },
-    'studio.systems.stop': { authz: EDIT, rateLimit: READS, audit: OWN_ROWS, handle: (ctx, { params }) => stopSystem(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.workId) },
+    'studio.systems.stop': { authz: EDIT, rateLimit: STOPS, audit: OWN_ROWS, handle: (ctx, { params }) => stopSystem(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.workId) },
   }
 }

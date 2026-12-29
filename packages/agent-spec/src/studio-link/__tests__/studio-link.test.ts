@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
+import { GroupsProgressSchema, GroupsReportSchema, ImproveProgressSchema, ImproveReportSchema } from '@nexgile/agent-spec/improve'
 import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
@@ -10,6 +11,7 @@ import fourth from './messages-4.json'
 import seventh from './messages-7.json'
 import ninth from './messages-9.json'
 import tenth from './messages-10.json'
+import eleventh from './messages-11.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -315,4 +317,25 @@ test('an answer is a result or a word for why there is none, and never both read
   expect(StudioLinkAnswer.safeParse({ failed: 'because', message: '' }).success).toBe(false)
   expect(StudioLinkAnswer.safeParse({ failed: 'stopped', message: 'x'.repeat(L.messageChars + 1) }).success).toBe(false)
   expect(StudioLinkAnswer.parse({ failed: 'stopped', message: '', result: { secret: 1 } })).toEqual({ failed: 'stopped', message: '' })
+})
+
+describe('what goes wrong, and a change for it (QUA-5), the messages of the number 11', () => {
+  const { groups, improve, own, looking, found, state } = eleventh
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(11)
+    // the first program begins, a person writes it themselves, and the next program goes on
+    for (const order of [groups, improve, { ...improve, improve: { ...improve.improve, ways: 1, own } }, { ...improve, improve: { ...improve.improve, state } }]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(GroupsProgressSchema.parse(looking)).toEqual(looking)
+    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    expect(ImproveProgressSchema.parse({ improve: state })).toEqual({ improve: state } as never)
+    const report = { end: 'all', state, models: { writer: 'careful-1', main: 'careful-1' } }
+    expect(ImproveReportSchema.parse(report)).toEqual(report as never)
+  })
+
+  test('say in which area the work is, and an administrator who allows it stands beside the area for tests', () => {
+    expect(readOrder({ ...groups, from: undefined })).toEqual({ id: groups.id, order: null })
+    const ask = { ...first.ask, link: 11, areas: [{ ...first.ask.areas[0], improves: ['help-desk'] }] }
+    expect(StudioLinkAsk.parse(ask)).toEqual(ask as never)
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('improves')
+  })
 })

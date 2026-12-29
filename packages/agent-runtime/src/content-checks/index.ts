@@ -6,6 +6,7 @@ export { forgottenValues, MemoryHiddenValues, type CaseRef, type HiddenValues, t
 export { MeaningsAway, processMeaningFinder, type MeaningFinder, type MeaningFinderOptions, type WhyAway } from './meaning/finder.ts'
 export { harmDesk, type HarmDesk } from './harm/desk.ts'
 export { heldHarms } from './harm/held.ts'
+export { mayLeave } from './leaving.ts'
 export { asksPerson } from './note.ts'
 export { answerFor, languageOf, textsOf } from './harm/says.ts'
 export { DEFAULT_HARM_POLICY, HARM_ANSWERS, harmLevels, isInOrder, looksForHarm, TOLD_AT_FIRST, type HarmAnswer, type HarmLevels, type HarmPolicy } from './harm/rules.ts'
@@ -20,4 +21,4 @@ export type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 export { LONGEST_OWN, whyNoPattern, type OwnRule } from './own-rules.ts'
 export { LONGEST_READABLE, READABLE_MOST } from './readable.ts'
 export { topicCheck, TOPIC_CHECK } from './topics.ts'
-export { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, holdsBackFromSystems, keepsFromModels, NOTHING_ASKED, parseContentPolicy, SHAPES_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type MarkRule, type Topic, type TopicRule } from './policy.ts'
+export { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, keepsFromModels, NOTHING_ASKED, parseContentPolicy, rulesForFiles, SHAPES_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type MarkRule, type RulesForFiles, type Topic, type TopicRule } from './policy.ts'

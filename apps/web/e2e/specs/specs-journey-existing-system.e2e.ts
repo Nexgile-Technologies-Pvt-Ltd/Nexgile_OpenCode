@@ -149,6 +149,9 @@ test.describe('with runner containers', () => {
         await owner.getByLabel(en('specs.project.form.key'), { exact: true }).fill(KEY)
         await owner.getByRole('button', { name: en('specs.project.new.create') }).click()
         await owner.locator('aside[data-first-steps]').getByText(en('specs.firstSteps.oldSystem')).click()
+        // another way was chosen: the steps to a first change do not stand beside the seven of the old system
+        await expect(owner).toHaveURL(new RegExp(`${KEY}/old-system$`))
+        await expect(owner.locator('aside[data-first-steps]')).toHaveCount(0)
         await owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') }).click()
         // one that is not in the list: the Git settings bring it
         await expect(owner.locator('[data-repository-missing]').getByRole('link')).toHaveAttribute('href', new RegExp(`^/o/${team.orgSlug}/settings/git`))

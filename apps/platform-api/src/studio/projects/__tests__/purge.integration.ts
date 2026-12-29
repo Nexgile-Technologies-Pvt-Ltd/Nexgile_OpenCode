@@ -118,6 +118,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
     select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
   const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
   await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
+  await s`insert into studio_wrong_looks (org_id, id, project_id, area, days, usd) select org_id, id, project_id, 'finance', 14, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_wrong_looks')}`
+  await s`insert into studio_improvements (org_id, id, project_id, area, group_id, ways, usd, about_encrypted) select org_id, id, project_id, 'finance', id, 3, 1, 'x' from studio_runtime_orders where project_id = ${id} limit ${n('studio_improvements')}`
+  await s`insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_at)
+    select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 
@@ -331,6 +335,7 @@ describe('the deletion of an organisation', () => {
     await sql()`insert into studio_runtime_nonces (org_id, runtime_id, nonce, until) select ${B}, ${runtime!.id}, 'nonce-of-the-runtime-' || i, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_agent_numbers (org_id, runtime_id, day, area, package, agent, runs, failed, cost_usd, told_at) select ${B}, ${runtime!.id}, '2026-01-01'::date + i, 'live', 'refund', 'booker', 1, 0, 0, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, told_at) select ${B}, ${runtime!.id}, 'live', 'refund', 'booker-' || i, now(), now() from generate_series(1, 4100) i`
+    await sql()`insert into studio_runtime_areas (org_id, runtime_id, area, waiting, told_at) select ${B}, ${runtime!.id}, 'area-' || i, 1, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_registry_folders (id, org_id, name, name_key) values (gen_random_uuid(), ${B}, 'Travel', 'travel')`
     await sql()`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, created_at, changed_at) select gen_random_uuid(), ${B}, 'Agent ' || i, 'p', 'x', 'answers', 'nothing', f.id, now(), now() from studio_registry_folders f, generate_series(1, 900) i where f.org_id = ${B}`
     await sql()`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (gen_random_uuid(), ${B}, ${owner}, 'Mine', 'mine', '{}', now())`

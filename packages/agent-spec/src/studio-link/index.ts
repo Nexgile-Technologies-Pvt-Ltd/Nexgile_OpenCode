@@ -27,8 +27,9 @@
  * with the signature of a key that it trusts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
- * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
- * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Two messages hold more: the result of an
+ * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents` and `StudioLinkNow`: its version, whether it is ready, the ids of its
+ * areas, packages and agents, times and counts. No input, no output and no name has a place in them, and its administrator can keep each of the
+ * numbers back (`STUDIO_LINK_NUMBERS`). Two messages hold more: the result of an
  * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
  * through. Studio cannot ask for one: there is no order for it.
  *
@@ -42,6 +43,7 @@ import { ID_PATTERN } from '../schema/text.ts'
 import { GroupsOrderSchema, GroupsProgressSchema, ImproveOrderSchema, ImproveProgressSchema } from '../improve/orders.ts'
 import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
+import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
 import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
@@ -50,6 +52,7 @@ import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './fields.ts'
+export * from './numbers.ts'
 export * from './rules.ts'
 export * from './pins.ts'
 export * from './tables.ts'
@@ -244,7 +247,11 @@ export const StudioLinkDay = z.object({
   canceled: Count,
   overdue: Count,
   /** What the models cost that answered on this day, in US dollars. */
-  costUsd: z.string().regex(/^\d{1,12}(?:\.\d{1,6})?$/),
+  costUsd: Usd,
+  /** What judges said of the runs of this day. The first programs do not say it. Null: the Runtime keeps it back. */
+  quality: StudioLinkQuality.nullable().optional(),
+  /** What the Runtime keeps back of this line. Such a count is 0 here, which says nothing. A cost can stand here all the same: `StudioLinkNowTold`. */
+  keptBack: KeptBackOfDay.optional(),
 })
 export type StudioLinkDay = z.infer<typeof StudioLinkDay>
 export const StudioLinkNumbers = z.object({ days: z.array(StudioLinkDay).min(1).max(L.numbers) })

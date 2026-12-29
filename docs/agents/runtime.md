@@ -242,6 +242,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
 | `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
+| `run_questions` | [Questions about runs in plain language](run-questions.md) beside the list, answered by a model of the area with numbers that open their runs. Needs `runs` |
 | `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `schedules` | [Schedules on a page](schedules.md): administrators change when the clock starts a workflow, without a new release, and operators pause a schedule and start it now |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |

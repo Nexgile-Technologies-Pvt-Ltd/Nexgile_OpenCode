@@ -23,6 +23,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -247,16 +248,21 @@ function Links({ org, project, client }: { org: CurrentOrg; project: SpecProject
     }
   }
 
+  const newScreens = useNewScreens()
   const title = state.status === 'ready' && feature !== null ? state.list.features.find((f) => f.documentId === feature)?.title : undefined
   const ask = (from: Element) =>
     void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: title ? t('specs.tests.rules.requestFeature', { feature: title }) : t('specs.tests.rules.request'), source: null, from })
   return (
-    <section className="spec-list-panel" aria-labelledby={`${id}-title`} data-rules-page="">
+    <section className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} aria-labelledby={`${id}-title`} data-rules-page="">
       <TestsNav orgSlug={org.slug} projectKey={project.key} current="rules" />
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.tests.rules.title')}</h2>
-        <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.tests.rules.intro')}</p>
-      </div>
+      {newScreens ? (
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.tests.rules.title')}</h2>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.tests.rules.title')}</h2>
+          <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.tests.rules.intro')}</p>
+        </div>
+      )}
       <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-rules-said="">
         {said ? said.words.map((w) => t(w.key, w.values)).join(' ') : ''}
       </p>
@@ -290,6 +296,7 @@ function Links({ org, project, client }: { org: CurrentOrg; project: SpecProject
 }
 
 export default function TestLinksPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  const { t } = useTranslation()
   return (
     <WithProject
       projectKey={projectKey}
@@ -299,7 +306,7 @@ export default function TestLinksPage({ projectKey, client = platform }: { proje
         onPartsOnly(project) ? (
           <NotFoundPage />
         ) : (
-          <ProjectFrame orgSlug={org.slug} project={project} current="tests">
+          <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={{ fact: t('specs.tests.rules.fact') }}>
             <Links key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />
           </ProjectFrame>
         )

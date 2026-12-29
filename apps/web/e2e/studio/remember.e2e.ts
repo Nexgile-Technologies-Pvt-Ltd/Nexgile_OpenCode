@@ -5,6 +5,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -94,6 +95,40 @@ test('a person says what the workflow keeps, and makes a step that adds one to i
   await expect(thing).toBeVisible()
   await field(thing, 'kept').getByRole('button', { name: en('studio.form.takeEntry', { name: 'rounds' }) }).click()
   await expect(step(page, 'count-the-rounds')).toContainText('keeps nothing with the name "rounds"')
+})
+
+test('a button is pressed at once, right after a word was written above it: nothing moves it away while the mouse is down', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', thing: 'workflows/refund' }))
+  const thing = page.locator('[data-thing="workflows/refund"]')
+  await expect(thing).toBeVisible({ timeout: 60_000 })
+  await thing.getByRole('button', { name: en('studio.form.label.kept'), exact: true }).click()
+  const kept = field(thing, 'kept')
+  await kept.locator('[data-new-name]').fill('rounds')
+  await page.keyboard.press('Enter')
+  const keep = field(kept, 'kept.rounds.keep')
+  const problem = keep.locator('[data-field-problem]')
+  /** Presses the button for longer than a check of the package takes. */
+  const press = async (name: string) => {
+    const button = kept.getByRole('button', { name, exact: true })
+    await button.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = (await button.boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.mouse.down()
+    await holds(async () => (await button.boundingBox())?.y, y, 800, `the place of "${name}"`)
+    await page.mouse.up()
+  }
+  // the field was empty, and the check before says "is missing"
+  await keep.getByRole('textbox').fill('thirty days')
+  await press(en('studio.form.label.kept_schema'))
+  await expect(kept.getByRole('combobox', { name: en('studio.form.label.kept_schema'), exact: true })).toBeVisible()
+  // what is wrong comes when the mouse is let go, and goes the same way
+  await expect(problem).toBeVisible()
+  await keep.getByRole('textbox').fill('30d')
+  await press(en('studio.form.label.kept_begin'))
+  await expect(kept.getByRole('textbox', { name: en('studio.form.label.kept_begin'), exact: true })).toBeVisible()
+  await expect(problem).toHaveCount(0)
+  await isSaved(page)
 })
 
 test('without the switch the kind is not offered, and a workflow that has such a step is shown and edited as before', async ({ page, org }) => {

@@ -254,6 +254,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null, elsewhere: 2 }
     case 'specs.drift.person_left':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', differences: 3, pages: 2 }
+    case 'specs.repositories.unread':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', repositories: 2, why: 'suspended', elsewhere: 1, mayRepair: true }
     case 'specs.release_fixes.missing':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
@@ -299,6 +301,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
     case 'studio.trial.ends':
       return { trialId: crypto.randomUUID(), endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }
+    case 'studio.all_runtimes.weekly':
+      return { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 }
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }

@@ -8,12 +8,13 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, type Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
-import { sizeOf } from '../../ui/FormField.tsx'
+import { sizeOf } from '../../ui/size.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Entry } from '../entries.ts'
 import { tablesOf } from '../tables.ts'
+import { heldInWords, heldOf } from '../held.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
 import { problemWords } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -100,10 +101,12 @@ function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
 }
 
 function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   if (!isFirst && !isLast && blocks.length === 0) return null
   const tools = partsOf(message, 'tool')
   const sources = partsOf(message, 'source')
+  const held = heldOf(message)
   const isWritten = isLast && message.state === 'works'
   return (
     <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} data-tour-at={isLast ? 'answer' : undefined} className="flex min-w-0 gap-3">
@@ -118,11 +121,12 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {!message.isReadable && <p className="text-secondary">{t('chat.notReadable')}</p>}
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
-            <AnswerText key={index} text={block.text} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+            <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
           ) : (
             <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ),
         )}
+        {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}
         {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}
         {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}

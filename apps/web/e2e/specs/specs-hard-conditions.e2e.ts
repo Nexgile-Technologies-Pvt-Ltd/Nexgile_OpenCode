@@ -14,6 +14,7 @@ import { en } from '../support/session-checks.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -157,18 +158,18 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
   const shop = await buildBigProject(browser, specsTeam)
   await setNewScreens(shop.team, true)
   const { context, base } = await ownTab(shop)
-  const makeOnce = async ([path, button]: readonly [path: string, button: string]) => {
+  const makeOnce = async ([path, marker]: readonly [path: string, marker: string]) => {
     const page = await context.newPage()
     let isSlow = false
     await slowly(page, () => isSlow)
     await openStill(page, base + path)
-    await page.locator('[data-specs-page]').getByRole('button', { name: en(button), exact: true }).filter({ visible: true }).first().click()
+    await (await tool(page, marker)).first().click()
     for (const field of await dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true }).all()) if ((await field.inputValue()) === '') await field.fill('Made only once')
     const sent: string[] = []
     page.on('request', (request) => { if (request.method() === 'POST') sent.push(request.url()) })
     isSlow = true
     const submit = dialog(page).locator('button[type="submit"]')
-    const answered = page.waitForResponse((response) => response.request().method() === 'POST' && API.test(response.url()))
+    const answered = page.waitForResponse((response) => sent.includes(response.url()) && API.test(response.url()))
     await submit.dblclick()
     await submit.press('Enter')
     const answer = await answered
@@ -179,13 +180,13 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
     await page.close()
   }
   const ways = [
-    ['/items', 'specs.workItems.new.title'],
-    ['/tests', 'specs.tests.new.open'],
-    ['/skills', 'specs.skills.page.newSkill'],
-    ['/releases', 'specs.releases.new'],
-    ['/product', 'specs.productDocs.page.newDocument'],
-    ['/features', 'specs.features.page.newFeature'],
-    ['/requirements', 'specs.contents.setUp.open'],
+    ['/items', '[data-new-item-open]'],
+    ['/tests', '[data-new-case-open]'],
+    ['/skills', '[data-new-skill]'],
+    ['/releases', '[data-release-new]'],
+    ['/product', '[data-new-project-doc]'],
+    ['/features', '[data-new-feature]'],
+    ['/requirements', '[data-set-up-folders]'],
   ] as const
   // A person may have five live connections to a project
   await Promise.all(ways.slice(0, 4).map(makeOnce))

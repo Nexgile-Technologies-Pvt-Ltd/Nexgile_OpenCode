@@ -1,7 +1,7 @@
 /** What a field for files takes, and why a file is not taken, in words. They come late (`src/i18n/late.ts`): only the pages with such a field have them. */
 import { type KindWord, wordsOfTypes } from '@nexgile/agent-spec/file-kinds'
 import type { Language, TextKey, Texts } from '../i18n/index.ts'
-import { sizeOf } from '../ui/FormField.tsx'
+import { sizeOf } from '../ui/size.ts'
 import { visible } from '../ui/outside.ts'
 import type { FileLimits, FileProblem, SentFile } from './sending.ts'
 

@@ -5,22 +5,23 @@
  * is written and tried in a program of its own, which only gets cases with made-up data.
  */
 import { type CaseTestDeskOptions, strictFinder } from '@nexgile/agent-runtime/case-tests'
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { ContentPolicy, MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { CasesOfGroup, type CasesToTry, NoGroups, WrongGroupsDesk } from '@nexgile/agent-runtime/improve'
 import { addAreaEvent, type StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getWrongCases, getWrongGroup, listCasesOfGroup, type Store } from '@nexgile/agent-runtime/store'
-import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
+import { OrderFailed, type OrderInput, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { compareChange, IMPROVE_LIMITS as L, ImproveReportSchema, type ImproveOrder, type ImproveState } from '@nexgile/agent-spec/improve'
+import { compareChange, type GroupsReport, IMPROVE_LIMITS as L, type ImproveReport, ImproveReportSchema, type ImproveOrder, type ImproveState } from '@nexgile/agent-spec/improve'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { ImproveLine, ImproveWork } from './improve-command.ts'
-import type { Log } from './log.ts'
+import { errorWords, type Log } from './log.ts'
 import type { Settings } from './settings.ts'
-import { endedWithout, type OrderPrograms } from './studio-program.ts'
+import { endedWithout, type OrderPrograms, type Signals } from './studio-program.ts'
 
 export interface StudioImprovingOptions {
   settings: Pick<Settings, 'areas' | 'encryptionKeys'>
@@ -43,6 +44,8 @@ export interface StudioImprovingOptions {
 export const improvesInOf = ({ settings, areaSettings }: Pick<StudioImprovingOptions, 'settings' | 'areaSettings'>, area: string): string | null =>
   (settings.areas.some(({ id }) => id === area) && hasFeature(settings, area, 'quality') && areaSettings.of(area, 'improvesIn')) || null
 
+/** Whoever stops an area does not wait longer than this for a change that is being tried. */
+const LOOK_FOR_STOPS_MS = 2_000
 /** Makes the cases of a group ready so many at once: each of them is read from the database, step by step. */
 const AT_ONCE = 4
 
@@ -54,9 +57,10 @@ export class StudioImproving {
     this.desk = new WrongGroupsDesk({ ...options, policyOf: (area) => options.policyOf(area, {}), keys: settings.encryptionKeys, modelOf: (area, role) => areaSettings.of(area, 'models')[role]?.model ?? null })
   }
 
-  readonly groups: OrderRunner<'groups'> = async ({ order: { id, area, from, groups }, tell, stopped, closing, leaving }) => {
-    await this.mayRead(area, from)
-    const over = AbortSignal.any([stopped, closing, leaving])
+  readonly groups: OrderRunner<'groups'> = (input) => this.whileItMay(input, (signals) => this.look(input, AbortSignal.any(Object.values(signals))))
+  readonly improve: OrderRunner<'improve'> = (input) => this.whileItMay(input, (signals) => this.tryChange(input, signals))
+
+  private async look({ order: { id, area, from, groups }, tell }: OrderInput<'groups'>, over: AbortSignal): Promise<GroupsReport> {
     const teller = new LastTeller(tell)
     try {
       const report = await this.desk.look(from, groups, { signal: over, onProgress: ({ looked, of, spentUsd }) => teller.add({ groups: { looked, of }, spentUsd }) })
@@ -72,10 +76,9 @@ export class StudioImproving {
     }
   }
 
-  readonly improve: OrderRunner<'improve'> = async ({ order, archive, tell, ...signals }) => {
+  private async tryChange({ order, archive, tell }: OrderInput<'improve'>, signals: Signals): Promise<ImproveReport> {
     const { programs, log, store, clock } = this.options
     const { area, from, improve } = order
-    await this.mayRead(area, from)
     if (!programs) throw new OrderFailed('could_not_run', 'This Runtime was not started with a settings file, so it cannot start the program that tries a change.')
     const unpacked = unpackPackage(archive)
     const read = unpacked.ok ? readPackage(unpacked.files) : unpacked
@@ -106,11 +109,44 @@ export class StudioImproving {
     })
   }
 
+  /** A stop of one of the two areas holds for this too, also when it comes in the middle. What was told until then, Studio keeps. */
+  private async whileItMay<T>({ order: { area, from }, stopped, closing, leaving }: Signals & { order: { area: string; from: string } }, work: (signals: Signals) => Promise<T>): Promise<T> {
+    await this.mayRead(area, from)
+    const [held, done] = [new AbortController(), new AbortController()]
+    const { clock, log } = this.options
+    const watch = async () => {
+      while (!held.signal.aborted) {
+        await pause(clock, LOOK_FOR_STOPS_MS, done.signal)
+        // while the database is away, nobody can set a stop either
+        const stop = await this.stopOf([from, area]).catch((error: unknown) => {
+          log.warn('improving_stops_unread', errorWords(error))
+          return null
+        })
+        if (stop) held.abort(stop)
+      }
+    }
+    const watching = watch().catch(() => {})
+    try {
+      return await work({ stopped: AbortSignal.any([stopped, held.signal]), closing, leaving })
+    } catch (error) {
+      throw held.signal.aborted && error instanceof OrderLeft ? held.signal.reason : error
+    } finally {
+      done.abort()
+      await watching
+    }
+  }
+
+  private async stopOf(areas: readonly string[]): Promise<OrderFailed | null> {
+    for (const areaId of areas) if (await this.options.stops.covering({ areaId })) return new OrderFailed('could_not_run', `The area "${areaId}" is stopped. Nothing goes on there until somebody takes the stop away.`)
+    return null
+  }
+
   /** The settings of the area with the real work decide, whatever Studio asks for. */
   private async mayRead(area: string, from: string): Promise<void> {
     if (!this.options.settings.areas.some(({ id }) => id === from)) throw new OrderFailed('area_unknown', `This Runtime has no area "${from}".`)
     if (improvesInOf(this.options, from) !== area) throw new OrderFailed('not_allowed', `The area "${from}" does not let its work be used to improve agents in "${area}". An administrator allows it with the setting "improvesIn" of "${from}".`)
-    if (await this.options.stops.covering({ areaId: from })) throw new OrderFailed('could_not_run', `The area "${from}" is stopped. Nothing of it is read until somebody lets it go on.`)
+    const stop = await this.stopOf([from, area])
+    if (stop) throw stop
   }
 
   /** The cases of the group, the newest first, and some of each group that an earlier change has repaired. All of it with made-up data. */

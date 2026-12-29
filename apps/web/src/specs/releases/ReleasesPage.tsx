@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DeletedRelease, Release, ReleasePage as ReleaseList, ReleasePolicy, ReleasesAction, SpecProjectDetail } from '@nexgile/platform-client'
-import { CalendarDays, GitBranch, Package, Snowflake } from 'lucide-react'
+import { CalendarDays, GitBranch, Package, Plus, ShieldCheck, Snowflake } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -19,10 +19,12 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { rightsOf } from '../automations/model'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -134,6 +136,7 @@ export function DeletedReleases({ deleted }: { deleted: readonly DeletedRelease[
 
 function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ReleasesClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const [list, setList] = useState<List>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -193,21 +196,31 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
     if (said && dialog === null && isFocusLost()) title.current?.focus()
   }, [list, dialog, said])
 
+  const own: OwnInBar = {
+    fact: t('specs.releases.fact'),
+    action: write && { id: 'new', label: t('specs.releases.new'), icon: Plus, data: { 'data-release-new': '' }, onSelect: () => setDialog({ kind: 'new' }) },
+    entries: [write && { id: 'policy', label: t('specs.releases.policy.title'), icon: ShieldCheck, data: { 'data-release-policy-open': '' }, onSelect: () => setDialog({ kind: 'policy' }) }],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="releases">
-      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-releases="">
-        <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="text-xl font-semibold tracking-tight outline-none">{t('specs.releases.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.releases.intro')}</p>
-          </div>
-          {write && (
-            <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
-              <PrimaryButton onClick={() => setDialog({ kind: 'new' })} data-release-new="">{t('specs.releases.new')}</PrimaryButton>
-              <SecondaryButton onClick={() => setDialog({ kind: 'policy' })} data-release-policy-open="">{t('specs.releases.policy.title')}</SecondaryButton>
+    <ProjectFrame orgSlug={org.slug} project={project} current="releases" own={own}>
+      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-4' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-releases="">
+        {newScreens ? (
+          <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
+        ) : (
+          <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="text-xl font-semibold tracking-tight outline-none">{t('specs.releases.title')}</h2>
+              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.releases.intro')}</p>
             </div>
-          )}
-        </div>
+            {write && (
+              <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
+                <PrimaryButton onClick={() => setDialog({ kind: 'new' })} data-release-new="">{t('specs.releases.new')}</PrimaryButton>
+                <SecondaryButton onClick={() => setDialog({ kind: 'policy' })} data-release-policy-open="">{t('specs.releases.policy.title')}</SecondaryButton>
+              </div>
+            )}
+          </div>
+        )}
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.releases.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void read(false)} />}

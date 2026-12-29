@@ -1,5 +1,5 @@
 /** What was answered to a question, and the way to an account that is missing. */
-import { fieldsOf, readAnswer } from '@nexgile/agent-spec/answers'
+import { fieldsOf, type FormField, readAnswer } from '@nexgile/agent-spec/answers'
 import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
@@ -23,9 +23,8 @@ export function Connect({ area, connection }: { area: string; connection: string
   )
 }
 
-export function Answered({ view, times }: { view: Question; times: Times }) {
+export function Answered({ view, fields = fieldsOf(view.form, view.details), times }: { view: Question; fields?: readonly FormField[]; times: Times }) {
   const { t } = useTexts()
-  const fields = fieldsOf(view.form, view.details)
   if (view.system !== null && view.answer === null) return <Notice>{t('inbox.question.declined', { system: visible(view.system) })}</Notice>
   // without its files: where the number of one stands, `Values` has the file
   const answer = readAnswer(fields, view.answer, [], (at) => times.moment(at))

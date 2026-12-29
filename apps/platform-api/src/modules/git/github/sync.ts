@@ -76,11 +76,11 @@ export function repoInputOf(r: unknown): GitHubRepoInput | null {
  * Enqueues the hooks of a removal (`git.repositories.removed`) in the transaction that marked the rows removed:
  * the job reads the ids marked at `removedAt`, so a payload stays small for any number of repositories.
  */
-export async function enqueueRepositoriesRemoved(git: GitServices, tx: OrgTx, installationId: string, removedAt: Date, reason: RepositoriesRemoved['reason']): Promise<void> {
+export async function enqueueRepositoriesRemoved(git: GitServices, tx: OrgTx, installationId: string, removedAt: Date, reason: RepositoriesRemoved['reason'], byUserId: string | null = null): Promise<void> {
   await git.queue.enqueue(
     {
       kind: REPOSITORIES_REMOVED_JOB,
-      payload: { installation_id: installationId, removed_at: removedAt.toISOString(), reason },
+      payload: { installation_id: installationId, removed_at: removedAt.toISOString(), reason, by_user_id: byUserId },
       dedupeKey: `${REPOSITORIES_REMOVED_JOB}:${installationId}:${removedAt.getTime()}`,
     },
     tx,

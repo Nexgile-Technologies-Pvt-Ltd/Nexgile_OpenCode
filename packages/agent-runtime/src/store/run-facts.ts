@@ -38,10 +38,10 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
 }
 
 /** How long a run has worked until now. Null: nobody knows, because its record was deleted before it was counted. */
-const worked = (tx: AreaTx): SqlFragment => partOf(tx)`(case when f.working_since is null then f.worked_ms else f.worked_ms + ms_since(f.working_since, now()) end)`
+export const workedOf = (tx: AreaTx): SqlFragment => partOf(tx)`(case when f.working_since is null then f.worked_ms else f.worked_ms + ms_since(f.working_since, now()) end)`
 
 /** Of the facts `f`: those of the area that a person may see at all. */
-function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFragment {
+export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFragment {
   const part = partOf(tx)
   return part`f.area_id = ${tx.area}
     ${from === undefined ? part`` : part`and f.at >= ${from}`}
@@ -61,7 +61,7 @@ function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStar
 }
 
 /** What else is asked of the facts `f`. Nothing: every run that may be seen. */
-function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
+export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
   const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, text, onlyCases } = finder
@@ -74,7 +74,7 @@ function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
     ${startedBy === undefined ? nothing : part`and f.started_by_kind = ${startedBy}`}
     ${error === undefined ? nothing : part`and f.error = ${error}`}
     ${uses.length === 0 ? nothing : part`and f.uses @> array(select jsonb_array_elements_text(${JSON.stringify(uses)}::text::jsonb))`}
-    ${longerThanMs === undefined ? nothing : part`and ${worked(tx)} > ${longerThanMs}::bigint`}
+    ${longerThanMs === undefined ? nothing : part`and ${workedOf(tx)} > ${longerThanMs}::bigint`}
     ${dearerThanUsd === undefined ? nothing : part`and f.cost_usd > ${dearerThanUsd}::numeric`}
     ${who === undefined ? nothing : part`and f.run_id in (${ownRuns(tx, who, true)})`}
     ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} and record_deleted_by is null)`}
@@ -109,7 +109,7 @@ export interface RunNumbers {
 }
 
 /** From each of these times on, in milliseconds, a time is given in steps of the size beside it: never more than a hundredth of it. */
-const STEPS_OF_TIMES = Array.from({ length: 24 }, (_, n) => {
+export const STEPS_OF_TIMES = Array.from({ length: 24 }, (_, n) => {
   const step = [2, 5, 10][n % 3]! * 10 ** Math.floor(n / 3)
   return { from: step * 100, step }
 })
@@ -129,7 +129,7 @@ function timeOfPart(sorted: ReadonlyArray<[ms: number, times: number]>, timed: n
   return null
 }
 
-function numbersFrom({ timesOf, ...sums }: Omit<RunNumbers, 'timed' | 'half' | 'p95' | 'p99'> & { timesOf: Times }): RunNumbers {
+export const numbersFrom = ({ timesOf, ...sums }: Omit<RunNumbers, 'timed' | 'half' | 'p95' | 'p99'> & { timesOf: Times }): RunNumbers => {
   const sorted = [...timesOf].sort(([a], [b]) => a - b)
   const timed = sorted.reduce((sum, [, times]) => sum + times, 0)
   return { ...sums, timed, half: timeOfPart(sorted, timed, 0.5), p95: timeOfPart(sorted, timed, 0.95), p99: timeOfPart(sorted, timed, 0.99) }
@@ -229,7 +229,7 @@ export interface KnownOfRun {
 export async function factsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, KnownOfRun>> {
   if (runIds.length === 0) return new Map()
   const rows = await sqlOf(tx)<{ id: string; version: string; worked: string | null; is_working: boolean; uses: string; tags: string }>`
-    select f.run_id as id, (select version from releases where area_id = f.area_id and id = f.release_id) as version, ${worked(tx)}::text as worked, f.working_since is not null as is_working,
+    select f.run_id as id, (select version from releases where area_id = f.area_id and id = f.release_id) as version, ${workedOf(tx)}::text as worked, f.working_since is not null as is_working,
       (select coalesce(json_agg(json_build_object('kind', u.kind, 'name', u.name, 'times', u.times, 'errors', u.errors, 'refused', u.refused, 'tookMs', u.took_ms, 'costUsd', trim_scale(u.cost_usd)::text) order by u.took_ms desc, u.kind collate "C", u.name collate "C"), '[]')
         from run_uses u where u.area_id = f.area_id and u.run_id = f.run_id)::text as uses,
       (select coalesce(json_agg(t.tag order by t.tag collate "C"), '[]') from run_tags t where t.area_id = f.area_id and t.run_id = f.run_id)::text as tags

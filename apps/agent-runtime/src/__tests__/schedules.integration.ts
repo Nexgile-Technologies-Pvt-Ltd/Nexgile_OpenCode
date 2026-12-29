@@ -186,6 +186,9 @@ describe('an operator', () => {
       const answers = [await ask('GET', `/${path}`, undefined, who), await ask('GET', `/${path}/starts`, undefined, who), await ask('POST', `/${path}/pause`, undefined, who), await ask('POST', `/${path}/go-on`, {}, who), await ask('POST', `/${path}/start`, undefined, who)]
       expect(answers.map(({ status }) => status)).toEqual([404, 404, 404, 404, 404])
     }
+    // nor the list, and somebody with a role of a package only may not see it
+    for (const [who, no] of [[sales, 404], [await addPerson(program, 'Cleo', { finance: ['clerk'] }), 403]] as const)
+      for (const answer of [ask('GET', '', undefined, who), ask('GET', `/${NIGHTLY}`, undefined, who), ask('GET', '/choices', undefined, who), ask('POST', '/look', { name: NAME, value: null }, who)]) expect((await answer).status).toBe(no)
     for (const body of [undefined, [], { catchUp: 'yes' }, { catchUp: true, more: 1 }]) expect((await ask('POST', `/${NIGHTLY}/go-on`, body, otto)).status).toBeOneOf([400, 415])
   })
 })
@@ -212,11 +215,20 @@ test('without the part the times of the package hold, and nothing of it is there
   for (const path of ['/look', `/${NIGHTLY}/pause`, `/${NIGHTLY}/go-on`, `/${NIGHTLY}/start`]) expect((await ask('POST', path, {})).status).toBe(404)
   // what somebody has said is kept, and shown as something that does not hold now
   expect((await ask('GET', '/api/v1/areas/finance/settings')).body.settings.filter(({ name }: { name: string }) => name.startsWith('schedules')).map(({ problem }: { problem: object | null }) => problem === null)).not.toContain(true)
+  // the clock works as before
+  const runs = async () => (await t.owner`select count(*)::int as n from runs where area_id = 'finance' and started_by = ${NIGHTLY}`)[0].n
+  const before = await runs()
+  await t.owner`update triggers set paused_at = null, next_at = date_trunc('minute', now()) where area_id = 'finance' and id = ${NIGHTLY}`
+  await until('the run of the schedule', async () => (await runs()) === before + 1)
+  await until('its next time', async () => (await t.owner`select next_at > now() as moved from triggers where area_id = 'finance' and id = ${NIGHTLY}`)[0].moved)
+  await t.owner`update triggers set paused_at = now() where area_id = 'finance' and id = ${NIGHTLY}`
   // whoever turned the part off did not turn on what an operator had paused
   expect((await ask('GET', '/api/v1/areas/finance/starts')).body.starts.find(({ id }: { id: string }) => id === NIGHTLY).schedule).toMatchObject({ pausedAt: expect.any(String) })
   await program.stop()
   program = await t.start()
   await until('the times of the area hold again', async () => (await byArea()) !== null)
+  // nobody would see the history without the part, so there is none
+  expect((await ask('GET', `/${NIGHTLY}/starts`)).body.starts).toEqual([])
   expect(await one()).toMatchObject({ schedule: { state: 'paused', at: ['0 5 * * *'], paused: { by: { name: 'Otto' } } } })
   const { schedule } = (await ask('POST', `/${NIGHTLY}/go-on`, {}, otto)).body
   expect(new Date(schedule.nextAt).getUTCHours()).toBeOneOf([3, 4])

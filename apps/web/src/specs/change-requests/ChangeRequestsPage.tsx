@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChangeRequestList, ChangeRequestQuarter, ChangeRequestSummary, ChangeRequestUrgentFix, SpecProjectDetail } from '@nexgile/platform-client'
-import { Download, GitPullRequestArrow } from 'lucide-react'
+import { Download, GitPullRequestArrow, Plus, Settings } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -18,11 +18,13 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { fileNameOf } from '../demands/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../paths'
@@ -150,6 +152,7 @@ const searchNow = () => (typeof window === 'undefined' ? '' : window.location.se
 
 function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const [filter, setFilter] = useState<StateFilter>(() => stateFilterOf(searchNow()))
   const [list, setList] = useState<List>({ status: 'loading' })
@@ -209,33 +212,48 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
 
   const value = list.status === 'ready' ? list.value : null
   const total = value ? countOf(value.counts, 'all') : 0
+  const mayExport = value !== null && (total > 0 || value.urgentFixes.length > 0)
+  const own: OwnInBar = {
+    fact: t('specs.changes.fact'),
+    action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
+    entries: [
+      mayExport && { id: 'export', label: t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv'), icon: Download, busy: csv.busy, data: { 'data-change-export': '' }, onSelect: download },
+      value !== null && value.mayChangeSettings && { id: 'settings', label: t('specs.changes.settings.open'), icon: Settings, data: { 'data-change-settings-open': '' }, onSelect: () => setSetting(true) },
+    ],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="changes">
-      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-change-requests="">
-        <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.changes.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.changes.intro')}</p>
-            {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
-          </div>
-          {value && (
-            <div className="flex min-w-0 flex-wrap gap-2">
-              {value.mayCreate && <ShellLink href={newChangePath(org.slug, project.key)} className={PRIMARY_BUTTON_CLASS} data-change-new-open="">{t('specs.changes.new')}</ShellLink>}
-              {(total > 0 || value.urgentFixes.length > 0) && <SecondaryButton className="gap-1.5" onClick={download} disabled={csv.busy} aria-busy={csv.busy} data-change-export=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv')}</SecondaryButton>}
-              {value.mayChangeSettings && <SecondaryButton onClick={() => setSetting(true)} data-change-settings-open="">{t('specs.changes.settings.open')}</SecondaryButton>}
+    <ProjectFrame orgSlug={org.slug} project={project} current="changes" own={own}>
+      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-change-requests="">
+        {newScreens ? (
+          <h2 id={`${id}-title`} className="sr-only">{t('specs.changes.title')}</h2>
+        ) : (
+          <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.changes.title')}</h2>
+              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.changes.intro')}</p>
+              {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
             </div>
-          )}
-        </div>
+            {value && (
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {value.mayCreate && <ShellLink href={newChangePath(org.slug, project.key)} className={PRIMARY_BUTTON_CLASS} data-change-new-open="">{t('specs.changes.new')}</ShellLink>}
+                {mayExport && <SecondaryButton className="gap-1.5" onClick={download} disabled={csv.busy} aria-busy={csv.busy} data-change-export=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv')}</SecondaryButton>}
+                {value.mayChangeSettings && <SecondaryButton onClick={() => setSetting(true)} data-change-settings-open="">{t('specs.changes.settings.open')}</SecondaryButton>}
+              </div>
+            )}
+          </div>
+        )}
+        {newScreens && value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
-        <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments="filter" className="flex min-w-0 flex-wrap gap-1">
+        <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
           {STATE_FILTERS.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={filter === s}
               onClick={() => setFilter(s)}
-              className={`min-h-9 px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              className={`${newScreens ? 'min-h-8 py-1' : 'min-h-9 py-1.5'} px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
               data-change-filter={s}
             >
               {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}

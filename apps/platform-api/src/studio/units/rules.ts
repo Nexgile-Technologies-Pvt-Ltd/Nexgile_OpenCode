@@ -60,7 +60,7 @@ export async function viewRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place:
       return { layer, number: set?.number ?? 0, rules: set?.rules ?? NOTHING, by: set ? person(set.by, set.byName) : null, at: set?.at.toISOString() ?? null }
     }),
     writes,
-    costUsd: await costOf(tx, unit?.id ?? null, `${new Date(env.now()).toISOString().slice(0, 8)}01`),
+    ...(await costOf(tx, unit?.id ?? null, `${new Date(env.now()).toISOString().slice(0, 8)}01`)),
     modelsKnown: await modelsTold(tx),
     approvers: { now: await approversIn(tx, unit?.id ?? null, holds.approverOf?.id ?? null), ofUnit: await approversIn(tx, unit?.id ?? null, unit?.id ?? null) },
     runtimes: await runtimesThatTake(tx, unit?.id ?? null),

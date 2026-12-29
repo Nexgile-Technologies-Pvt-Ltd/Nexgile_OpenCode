@@ -1,6 +1,6 @@
 /** A size as people read it. */
 import { expect, test } from 'bun:test'
-import { sizeOf } from '../FormField.tsx'
+import { sizeOf } from '../size.ts'
 
 test('a size has the unit that fits, and the comma of the language', () => {
   const sizes = [0, 999, 1000, 51_200, 1_000_000, 8_000_042, 52_428_800, 1_234_000_000]

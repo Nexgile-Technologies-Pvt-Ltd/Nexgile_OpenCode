@@ -221,12 +221,16 @@ kept) and every step is safe to run again.
 | Event | What the job does |
 |---|---|
 | `installation.deleted` | the installation and its repositories marked removed (once), tokens dropped, the removal hooks, audit `git.installation.removed_on_github` |
-| `installation.suspend` / `unsuspend` | `suspended_at` set or cleared, tokens dropped; tokens are refused (409 `installation_suspended`) while suspended |
+| `installation.suspend` / `unsuspend` | `suspended_at` set or cleared, tokens dropped; tokens are refused (409 `installation_suspended`) while suspended; the notice of Specs below |
 | `installation.created`, `new_permissions_accepted` | the account, selection and granted permissions refreshed (attaching happens only through the install flow) |
 | `installation_repositories.added` / `removed` | the repositories added or marked removed, the selection updated, a sync queued to fill in details |
 | `repository` | `created` adds it when the installation has every repository; `deleted` marks it removed; `renamed`, `transferred`, `archived`, `privatized`, `edited` ... refresh its row |
 | `push` | the repository's `pushed_at` |
 | anything else | only published on the bus |
+
+When an access ends (`suspend`, `installation.deleted`, `installation_repositories.removed`, `repository.deleted`, a sync that misses a
+repository, or a connection removed in Nexgile), Specs queues `specs.repositories.tell_unread` for ten minutes later. It tells the Owners and
+Admins of the projects that use a repository that still cannot be read ([`specs.repositories.unread`](notifications.md)).
 
 A delivery for an installation no organisation has attached (or a repository it does not know)
 ends `ignored`. The parsed body stays in the delivery row while the job may need it and is cleared

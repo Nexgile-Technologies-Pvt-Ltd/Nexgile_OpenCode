@@ -105,7 +105,7 @@ test('an agent at work: it answers, what it did, what uses it; then no answer, a
   await expect(part(page, 'places')).toContainText(en('studio.registry.why.timeout'))
   await openRegistry(page, org, { state: 'no_answer' })
   await expect(rows(page)).toHaveCount(1)
-  await expect(rows(page).first()).toContainText(/No answer since \d/)
+  await expect(rows(page).first()).toContainText(/No answer since (\w+ )?\d/) // with its day, when that was yesterday
 
   // The Runtime says nothing for longer than five minutes: everything stands there with its age
   await page.route(/\/studio\/registry(\?|$)/, async (route) => {
@@ -115,7 +115,7 @@ test('an agent at work: it answers, what it did, what uses it; then no answer, a
     await route.fulfill({ response: answer, json: said })
   })
   await openRegistry(page, org)
-  await expect(rows(page).first()).toContainText(/Nothing heard since \d/)
+  await expect(rows(page).first()).toContainText(/Nothing heard since (\w+ )?\d/)
   await page.unroute(/\/studio\/registry(\?|$)/)
 
   // An Owner wants that somebody answers for each agent

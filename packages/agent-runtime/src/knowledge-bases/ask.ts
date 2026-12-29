@@ -36,6 +36,8 @@ export interface BaseQuestion {
   forRelease?: string
   /** One that was written for this question before, in place of a new one. */
   drafted?: Draft | null
+  /** So long an index of the company may take. */
+  withinMs?: number
   signal?: AbortSignal
 }
 
@@ -53,14 +55,14 @@ export interface BaseAnswer {
   draftMs: number
 }
 
-export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, withinMs, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
   const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
   const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
   const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
   // words are compared with the question itself. And what somebody decides must not hang on a text that a model has made up
   const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : before ?? ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })) ?? { why: 'no_model' as const })
   const answer = await search.ask({
-    areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }),
+    areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(forRelease !== undefined && { forRelease }), ...(withinMs !== undefined && { withinMs }), ...(signal && { signal }),
     limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
     // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
     ...(settings && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),

@@ -139,6 +139,9 @@ export async function barsFor(tx: AreaTx, { from, to, forPerson }: Pick<RunFinde
  * of a case can be the name or the address of somebody, and a view stays when the case is deleted.
  */
 const { search: _, ...KEPT } = FINDER
-export const KeptFilter = z.record(z.string().max(50), z.string().max(1000)).superRefine((raw, ctx) => {
-  for (const { path, message } of z.strictObject(KEPT).safeParse(raw).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [...path], message })
+const wordsOf = (fields: typeof FINDER | typeof KEPT) => z.record(z.string().max(50), z.string().max(1000)).superRefine((raw, ctx) => {
+  for (const { path, message } of z.strictObject(fields).safeParse(raw).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [...path], message })
 })
+export const KeptFilter = wordsOf(KEPT)
+/** The whole filter of a page, with what somebody looks for. */
+export const SentFilter = wordsOf(FINDER)

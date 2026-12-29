@@ -402,24 +402,31 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await button.click()
       const dialog = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
       await expect(dialog.locator('[data-run-in-cloud-form]')).toBeVisible({ timeout: 30_000 })
+      const trust = page.locator('[data-trust]').getByRole('button', { name: en('cloud.trust.trust') })
       if (await dialog.locator('[data-run-no-workspace]').isVisible()) {
         await book.capture(page, 'run-in-cloud-no-workspace', 'Have the agent build this item. I have no workspace yet.', en('specs.cloudRun.dialog.createWorkspace'))
         await dialog.locator('[data-run-create-workspace]').click()
         const create = page.getByRole('button', { name: en('cloud.newWorkspace.create') })
         await expect(create).toBeEnabled({ timeout: 30_000 })
         await book.capture(page, 'new-workspace', 'Make the workspace the agent needs, then get back to my item.', en('cloud.newWorkspace.create'))
-        const trust = page.locator('[data-trust]').getByRole('button', { name: en('cloud.trust.trust') })
         await loadUntilShown(page, () => create.click(), trust, { guard: consoleGuard, timeout: 180_000 })
         await book.capture(page, 'trust-repository', 'Let the agent work in my repository, then get back to my item.', en('cloud.trust.trust'))
         await loadUntilShown(page, () => trust.click(), dialog.locator('[data-run-in-cloud-form]'), { guard: consoleGuard, timeout: 60_000 })
       }
-      await expect(dialog.locator('[data-run-field="workspace"]')).toBeVisible({ timeout: 60_000 })
+      await expect(dialog.locator('[data-run-start]')).toBeEnabled({ timeout: 60_000 })
       await dialog.locator('[data-run-field="budget"]').fill(String(scenario.budgetUsd))
       const start = dialog.locator('[data-run-start]')
       const words = (await start.innerText()).trim()
       if (first) await book.capture(page, 'run-in-cloud', 'Start the agent on this item with the budget I gave.', words)
       if (words === en('specs.cloudRun.dialog.startAnyway')) detour(`${item.key} could only be started with "${words}": it waits for ${(await itemOf(item.key)).waitsFor.map((w) => `${w.key} (${w.status})`).join(', ')}`)
-      await start.click()
+      if (await dialog.locator('[data-run-new-workspace]').isVisible()) {
+        // The new screens: the same button makes the workspace, and the run starts once its repository is trusted
+        await loadUntilShown(page, () => start.click(), trust, { guard: consoleGuard, timeout: 180_000 })
+        await book.capture(page, 'trust-repository', 'Let the agent work in my repository.', en('cloud.trust.trust'))
+        await loadUntilShown(page, () => trust.click(), cloudRun, { guard: consoleGuard, timeout: 60_000 })
+      } else {
+        await start.click()
+      }
       await expect(dialog).toBeHidden({ timeout: 60_000 })
     }
 

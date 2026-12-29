@@ -42,7 +42,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `mdl` | More makers of models, and what happens when one fails |
 | `saf` | Rules for texts that hold for everybody |
 | `qua` | Judges, marks and samples |
-| `obs` | What agents do and cost, and who hears of it |
+| `obs` | What agents do and cost, and who hears of it: [all Runtimes on one page](all-runtimes.md) |
 | `org` | Units, rights for each project, budgets |
 | `opn` | Interfaces for programs, pipelines and agents of other makers: [tokens with rights](studio-for-programs.md), and [a package from a build server](build-server.md) |
 | `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture |

@@ -45,6 +45,7 @@ import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
+import { createGithub } from './fake-apps/github.ts'
 import { createDynamics } from './fake-apps/dynamics.ts'
 import { createFreshdesk } from './fake-apps/freshdesk.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
@@ -65,6 +66,7 @@ export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
 export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
 export { confluenceToken, DEV_CONFLUENCE } from './fake-apps/confluence.ts'
+export { DEV_GITHUB, githubSignature, githubToken } from './fake-apps/github.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
@@ -79,7 +81,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

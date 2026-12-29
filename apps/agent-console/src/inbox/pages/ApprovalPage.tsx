@@ -22,6 +22,7 @@ import { Decide } from './Decide.tsx'
 import { FilesBehind } from './GivenFiles.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
+import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
@@ -131,6 +132,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
           <Values value={view.input} fields={view.inputFields} times={times} />
         </OutsideBox>
       </Section>
+      {view.sentences.map((one, index) => <SentenceList key={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

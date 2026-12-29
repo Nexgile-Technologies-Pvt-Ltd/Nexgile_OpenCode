@@ -30,6 +30,7 @@ import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
@@ -54,6 +55,7 @@ import type { OtherAgentPages } from './other-agents-page.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
+import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { Programs } from './programs-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
@@ -89,6 +91,8 @@ export interface Runtime {
   /** Connections that an administrator sets up on a page, with their secrets. */
   readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
+  /** Where each knowledge base is searched, for the page that says it (KBS-7). */
+  readonly indexDesk: IndexDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
@@ -194,6 +198,8 @@ export interface Runtime {
   /** What tells people that something is wrong (OBS-4), and where an administrator sets it up. */
   readonly alerts: AlertDesk
   readonly savedAlerts: SavedAlerts
+  /** Questions about runs in plain language (OBS-6). */
+  readonly runQuestions: RunQuestionDesk
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */

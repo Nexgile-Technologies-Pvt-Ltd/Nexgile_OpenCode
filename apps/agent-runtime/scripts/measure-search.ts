@@ -108,7 +108,7 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     if (!neverPgvector) console.log(`the index of PostgreSQL finds ${(await foundByIndex(t.store, { shelf, model, questions: Array.from({ length: 50 }, () => about(anyOf(things))) })).toFixed(1)} of 100 of the nearest parts`)
     let vector = about(things[0]!)
     const asked: VectorModel = { name: model, called: [model], isHere: true, labels: [], least: null, scale: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
-    const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, sorting: () => null, close: async () => {} }, forVendor: async (_area, what) => what, neverPgvector })
+    const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, by: () => null, sorting: () => null, close: async () => {} }, forVendor: async (_area, what) => what, neverPgvector })
     let isFast = true
     const how: HowToOrder = { meaning: 0.6, least: 0, once: true, sort: false }
     const only = (field: string, value: string) => ({ how, where: [{ field, is: 'equals' as const, orEmpty: false, values: [value] }] })
@@ -163,7 +163,7 @@ async function read({ folder, pages, processes }: { folder: string; pages: numbe
   if (left > 0) console.log(`The files in ${folder} have only ${Math.floor(pages - left / CHARACTERS_ON_A_PAGE)} pages.`)
   const t = await createTestStore({ statementTimeoutMs: 60_000 })
   const model = modelHere({ folder: process.env.KNOWLEDGE_EMBED_MODEL_DIR || devModelDir(), ...(processes && { processes }) })
-  const models = { of: () => ({ model, uses: {} }), again: () => null, sorting: () => null, close: () => model.close() }
+  const models = { of: () => ({ model, uses: {} }), again: () => null, by: () => null, sorting: () => null, close: () => model.close() }
   try {
     const { signal } = new AbortController()
     await model.question('ready', signal)

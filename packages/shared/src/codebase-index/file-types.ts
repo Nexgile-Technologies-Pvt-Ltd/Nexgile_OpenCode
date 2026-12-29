@@ -103,7 +103,11 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'PowerShell', group: 'source', extensions: ['ps1', 'psm1'], index: true, graph: 'powershell' },
   { language: 'PowerShell', group: 'source', extensions: ['psd1'], index: false, graph: 'powershell' },
   { language: 'Windows batch', group: 'source', extensions: ['bat', 'cmd'], index: true },
-  { language: 'Pascal and Delphi', group: 'source', extensions: ['pas', 'dpr', 'dpk', 'lpr', 'pp', 'dfm', 'fmx', 'lfm', 'xfm'], index: false, graph: 'pascal' },
+  { language: 'Pascal and Delphi', group: 'source', extensions: ['pas', 'dpr', 'dpk', 'lpr'], index: true, graph: 'pascal' },
+  // Puppet writes what a server is made of under the same ending
+  { language: 'Pascal and Delphi', group: 'source', extensions: ['pp'], index: false, graph: 'pascal' },
+  // The windows of Delphi and Lazarus: their parts, what each event calls, and the queries behind them
+  { language: 'Delphi form', group: 'page', extensions: ['dfm', 'fmx', 'lfm', 'xfm'], index: true, graph: 'pascal' },
   // Mainframes and IBM i (mainframe-code.ts). A member of a library has no ending: its content says what it is. So it does
   // of the endings that others use too: `.prc` can be JCL, `.inc` PL/I, `.mac` anybody's, `.dds` a picture, and `.s` the
   // assembler of any machine

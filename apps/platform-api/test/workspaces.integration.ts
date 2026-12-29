@@ -1087,7 +1087,7 @@ describe('hooks from other modules', () => {
     await app.call(ctx.members.A.owner, 'POST', wsPath(A(), stopped.body.workspace.id, '/stop'))
     for (const id of [using.id, other.body.workspace.id, stopped.body.workspace.id]) await settle(id)
     await w.t.admin`update repositories set removed_at = ${new Date(w.clock.now)} where id = ${repos.ids[0]}`
-    const event = { orgId: A(), installationId: Bun.randomUUIDv7(), repositoryIds: [repos.ids[0]!], reason: 'sync' as const }
+    const event = { orgId: A(), installationId: Bun.randomUUIDv7(), repositoryIds: [repos.ids[0]!], removedAt: new Date(w.clock.now), byUserId: null, reason: 'sync' as const }
     await runRepositoriesRemovedHooks(event, { db: w.t.db, log: captured.logger })
     expect([(await row(using.id)).desired_state, (await row(using.id)).desired_reason]).toEqual(['stopped', 'repository_removed'])
     expect((await row(other.body.workspace.id)).desired_state).toBe('running')

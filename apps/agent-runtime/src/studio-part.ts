@@ -2,6 +2,8 @@
  * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
  * so it has no say in whether the program is ready.
  */
+import type { StudioLinkAreaBudget } from '@nexgile/agent-spec/studio-link'
+import { type BudgetDesk, windowOfBudget } from '@nexgile/agent-runtime/budgets'
 import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
@@ -45,8 +47,22 @@ export async function createStudioRules({ settings, store, clock, log }: { setti
   return { studioRules, part: lookingPart('studio-rules', look, everyMs) }
 }
 
+const PER = ['month', 'week', 'day'] as const
+/** With at most six digits after the point. */
+const dollars = (usd: string): string => String(Number(Number(usd).toFixed(6)))
+
+/** The budget of money of a whole area for the longest time that it has one, as it is now. One of a package, a person or a unit is no such budget. */
+export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clock, area: string): Promise<StudioLinkAreaBudget | null> {
+  const seen = await budgets.list(area)
+  const ofAll = seen?.budgets.filter(({ budget, what, all }) => budget.for === 'area' && what === 'money' && all !== null) ?? []
+  const one = PER.flatMap((per) => ofAll.filter(({ budget }) => budget.per === per))[0]
+  if (!one) return null
+  const { from, to } = windowOfBudget(one.budget.per, clock.now(), seen!.timeZone)
+  return { per: one.budget.per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
+}
+
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, code, contentRules, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
@@ -55,6 +71,8 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
     },
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
+    budgetOf: (area) => budgetOfArea(budgets, clock, area),
+    keepsBack: settings.studio.keepsBack,
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },

@@ -4,6 +4,7 @@
  */
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { addStudioScore } from './studio.ts'
 
 export interface AgentOfPackage {
   package: string
@@ -144,25 +145,29 @@ export async function takeRunToJudge(tx: AreaTx, of: AgentOfPackage, { program, 
 /** Sets this much more of the money of the day aside for a call of a judge. False: there is not so much left. */
 export async function holdJudgingMoney(tx: AreaTx, run: Pick<RunToJudgeRow, 'package' | 'agent' | 'runId'>, { program, today, most, limit, at }: { program: string; today: string; most: Decimal; limit: Decimal; at: Date }): Promise<boolean> {
   const sql = sqlOf(tx)
-  // whoever holds this row counts alone
-  await sql`insert into quality_costs (area_id, day, package, agent) values (${tx.area}, ${today}::text::date, ${run.package}, ${run.agent}) on conflict (area_id, day, package, agent) do update set usd = quality_costs.usd`
-  const rows = await sql`
+  // the run first and the money of the day after it, as everywhere: whoever takes over the run of a program that is late does the same
+  const [, , rows] = await Promise.all([
+    sql`select 1 from quality_runs where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} for update`,
+    // whoever holds this row counts alone
+    sql`insert into quality_costs (area_id, day, package, agent) values (${tx.area}, ${today}::text::date, ${run.package}, ${run.agent}) on conflict (area_id, day, package, agent) do update set usd = quality_costs.usd`,
+    sql`
     update quality_runs q set held_usd = q.held_usd + ${most}::numeric
     where q.area_id = ${tx.area} and q.run_id = ${run.runId} and q.agent = ${run.agent} and q.taken_by = ${program} and q.state = 'waits'
       and (select c.usd from quality_costs c where c.area_id = ${tx.area} and c.day = ${today}::text::date and c.package = ${run.package} and c.agent = ${run.agent})
         + (select coalesce(sum(o.held_usd), 0) from quality_runs o where o.area_id = ${tx.area} and o.package = ${run.package} and o.agent = ${run.agent} and o.state = 'waits' and o.held_usd > 0)
         + ${most}::numeric <= ${limit}::numeric
-    returning 1`
+    returning 1`,
+  ])
   return rows.length > 0
 }
 
 /** What the calls of a judge have really cost, in the place of what was set aside for them. */
 export async function payForJudging(tx: AreaTx, run: Pick<RunToJudgeRow, 'package' | 'agent' | 'runId'>, { program, today, held, spent }: { program: string; today: string; held: Decimal; spent: Decimal }): Promise<void> {
   const sql = sqlOf(tx)
+  await sql`update quality_runs set held_usd = greatest(0, held_usd - ${held}::numeric) where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} and taken_by = ${program} and state = 'waits'`
   await sql`
     insert into quality_costs (area_id, day, package, agent, usd) values (${tx.area}, ${today}::text::date, ${run.package}, ${run.agent}, ${spent}::numeric)
     on conflict (area_id, day, package, agent) do update set usd = quality_costs.usd + excluded.usd`
-  await sql`update quality_runs set held_usd = greatest(0, held_usd - ${held}::numeric) where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} and taken_by = ${program} and state = 'waits'`
 }
 
 /** What the judging of an agent has cost by now on this day. */
@@ -235,6 +240,7 @@ async function countJudged(tx: AreaTx, { day, package: name, agent, version }: R
     insert into quality_days as d (area_id, day, package, agent, version, judged, low, score_sum, score_squares)
     values (${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, 1, ${isLow ? 1 : 0}, ${score}::numeric, ${score}::numeric * ${score}::numeric)
     on conflict (area_id, day, package, agent, version) do update set judged = d.judged + 1, low = d.low + excluded.low, score_sum = d.score_sum + excluded.score_sum, score_squares = d.score_squares + excluded.score_squares`
+  await addStudioScore(tx, { day, package: name, score })
   await sql`
     insert into quality_day_scores as d (area_id, day, package, agent, version, judge, title, judged, low, score_sum)
     select ${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, x.judge, x.title, 1, case when x."isLow" then 1 else 0 end, x.score

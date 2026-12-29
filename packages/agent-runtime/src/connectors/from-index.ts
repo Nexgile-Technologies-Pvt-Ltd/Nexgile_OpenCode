@@ -16,6 +16,7 @@ const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
   late: 'the model that does it did not answer in time',
   kept: 'the rules of this area keep this question from the model that does it',
   no_vector: 'the model that does it gave nothing for this question',
+  no_vectors: 'the index has no vectors that fit the model of this area',
 }
 /**
  * For a read that asks for the meaning, and got the words alone. Null: it got what it asked for. A number of a part means nothing but itself, so

@@ -16,7 +16,7 @@ import { iconOf, isArchive, kindName } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
 import { fromWhom } from '../../inbox/words.ts'
 import { FIELD } from '../../ui/field.ts'
-import { sizeOf } from '../../ui/FormField.tsx'
+import { sizeOf } from '../../ui/size.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { useIsLong } from '../../ui/ListForm.tsx'
@@ -29,6 +29,7 @@ import type { Times } from '../times.ts'
 import type { RunEventView } from '../types.ts'
 import type { Words } from '../words.ts'
 import { LongList } from './LongList.tsx'
+import { PlacedFiles } from './PlacedFiles.tsx'
 
 /** With more of them, people look for a name. */
 const MANY = 12
@@ -70,7 +71,10 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
         <Notice title={hidden > 0 ? t('paper.case.allHidden', { count: hidden }) : t('paper.case.none')}>{t(hidden > 0 ? 'paper.case.allHidden.more' : 'paper.case.none.more')}</Notice>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-          <AllFiles area={area.id} run={run} files={files} hidden={hidden} chosen={file?.id ?? null} />
+          <div className="min-w-0 space-y-4">
+            <AllFiles area={area.id} run={run} files={files} hidden={hidden} chosen={file?.id ?? null} />
+            <PlacedFiles events={events} times={times} />
+          </div>
           {file ? (
             <Chosen key={file.id} area={area.id} run={run} file={file} version={chosen ?? file.id} onVersion={goToVersion} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} values={values} words={words} times={times} onCorrected={known.refresh} />
           ) : (

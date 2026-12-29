@@ -7,21 +7,20 @@
  * With `how`, the settings of a knowledge base (KBS-4), each part gets a score from 0 to 1, and these put them in order: `order.ts`. Without it, the
  * order is the one of the two lists, as it was before there were any.
  */
-import { pause } from '../clock/index.ts'
-import { type FixedCondition, Finder, wordsOf } from '@nexgile/agent-spec/documents'
+import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
   type AreaTx, documentsWithDigest, type FoundDocumentRow, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
 } from '../store/index.ts'
+import { bestOf, type Found, type HowToOrder, weightsOf } from './best-of.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
-import { type FoundBy, type Joined, joinByRank } from './join.ts'
+import { type FoundBy, joinByRank } from './join.ts'
 import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
 import { type Asker, type NoVector, QuestionVectors } from './question.ts'
-import { notTwice, samenessOf, scoreOf, UNKNOWN_SCALE, withSecondOrder } from './order.ts'
-import { pieceFor } from './sorting.ts'
-import { ofLengthOne, type VectorModel, VectorProblem } from './vectors.ts'
+import { type NotSorted, SecondReader } from './second-reader.ts'
+import { ofLengthOne, type VectorModel } from './vectors.ts'
 import { type ByWords, findByWords, firstOfEach, type PartHit } from './words.ts'
 
 /** Parts of each list before they are joined. */
@@ -31,8 +30,6 @@ const NEAREST = 50
  * of a shop. With the 60 questions of #944, any share from 0.4 to 1 finds as many answers, and without one six fewer.
  */
 const ENOUGH_WORDS = 0.5
-/** So long whoever tries it waits for the model that sorts: on this machine it is in the memory after some seconds. */
-const TRY_WITHIN_MS = 10_000
 /** pgvector may come to a database while the program runs, and go. */
 const LOOK_EVERY_MS = 60_000
 
@@ -57,18 +54,8 @@ export interface SearchQuestion {
   /** Somebody tries it, and waits until the model that sorts has come into the memory. An agent does not. */
   isTry?: boolean
   signal?: AbortSignal
-}
-
-/** The part of the settings of a base that says in which order what was found comes, and what of it. */
-export interface HowToOrder {
-  /** What the meaning counts beside the words, from 0 to 1. Only for `both`. */
-  meaning: number
-  /** A part with a lower score is not in the answer, and is named in `under`. */
-  least: number
-  /** What says the same as a better part comes behind what says something else. */
-  once: boolean
-  /** A second model reads the best ones again. */
-  sort: boolean
+  /** So long the search may take, where it asks an index outside. Our own ends with the signal. */
+  withinMs?: number
 }
 
 export interface FoundPart extends PartKey {
@@ -89,12 +76,10 @@ export interface FoundPart extends PartKey {
 
 /**
  * Why nothing was compared by meaning: nobody named a model, the vectors of the shelf are still being made, the model does not answer, or not in
- * time, the rules of the area keep this question from it, it gave nothing for this question, or the question has nothing but codes and numbers.
+ * time, the rules of the area keep this question from it, it gave nothing for this question, the question has nothing but codes and numbers, or an index
+ * of the company has no vectors that fit the model.
  */
-export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes'
-
-/** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, or the rules of the area keep this from it. */
-export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
+export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes' | 'no_vectors'
 
 export interface SearchAnswer {
   /** The best one first. */
@@ -120,6 +105,8 @@ export interface SearchAnswer {
   ms: number
   /** So long the model took for the vectors that this search did not have to ask for, because it had them already. The first question with these words waits so much longer. */
   savedMs: number
+  /** What whoever reads the answer has to know about the index, in whole sentences: what it could not do. */
+  said?: string[]
 }
 
 /** The index of the documents that came with a release. Null: there is none for them, or not yet, and whoever asks compares the words itself. */
@@ -138,8 +125,9 @@ export interface DocumentSearchParts {
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
   /** Tests: as if pgvector was not there. */
   neverPgvector?: boolean
-  /** The vectors of questions, when others ask the same models too. */
+  /** The vectors of questions, and who reads the best parts again, when others ask the same models too. */
   questions?: QuestionVectors
+  second?: SecondReader
   /** Tests: less patience with a model. */
   questionWithinMs?: number
   sortingWithinMs?: number
@@ -164,8 +152,6 @@ interface Lists extends Where {
   words: ByWords
   near: readonly MeaningHit[]
 }
-/** One part of them. */
-type Found = Joined<PartHit> & { likeness: number | null }
 
 interface Where {
   edition: number
@@ -182,12 +168,15 @@ const SIZES_KEPT = 500
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
   private readonly questions: QuestionVectors
+  private readonly second: SecondReader
   private looked: { at: number; isReady: boolean } | null = null
   /** An edition never changes, and to count a large one takes longer than to search in it. */
   private readonly sizes = new Map<string, Size>()
 
   constructor(private readonly parts: DocumentSearchParts) {
     this.questions = parts.questions ?? new QuestionVectors({ clock: parts.clock, forVendor: parts.forVendor, ...(parts.questionWithinMs !== undefined && { withinMs: parts.questionWithinMs }) })
+    const { clock, models, forVendor, onNotSorted, sortingWithinMs: withinMs } = parts
+    this.second = parts.second ?? new SecondReader({ clock, models, forVendor, ...(onNotSorted && { onNotSorted }), ...(withinMs !== undefined && { withinMs }) })
   }
 
   /** Null: there is no such shelf (yet). */
@@ -326,7 +315,7 @@ export class DocumentSearch {
   }
 
   /** With the names of the other documents that say the same. */
-  private async named(tx: AreaTx, { shelf, edition, reader, where }: Where & { shelf: string }, parts: readonly Found[]): Promise<FoundPart[]> {
+  private async named(tx: AreaTx, { shelf, edition, reader, where }: Where & { shelf: string }, parts: readonly Found<PartHit>[]): Promise<FoundPart[]> {
     const others = await documentsWithDigest(tx, { shelf, edition, reader, where, digests: parts.map(({ hit }) => hit.of.digest) })
     return parts.map(({ hit, by, inWords, inMeaning, score, likeness }) => ({
       document: hit.document, number: hit.number, of: hit.of, place: hit.place, text: hit.text, by, inWords, inMeaning, score, likeness,
@@ -339,83 +328,23 @@ export class DocumentSearch {
     const { store } = this.parts
     // when there is no meaning to compare, the words are all that there is, and they count in full
     const weight = by === 'words' || !compared ? 0 : by === 'meaning' ? 1 : meaning
-    const { found, vectors } = await store.inArea(areaId, async (tx) => {
+    const { found, vectors, isFirst } = await store.inArea(areaId, async (tx) => {
       const { words, meaning: nearest, likeness, isFirst } = await this.both(tx, lists)
-      const joined = joinByRank<PartHit>({ words, meaning: nearest, keyOf: sameText, isFaint, isFirst: (hit) => weight < 1 && isFirst(hit), weights: { words: Math.min(1, 2 * (1 - weight)), meaning: Math.min(1, 2 * weight) } })
+      const joined = joinByRank<PartHit>({ words, meaning: nearest, keyOf: sameText, isFaint, isFirst: (hit) => weight < 1 && isFirst(hit), weights: weightsOf(weight) })
       const needed = joined.filter(({ hit }) => once || !likeness.has(sameText(hit)))
       const vectors = new Map(compared ? (await vectorsOfParts(tx, needed.map(({ hit }) => hit), compared.model.name)).map((one) => [keyOf(one), one.embedding]) : [])
       const likenessOf = (hit: PartHit): number | null => likeness.get(sameText(hit)) ?? (vectors.has(keyOf(hit)) && compared ? product(vectors.get(keyOf(hit))!, compared.vector) : null)
-      return { vectors, found: joined.map((one) => ({ ...one, likeness: likenessOf(one.hit), isFirst: weight < 1 && isFirst(one.hit) })) }
+      return { vectors, isFirst, found: joined.map((one) => ({ ...one, likeness: likenessOf(one.hit) })) }
     }, 'search.join')
 
-    const scale = compared?.model.scale ?? UNKNOWN_SCALE
-    const scored = found.map((one) => ({ ...one, score: scoreOf({ share: one.hit.weighed, likeness: one.likeness }, weight, scale) }))
-    // the numbers of a model that nobody has measured say less than the places in its list, and those of the words less than their order
-    if (weight > 0 && compared?.model.scale) scored.sort((a, b) => Number(b.isFirst) - Number(a.isFirst) || b.score - a.score)
-    let enough = scored.filter(({ score }) => score >= least)
-    const under = scored.filter(({ score }) => score < least).sort((a, b) => b.score - a.score)
-
-    let [sortedBy, notSorted]: [string | null, NotSorted | null] = [null, null]
-    // of one part, there is nothing to put in order
-    if (sort && enough.length > 1) {
-      const again = await this.readAgain({ areaId, forRelease }, lists.question, enough.map(({ hit }) => hit), isTry, signal)
-      if ('why' in again) notSorted = again.why
-      else {
-        sortedBy = again.model
-        enough = withSecondOrder(enough, again.scores).sort((a, b) => Number(b.isFirst) - Number(a.isFirst))
-      }
-    }
-    let shown = enough.slice(0, limit)
-    let alike: typeof shown = []
-    if (once && enough.length > 1) {
-      // the place in the order says how well a part fits, also after somebody else has made it: the first place is worth the highest score
-      const fits = enough.map(({ score }) => score).sort((a, b) => b - a)
-      const places = notTwice(fits, samenessOf(enough.map(({ hit }) => ({ text: hit.text, vector: vectors.get(keyOf(hit)) ?? null })), scale.alike), limit)
-      const chosen = new Set(places)
-      alike = shown.filter((_, at) => !chosen.has(at))
-      shown = places.map((at) => enough[at]!)
-    }
+    const { shown, alike, under, more, sortedBy, notSorted } = await bestOf(found, {
+      weight, least, once, sort, limit, scale: compared?.model.scale ?? null, isFirst, vectorOf: (hit) => vectors.get(keyOf(hit)) ?? null,
+      again: (hits) => this.second.read({ areaId, forRelease }, lists.question, hits, isTry, signal),
+    })
     const all = await store.inArea(areaId, (tx) => this.named(tx, lists, [...shown, ...alike, ...under.slice(0, MOST_UNDER)]), 'search.names')
     return {
       parts: all.slice(0, shown.length), alike: all.slice(shown.length, shown.length + alike.length), under: all.slice(shown.length + alike.length), underCount: under.length,
-      more: enough.length > limit || (least === 0 && lists.words.more), sortedBy, notSorted,
-    }
-  }
-
-  /** How well each of the best parts answers the question, as a second model says it that reads the two together. */
-  private async readAgain({ areaId, forRelease }: Asker, question: string, hits: readonly PartHit[], isTry: boolean, signal?: AbortSignal): Promise<{ scores: number[]; model: string } | { why: NotSorted }> {
-    const not = (why: NotSorted, details: string): { why: NotSorted } => {
-      this.parts.onNotSorted?.(areaId, why, details)
-      return { why }
-    }
-    const model = this.parts.models.sorting(areaId)
-    if (!model) return not('no_model', '')
-    const words = new Finder(wordsOf(question))
-    const texts = hits.slice(0, model.reads).map(({ place, text }) => {
-      const heading = place === '' ? '' : `${place}\n`
-      return heading + (model.letters === null ? text : pieceFor(words, text, Math.max(model.letters / 2, model.letters - heading.length)))
-    })
-    const within = this.parts.sortingWithinMs ?? (isTry ? Math.max(TRY_WITHIN_MS, model.withinMs) : model.withinMs)
-    const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
-    const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
-      try {
-        // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent
-        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model, forRelease)
-        if (may === null) return { why: 'kept', details: '' }
-        return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
-      } catch (err) {
-        if (err instanceof VectorProblem) return { why: 'away', details: err.message }
-        return { why: 'away', details: over.signal.aborted ? 'It was ended.' : `The model "${model.name}" did not answer.` }
-      }
-    }
-    const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
-    try {
-      const got = await Promise.race([asked(), late, ...(stopped ? [stopped] : [])])
-      if (got === 'late') return not('late', `The model "${model.name}" gave no order within ${within / 1000} seconds.`)
-      return 'why' in got ? not(got.why, got.details) : got
-    } finally {
-      over.abort()
+      more: more || (least === 0 && lists.words.more), sortedBy, notSorted,
     }
   }
 }

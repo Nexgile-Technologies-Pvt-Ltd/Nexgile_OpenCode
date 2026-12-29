@@ -12,10 +12,19 @@ const past = (page: Page, title: string) => main(page).getByRole('region', { nam
 /** What comes next, one beside the other. */
 const next = (page: Page) => main(page).getByRole('list', { name: 'The next five' }).getByRole('listitem')
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-/** The page does not scroll sideways, and no field sticks out of its box. */
+/** The page does not scroll sideways, no field sticks out of its box, and no word of a button is broken in two. */
 async function fits(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right).map((one) => one.getAttribute('aria-label') ?? one.outerHTML.slice(0, 80)))).toEqual([])
+  expect(await page.evaluate(() => [...document.querySelectorAll('main table :is(button, a[aria-label])')].flatMap((one) => [...one.childNodes]).flatMap((text) => {
+    if (!(text instanceof Text)) return []
+    return [...text.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+      const range = document.createRange()
+      range.setStart(text, index)
+      range.setEnd(text, index + word.length)
+      return range.getClientRects().length > 1
+    }).map(([word]) => word)
+  }))).toEqual([])
 }
 const REASON = 'Reason, for the record'
 const NIGHTLY = 'orders.returns.nightly'
@@ -506,7 +515,11 @@ for (const { width, scheme } of [{ width: 390, scheme: 'light' }, { width: 320, 
     await expect(history).toContainText('3 Starts')
     await history.getByRole('button', { name: 'Ältere' }).click()
     await expect(history.getByRole('button', { name: 'Zurück zu den neuesten' })).toBeVisible()
-    await fits(page)
+    // the history is narrow beside the form too
+    for (const wide of [1440, 1280, 1024, 768, 640, width]) {
+      await page.setViewportSize({ width: wide, height: 760 })
+      await fits(page)
+    }
     await main(page).getByRole('link', { name: 'Neuer Zeitplan' }).click()
     await main(page).getByRole('combobox', { name: 'Was startet' }).selectOption({ index: 1 })
     await fits(page)

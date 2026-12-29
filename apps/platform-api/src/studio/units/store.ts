@@ -180,13 +180,13 @@ export async function packagesOfUnits(tx: OrgTx): Promise<Map<string, string>> {
  * What the Runtimes of a unit and below it cost since `from`, with what the packages of its projects cost in other Runtimes. Null: all Runtimes
  * of the organisation. What is told to the Runtimes counts in the same way (for-runtimes.ts).
  */
-export async function costOf(tx: OrgTx, id: UnitId, from: string): Promise<string> {
+export async function costOf(tx: OrgTx, id: UnitId, from: string): Promise<{ costUsd: string; isCostPartly?: true }> {
   const units = id === null ? null : within(tx, id, true)
-  const [row] = await forNobody(tx, () => tx.named('studio.units.cost')<{ usd: string }>`
-    select trim_scale(coalesce(sum(n.cost_usd), 0))::text as usd from studio_runtime_numbers n join studio_runtimes t on t.org_id = n.org_id and t.id = n.runtime_id
+  const [row] = await forNobody(tx, () => tx.named('studio.units.cost')<{ usd: string; isPartly: boolean | null }>`
+    select trim_scale(coalesce(sum(n.cost_usd), 0))::text as usd, bool_or('cost' = any(n.kept_back) and n.cost_usd = 0) as "isPartly" from studio_runtime_numbers n join studio_runtimes t on t.org_id = n.org_id and t.id = n.runtime_id
     where n.org_id = ${tx.orgId} and n.day >= ${from}::date
       and ${units ? tx.fragment`(t.unit_id in ${units} or n.package in (select p.package from (${packages(tx)}) p where p.unit_id in ${units}))` : tx.fragment`true`}`)
-  return row!.usd
+  return { costUsd: row!.usd, ...(row!.isPartly && { isCostPartly: true }) }
 }
 
 /** The unit of something. Undefined: there is no such thing for the reader. The row is held until the end of the transaction. */

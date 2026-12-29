@@ -104,6 +104,15 @@ describe('what people have refused', () => {
     writes(one([say(FIX), { do: 'limit', agent: 'writer', limit: 'max_model_calls', to: 5 }]))
     expect(lefts(await write({ order: order({ refused: [{ edits: [say(FIX)], why: 'Not enough.' }] }) }))).toEqual([null])
   })
+  test('is not said to be missing again, and what is missing of another kind is', async () => {
+    const missing = (kind: string) => ({ ways: [{ why: 'Nothing that it can read says it.', missing: { kind, what: 'Write down by which day people have to pay.' } }] })
+    const refused = [{ edits: null, missing: { kind: 'document' as const, what: 'Write down when an invoice is due.' }, why: 'It stands in the contract of each customer.' }]
+    setWays(() => says(missing('document') as never))
+    expect(lefts(await write({ order: order({ refused }) }))).toEqual(['refused_before', 'refused_before'])
+    expect(JSON.stringify(heard.ways)).toContain('It stands in the contract of each customer.')
+    setWays(() => says(missing('rule') as never))
+    expect(lefts(await write({ order: order({ refused }) }))).toEqual([null])
+  })
 })
 
 describe('the model', () => {

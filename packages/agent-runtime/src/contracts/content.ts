@@ -97,6 +97,16 @@ export interface ContentFinding {
   paths: string[]
 }
 
+/**
+ * A file that leaves with a call, and because of which a person is asked (FIL-5): what a rule of the area found in it, by kind, or that nobody could
+ * read it. Neither: a subject that can hurt, or a server of the company. Never a value.
+ */
+export interface FoundInFile {
+  file: string
+  found: Array<Pick<ContentFinding, 'kind' | 'by' | 'count'>>
+  isUnread?: true
+}
+
 /** A subject that can hurt, with the worst level of it, how many sentences there are and where. Never a word of them. */
 export interface HarmFinding {
   harm: ContentHarm

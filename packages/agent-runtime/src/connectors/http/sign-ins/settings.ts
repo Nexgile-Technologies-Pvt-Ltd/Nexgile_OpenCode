@@ -3,6 +3,7 @@
  * what is sent, and a name with a password inside of a SOAP message. (docs/agents/sign-ins.md)
  */
 import { z } from 'zod'
+import type { Place } from '@nexgile/agent-connectors/schema'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
 import { addressSchema, line, TokenServiceSchema } from '../../settings.ts'
 
@@ -45,6 +46,11 @@ const ProofSchema = SignedTokenSchema.extend({
   as: z.enum(['client', 'grant']),
 })
 export type ProofSettings = z.infer<typeof ProofSchema>
+/**
+ * Only a description of the catalogue has it: the token goes in the header of the question, for an app that somebody has installed over there. The
+ * places say where the access and its end stand in the answer.
+ */
+export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
 
 export const HttpTokenServiceSchema = TokenServiceSchema.extend({
   /** `certificate`: the client certificate of the connection says who asks, and only the name of the client stands in the form (RFC 8705). */

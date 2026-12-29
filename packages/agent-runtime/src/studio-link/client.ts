@@ -4,8 +4,8 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold, textKeysOf,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TextKeys, type OrderProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkNowTold, StudioLinkPaired, StudioLinkTold, textKeysOf,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -180,6 +180,11 @@ export class StudioClient {
     const bytes = await this.signed('POST', '/agents', { body: JSON.stringify(agents), ...(signal && { signal }) })
     const told = StudioLinkTold.safeParse(json(bytes))
     return told.data?.leftOut ?? 0
+  }
+
+  /** What waits in each area, what is left of its budget, and what the Runtime keeps back. An older Studio knows no such message: `not_found`. */
+  async tellNow(now: StudioLinkNow, signal?: AbortSignal): Promise<StudioLinkNowTold> {
+    return StudioLinkNowTold.safeParse(json(await this.signed('POST', '/now', { body: JSON.stringify(now), ...(signal && { signal }) }))).data ?? {}
   }
 
   /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */

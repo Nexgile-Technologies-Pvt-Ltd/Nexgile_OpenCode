@@ -28,6 +28,11 @@ The **Specs** tab of a project shows its specs in two ways. **Contents** is the 
 specs by their last change. A project with folders opens with its contents. What you choose, and which folders you closed, is kept in this
 browser.
 
+With the [new screens](screen-pieces.md#the-switch) on, this is the page **Requirements**, and the choice between the two stands in the line of its
+tabs. The search is in the same line and the other choices are behind **Filters**, so that the list begins at the top of the page. **New change** is
+the button of the page; **Urgent fix**, **New folder**, **Set up folders**, **Download as one file**, the export and import of the project and
+**Copy project** are behind its three dots. How many folders and specs there are, the full index and the downloads stand at the end of the list.
+
 - **New folder** makes one at the top. **New folder here** and **New spec here** are in the menu (⋯) of a folder; the New spec dialog also
   asks for the folder. With the new screens on it is **New change here**, and the card of the agent has that folder already
   ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
@@ -47,7 +52,7 @@ folders as they are then, or refused with the reason.
 
 ## Set up folders
 
-**Set up folders**, beside a project's specs, makes the first folders in one step. You choose a structure, see on the right what will be made
+**Set up folders**, beside a project's specs (behind the three dots of the page with the new screens on), makes the first folders in one step. You choose a structure, see on the right what will be made
 and what goes into each folder, take out what you do not want, and press **Create**. All of it is made, or nothing.
 
 | Structure | What it makes |

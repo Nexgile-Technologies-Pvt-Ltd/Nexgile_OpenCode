@@ -168,8 +168,8 @@ export const ImproveOrderSchema = z.object({
   group: Uuid,
   ways: z.int().min(1).max(L.ways),
   usd: LimitUsd,
-  /** What people have said no to, for this group. */
-  refused: z.array(z.object({ edits: EditsSchema, why: z.string().max(L.whyChars) })).max(L.refused),
+  /** What people have said no to, those of this group first. `missing`, with `edits` null: they do not want to add this to it. */
+  refused: z.array(z.object({ edits: EditsSchema.nullable(), missing: MissingSchema.optional(), why: z.string().max(L.whyChars) })).max(L.refused),
   /** Groups that an earlier change has repaired. */
   others: z.array(Uuid).max(L.others),
   /** What a person has written instead. Nobody asks a model for ways then. */

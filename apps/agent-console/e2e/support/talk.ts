@@ -21,7 +21,8 @@ export const invoice = (): string => `INV-${crypto.randomUUID().slice(0, 8)}`
 export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'talk-one', name = 'Mia', roles = ['employee'], invoices = {}, email }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string>; email?: string } = {}): Promise<TalkPage> {
   // the agent that is asked about tables has areas of its own (`figures-desk.ts` there)
   const isOfTables = area.startsWith('figures-')
-  await (isOfTables ? bench.tell('figures', { area }) : bench.tell('helpDesk', { area, invoices }))
+  // and so has the one whose every sentence rests on a source (`sources-desk.ts`)
+  await (isOfTables ? bench.tell('figures', { area }) : area.startsWith('cited-') ? bench.tell('citedAnswers', { area }) : bench.tell('helpDesk', { area, invoices }))
   const { id } = await bench.signInAs(context, name, { [area]: roles })
   const api = `${bench.address}/api/v1/areas/${area}`
   const begun = await context.request.post(`${api}/conversations`, { headers: { origin: new URL(bench.address).origin }, data: { ...(isOfTables ? { package: 'figures', agent: 'figures' } : { package: 'helpdesk', agent: 'refunds' }), text } })

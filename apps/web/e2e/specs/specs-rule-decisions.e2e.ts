@@ -21,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -276,6 +277,7 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
     await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/open-points?state=all&kind=behaviour&verdict=keep`, page.locator('[data-point-row="OP-1"]'))
     await expect(page.locator('[data-point-row]')).toHaveCount(1)
     await expectNoSeriousViolations(page)
+    await openFilters(page)
     await page.locator('[data-point-filter-verdict]').selectOption('fix')
     await expect(page.locator('[data-point-row]')).toHaveCount(0)
     await page.locator('[data-point-filter-verdict]').selectOption('keep')

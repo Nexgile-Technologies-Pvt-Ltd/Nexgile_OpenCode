@@ -1,7 +1,7 @@
 /** Schedules that people look after on a page (FLW-1, #2062), with the real store: their times, what they leave out, what they catch up, pause, go on and start now. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AreaSchedule } from '../../schedules/index.ts'
-import { addStop, endStop, getTrigger, listAreaEvents, listTriggers } from '../../store/index.ts'
+import { addStop, endStop, getTrigger, listAreaEvents, listTriggers, putConnection } from '../../store/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
 import type { ScheduleActor } from '../index.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from './world.ts'
@@ -20,6 +20,27 @@ const nightly = ({ cron = '30 2 * * *', key = '${run.id}', more = '' } = {}) =>
 /** 12:30 in Berlin, every day. */
 const NOON: AreaSchedule = { at: ['30 12 * * *'] }
 const own = (more: Partial<AreaSchedule> = {}): AreaSchedule => ({ title: 'Read what came back', at: ['0 7 * * 1-5'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } }, ...more })
+
+/** A workflow that reads with the account of whoever it works for. */
+const readsAsPerson = (id: string) => {
+  const [[path, text] = ['', '']] = Object.entries(workflow({ id, triggers: '- { id: by-hand, kind: manual }' }))
+  return {
+    [path]: text.replace('steps:\n', 'steps:\n  - { id: look, title: Look, kind: read, read: own-order, with: { order: "${input.order}" } }\n'),
+    'connections.yaml': 'connections:\n  shop: { kind: http, title: Shop, access: person }\n',
+    'policies/orders.cedar': 'permit (principal, action, resource);\n',
+    'ontology/reads/own-order.yaml': `id: own-order
+title: One of your orders
+connection: shop
+call: { method: GET, path: "/orders/{order}" }
+input: { type: object, properties: { order: { type: string, maxLength: 2000 } }, required: [order] }
+output: { type: object, properties: { id: { type: string } } }
+state: approved
+owner: role:shop-lead
+source: { kind: service, ref: shop }
+valid: { from: 2026-01-01, until: null }
+`,
+  }
+}
 
 let world: StartsWorld
 beforeAll(async () => {
@@ -279,8 +300,11 @@ describe('what was missed', () => {
 })
 
 describe('a schedule that is paused', () => {
-  test('starts nothing, also after a restart and with a new release, and says who paused it', async () => {
+  test('starts nothing, also after a restart and with a new release, and says who paused it. The one beside it goes on', async () => {
     await area.activate(nightly())
+    // so the clock looks at this area all the time
+    const beside = own({ at: ['30 2 * * *'], input: { order: { value: 'beside' } }, case: 'each_time' })
+    await area.says(OWN, beside)
     expect(await area.program.schedules.pause(area.id, NIGHTLY, OLGA)).toMatchObject({ kind: 'done', schedule: { state: 'paused', pausedBy: 'olga', nextAt: null, missed: null } })
     // the second press is the same pause
     await area.program.schedules.pause(area.id, NIGHTLY, { kind: 'access_key', id: 'key-1' })
@@ -288,12 +312,20 @@ describe('a schedule that is paused', () => {
     await area.activate(nightly())
     await area.activate(nightly({ cron: '0 5 * * *' }))
     const program = area.newProgram({ isNewProcess: true })
-    await area.program.schedules.follow(area.id, {}, { number: 0 })
+    await area.program.schedules.follow(area.id, { [OWN]: beside }, { number: 0 })
     await pass(2 * DAY, HOUR, program)
-    expect([area.program.given, program.given]).toEqual([[], []])
+    expect([planned(), planned(program)]).toEqual([['beside'], ['beside', 'beside']])
     expect(await area.program.schedules.one(area.id, NIGHTLY)).toMatchObject({ state: 'paused', pausedBy: 'olga', pausedAt: new Date('2027-01-04T12:00:00Z'), missed: { times: 2 } })
     const events = await area.inArea((tx) => listAreaEvents(tx, {}))
     expect(events.filter(({ type }) => type.startsWith('schedule.')).map(({ type, actor, details }) => [type, actor, details])).toEqual([['schedule.paused', OLGA, { schedule: NIGHTLY }]])
+  })
+
+  test('starts nothing when somebody pressed Pause after the clock had seen that it is due', async () => {
+    await area.activate(nightly())
+    const { nextAt } = await trigger()
+    await area.clock.advance(DAY)
+    await area.program.schedules.pause(area.id, NIGHTLY, OLGA)
+    expect(await area.program.starts.startBySchedule({ areaId: area.id, trigger: NIGHTLY, due: nextAt!, plannedAt: nextAt! })).toMatchObject({ result: { kind: 'refused', reason: 'busy' }, trouble: null })
   })
 
   test('goes on with its next time, and does not make up for the pause', async () => {
@@ -467,9 +499,11 @@ describe('a look before somebody saves', () => {
   })
 
   test('says what would be refused, at its place', async () => {
+    await area.inArea((tx) => putConnection(tx, { name: 'shop', kind: 'http', settings: {}, by: 'mia', at: area.clock.now() }))
     await area.activate({
       ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }),
       ...workflow({ id: 'files', more: '    paper: { type: string, format: file }\n', triggers: '- { id: by-hand, kind: manual }' }),
+      ...readsAsPerson('looks'),
     })
     const places = async (name: string, value: AreaSchedule) => (await look(name, value)).problems.map(({ path }) => path.join('.'))
     expect(await places(OWN, own({ input: {} }))).toEqual(['input.order'])
@@ -478,6 +512,7 @@ describe('a look before somebody saves', () => {
     expect(await places(OWN, own({ at: ['0 7 31 2 *'] }))).toEqual(['at'])
     expect(await places(OWN, own({ at: ['0 7 25 12 *'], leaveOut: { holidays: 'at' } }))).toEqual(['at'])
     expect(await look('orders_letters__abcdefgh', own())).toMatchObject({ problems: [{ path: [], message: expect.stringContaining('begins only when another system tells something') }] })
+    expect(await look('orders_looks__abcdefgh', own())).toMatchObject({ problems: [{ path: [], message: expect.stringContaining('with the rights of a person, and nobody is there when the clock starts it') }] })
     expect(await places('orders_files__abcdefgh', own({ input: { order: { time: 'day' }, paper: { value: 'file-1' } } }))).toEqual(['input.paper'])
     expect(await look('orders_nothing__abcdefgh', own())).toMatchObject({ problems: [{ message: 'No active release of this area has this workflow.' }] })
     expect(await look('orders_returns_weekly', NOON)).toMatchObject({ problems: [{ message: 'No active release of this area has this schedule.' }] })

@@ -4,13 +4,13 @@
  */
 import { MongoClient, type MongoClientOptions, MongoServerError } from 'mongodb'
 import pg from 'pg'
-import { type CommandLine, type SqlLine, StoreProblem } from '../../search/stores/index.ts'
+import { type CommandLine, IndexAway, type SqlLine, StoreProblem } from '../../search/stores/index.ts'
 import { within } from '../deadline.ts'
-import { CallFailure, SIGN_IN_NEEDED } from '../failure.ts'
+import { CallFailure, SIGN_IN_NEEDED, whyNoSettings } from '../failure.ts'
 import { SqlFailure } from '../sql/failure.ts'
 import { connect } from '../sql/postgres.ts'
 import { secretOf } from '../sql/secret.ts'
-import { type Around, IndexAway, MachineTokens, type LineParts, type OpenConnection, readOnly } from './line.ts'
+import { type Around, MachineTokens, type LineParts, type OpenConnection, readOnly } from './line.ts'
 import { type CompanyIndexSettings, wayOf } from './settings.ts'
 
 const USUAL_AT_ONCE = 5
@@ -42,7 +42,7 @@ abstract class Pool<S> {
   protected abstract end(session: S): void
 
   async with<T>(signal: AbortSignal, work: (session: S) => Promise<T>): Promise<T> {
-    while (this.open >= this.most && this.free.length === 0) await within(new Promise<void>((resolve) => this.waiting.push(resolve)), signal)
+    while (this.open >= this.most && this.free.length === 0) await this.turn(signal)
     signal.throwIfAborted()
     const kept = this.free.pop()
     if (!kept) this.open++
@@ -72,6 +72,20 @@ abstract class Pool<S> {
     }
   }
 
+  /** Until a line is free. Whoever does not wait any more takes no turn away from the others. */
+  private async turn(signal: AbortSignal): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.waiting.push(resolve)
+    try {
+      await within(promise, signal)
+    } catch (error) {
+      const at = this.waiting.indexOf(resolve)
+      if (at >= 0) this.waiting.splice(at, 1)
+      else this.waiting.shift()?.()
+      throw error
+    }
+  }
+
   private sweepIdle(): void {
     const from = performance.now() - IDLE_MS
     for (const { session } of this.free.filter(({ since }) => since < from)) {
@@ -91,14 +105,16 @@ abstract class Pool<S> {
   }
 }
 
+/** The same account in the words of every other database. */
+export const asDatabase = ({ host, database, user, sign_in: signIn }: CompanyIndexSettings): Parameters<typeof secretOf>[0] => ({ system: 'postgresql', host: host!, database: database!, user: user!, sign_in: wayOf(signIn) === 'certificate' ? 'certificate' : 'password' })
+
 class PostgresPool extends Pool<Session> {
   constructor(private readonly opening: Opening, private readonly password: () => Promise<string>) {
     super(opening.settings.at_once ?? USUAL_AT_ONCE)
   }
   protected async make(signal: AbortSignal): Promise<Session> {
     const { settings } = this.opening
-    const sign_in = wayOf(settings.sign_in) === 'certificate' ? ('certificate' as const) : ('password' as const)
-    const secret = secretOf({ system: 'postgresql', host: settings.host!, database: settings.database!, user: settings.user!, sign_in }, await this.password())
+    const secret = secretOf(asDatabase(settings), await this.password())
     const session = await connect({ host: settings.host!, port: settings.port, database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal)
     await session.client.query(WITH_FILTERS)
     return session
@@ -186,7 +202,10 @@ export class DatabaseLines {
 
   /** The connection is read again for each call, so another secret works at once. */
   private async poolOf({ areaId, connection, uses }: Around, title: string): Promise<{ pool: PostgresPool | MongoPool; settings: CompanyIndexSettings }> {
-    const open = await this.parts.connectionOf(areaId, connection)
+    const open = await this.parts.connectionOf(areaId, connection).catch((error: unknown) => {
+      const { code, message, mayPass } = whyNoSettings(error, connection)
+      throw new IndexAway(code, message, mayPass)
+    })
     if (!open) throw new IndexAway('no_connection', `The area has no connection "${connection}".`, false)
     const { settings } = open
     const secret = uses === 'old' ? (open.old?.value ?? null) : open.secret

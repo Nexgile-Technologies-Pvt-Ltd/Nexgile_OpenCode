@@ -33,7 +33,7 @@ export function toolTitle({ t }: Texts, { tool, title }: Pick<Part<'tool'>, 'too
 }
 
 /** What stands beside the number of a source. The Runtime has English words for what no system has said. */
-export const sourceTitle = ({ t }: Texts, { tool, title }: Pick<Part<'source'>, 'tool' | 'title'>): string => (tool === 'code:calculate' ? t('chat.source.code') : visible(title))
+export const sourceTitle = ({ t }: Pick<Texts, 't'>, { tool, title }: Pick<Part<'source'>, 'tool' | 'title'>): string => (tool === 'code:calculate' ? t('chat.source.code') : visible(title))
 
 type Asked = Part<'approval'> | Part<'question'>
 

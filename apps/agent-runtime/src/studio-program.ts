@@ -28,7 +28,7 @@ export interface OrderProgramsOptions {
 }
 /** Writes a file into the folder of the order, which goes with it, and gives its path. */
 export type PutFile = (name: string, content: Uint8Array | string) => Promise<string>
-type Signals = Pick<OrderInput, 'stopped' | 'closing' | 'leaving'>
+export type Signals = Pick<OrderInput, 'stopped' | 'closing' | 'leaving'>
 
 const untilAborted = (signal: AbortSignal): Promise<void> => new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))
 

@@ -25,6 +25,8 @@ export const CODE_SORT_LIMITS = {
   repositories: 200,
   /** Files of one repository; the ones after that, by path, are not read, and the answer says so. */
   files: 50_000,
+  /** Kinds of file that an answer names, of those that nothing reads; the others are one entry. */
+  unknownKinds: 8,
   /** What a sorting may cost, in US dollars. */
   budgetMinUsd: 1,
   budgetMaxUsd: 10_000,
@@ -80,6 +82,10 @@ const Sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const Amount = z.strictObject({ pieces: Count, lines: Count })
 export type CodeSortAmount = z.infer<typeof Amount>
 
+/** Files that nothing here reads. `ending`: with its dot, empty for a name without one; null: all the other endings together. */
+export const CodeSortUnknown = z.strictObject({ ending: z.string().max(40).nullable(), files: Count })
+export type CodeSortUnknown = z.infer<typeof CodeSortUnknown>
+
 export const CodeSortRepository = z.strictObject({
   /** The project's connection. */
   id: Id,
@@ -94,6 +100,8 @@ export const CodeSortRepository = z.strictObject({
   unreadable: Count,
   /** There are more files than one sorting takes, or the host did not list all. */
   truncated: z.boolean(),
+  /** Files that are not counted above, because they are of a kind that nothing reads: some of them can be code. The most files first. */
+  unknown: z.array(CodeSortUnknown).max(CODE_SORT_LIMITS.unknownKinds + 1),
   pieces: Count,
   readAt: Timestamp.nullable(),
 })

@@ -30,14 +30,14 @@ import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { MODEL_WORD_NAMES } from '../../model-words/model-words'
 import { cloudRunPath, workItemPath } from '../../paths'
-import { awaitsPullRequest, canStop, mayTryAgain, runInCloudHref } from '../cloud-run-model'
+import { awaitsPullRequest, canStop, mayTryAgain, openThreadHref, runInCloudHref } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { itemRights } from '../model'
 import { NextAfterRun } from '../next/NextAfterRun'
 import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
-import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf, withoutPrice } from './run-model'
+import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestHost, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf, withoutPrice } from './run-model'
 import { hasLeft, RunLeftCard } from './RunLeft'
 import { shownTry } from './try-model'
 import { RunNotes, RunWays } from './RunNotes'
@@ -157,6 +157,21 @@ function ReadPullRequest({ run }: { run: CloudRun }) {
   )
 }
 
+/** The pages with the button that merges: the Git host's, and the thread's for who may open it. */
+function WhereToMerge({ orgSlug, run }: { orgSlug: string; run: CloudRun }) {
+  const { t } = useTranslation()
+  const host = run.prUrl && pullRequestHost(run.prUrl)
+  const thread = openThreadHref(orgSlug, run)
+  const look = 'inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11'
+  if (!host && !thread) return null
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1" data-run-merge="">
+      {host && <a href={run.prUrl!} target="_blank" rel="noopener noreferrer" className={look} data-run-merge-host={host}>{t('specs.cloudRun.page.mergeOnHost', { host })}</a>}
+      {thread && <ShellLink href={thread} className={look} data-run-merge-thread="">{t('specs.cloudRun.page.mergeInThread')}</ShellLink>}
+    </p>
+  )
+}
+
 /** The page as data (unit tests render it with `react-dom/server`). */
 export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload, next }: OfRun & { me: string; client: SpecsClient; /** Which item would be next, once the run is over. */ next?: ReactNode; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
   const { t, i18n } = useTranslation()
@@ -200,7 +215,12 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
           {replaced.length > 0 && <p className="text-label-sm" title={replaced.join('\n')} data-run-replaced="">{t('specs.cloudRun.models.notOffered')}</p>}
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
-          {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
+          {stage === 'ready' && (
+            <div className="flex min-w-0 flex-col gap-1 text-label-sm">
+              <p className="font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>
+              <WhereToMerge orgSlug={org.slug} run={run} />
+            </div>
+          )}
           {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>

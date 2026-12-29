@@ -13,8 +13,8 @@ import { startMeasuring, stopMeasuring } from './measure.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-/** Somebody who marks cases with the keyboard does one after the other. */
-const MARKS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+/** Somebody who marks cases with the keyboard does one after the other. No route that changes something takes more from one person. */
+const MARKS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each one asks a model up to some thousand times. */
 const MEASURES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 

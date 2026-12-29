@@ -143,7 +143,7 @@ test('one voice: what became of a press comes once, after the heading of what is
   await page.locator('[data-decide="approve"]').press('Enter')
   await expect(page.getByRole('heading', { name: 'Parcel' })).toBeFocused()
   // without how many entries the list has now
-  await expect.poll(heard).toEqual([`${en('studio.map.done.approve', { title: 'Order' })} ${en('studio.map.done.again')}.`])
+  await expect.poll(heard).toEqual([`${en('studio.map.done.approve', { title: 'Order' })} ${en('studio.map.done.next')} ${en('studio.map.done.again')}.`])
   // the same places are not read out by the browser too
   await expect(page.locator('[data-studio-area] [role="status"]:not([aria-live="off"])')).toHaveCount(0)
 

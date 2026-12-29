@@ -360,6 +360,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_round_note_write')`
       update studio_round_talks set note_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and note_encrypted = ${r.value}`,
   },
+  {
+    name: 'studio_improvements.about_encrypted',
+    label: 'studio-improve-about',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_improve_about_read')<SealedRow>`
+      select id::text as id, about_encrypted as value from studio_improvements
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(about_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_improve_about_write')`
+      update studio_improvements set about_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and about_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_improvements.state_encrypted',
+    label: 'studio-improve-state',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_improve_state_read')<SealedRow>`
+      select id::text as id, state_encrypted as value from studio_improvements
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(state_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_improve_state_write')`
+      update studio_improvements set state_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and state_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_improve_decisions.body_encrypted',
+    label: 'studio-improve-decision',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_improve_decision_read')<SealedRow>`
+      select id::text as id, body_encrypted as value from studio_improve_decisions
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(body_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_improve_decision_write')`
+      update studio_improve_decisions set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
+  },
 ]
 
 const versionBytes = (version: number): Uint8Array => {

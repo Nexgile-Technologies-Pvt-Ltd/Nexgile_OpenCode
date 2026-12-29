@@ -20,6 +20,8 @@ export type RunEvent =
   | FileGiven
   | FileCame
   | FileSent
+  | FilePlaced
+  | FileTakenAway
   | FileMade
   | FileWritten
   | FileRead
@@ -154,6 +156,39 @@ interface FileSent {
   mediaType: string
   size: number
   digest: string
+}
+
+/** A file of the case is in another system now, by the word of the system (FIL-5), once for each call and file. Also when that is found out later. */
+interface FilePlaced {
+  type: 'file.placed'
+  v: 1
+  requestKey: string
+  connection: string
+  /** What kind of system it is: `sharepoint`. */
+  kind: string
+  file: string
+  /** What the system calls it by. `file.taken_away` has the same. */
+  there: string
+  /** Either the folder below the one of the connection, "/" for that one itself, or the table and the number of the record that has it. */
+  folder: string | null
+  table: string | null
+  record: string | null
+  /** Its name there. */
+  name: string
+  /** Where a person opens it there. */
+  address: string | null
+  /** False: it has taken the place of another one, or it was there already. */
+  isNew: boolean
+}
+
+/** An action has taken a file away in another system (FIL-5), whoever had put it there. */
+interface FileTakenAway {
+  type: 'file.taken_away'
+  v: 1
+  requestKey: string
+  connection: string
+  kind: string
+  there: string
 }
 
 /** A file that a program of an agent has written, such as a chart or a table, belongs to the case from now on (SBX-3), one event for each. */
@@ -1111,6 +1146,8 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.came': [1],
   'file.sent': [1],
+  'file.placed': [1],
+  'file.taken_away': [1],
   'file.made': [1],
   'file.written': [1],
   'file.read': [1, 2],

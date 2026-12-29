@@ -8,7 +8,7 @@ import {
   settingOfService, type ShownService, type Trial, tryService,
 } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingAnswer, SettingsDesk, StoredSetting } from '@nexgile/agent-runtime/area-settings'
-import { asksPerson, CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, usableAsSecret } from '@nexgile/agent-runtime/secrets'
@@ -48,11 +48,7 @@ export function createMemoryServices({ settings, areaSettings, secrets, network,
   /** What agents remember belongs to no case, and the service is a system outside: what the rules of the area hide from those is hidden from this one too. */
   const forOutside = async (areaId: string, text: string, release?: string): Promise<string | null> => {
     try {
-      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'memory', ...(release !== undefined && { release }), place: 'to_system', value: text })
-      const away = note.checks?.find((one) => one.isAway)
-      if (away) throw new ServiceProblem('away', `The check "${away.check}" does not answer, so no text leaves.`)
-      // nobody is asked about an entry: a value that a person would have to allow stays here
-      return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : (value as string)
+      return await mayLeave(checks, { areaId, caseId: 'memory', ...(release !== undefined && { release }), place: 'to_system', value: text })
     } catch (error) {
       throw error instanceof MeaningsAway || error instanceof CheckAway ? new ServiceProblem('away', error.message) : error
     }

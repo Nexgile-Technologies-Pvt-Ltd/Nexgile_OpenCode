@@ -105,13 +105,14 @@ class Guard {
     if (edits.length === 0) {
       if (!missing.success) return no('does_not_fit')
       if (!(await this.isSafe([missing.data.what, why]))) return no('from_a_case')
+      if (this.options.order.refused.some((one) => one.missing?.kind === missing.data.kind)) return no('refused_before', { missing: missing.data, why })
       return { edits: null, missing: missing.data, why, left: others.some((one) => one.left === null && one.missing?.kind === missing.data.kind) ? 'twice' : null, runs: [] }
     }
     if (edits.length > CHANGE_LIMITS.edits || edits.some(({ success }) => !success)) return no('does_not_fit')
     const all = edits.map((one) => one.data!)
     if (!(await this.isSafe([why, ...all.flatMap(textsOf)]))) return no('from_a_case')
     const known = { edits: all, why }
-    if (isRefused(all, this.options.order.refused.flatMap(({ edits }) => edits))) return no('refused_before', known)
+    if (isRefused(all, this.options.order.refused.flatMap(({ edits }) => edits ?? []))) return no('refused_before', known)
     if (others.some((one) => one.left === null && one.edits && one.edits.length === all.length && all.every((edit, at) => isSameEdit(edit, one.edits![at]!)))) return no('twice', known)
     const done = applyEdits(this.options.files, all)
     if (!done.ok) return no('does_not_fit', known)
@@ -174,7 +175,7 @@ function questionOf({ pkg, group, cases, order: { refused, ways } }: WriterOptio
     ...agents.map(ofAgent),
     map.length > 0 ? `The business map of the package: ${map.join(', ')}` : 'The package has no business map.',
     documents.length > 0 ? `Its documents: ${documents.join(', ')}` : 'It brings no documents.',
-    ...(refused.length === 0 ? [] : [`People have said no to these, so do not write them again, in no other words either:\n${refused.map(({ edits, why }) => `- ${JSON.stringify(edits)} Because: ${why}`).join('\n')}`]),
+    ...(refused.length === 0 ? [] : [`People have said no to these, so do not write them again, in no other words either:\n${refused.map(({ edits, missing, why }) => `- ${JSON.stringify(edits ?? { missing })} Because: ${why}`).join('\n')}`]),
     markAsData('the cases', read.length === 0 ? 'There is nothing in them that you may read. Go by the name of the mistake.' : read.map(case_).join('\n\n')),
     `Write ${ways === 1 ? 'one way' : `up to ${ways} different ways, the one that you trust most first`}.`,
   ].join('\n\n')

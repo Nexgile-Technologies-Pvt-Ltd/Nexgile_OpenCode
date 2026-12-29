@@ -26,6 +26,7 @@ import { saved, savedPdf, savedWord } from './support/document-files.ts'
 import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const EDITOR = 'editor@wd.test'
 const COMMENTER = 'commenter@wd.test'
@@ -174,6 +175,7 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   const button = page.locator('[data-document-file-button="page"]')
   // the list of the specs: a page of its own on the new screens, and the project's home before
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/requirements`, page.locator('[data-spec-list][data-ready]'))
+  await openFilters(page)
   await page.locator('[data-filter="type"]').selectOption('bugfix')
   await expect(page.locator('[data-spec-row]')).toHaveCount(1)
   await button.click()

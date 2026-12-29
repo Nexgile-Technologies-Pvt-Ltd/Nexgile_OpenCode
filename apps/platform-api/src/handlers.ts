@@ -102,10 +102,12 @@ import { studioClassHandlers } from './studio/classes/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { trialOperatorHandlers } from './studio/hosted/operators.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
+import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
+import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
@@ -223,6 +225,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioTrendHandlers(deps),
       ...studioJudgeHandlers(deps),
       ...studioRoundHandlers(deps),
+      ...studioImproveHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...trialOperatorHandlers(deps),
@@ -233,6 +236,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),
       ...studioTourHandlers(),
+      ...studioAllRuntimesHandlers(deps),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),
       ...studioGitHandlers(deps),

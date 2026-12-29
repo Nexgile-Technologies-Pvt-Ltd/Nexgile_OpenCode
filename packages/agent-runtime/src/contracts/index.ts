@@ -41,6 +41,7 @@ export {
   type Checked,
   type ContentAllowed,
   type ContentAnswer,
+  type FoundInFile,
   type ContentChecks,
   type ContentFinding,
   type ContentGap,

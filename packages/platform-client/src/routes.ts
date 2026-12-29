@@ -57,6 +57,7 @@ import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
+import { STUDIO_ALL_RUNTIMES_ROUTES } from './schemas/studio-all-runtimes.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
@@ -68,6 +69,7 @@ import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_CLASS_ROUTES } from './schemas/studio-classes.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
+import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
@@ -430,12 +432,14 @@ export const ROUTES = {
   ...STUDIO_SKILL_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_REGISTRY_ROUTES,
+  ...STUDIO_ALL_RUNTIMES_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_CASE_TEST_ROUTES,
   ...STUDIO_TREND_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_ROUND_ROUTES,
+  ...STUDIO_IMPROVE_ROUTES,
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
   ...TRIAL_OPERATOR_ROUTES,

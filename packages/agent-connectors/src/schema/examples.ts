@@ -56,8 +56,8 @@ const ActionExampleSchema = z.strictObject({
   /** The files that the input names, and in the answer those that came with it. A field with `format: file` has their names here. */
   files: z.record(line, FileSchema).optional(),
   kept: z.record(line, FileSchema).optional(),
-  /** The version that was read before the change, where the answer has it in a form that a test cannot choose, such as a number. */
-  version: line.optional(),
+  /** The version that was read before the change, where the answer has it in a form that a test cannot choose, such as a number. Null: nobody has read it, as what is made was not there. */
+  version: line.nullable().optional(),
   /** What a function in `prepare` asks before the request, and what comes back. */
   before: z.array(AskedSchema).min(1).optional(),
   ...EXCHANGE,

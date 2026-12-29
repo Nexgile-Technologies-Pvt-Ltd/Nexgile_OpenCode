@@ -5,7 +5,8 @@
  * Whoever looks after the Runtimes sees every package that works there. For everybody else, those of projects that are shut to them are left
  * out, also of the numbers (ORG-1).
  */
-import { STUDIO_RUNTIME_LIMITS as L, type STUDIO_RUNTIME_ROUTES } from '@nexgile/platform-client'
+import { STUDIO_RUNTIME_LIMITS as L, type OrgRole, type STUDIO_RUNTIME_ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
 import { roleAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
@@ -26,9 +27,12 @@ const DAY_MS = 86_400_000
 
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
+/** Whoever looks after the Runtimes sees every package that works there. For everybody else those of projects that are shut to them are left out. */
+export const hiddenFor = async (tx: OrgTx, role: OrgRole): Promise<Hidden> => (roleAllows(role, 'studio.runtime.manage') ? NOTHING_HIDDEN : shutReleases(tx))
+const hiddenFrom = (ctx: RequestContext): Promise<Hidden> => hiddenFor(orgScope(ctx).tx, orgScope(ctx).role)
+
 export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUNTIME_ROUTES> {
   const env = studioEnv(deps)
-  const hiddenFrom = async (ctx: RequestContext): Promise<Hidden> => (roleAllows(orgScope(ctx).role, 'studio.runtime.manage') ? NOTHING_HIDDEN : shutReleases(orgScope(ctx).tx))
   return {
     'studio.runtimes.list': {
       authz: VIEW,

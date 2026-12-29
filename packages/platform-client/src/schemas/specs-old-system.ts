@@ -15,6 +15,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { CODE_SORT_LIMITS, CodeSortUnknown } from './specs-code-sorts.ts'
 import { OldSpecKindCounts } from './specs-old-differences.ts'
 import { RuleSampleHead } from './specs-rule-samples.ts'
 
@@ -125,6 +126,8 @@ export const OldSystemRead = step('read', {
   unreadable: Count,
   /** There are more files than are read. */
   truncated: z.boolean(),
+  /** Files of kinds that nothing reads, so they are not among `files`: some of them can be code. The most files first. */
+  unknown: z.array(CodeSortUnknown).max(CODE_SORT_LIMITS.unknownKinds + 1),
   /** Those with the most lines first; `language` null: the others, and what nothing says the language of. */
   languages: z.array(z.strictObject({ language: z.string().max(60).nullable(), files: Count, lines: Count })).max(L.languages + 1),
   repositories: z.strictObject({ all: Count, read: Count, failed: Count }),

@@ -6,7 +6,7 @@
  *
  * Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
-import type { ModelWord, UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
+import type { CloudRunMode, ModelWord, UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
 import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { isPullRequestHost, pullRequestName } from '../prs/model'
@@ -142,6 +142,14 @@ export const runWords = (item: Ticketed & Pick<WorkItem, 'key'>): Words => ({
   key: setInJira(item, 'status') ? 'specs.cloudRun.dialog.descriptionTicket' : 'specs.cloudRun.dialog.description',
   values: { key: item.key, tracker: trackerName(item.ticket?.kind ?? ''), ticket: item.ticket?.key ?? '' },
 })
+/** The same on the new screens, sentence by sentence, for what the person chose in the dialog. */
+export function runSentences({ key, values }: Words, choice: { mode: CloudRunMode; openPullRequest: boolean } | null): Words[] {
+  const say = (sentence: string): Words => ({ key: sentence, values })
+  if (choice?.mode === 'chat') return [say('specs.cloudRun.simple.reads')]
+  const opens = choice?.openPullRequest ?? true
+  const moves = key === 'specs.cloudRun.dialog.descriptionTicket' ? 'specs.cloudRun.simple.ticketStatus' : opens ? 'specs.cloudRun.simple.moves' : 'specs.cloudRun.simple.movesOnce'
+  return [say('specs.cloudRun.simple.writes'), say(opens ? 'specs.cloudRun.simple.pullRequest' : 'specs.cloudRun.simple.noPullRequest'), say(moves)]
+}
 /** "Jira sets this field. Change it in SHOP-12.", as the server says it. */
 export const setInJiraWords = (item: Ticketed): Words => ({ key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerName(item.ticket?.kind ?? ''), key: item.ticket?.key ?? '' } })
 

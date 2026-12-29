@@ -9,13 +9,16 @@ import type { TokenServiceSettings } from './settings.ts'
 /** What the program signs to prove that a client is its own: for this client, and for this service alone. */
 export type Signer = (client: { clientId: string; issuer: string }) => string
 
+/** Where a service has the token and its end that answers in words of its own, and not in those of RFC 6749. */
+export interface OwnAnswer { token(answer: unknown): unknown; endsAt(answer: unknown): unknown }
+
 export interface Client {
   /** `certificate`: the line shows who asks (RFC 8705), and the form only names the client. */
   settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate' }
   /** Null for a client that needs none. */
   secret: string | null
   /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */
-  proof?: { as: 'client' | 'grant'; make(): string }
+  proof?: { as: 'client' | 'grant'; make(): string } | { as: 'bearer'; make(): string; answer: OwnAnswer }
   /** How the business system is called in a message for a person. */
   system: string
 }
@@ -79,6 +82,7 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   const service = `the service that signs in to ${system}`
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
   const { token_url, client_id, issuer, resource } = settings
+  if (proof?.as === 'bearer') return withOwnStatement(token_url, proof, { service, failed, fetch, now, withinMs })
   const isOwnGrant = proof?.as === 'grant'
   // whoever brings a signed grant is known by it, unless the settings want the client as well
   const client_in = settings.client_in ?? (proof ? null : 'header')
@@ -102,25 +106,7 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
 
   const at = now()
-  let status: number
-  let answer: unknown
-  let clock = ''
-  try {
-    const response = await fetch(token_url, { method: 'POST', headers, body: form.toString(), redirect: 'manual', signal: AbortSignal.timeout(withinMs) })
-    ;({ status } = response)
-    if (proof) clock = clockWords(response.headers, at)
-    if (status === 429 || status >= 500) {
-      await response.body?.cancel()
-      throw failed(`${service} has a problem (HTTP ${status}).`, true, retryAfterOf(response.headers, at))
-    }
-    let text = ''
-    for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: service })) text += part
-    answer = readJson(text)
-  } catch (error) {
-    const failure = error instanceof CallFailure ? error : networkFailure(error, service)
-    // whatever became of this question, the call itself has not left
-    throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
-  }
+  const { status, answer, clock } = await heard(token_url, { headers, body: form.toString() }, { service, failed, fetch, at, withinMs })
   const { access_token, refresh_token, token_type, expires_in, scope, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
@@ -129,12 +115,48 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
     // what the Runtime has signed itself was never given by anybody, so nobody has to sign in again
     const isOver = !isOwnGrant && code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && (saysNoToAnyone(status, code) || wantsMore(code))))
     const why = isOver ? 'This access is over, or was used before.' : proof ? 'The client, its key, or what "signed" says in the settings of the connection may be wrong.' : 'The client or its secret in the settings of the connection may be wrong.'
-    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}${clock}`, isOwnGrant || code === null || !OVER.has(code), code)
+    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}${proof ? clock : ''}`, isOwnGrant || code === null || !OVER.has(code), code)
   }
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
   return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+}
+
+interface Asking {
+  service: string
+  failed(message: string, mayPass?: boolean, waitMs?: number | null): CallFailure
+  fetch: Fetch
+  withinMs: number
+}
+/** What the service answers, whatever it is. `clock`: how far its clock is from ours, for a statement that holds only for a while. */
+async function heard(address: string, request: { headers: Headers; body?: string }, { service, failed, fetch, at, withinMs }: Asking & { at: Date }): Promise<{ status: number; answer: unknown; clock: string }> {
+  try {
+    const { status, headers, body } = await fetch(address, { method: 'POST', ...request, redirect: 'manual', signal: AbortSignal.timeout(withinMs) })
+    if (status === 429 || status >= 500) {
+      await body?.cancel()
+      throw failed(`${service} has a problem (HTTP ${status}).`, true, retryAfterOf(headers, at))
+    }
+    let text = ''
+    for await (const part of textOf(body, { maxBytes: MOST_BYTES, system: service })) text += part
+    return { status, answer: readJson(text), clock: clockWords(headers, at) }
+  } catch (error) {
+    const failure = error instanceof CallFailure ? error : networkFailure(error, service)
+    // whatever became of this question, the call itself has not left
+    throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
+  }
+}
+
+/** The statement of an installed app stands in the header, and nothing in the body: the service knows from the address whom the app wants to be. */
+async function withOwnStatement(address: string, { make, answer: places }: { make(): string; answer: OwnAnswer }, { service, failed, fetch, now, withinMs }: Asking & { now: () => Date }): Promise<GivenTokens> {
+  const at = now()
+  const headers = new Headers({ accept: 'application/json', authorization: `Bearer ${make()}` })
+  const { status, answer, clock } = await heard(address, { headers }, { service, failed, fetch, at, withinMs })
+  // 404 is what it says of an account that is not there, or that does not have this app any more
+  if (status < 200 || status >= 300) throw new TokenRefused(false, `${service} gives no access (HTTP ${status}). ${status === 404 ? 'The "user" in the settings of the connection may be wrong, or the app is not installed there any more.' : 'The client or its key may be wrong, or the app may not work there now.'}${clock}`, true)
+  const [access, ends] = [places.token(answer), Date.parse(String(places.endsAt(answer)))]
+  if (typeof access !== 'string' || !isHeaderValue(access)) throw failed(`${service} gave an answer without an access token that can be used.`)
+  return { access, refresh: null, scope: null, ...lifeOf(Number.isNaN(ends) ? USUAL_LIFE_S : Math.max(0, (ends - at.getTime()) / 1000), at) }
 }
 
 /** When a token that holds for so many seconds is renewed, and when it ends. */

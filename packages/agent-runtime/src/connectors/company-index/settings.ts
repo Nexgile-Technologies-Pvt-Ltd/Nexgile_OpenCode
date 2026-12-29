@@ -3,6 +3,7 @@
  * do not lie in the database of the Runtime. Either a company has an index already, and the Runtime only reads it. Or the base writes the vectors of
  * its own documents into an index that the Runtime makes there for itself. The secret is no part of them.
  */
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { AwsSignInSchema, HttpTokenServiceSchema } from '../http/sign-ins/settings.ts'
 import { addressSchema, AuthoritySchema, encryptionProblem, line, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
@@ -144,8 +145,12 @@ export type CompanyIndexSettings = z.infer<typeof CompanyIndexSchema>
 
 export const companyIndexProblem = (settings: unknown): string | null => problemIn(CompanyIndexSchema, settings)
 
-/** Under which name the connection of a base stands. One base has one. */
-export const connectionOfBase = (base: string): string => `index-${base}`
+/** Under which name a page keeps the connection of a base. One base has one. */
+export const connectionOfBase = (base: string): string => {
+  const whole = `index-${base}`
+  // the id of a base can be longer than what is left of the 63 letters of a name
+  return whole.length <= 63 ? whole : `${whole.slice(0, 52).replace(/-+$/, '')}-${createHash('sha256').update(base).digest('hex').slice(0, 10)}`
+}
 
 /** What makes it another index, or signs in to it in another way. */
 export const WAY_OF_INDEX = ['store', 'url', 'host', 'port', 'database', 'user', 'tls', 'ca'] as const

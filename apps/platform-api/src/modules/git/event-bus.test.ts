@@ -97,6 +97,8 @@ describe('registerRepositoriesRemovedHook', () => {
     orgId: '0192f000-0000-7000-8000-000000000001',
     installationId: '0192f000-0000-7000-8000-0000000000a1',
     repositoryIds: ['0192f000-0000-7000-8000-000000000101'],
+    removedAt: new Date('2026-12-29T00:00:00Z'),
+    byUserId: null,
     reason: 'detached',
     ...r,
   })

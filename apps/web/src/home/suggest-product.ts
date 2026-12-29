@@ -3,7 +3,8 @@
  * the three cards below the box stay links, and take the words along to whichever product the person prefers.
  *
  * It reads the words in the browser and sends nothing. A routine ("every Monday", "whenever a letter arrives") is Studio's,
- * something to build or change ("customers should …") is Specs', and everything else is a question or a task for now.
+ * something to build or change ("customers should …") is Specs', and so is an old system of which somebody wants to know what
+ * it does (`isAboutOldSystem`): its code is read there. Everything else is a question or a task for now.
  */
 import type { ProductArea } from '../shell/product-area'
 
@@ -32,6 +33,14 @@ const CODE = [
   'stack ?trace', 'compil(?:e|es|er)', 'end ?points?', 'api', 'typescript', 'javascript', 'python', 'java', 'kotlin', 'golang', 'rust', 'c#', '\\.net', 'sql', 'dockerfile',
 ]
 
+const SYSTEM = '(?:systems?|software|applications?|programs?|solutions?)'
+const OLD_SYSTEM = [
+  `(?:old|legacy|inherited|undocumented|outdated) (?:[\\p{L}\\p{N}/-]+ ){0,3}${SYSTEM}`, 'mainframes?',
+  `${SYSTEM} (?:that |which )?(?:we |was |were |has been |have )?(?:took|taken) over`,
+]
+/** One mistake in it is work on code, not the question what all of it does. */
+const REPAIR = ['bugs?', 'fix(?:es|ed)?', 'debug', 'crash(?:es|ed)?', 'pull requests?', 'merge requests?']
+
 const hits = (text: string, words: readonly string[]): number =>
   words.reduce((sum, word) => sum + (new RegExp(/^\^|\$$/.test(word) ? word : `(?<![\\p{L}\\p{N}])(?:${word})(?![\\p{L}\\p{N}])`, 'u').test(text) ? 1 : 0), 0)
 
@@ -39,6 +48,12 @@ const plain = (typed: string): string => typed.toLowerCase().replace(/\s+/g, ' '
 
 /** Whether the words are about work on code. */
 export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
+
+/** Whether the words are about a system that is there and that nobody knows well enough: Specs reads its code and writes down what it does. */
+export function isAboutOldSystem(typed: string): boolean {
+  const text = plain(typed)
+  return hits(text, OLD_SYSTEM) > 0 && hits(text, REPAIR) === 0
+}
 
 /**
  * The product for these words among the ones that are on; Cowork while nothing speaks for another one. Null while there is
@@ -48,6 +63,7 @@ export function suggestProduct(typed: string, offered: readonly HomeProduct[], {
   const text = plain(typed)
   if (text === '') return files || repository ? 'agents' : null
   const routine = offered.includes('studio') && !repository ? hits(text, ROUTINE) * 2 : 0
+  if (offered.includes('specs') && isAboutOldSystem(typed)) return 'specs'
   const build = offered.includes('specs') ? hits(text, BUILD) : 0
   const now = hits(text.replace(WISHED, '$1'), NOW)
   if (routine > 0 && routine >= build && routine > now) return 'studio'

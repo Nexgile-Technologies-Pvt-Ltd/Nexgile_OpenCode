@@ -77,7 +77,7 @@ export class Words {
   /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action`. */
   sentence(key: TextKey, values?: TextValues): string {
     const text = this.t(key, values).replace(/\s+/g, ' ').trim()
-    return text.startsWith(this.t('runs.story.anAction')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
+    return text.startsWith(this.t('runs.anAction')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
   }
 
   quoted(text: string): string {
@@ -87,7 +87,7 @@ export class Words {
   workflow = (id: string): string => this.quoted(nameIn(this.names.workflows, id) ?? id)
   agent = (id: string): string => this.quoted(nameIn(this.names.agents, id) ?? id)
   /** Of somebody outside the company, the name is a value of the case. */
-  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.story.somebodyOutside') : id)
+  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
   /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */
@@ -106,7 +106,7 @@ export class Words {
   step = (stepKey: string): string => {
     const { again } = placeOf(stepKey)
     const step = this.quoted(this.stepTitle(stepKey))
-    return again === 0 ? step : this.t('runs.story.again', { step, time: again + 1 })
+    return again === 0 ? step : this.t('runs.stepAgain', { step, time: again + 1 })
   }
 
   /** Null: in the Console. */
