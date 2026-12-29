@@ -186,7 +186,8 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program,
   return name
 }
 
-const LEDGER = { kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
+/** At a door that nobody answers, too. `connectionHosts` names it: no test asks the internet whether a name is there. */
+const LEDGER = { kind: 'http', settings: { url: 'https://127.0.0.1:1', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
 /** An index of a company at a door that nobody answers. */
 const NOBODYS_INDEX = { use: 'read', store: 'qdrant', url: 'http://127.0.0.1:1', tls: 'off', sign_in: 'key', index: 'help', fields: { text: 'content', rights: 'groups' }, rights: 'groups' } as const
 /** A connection that somebody has saved on a page. In an area without these pages there is none, and no route that asks for it. */
