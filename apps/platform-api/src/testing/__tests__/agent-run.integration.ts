@@ -472,7 +472,7 @@ describe('starting an agent run', () => {
     expect(ok.status).toBe(201)
     // by default: every Untested execution editor2 may record (not the one given to the editor), by case number
     expect(ok.body.agentRun.executionIds).toEqual([executions[1]!.id])
-    expect(ok.body.agentRun).toMatchObject({ status: 'queued', browserEnvironment: 'staging', done: 0, currentExecutionId: null, costUsd: 0, maxCostUsd: cfg.runMaxCostUsd, errorCode: null })
+    expect(ok.body.agentRun).toMatchObject({ status: 'queued', browserEnvironment: 'staging', done: 0, currentExecutionId: null, costUsd: 0, maxCostUsd: Math.min(cfg.executionMaxCostUsd, cfg.runMaxCostUsd), errorCode: null })
     expect(ok.body.agentRun.startedBy.id).toBe(P.editor2.userId)
     expect(((await w.t.admin`select notes from test_agent_runs where id = ${ok.body.agentRun.id}`) as Array<{ notes: string }>)[0]!.notes).toBe('😀'.repeat(4000))
     // the run's owner may stop what editor2 started

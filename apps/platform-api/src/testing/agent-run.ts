@@ -483,7 +483,8 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   }
   await refuseWhenNotReady(tx, run.projectId)
   // before the project's row: a new agent job takes the two in this order
-  const maxCostUsd = deps.config.runMaxCostUsd
+  // what the dialog said before the start: not more than each of its cases may cost
+  const maxCostUsd = Math.min(deps.config.runMaxCostUsd, executionIds.length * deps.config.executionMaxCostUsd)
   await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
