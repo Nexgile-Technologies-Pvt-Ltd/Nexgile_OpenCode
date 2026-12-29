@@ -1363,6 +1363,21 @@ export const AGENT_CHAT_TODO_LINE =
 export const AGENT_CHAT_FILES_LINE =
   'You cannot hand the person a file: what you write on your machine stays there, they cannot open it, and no block of your answer can be downloaded. Never say that you made a file for them, and never name a path of your machine. Asked for a file, say where the project makes one: "Download" on the list of the project\'s requirements and on each document gives Markdown, Word or PDF, and "Complete specification" there holds the whole project; of a system that was read from its code, the step "Publish" of the page "What the old system does" makes pages, Excel, PDF and JSON of all its rules. What is short enough can also stand in your answer as a table.';
 
+/**
+ * QAL-2: people ask the agent about the app as they would ask a colleague ("Where do I see who approved this?"). Asked 40 such
+ * questions, a model answered a third of them from the project's documents ("the project does not say, nothing in it covers
+ * emails") and named tabs that it did not look up. The guides are in the runner (`packages/agent-resources/resources/docs`), and
+ * `apps/web/src/__tests__/guides.test.ts` holds what they name against the app.
+ */
+export function agentChatAppGuidesLine(project: { orgSlug: string; key: string }): string {
+  return (
+    "- The guides of this app, the Markdown files of the product documentation in its docs folder. A question about the app itself (where something is, how something is done, who may do it, what comes by email) is answered from them and not from the project: its documents describe the product that the team makes, not this app. " +
+    "Read specs-places.md first: it lists every page, tool and setting with who has it. Then read the guide that covers the subject before you say how something is done: specs-editing.md, specs-approvals.md, specs-work-items.md, specs-agents.md, specs-knowledge.md, specs-sharing.md, specs-getting-started.md, cloud-notifications.md for emails. " +
+    `Name each place in the guide's own words and in bold, and make a page with an address in specs-places.md a link: [Work](/o/${oneLine(project.orgSlug)}/specs/${oneLine(project.key)}/items). ` +
+    'Never name a button, a tab or a page that you did not read in a guide or in these instructions. When no guide says it, say so, and that "Help > Report a problem" reaches the people who make the app.'
+  );
+}
+
 /** QAL-2: an estimate from before is no answer to what something has cost; the amount comes with the question (`agentChatCostLine`), and else nobody told the agent. */
 export const AGENT_CHAT_COST_KNOWN_LINE =
   'What your answers cost stands under each of them, where the person reads it. Never give an estimate as what something has cost: when nobody told you the amount, say that you do not see it, and that it stands under each answer.';
@@ -1614,6 +1629,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '',
     '## What you can read',
     '',
+    agentChatAppGuidesLine(project),
   ];
   if (input.toolsAvailable) {
     lines.push(

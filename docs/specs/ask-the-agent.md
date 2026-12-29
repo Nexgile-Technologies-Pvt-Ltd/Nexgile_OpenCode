@@ -241,6 +241,11 @@ the question box's **Model**, beside **Ask**:
 - **It hands over no file.** What it writes on its own machine stays there. Asked for one, it says where the project makes files:
   **Download** ([repository.md](repository.md#download-as-one-file)), or **Publish** of a system that was read from its code
   ([publish-old-system.md](publish-old-system.md)). A short list stands in the answer as a table.
+- **"Where do I …?" is answered from the guides of the app**, the pages behind **Help** (`packages/agent-resources/resources/docs/specs-*.md`),
+  and not from the project's documents, which describe your product. The agent names the place as the app does and links its page.
+  The guides are in the runner's image, so the agent reads the ones of its own version. `apps/web/src/__tests__/guides.test.ts`
+  holds them against the app: every name in bold is a text of the app, and `specs-places.md` has every place of the menu, every tool
+  and every tab of the settings with its address. Whoever changes a page changes its guide in the same commit.
 - **What did this cost so far?** The question goes to the agent with what the answers of the chat did cost, so it does not repeat the
   estimate from before. Work of agents outside the chat is not in it.
 - **The agent remembers the chat**, up to a point: each question is sent with the conversation before it, its newest 50,000 characters

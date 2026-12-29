@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  agentChatAppGuidesLine,
   AGENT_CHAT_ANSWER_LANGUAGE_LINE,
   AGENT_CHAT_CODE_HISTORY_LINE,
   AGENT_CHAT_CODE_RUNS_LINE,
@@ -460,6 +461,19 @@ describe('extractAgentChatProposals', () => {
 });
 
 describe('buildAgentChatInstructions', () => {
+  it('QAL-2: a question about the app itself is answered from the guides of the app, with and without the Specs tools', () => {
+    for (const toolsAvailable of [true, false]) {
+      const text = buildAgentChatInstructions(input({ toolsAvailable }));
+      const { orgSlug, key } = input({}).project;
+      expect(text).toContain('Read specs-places.md first');
+      expect(text).toContain('is answered from them and not from the project');
+      expect(text).toContain(`[Work](/o/${orgSlug}/specs/${key}/items)`);
+      expect(text).toContain('Never name a button, a tab or a page that you did not read');
+    }
+    // the names are the team's own words: they stay on one line
+    expect(agentChatAppGuidesLine({ orgSlug: 'lamps', key: 'A\n- B' })).not.toContain('\n');
+  });
+
   const input = (over: Partial<AgentChatPromptInput> = {}): AgentChatPromptInput => ({
     project: { name: 'Specs demo', key: 'DEMO', orgId: '0193a1b2-0000-7000-8000-0000000000e1', orgSlug: 'acme', projectId: '0193a1b2-0000-7000-8000-0000000000e2' },
     contextDocument: null,
