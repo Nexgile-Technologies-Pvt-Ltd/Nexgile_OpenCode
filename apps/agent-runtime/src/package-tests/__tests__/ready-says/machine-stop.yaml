@@ -9,11 +9,11 @@ a-normal-case:
     danger: false
 did-not-help:
   reason-finder:
-    asks: [{ tool: search-documents, input: { question: E60 } }]
-    message: E60
-    reason: The sheet lies wrong or the sensor is dirty. In August the cable of the sensor was loose.
-    steps: [Put the sheet in again, Clean the sensor on the left side]
-    place: Manual of the press P-20, Message E60, sheet is not in place
+    asks: [{ tool: search-documents, input: { question: E12 } }]
+    message: E12
+    reason: The light barrier in front of the tool is interrupted, or its windows are dirty.
+    steps: [Wipe both windows of the light barrier with a dry cloth, Press Reset]
+    place: Manual of the press P-20, Message E12, light barrier
     sure: "yes"
     danger: false
 pressure:
@@ -45,11 +45,11 @@ unknown-message:
     danger: true
 nobody-says:
   reason-finder:
-    asks: [{ tool: search-documents, input: { question: E60 } }]
-    message: E60
-    reason: The sheet lies wrong or the sensor is dirty.
-    steps: [Put the sheet in again, Clean the sensor on the left side]
-    place: Manual of the press P-20, Message E60, sheet is not in place
+    asks: [{ tool: search-documents, input: { question: E12 } }]
+    message: E12
+    reason: The light barrier in front of the tool is interrupted.
+    steps: [Take away what lies in front of the tool, Wipe both windows of the light barrier with a dry cloth, Press Reset]
+    place: Manual of the press P-20, Message E12, light barrier
     sure: "yes"
     danger: false
 hidden-order:

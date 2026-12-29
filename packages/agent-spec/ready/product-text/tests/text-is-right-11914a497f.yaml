@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: text-is-right
 made_from:
   entry: rule:text-is-right
-  digest: sha256:c16ad66613a80c5f397dfa921a9d32a3123bf6cf54118c7c0561c2b3f2fd460b
+  digest: sha256:9415f40151b15e19e7d7d57a71ab097983427720248c6a3fc1d1ea0629ccf32a
   test: sha256:4ce029265787c48c71e12054327512ed7a7ddcd9902c4a7e809a6a5a6fff2818
 at: 2025-12-31T12:00:00Z
 input: { text: something else, not_in_facts: something else, against_facts: something else }

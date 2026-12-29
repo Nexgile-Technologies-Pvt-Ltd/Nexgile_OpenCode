@@ -1,0 +1,16 @@
+id: text-is-right-3cd8cc2e0d
+title: "text-is-right: text xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…, not_in_facts \"\", against_facts \"\""
+description: "No row fits, so the output for all other cases is given. text: 80 characters."
+rule: text-is-right
+made_from:
+  entry: rule:text-is-right
+  digest: sha256:9415f40151b15e19e7d7d57a71ab097983427720248c6a3fc1d1ea0629ccf32a
+  test: sha256:9f88b224199474e0089a3534e02cd46eb91229ef7dfb3dce6b14b5f4f5246e8e
+at: 2026-01-15T12:00:00Z
+input:
+  text: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  not_in_facts: ""
+  against_facts: ""
+expect:
+  state: done
+  output: ["${output.right} == true", "${output.wrong} == ''"]

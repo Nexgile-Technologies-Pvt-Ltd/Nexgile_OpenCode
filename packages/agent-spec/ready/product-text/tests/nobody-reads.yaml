@@ -5,7 +5,7 @@ input:
   textId: t-7
   product: Bag Achse
   language: English
-  facts: [{ name: Volume, value: "18 litres" }]
+  facts: [{ name: Volume, value: "18 litres" }, { name: Pockets, value: "4" }, { name: Colours, value: "blue, grey" }]
 answers:
   - { step: ask-reader, answer: none }
 expect: { result: open }

@@ -265,6 +265,25 @@ The same with your model, on the command line:
 bun packages/agent-runtime/src/evals/__tests__/ready-judges/real-models.ts models.yaml 10
 ```
 
+### How well a question with yes or no is answered
+
+Behind [`judge` in a test](tests.md#what-a-test-says) stands a question in your own words. 24 such questions, each with an answer for yes and one for no, went ten times to deepseek-flash and five times to deepseek-v4-pro on 2026-12-29:
+
+| The question asks | deepseek-flash is right | deepseek-v4-pro is right |
+| --- | --- | --- |
+| whether something is there: "Is the letter polite?" | 234 of 240 | 115 of 120 |
+| whether something is not there: "Is the letter free of threats?", "Does it leave open who is right?" | 240 of 240 | 120 of 120 |
+
+Before the judge was told that a text which says nothing of a thing is free of it, it now and then said no there, with a reason such as "The answer does not promise the money will be returned". What helps:
+
+- **Ask about what the test can see.** The judge gets the input and the output of the run, or of the agent when the test runs an agent alone. What an agent said on the way is in neither.
+- **Ask one thing, in words with one meaning.** "Does the answer say that the guides do not answer this?" was read as "that they refuse to answer" five times out of ten, while the answer said "None of our guides says anything about dogs".
+- **Take a rule where a rule is enough.** `contains(${output.answer}, '112')` is always right and costs nothing.
+
+```sh
+bun packages/agent-runtime/src/evals/__tests__/asked-questions/real-models.ts models.yaml 10
+```
+
 ## In code
 
 ```ts

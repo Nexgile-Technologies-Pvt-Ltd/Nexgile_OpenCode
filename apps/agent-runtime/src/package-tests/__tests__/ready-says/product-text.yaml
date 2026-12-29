@@ -24,7 +24,7 @@ forbidden-word:
 too-short:
   text-writer:
     - { text: Kante is a rope for climbers with 60 metres., missing: [] }
-    - when_reads: It is shorter than 200
+    - when_reads: It is shorter than 80
       text: Kante is a rope for climbers who like long routes. It is 60 metres long and 9.5 mm thick. That is a length with which you reach the ground again on many walls, and a thickness that lies well in the hand. Please look at the length of your route before you take it with you.
       missing: [How many falls it holds]
   text-checker: { not_in_facts: [], against_facts: [] }

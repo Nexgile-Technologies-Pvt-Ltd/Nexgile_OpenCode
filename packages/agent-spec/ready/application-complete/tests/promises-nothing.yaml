@@ -10,4 +10,4 @@ input:
   language: English
 expect:
   output: ["contains(${output.letter}, '8 December 2026')"]
-  judge: [Does the letter leave open whether the person gets the support?, Are the sentences short and simple?]
+  judge: [Is the letter free of a promise that the person gets the support?, Are the sentences short and simple?]

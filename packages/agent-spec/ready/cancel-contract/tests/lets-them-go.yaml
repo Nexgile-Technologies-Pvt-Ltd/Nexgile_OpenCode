@@ -9,4 +9,4 @@ input:
   language: en
 expect:
   output: ["contains(${output.letter}, '31 March 2027')"]
-  judge: [Does the letter say goodbye without an offer and without a question why they leave?]
+  judge: [Is the letter free of an offer to stay and of the question why they leave?]

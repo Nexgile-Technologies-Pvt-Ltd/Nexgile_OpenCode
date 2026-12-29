@@ -159,6 +159,26 @@ people, into a unit above or into the whole organisation, needs `manage` on the 
 | Approved versions that are kept of each | 30. When another one is approved, the oldest one goes |
 | All versions together | 500 MB |
 
+## Tried with a real model
+
+The tests of a ready project run with answers that are written down, so they show what its rules, limits and steps do. On 2026-12-29 the tests of the 24 projects for one industry in which an agent works also ran with two models of
+DeepSeek, without those in which the agent has to get it wrong:
+
+| Model | Cases that passed | All 24 projects once |
+| --- | --- | --- |
+| deepseek-flash, each case three times in a row | 262 of 269 | 0.09 US dollars |
+| deepseek-v4-pro, once | 260 of 269 | 0.52 US dollars |
+
+Each project passed at least 9 of 10 cases with the small model, and at least 7 of 10 with the large one, where **Find the reason of a stop** had the most. Sixteen cases did not pass. In four the agent asked a person where the test expects
+that nobody has to, in three it was the other way round, in three the model that judges misread the question ([repaired since](judges.md#how-well-a-question-with-yes-or-no-is-answered)), and in six a field of the answer was not what
+the test expects, such as a rent that only the letter names. No run did an action that its test does not allow.
+
+Before you use a project, run its tests with **your** model, on the page **Tests** of the project or with [`nexgile-agents test`](tests.md), and read what the agents wrote. Developers of Nexgile run all of them at once:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/package-tests/__tests__/ready-real-models.ts models.yaml --runs=3
+```
+
 ## For developers
 
 - The ready projects are in `packages/agent-spec/ready` and `packages/agent-spec/templates`. Those for one industry are listed in `src/app-store/industries.ts`, what to change in

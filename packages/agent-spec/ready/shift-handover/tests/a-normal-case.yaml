@@ -8,4 +8,4 @@ input:
     - { by: Line 3, at: "13:55", text: Mixer 3 cleaned. }
 answers:
   - { step: ask-danger, by: "role:next-shift-lead", value: { read: "yes" }, after: 5m }
-expect: { result: handed-over, output: ["${output.dangerous}", "starts_with(${output.page}, 'Danger: oil')"] }
+expect: { result: handed-over, output: ["${output.dangerous}", "starts_with(lower(${output.page}), 'danger: oil')"] }

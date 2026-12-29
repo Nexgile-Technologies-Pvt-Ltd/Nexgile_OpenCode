@@ -5,12 +5,12 @@ input:
   stopId: h-1302
   machine: P-20
   again: 1
-  seen: The sheet looks right to me.
-  log: "13:40:11 E60 / 13:40:11 stop / 13:41:30 reset / 13:41:52 E60 / 13:41:52 stop"
+  seen: Nothing lies in front of the tool.
+  log: "13:40:11 E12 / 13:40:11 stop / 13:41:30 reset / 13:41:52 E12 / 13:41:52 stop"
 answers:
   - { step: ask-operator, by: "role:operator", value: { runs: "no" }, after: 10m }
   - step: ask-mechanic
     by: role:mechanic
-    value: { result: repaired, note: The cable behind the left cover was loose again. It has a new clip now. }
+    value: { result: repaired, note: The cable of the light barrier was loose. It has a new clip now. }
     after: 10m
 expect: { result: repaired }

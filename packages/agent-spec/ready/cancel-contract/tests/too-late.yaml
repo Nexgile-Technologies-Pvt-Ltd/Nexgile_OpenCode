@@ -12,4 +12,4 @@ input:
 expect:
   result: confirmed
   output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2027-12-31"]
-  judge: [Does the letter say why the contract goes on for a year?]
+  judge: ["Does the letter that the company writes say that the letter of the customer came too late for this year, for example after the period of notice had begun?"]

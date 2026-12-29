@@ -123,7 +123,7 @@ What can fail, the weightiest first:
 
 **Groups of people** (`alike`): the same cases run again with other names, ages and addresses, and the results are compared: [Tests that compare groups](fairness-tests.md).
 
-**A question for a model** (`judge`) is the short form for a question with yes or no, such as "Is the letter polite?". It counts last, and a test with nothing else gets a note. It needs a model for the role `judge` in the settings.
+**A question for a model** (`judge`) is the short form for a question with yes or no, such as "Is the letter polite?". It counts last, and a test with nothing else gets a note. It needs a model for the role `judge` in the settings. [How well such questions are answered](judges.md#how-well-a-question-with-yes-or-no-is-answered), and how to ask.
 
 ### What a test does not see
 

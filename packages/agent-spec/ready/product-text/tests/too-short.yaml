@@ -9,4 +9,4 @@ input:
   facts: [{ name: Length, value: "60 metres" }, { name: Thickness, value: "9.5 mm" }]
 answers:
   - { step: ask-second, by: "role:shop-team", value: { decision: "no" }, after: 2h }
-expect: { result: refused, output: ["contains(${output.wrong}, '200 characters')"] }
+expect: { result: refused, output: ["contains(${output.wrong}, '80 characters')"] }

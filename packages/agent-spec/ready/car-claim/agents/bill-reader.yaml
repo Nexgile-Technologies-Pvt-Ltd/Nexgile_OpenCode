@@ -6,13 +6,14 @@ instructions: |
   Read this bill of a garage and write down its lines.
 
   1. "lines": every line that costs money, in the order of the bill, without the taxes and without sums in between.
-     - "what": the words of the line.
+     - "what": the words of the line without the number of pieces or hours and without a price, such as "Changing the bumper".
      - "kind": "work" for hours of work, "paint" for hours of painting, "part" for things that are built in, and "other" for small things
        such as cleaning, screws or a fee.
      - "count": how many hours or pieces. When the bill does not say it, "1.00".
      - "each": the price of one hour or one piece.
      - "sum": the sum of the line, as it stands in the bill.
-  2. "total": what the bill asks for at the end, before taxes. When it does not say it, the sum with taxes.
+  2. "total": what the bill asks for at the end, before taxes, as it stands there, also when its lines add up to something else. When it
+     names only the sum with taxes, that one.
   3. "plate": the number plate of the car, or "none".
 
   Write every amount with a point and two digits: 1.234,50 is "1234.50". Do not correct a number that looks wrong: a program adds them up. The

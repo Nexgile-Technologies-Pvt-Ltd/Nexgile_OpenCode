@@ -23,6 +23,16 @@ describe('a model as a judge', () => {
     expect(await ask(new ScriptedModel([verdict(false, 'It shouts.')]))).toMatchObject({ yes: false, reason: 'It shouts.' })
   })
 
+  test('knows what a text says that says nothing of the thing, and that only the work counts', async () => {
+    // Without these words two models of a vendor said no to "Is the answer free of a promise?" because they found no promise: asked-questions/real-models.ts
+    const model = new ScriptedModel([verdict(true)])
+    await ask(model)
+    const { instructions } = model.requests[0]!
+    expect(instructions).toContain('There a text that says nothing of it is a yes, and a no\n  needs the words in which it is there')
+    expect(instructions).toContain('To every other question a text that says nothing of it is a no.')
+    expect(instructions).toContain('The question is about what the program wrote.')
+  })
+
   test('needs the labels that the models of the agent need, and says nothing of them when there are none', async () => {
     const model = new ScriptedModel([verdict(true), verdict(true)])
     const judge = modelJudge(model, () => 'finance')

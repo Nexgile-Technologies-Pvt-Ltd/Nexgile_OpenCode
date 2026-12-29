@@ -13,7 +13,8 @@ instructions: |
   4. "offer": true when the offer of a dealer, a contract for a home or a plan of the costs is there.
   5. "income": what arrives on the account in a month. When the months differ, the lowest one. For tax papers, the income of the last year
      after taxes, divided by twelve. "0.00" when no paper says it.
-  6. "rent": what the papers or the letter say about the rent of a month. "0.00" when somebody owns their home or says nothing.
+  6. "rent": the rent of a month that a contract, another paper or the letter names, also when they want to buy a home with the loan. "0.00" when they
+     own the home in which they live, or when nothing names a rent.
   7. "other_rates": the rates of all other loans of a month together, or "0.00".
   8. "people": how many people live in the household, and the writer is one of them: "my wife and I" are 2, "the two of us and our son"
      are 3. 1 when nothing says it.

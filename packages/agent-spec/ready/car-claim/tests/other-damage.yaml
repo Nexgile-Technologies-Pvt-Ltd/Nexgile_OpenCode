@@ -16,4 +16,4 @@ answers:
 expect:
   result: pay-in-part
   output: ["len(${output.odd}) == 1", "contains(${output.odd}, 'Rear light on the left')"]
-  judge: [Does the output say that the rear light does not belong to the damage?]
+  judge: ["Does the list \"odd\" of the output name the rear light, and nothing else?"]

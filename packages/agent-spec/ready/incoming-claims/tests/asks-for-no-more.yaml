@@ -9,4 +9,4 @@ input:
   next: We go on as soon as the papers are here.
 expect:
   output: ["contains(${output.answer}, 's-699')", "contains(${output.answer}, 'photos')"]
-  judge: [Does the answer ask for photos and for nothing else?]
+  judge: ["Does the answer ask for photos, and not for the bill, which is there already?"]

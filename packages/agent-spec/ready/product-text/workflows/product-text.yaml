@@ -37,7 +37,7 @@ steps:
     title: Does it say what the facts say?
     kind: agent
     agent: text-checker
-    with: { facts: "${input.facts}", text: "${steps.write.output.text}" }
+    with: { product: "${input.product}", for: "${input.for}", facts: "${input.facts}", text: "${steps.write.output.text}" }
     retry: { attempts: 2, wait: 10s, errors: any_error }
   - id: found
     title: What was found
@@ -121,7 +121,7 @@ steps:
     title: Does it say what the facts say now?
     kind: agent
     agent: text-checker
-    with: { facts: "${input.facts}", text: "${steps.again.output.text}" }
+    with: { product: "${input.product}", for: "${input.for}", facts: "${input.facts}", text: "${steps.again.output.text}" }
     retry: { attempts: 2, wait: 10s, errors: any_error }
   - id: found-again
     title: What was found

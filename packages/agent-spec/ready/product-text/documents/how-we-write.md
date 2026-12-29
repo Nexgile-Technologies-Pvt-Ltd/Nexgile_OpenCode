@@ -14,7 +14,7 @@ prove it.
 
 ## Length
 
-A text has 200 to 900 characters. The first sentence says what the product is and for whom.
+A text has 80 to 900 characters. The first sentence says what the product is and for whom.
 
 ## Who reads it
 
