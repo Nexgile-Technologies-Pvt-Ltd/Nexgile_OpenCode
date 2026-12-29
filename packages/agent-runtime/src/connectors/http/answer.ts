@@ -33,6 +33,8 @@ export interface Meant {
   words: string | null
   /** So long its limit still holds, when a header of its own says it and none of HTTP. */
   waitMs?: number | null
+  /** Its code in the words of the system, for whoever wants only some of its refusals. */
+  codes?: readonly string[]
 }
 export type Means = (answer: Json | undefined, status: number, headers: Headers, now: Date) => Meant
 

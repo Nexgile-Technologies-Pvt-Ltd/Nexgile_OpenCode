@@ -114,6 +114,8 @@ const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
 /** With GraphQL, a question goes with POST too, and its first word says what it is. */
 const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
+/** Where everything goes with POST, also whose account it is, the function says of a question that it changes nothing and can be asked twice. */
+const isLook = ({ account }: AppDescription, one: ExchangeExample): boolean => isQuestion(one) || (account?.request.method === 'POST' && one.prepares === true && one.repeats === true)
 /** Whether the way sends it again by itself when nobody answers. */
 const goesAgain = (one: ExchangeExample): boolean => isQuestion(one) || one.repeats === true
 
@@ -369,9 +371,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           const { connector, seen } = connect(playing(action, one), one)
           const outcome = await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))
           // where the try before this one has made the change, the newer version is its own, and nothing is left to do
-          const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
+          const isMade = one.known !== undefined && exchangesOf(one).every((exchange) => isLook(app, exchange))
           expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
-          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter(isQuestion)]
+          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter((exchange) => isLook(app, exchange))]
           expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }
       })

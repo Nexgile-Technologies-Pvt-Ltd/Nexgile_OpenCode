@@ -1,0 +1,1735 @@
+# What Dropbox gets and what it answers, played at the made-up copy of Dropbox (infra/dev/fake-apps/dropbox.ts), which follows its documents. People,
+# companies and numbers are made up.
+account:
+  request: {method: POST, path: /users/get_current_account}
+  answer:
+    account_id: dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc
+    name: {display_name: Olivia Owner}
+    email: owner@acme.test
+    email_verified: true
+    root_info: {.tag: team, root_namespace_id: "3235641", home_namespace_id: "3235642", home_path: /Olivia Owner}
+  name: owner@acme.test
+  id: dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc
+actions:
+  find-files:
+    - input: {folder: /Finance/Invoices/2026}
+      request: {method: POST, path: /users/get_current_account}
+      answer: &a1
+        account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+        name: {given_name: Mia, surname: Member, familiar_name: Mia, display_name: Mia Member, abbreviated_name: MM}
+        email: member@acme.test
+        email_verified: true
+        disabled: false
+        country: DE
+        locale: en
+        referral_link: https://www.dropbox.com/referrals/made-up
+        is_paired: false
+        account_type: {.tag: business}
+        root_info: {.tag: team, root_namespace_id: "133338430", home_namespace_id: "686784414", home_path: /Mia Member}
+        team:
+          id: dbtid:TBJPNP6PKATD92F2BDDJ5NGQ9U7MX3H3
+          name: Acme
+          sharing_policies: {}
+          office_addin_policy: {.tag: disabled}
+          top_level_content_policy: {.tag: admin_only}
+        team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/list_folder
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2026, limit: 1000}
+          answer:
+            entries:
+              - .tag: file
+                name: 4711.pdf
+                path_lower: /finance/invoices/2026/4711.pdf
+                path_display: /Finance/Invoices/2026/4711.pdf
+                id: id:E6WTEXYK2AR9YSS7CB9Y5A
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f0001eef00000002
+                size: 47
+                sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:FYTMLXHEWNJFUPDKW6EPLRW98DMDR7JU}
+                is_downloadable: true
+                content_hash: 3a7f007306746a69b016ec2605a4c3953b2bbc4fc09118091ddafd0fc0154861
+              - .tag: file
+                name: 4712.pdf
+                path_lower: /finance/invoices/2026/4712.pdf
+                path_display: /Finance/Invoices/2026/4712.pdf
+                id: id:FMJD4K8VUKTHTU5GXQUHNV
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f0003dde00000002
+                size: 45
+                sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+                is_downloadable: true
+                content_hash: 7cd35e6444dbbaf6ebd9f76db4f8f3af092a5b8e2920d4e3306387ada3db08f2
+            cursor: GpP7Hy3q9UAt.bWFkZS11cC0y
+            has_more: false
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        - file: id:E6WTEXYK2AR9YSS7CB9Y5A
+          name: 4711.pdf
+          kind: file
+          size: 47
+          path: /Finance/Invoices/2026/4711.pdf
+          changedAt: 2027-03-22T09:00:00Z
+          link: https://www.dropbox.com/home/Finance/Invoices/2026?preview=4711.pdf
+        - file: id:FMJD4K8VUKTHTU5GXQUHNV
+          name: 4712.pdf
+          kind: file
+          size: 45
+          path: /Finance/Invoices/2026/4712.pdf
+          changedAt: 2027-03-22T09:00:00Z
+          link: https://www.dropbox.com/home/Finance/Invoices/2026?preview=4712.pdf
+    - title: By words in it, below a folder
+      input: {words: Kunde, folder: https://www.dropbox.com/home/Finance/Invoices, kind: file, since: 2027-03-01T00:00:00Z}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/search_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {query: kunde, options: {path: /Finance/Invoices, max_results: 200, order_by: last_modified_time}}
+          answer:
+            matches:
+              - metadata:
+                  .tag: metadata
+                  metadata:
+                    .tag: file
+                    name: 4711.pdf
+                    path_lower: /finance/invoices/2026/4711.pdf
+                    path_display: /Finance/Invoices/2026/4711.pdf
+                    id: id:E6WTEXYK2AR9YSS7CB9Y5A
+                    client_modified: 2027-03-22T09:00:00Z
+                    server_modified: 2027-03-22T09:00:00Z
+                    rev: 0105f0001eef00000002
+                    size: 47
+                    sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:FYTMLXHEWNJFUPDKW6EPLRW98DMDR7JU}
+                    is_downloadable: true
+                    content_hash: 3a7f007306746a69b016ec2605a4c3953b2bbc4fc09118091ddafd0fc0154861
+                match_type: {.tag: file_content}
+                highlight_spans: []
+            has_more: false
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        - file: id:E6WTEXYK2AR9YSS7CB9Y5A
+          name: 4711.pdf
+          kind: file
+          size: 47
+          path: /Finance/Invoices/2026/4711.pdf
+          changedAt: 2027-03-22T09:00:00Z
+          link: https://www.dropbox.com/home/Finance/Invoices/2026?preview=4711.pdf
+    - title: Nothing found
+      input: {words: nothing}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/search_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {query: nothing, options: {max_results: 200}}
+          answer: {matches: [], has_more: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+      output: []
+  read-file-facts:
+    - input: {file: /Finance/Invoices/2026/4711.pdf}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2026/4711.pdf}
+          answer:
+            .tag: file
+            name: 4711.pdf
+            path_lower: /finance/invoices/2026/4711.pdf
+            path_display: /Finance/Invoices/2026/4711.pdf
+            id: id:E6WTEXYK2AR9YSS7CB9Y5A
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0001eef00000002
+            size: 47
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:FYTMLXHEWNJFUPDKW6EPLRW98DMDR7JU}
+            is_downloadable: true
+            content_hash: 3a7f007306746a69b016ec2605a4c3953b2bbc4fc09118091ddafd0fc0154861
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_file_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {file: id:E6WTEXYK2AR9YSS7CB9Y5A, include_inherited: true, limit: 300}
+          answer:
+            users: []
+            groups:
+              - access_type: {.tag: editor}
+                permissions: []
+                is_inherited: true
+                group:
+                  group_name: Everyone at Acme
+                  group_id: g:NYW98WBNRZHJZMB23P3DQ8VP8KUQASFC
+                  member_count: 6
+                  group_management_type: {.tag: system_managed}
+                  group_type: {.tag: team}
+                  is_member: true
+                  is_owner: false
+                  same_team: true
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:E6WTEXYK2AR9YSS7CB9Y5A, direct_only: false}
+          answer: {links: [], has_more: false}
+          prepares: true
+          repeats: true
+      output:
+        file: id:E6WTEXYK2AR9YSS7CB9Y5A
+        name: 4711.pdf
+        kind: file
+        size: 47
+        path: /Finance/Invoices/2026/4711.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2026?preview=4711.pdf
+        reach: people
+        people: [{permission: group:g:NYW98WBNRZHJZMB23P3DQ8VP8KUQASFC, who: Everyone at Acme, may: change, isFromAbove: true}]
+    - title: A folder that somebody else has too
+      input: {file: /Mia Member/Contracts}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Contracts}
+          answer:
+            .tag: folder
+            name: Contracts
+            path_lower: /mia member/contracts
+            path_display: /Mia Member/Contracts
+            id: id:GGF8C43F48X2VHQD2RXSJK
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "838119834", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_folder_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "838119834"}
+          answer:
+            users:
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+              - access_type: {.tag: viewer}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:SD74PXF7LMLATCA7CCU3C62E83FMJTRQ
+                  email: editor@acme.test
+                  display_name: Eddie Editor
+                  same_team: true
+                  team_member_id: dbmid:TAXJ4WMRAX7VQKWPD526X6BBVSDCWLVK
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:GGF8C43F48X2VHQD2RXSJK, direct_only: false}
+          answer: {links: [], has_more: false}
+          prepares: true
+          repeats: true
+      output:
+        file: id:GGF8C43F48X2VHQD2RXSJK
+        name: Contracts
+        kind: folder
+        size: null
+        path: /Mia Member/Contracts
+        changedAt: null
+        link: https://www.dropbox.com/home/Mia%20Member/Contracts
+        reach: people
+        people:
+          - {permission: owner, who: member@acme.test, may: own, isFromAbove: false}
+          - {permission: editor@acme.test, who: editor@acme.test, may: read, isFromAbove: false}
+  read-file:
+    - input: {file: /Finance/Invoices/2026/4711.pdf}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2026/4711.pdf}
+          answer:
+            .tag: file
+            name: 4711.pdf
+            path_lower: /finance/invoices/2026/4711.pdf
+            path_display: /Finance/Invoices/2026/4711.pdf
+            id: id:E6WTEXYK2AR9YSS7CB9Y5A
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0001eef00000002
+            size: 47
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:FYTMLXHEWNJFUPDKW6EPLRW98DMDR7JU}
+            is_downloadable: true
+            content_hash: 3a7f007306746a69b016ec2605a4c3953b2bbc4fc09118091ddafd0fc0154861
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: GET
+            path: /files/download
+            query: {arg: '{"path":"id:E6WTEXYK2AR9YSS7CB9Y5A"}'}
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+          headers:
+            dropbox-api-result: '{"name":"4711.pdf","path_lower":"/finance/invoices/2026/4711.pdf","path_display":"/Finance/Invoices/2026/4711.pdf","id":"id:E6WTEXYK2AR9YSS7CB9Y5A","client_modified":"2027-03-22T09:00:00Z","server_modified":"2027-03-22T09:00:00Z","rev":"0105f0001eef00000002","size":47,"sharing_info":{"read_only":false,"parent_shared_folder_id":"445305714","modified_by":"dbid:FYTMLXHEWNJFUPDKW6EPLRW98DMDR7JU"},"is_downloadable":true,"content_hash":"3a7f007306746a69b016ec2605a4c3953b2bbc4fc09118091ddafd0fc0154861"}'
+          answer: "%PDF-1.7 Invoice 4711 of Kunde GmbH, 240.00 EUR"
+      output:
+        file: id:E6WTEXYK2AR9YSS7CB9Y5A
+        name: 4711.pdf
+        kind: file
+        size: 47
+        path: /Finance/Invoices/2026/4711.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2026?preview=4711.pdf
+        content: 4711.pdf
+      kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.7 Invoice 4711 of Kunde GmbH, 240.00 EUR"}}
+    - title: A document that lives only in Dropbox
+      input: {file: /Mia Member/Meeting.paper}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Meeting.paper}
+          answer:
+            .tag: file
+            name: Meeting.paper
+            path_lower: /mia member/meeting.paper
+            path_display: /Mia Member/Meeting.paper
+            id: id:CC3C5ARHJDNCFH55479829
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f000b99a00000002
+            size: 44
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: false
+            export_info: {export_as: markdown, export_options: [markdown, html]}
+            content_hash: 5b3104765bcd170d8405d4aa1044fa765313bbbf7a04530a63bf80c8d7d4f0a6
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: GET
+            path: /files/export
+            query: {arg: '{"path":"id:CC3C5ARHJDNCFH55479829"}'}
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+          headers:
+            dropbox-api-result: '{"export_metadata":{"name":"Meeting.md","size":44,"export_hash":"5b3104765bcd170d8405d4aa1044fa765313bbbf7a04530a63bf80c8d7d4f0a6","paper_revision":1},"file_metadata":{"name":"Meeting.paper","path_lower":"/mia member/meeting.paper","path_display":"/Mia Member/Meeting.paper","id":"id:CC3C5ARHJDNCFH55479829","client_modified":"2027-03-22T09:00:00Z","server_modified":"2027-03-22T09:00:00Z","rev":"0105f000b99a00000002","size":44,"sharing_info":{"read_only":false,"parent_shared_folder_id":"133338430","modified_by":"dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD"},"is_downloadable":false,"export_info":{"export_as":"markdown","export_options":["markdown","html"]},"content_hash":"5b3104765bcd170d8405d4aa1044fa765313bbbf7a04530a63bf80c8d7d4f0a6"}}'
+          answer: |-
+            # Meeting
+
+            Kim wants the contract by Friday.
+      output:
+        file: id:CC3C5ARHJDNCFH55479829
+        name: Meeting.paper
+        kind: file
+        size: 44
+        path: /Mia Member/Meeting.paper
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Mia%20Member?preview=Meeting.paper
+        content: Meeting.md
+      kept:
+        Meeting.md:
+          type: text/markdown
+          text: |-
+            # Meeting
+
+            Kim wants the contract by Friday.
+  make-folder:
+    - input: {name: "2027", folder: /Finance/Invoices}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices}
+          answer:
+            .tag: folder
+            name: Invoices
+            path_lower: /finance/invoices
+            path_display: /Finance/Invoices
+            id: id:G3HP5D2HG8P7FHQDCRGVAC
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027}
+          status: 409
+          answer: {error_summary: path/not_found/.., error: {.tag: path, path: {.tag: not_found}}}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/create_folder_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027, autorename: false}
+          answer:
+            metadata:
+              name: "2027"
+              path_lower: /finance/invoices/2027
+              path_display: /Finance/Invoices/2027
+              id: id:5RZD58R3D7Z43RZ8L6CN4M
+              sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          takes: [409]
+      written: {folder: /Finance/Invoices, name: "2027", count: 0}
+      output:
+        file: id:5RZD58R3D7Z43RZ8L6CN4M
+        name: "2027"
+        kind: folder
+        size: null
+        path: /Finance/Invoices/2027
+        changedAt: null
+        link: https://www.dropbox.com/home/Finance/Invoices/2027
+    - title: "Asked once more after the answer was lost: it is there"
+      input: {name: Paid, folder: /Finance/Invoices}
+      known: {folder: /Finance/Invoices, name: Paid, count: 0}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices}
+          answer:
+            .tag: folder
+            name: Invoices
+            path_lower: /finance/invoices
+            path_display: /Finance/Invoices
+            id: id:G3HP5D2HG8P7FHQDCRGVAC
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/create_folder_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid, autorename: false}
+          status: 409
+          answer: {error_summary: path/conflict/folder/.., error: {.tag: path, path: {.tag: conflict, conflict: {.tag: folder}}}}
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid}
+          answer:
+            .tag: folder
+            name: Paid
+            path_lower: /finance/invoices/paid
+            path_display: /Finance/Invoices/Paid
+            id: id:6AF3BWKAEYZ39D99N6NCCV
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        file: id:6AF3BWKAEYZ39D99N6NCCV
+        name: Paid
+        kind: folder
+        size: null
+        path: /Finance/Invoices/Paid
+        changedAt: null
+        link: https://www.dropbox.com/home/Finance/Invoices/Paid
+    - title: The name is there already, and both can be
+      input: {name: Paid, folder: /Finance/Invoices, sameName: keep_both}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices}
+          answer:
+            .tag: folder
+            name: Invoices
+            path_lower: /finance/invoices
+            path_display: /Finance/Invoices
+            id: id:G3HP5D2HG8P7FHQDCRGVAC
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid}
+          answer:
+            .tag: folder
+            name: Paid
+            path_lower: /finance/invoices/paid
+            path_display: /Finance/Invoices/Paid
+            id: id:6AF3BWKAEYZ39D99N6NCCV
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid (1)}
+          status: 409
+          answer: {error_summary: path/not_found/, error: {.tag: path, path: {.tag: not_found}}}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/create_folder_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid (1), autorename: false}
+          answer:
+            metadata:
+              name: Paid (1)
+              path_lower: /finance/invoices/paid (1)
+              path_display: /Finance/Invoices/Paid (1)
+              id: id:MUDQBD6CQJD2G6PF4VHGU2
+              sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          takes: [409]
+      written: {folder: /Finance/Invoices, name: Paid (1), count: 1}
+      output:
+        file: id:MUDQBD6CQJD2G6PF4VHGU2
+        name: Paid (1)
+        kind: folder
+        size: null
+        path: /Finance/Invoices/Paid (1)
+        changedAt: null
+        link: https://www.dropbox.com/home/Finance/Invoices/Paid%20(1)
+  put-file:
+    - input: {content: 4713.pdf, folder: id:5RZD58R3D7Z43RZ8L6CN4M}
+      files: {4713.pdf: {type: application/pdf, text: "%PDF-1.7 paid"}}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:5RZD58R3D7Z43RZ8L6CN4M}
+          answer:
+            .tag: folder
+            name: "2027"
+            path_lower: /finance/invoices/2027
+            path_display: /Finance/Invoices/2027
+            id: id:5RZD58R3D7Z43RZ8L6CN4M
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027/4713.pdf}
+          status: 409
+          answer: {error_summary: path/not_found/, error: {.tag: path, path: {.tag: not_found}}}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/upload
+            query:
+              arg: '{"path":"/Finance/Invoices/2027/4713.pdf","mode":"add","autorename":false,"strict_conflict":true,"content_hash":"37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687"}'
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: "%PDF-1.7 paid"
+          answer:
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001544500000002
+            size: 13
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687
+          takes: [409]
+      written: {folder: id:5RZD58R3D7Z43RZ8L6CN4M, name: 4713.pdf, count: 0}
+      output:
+        file: id:NNRXBFE5NNDACYT93GTL8Z
+        name: 4713.pdf
+        kind: file
+        size: 13
+        path: /Finance/Invoices/2027/4713.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2027?preview=4713.pdf
+    - title: "Asked once more after the answer was lost: it is there"
+      input: {content: 4713.pdf, folder: id:5RZD58R3D7Z43RZ8L6CN4M, name: Copy.pdf}
+      files: {4713.pdf: {type: application/pdf, text: "%PDF-1.7 paid"}}
+      known: {folder: id:5RZD58R3D7Z43RZ8L6CN4M, name: Copy.pdf, count: 0}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:5RZD58R3D7Z43RZ8L6CN4M}
+          answer:
+            .tag: folder
+            name: "2027"
+            path_lower: /finance/invoices/2027
+            path_display: /Finance/Invoices/2027
+            id: id:5RZD58R3D7Z43RZ8L6CN4M
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/upload
+            query:
+              arg: '{"path":"/Finance/Invoices/2027/Copy.pdf","mode":"add","autorename":false,"strict_conflict":true,"content_hash":"37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687"}'
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: "%PDF-1.7 paid"
+          status: 409
+          answer:
+            error_summary: path/conflict/file/..
+            error: {.tag: path, reason: {.tag: conflict, conflict: {.tag: file}}, upload_session_id: pid_upload_session:sI7huFEjd-mofsFI}
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027/Copy.pdf}
+          answer:
+            .tag: file
+            name: Copy.pdf
+            path_lower: /finance/invoices/2027/copy.pdf
+            path_display: /Finance/Invoices/2027/Copy.pdf
+            id: id:96RKVSU5M9WRASVDD3QBHU
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001922300000002
+            size: 13
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        file: id:96RKVSU5M9WRASVDD3QBHU
+        name: Copy.pdf
+        kind: file
+        size: 13
+        path: /Finance/Invoices/2027/Copy.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2027?preview=Copy.pdf
+  replace-file:
+    - version: 0105f001544500000002
+      input: {file: id:NNRXBFE5NNDACYT93GTL8Z, content: new.pdf}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.7 paid twice"}}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:NNRXBFE5NNDACYT93GTL8Z}
+          answer:
+            .tag: file
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001544500000002
+            size: 13
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/upload
+            query:
+              arg: '{"path":"id:NNRXBFE5NNDACYT93GTL8Z","mode":{".tag":"update","update":"0105f001544500000002"},"autorename":false,"strict_conflict":true,"content_hash":"4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403"}'
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: "%PDF-1.7 paid twice"
+          answer:
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001b11200000002
+            size: 19
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          takes: [409]
+      written: {version: 0105f001544500000002}
+      output:
+        file: id:NNRXBFE5NNDACYT93GTL8Z
+        name: 4713.pdf
+        kind: file
+        size: 19
+        path: /Finance/Invoices/2027/4713.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2027?preview=4713.pdf
+    - title: "Asked once more after the answer was lost: it is there"
+      version: 0105f001922300000002
+      input: {file: id:96RKVSU5M9WRASVDD3QBHU, content: new.pdf}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.7 paid twice"}}
+      known: {version: 0105f001922300000002}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:96RKVSU5M9WRASVDD3QBHU}
+          answer:
+            .tag: file
+            name: Copy.pdf
+            path_lower: /finance/invoices/2027/copy.pdf
+            path_display: /Finance/Invoices/2027/Copy.pdf
+            id: id:96RKVSU5M9WRASVDD3QBHU
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001d00100000002
+            size: 19
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        file: id:96RKVSU5M9WRASVDD3QBHU
+        name: Copy.pdf
+        kind: file
+        size: 19
+        path: /Finance/Invoices/2027/Copy.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2027?preview=Copy.pdf
+  share-file:
+    - input: {file: id:T9394V8E6WF3QWGKRQZMGH, mail: editor@acme.test, may: read}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH}
+          answer:
+            .tag: file
+            name: Notes.txt
+            path_lower: /mia member/notes.txt
+            path_display: /Mia Member/Notes.txt
+            id: id:T9394V8E6WF3QWGKRQZMGH
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0009aab00000002
+            size: 27
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 11e4bedb54267d986b6e32fa2a30c5dd82ff8b1d8e170cb66a66b3b3908acb6e
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_file_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {file: id:T9394V8E6WF3QWGKRQZMGH, include_inherited: true, limit: 300}
+          answer:
+            users:
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+        - request:
+            method: POST
+            path: /sharing/add_file_member
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {file: id:T9394V8E6WF3QWGKRQZMGH, members: [{.tag: email, email: editor@acme.test}], access_level: viewer, quiet: false}
+          answer: [{member: {.tag: email, email: editor@acme.test}, result: {.tag: success, success: {.tag: viewer}}}]
+      written: {begun: true}
+      output: {file: id:T9394V8E6WF3QWGKRQZMGH, kind: file, permission: editor@acme.test}
+    - title: A folder becomes a shared one first
+      input: {file: /Mia Member/Offers, mail: otto@northwind.test, may: change}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/share_folder
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:CWD6DJSY7HRHS6ANT5MEVM, force_async: false}
+          answer:
+            .tag: complete
+            access_type: {.tag: owner}
+            is_inside_team_folder: false
+            is_team_folder: false
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            name: Offers
+            policy:
+              acl_update_policy: {.tag: editors}
+              shared_link_policy: {.tag: anyone}
+              member_policy: {.tag: anyone}
+              resolved_member_policy: {.tag: anyone}
+            preview_url: https://www.dropbox.com/scl/fo/588890971
+            shared_folder_id: "588890971"
+            time_invited: 2027-03-22T09:00:00Z
+            access_inheritance: {.tag: inherit}
+            permissions: []
+            folder_id: id:CWD6DJSY7HRHS6ANT5MEVM
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/add_folder_member
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "588890971", members: [{member: {.tag: email, email: otto@northwind.test}, access_level: editor}], quiet: false}
+          answer: null
+      written: {begun: true}
+      output: {file: id:CWD6DJSY7HRHS6ANT5MEVM, kind: folder, permission: otto@northwind.test}
+    - title: "Asked once more after the answer was lost: they have the right"
+      input: {file: /Mia Member/Offers, mail: viewer@acme.test, may: read}
+      known: {begun: true}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "588890971", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_folder_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "588890971"}
+          answer:
+            users:
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+              - access_type: {.tag: editor}
+                permissions: []
+                is_inherited: false
+                user: {account_id: dbid:UCR9VRH9WHF342MQPYM3MWA5PL4W9GRV, email: otto@northwind.test, display_name: Otto Outside, same_team: false}
+              - access_type: {.tag: viewer}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:SXC7LUX6FESRD2YAYXJ4V552H4DDZLWT
+                  email: viewer@acme.test
+                  display_name: Victor Viewer
+                  same_team: true
+                  team_member_id: dbmid:ZB6HZXJUFX8KC6RSUKCRX262GMRW497K
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+      output: {file: id:CWD6DJSY7HRHS6ANT5MEVM, kind: folder, permission: viewer@acme.test}
+  share-file-with-company:
+    - input: {file: id:T9394V8E6WF3QWGKRQZMGH}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH}
+          answer:
+            .tag: file
+            name: Notes.txt
+            path_lower: /mia member/notes.txt
+            path_display: /Mia Member/Notes.txt
+            id: id:T9394V8E6WF3QWGKRQZMGH
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0009aab00000002
+            size: 27
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 11e4bedb54267d986b6e32fa2a30c5dd82ff8b1d8e170cb66a66b3b3908acb6e
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH, direct_only: true}
+          answer: {links: [], has_more: false}
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /sharing/create_shared_link_with_settings
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH, settings: {audience: team, access: viewer, allow_download: true}}
+          answer:
+            .tag: file
+            url: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0
+            id: id:T9394V8E6WF3QWGKRQZMGH
+            name: Notes.txt
+            path_lower: /mia member/notes.txt
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0009aab00000002
+            size: 27
+            link_permissions:
+              resolved_visibility: {.tag: team_only}
+              requested_visibility: {.tag: team_only}
+              can_revoke: true
+              effective_audience: {.tag: team}
+              link_access_level: {.tag: viewer}
+              visibility_policies: []
+              can_set_expiry: true
+              can_remove_expiry: true
+              allow_download: true
+              can_allow_download: true
+              can_disallow_download: true
+              allow_comments: true
+              team_restricts_comments: false
+              require_password: false
+          takes: [409]
+      written: {had: null}
+      output:
+        file: id:T9394V8E6WF3QWGKRQZMGH
+        kind: file
+        link: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0
+        permission: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0
+    - title: "Asked once more after the answer was lost: the same link"
+      input: {file: id:NNRXBFE5NNDACYT93GTL8Z}
+      known: {had: null}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:NNRXBFE5NNDACYT93GTL8Z}
+          answer:
+            .tag: file
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001b11200000002
+            size: 19
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:NNRXBFE5NNDACYT93GTL8Z, direct_only: true}
+          answer:
+            links:
+              - .tag: file
+                url: https://www.dropbox.com/scl/fi/02WKEdKP0YEv/4713.pdf?rlkey=cf2032aa0d9410261c&dl=0
+                id: id:NNRXBFE5NNDACYT93GTL8Z
+                name: 4713.pdf
+                path_lower: /finance/invoices/2027/4713.pdf
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f001b11200000002
+                size: 19
+                link_permissions:
+                  resolved_visibility: {.tag: team_only}
+                  requested_visibility: {.tag: team_only}
+                  can_revoke: true
+                  effective_audience: {.tag: team}
+                  link_access_level: {.tag: viewer}
+                  visibility_policies: []
+                  can_set_expiry: true
+                  can_remove_expiry: true
+                  allow_download: true
+                  can_allow_download: true
+                  can_disallow_download: true
+                  allow_comments: true
+                  team_restricts_comments: false
+                  require_password: false
+            has_more: false
+          prepares: true
+          repeats: true
+      output:
+        file: id:NNRXBFE5NNDACYT93GTL8Z
+        kind: file
+        link: https://www.dropbox.com/scl/fi/02WKEdKP0YEv/4713.pdf?rlkey=cf2032aa0d9410261c&dl=0
+        permission: https://www.dropbox.com/scl/fi/02WKEdKP0YEv/4713.pdf?rlkey=cf2032aa0d9410261c&dl=0
+    - title: A link for nobody was there
+      input: {file: /Mia Member/Offers}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "588890971", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:CWD6DJSY7HRHS6ANT5MEVM, direct_only: true}
+          answer:
+            links:
+              - .tag: folder
+                url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+                id: id:CWD6DJSY7HRHS6ANT5MEVM
+                name: Offers
+                path_lower: /mia member/offers
+                link_permissions:
+                  resolved_visibility: {.tag: no_one}
+                  requested_visibility: {.tag: public}
+                  can_revoke: true
+                  effective_audience: {.tag: no_one}
+                  link_access_level: {.tag: viewer}
+                  visibility_policies: []
+                  can_set_expiry: true
+                  can_remove_expiry: true
+                  allow_download: true
+                  can_allow_download: true
+                  can_disallow_download: true
+                  allow_comments: true
+                  team_restricts_comments: false
+                  require_password: false
+            has_more: false
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /sharing/modify_shared_link_settings
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0, settings: {audience: team}}
+          answer:
+            .tag: folder
+            url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            name: Offers
+            path_lower: /mia member/offers
+            link_permissions:
+              resolved_visibility: {.tag: team_only}
+              requested_visibility: {.tag: team_only}
+              can_revoke: true
+              effective_audience: {.tag: team}
+              link_access_level: {.tag: viewer}
+              visibility_policies: []
+              can_set_expiry: true
+              can_remove_expiry: true
+              allow_download: true
+              can_allow_download: true
+              can_disallow_download: true
+              allow_comments: true
+              team_restricts_comments: false
+              require_password: false
+          repeats: true
+      written: {had: no_one}
+      output:
+        file: id:CWD6DJSY7HRHS6ANT5MEVM
+        kind: folder
+        link: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+        permission: no_one https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+  unshare-file:
+    - input: {file: id:T9394V8E6WF3QWGKRQZMGH, mail: editor@acme.test}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH}
+          answer:
+            .tag: file
+            name: Notes.txt
+            path_lower: /mia member/notes.txt
+            path_display: /Mia Member/Notes.txt
+            id: id:T9394V8E6WF3QWGKRQZMGH
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0009aab00000002
+            size: 27
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 11e4bedb54267d986b6e32fa2a30c5dd82ff8b1d8e170cb66a66b3b3908acb6e
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_file_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {file: id:T9394V8E6WF3QWGKRQZMGH, include_inherited: true, limit: 300}
+          answer:
+            users:
+              - access_type: {.tag: viewer}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:SD74PXF7LMLATCA7CCU3C62E83FMJTRQ
+                  email: editor@acme.test
+                  display_name: Eddie Editor
+                  same_team: true
+                  team_member_id: dbmid:TAXJ4WMRAX7VQKWPD526X6BBVSDCWLVK
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+        - request:
+            method: POST
+            path: /sharing/remove_file_member_2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {file: id:T9394V8E6WF3QWGKRQZMGH, member: {.tag: email, email: editor@acme.test}}
+          answer: {.tag: success, success: {}}
+          repeats: true
+          takes: [409]
+      written: {begun: true}
+      output: {file: id:T9394V8E6WF3QWGKRQZMGH, kind: file}
+    - title: The link for the company
+      input: {file: id:T9394V8E6WF3QWGKRQZMGH, permission: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH}
+          answer:
+            .tag: file
+            name: Notes.txt
+            path_lower: /mia member/notes.txt
+            path_display: /Mia Member/Notes.txt
+            id: id:T9394V8E6WF3QWGKRQZMGH
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0009aab00000002
+            size: 27
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 11e4bedb54267d986b6e32fa2a30c5dd82ff8b1d8e170cb66a66b3b3908acb6e
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:T9394V8E6WF3QWGKRQZMGH, direct_only: true}
+          answer:
+            links:
+              - .tag: file
+                url: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0
+                id: id:T9394V8E6WF3QWGKRQZMGH
+                name: Notes.txt
+                path_lower: /mia member/notes.txt
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f0009aab00000002
+                size: 27
+                link_permissions:
+                  resolved_visibility: {.tag: team_only}
+                  requested_visibility: {.tag: team_only}
+                  can_revoke: true
+                  effective_audience: {.tag: team}
+                  link_access_level: {.tag: viewer}
+                  visibility_policies: []
+                  can_set_expiry: true
+                  can_remove_expiry: true
+                  allow_download: true
+                  can_allow_download: true
+                  can_disallow_download: true
+                  allow_comments: true
+                  team_restricts_comments: false
+                  require_password: false
+            has_more: false
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /sharing/revoke_shared_link
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {url: https://www.dropbox.com/scl/fi/qAjrjB1vSQ3h/Notes.txt?rlkey=314edc6b120f3d0ea0&dl=0}
+          answer: null
+          repeats: true
+          takes: [409]
+      written: {begun: true}
+      output: {file: id:T9394V8E6WF3QWGKRQZMGH, kind: file}
+    - title: The link is for nobody again, as it was before
+      input: {file: /Mia Member/Offers, permission: no_one https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "588890971", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_shared_links
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:CWD6DJSY7HRHS6ANT5MEVM, direct_only: true}
+          answer:
+            links:
+              - .tag: folder
+                url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+                id: id:CWD6DJSY7HRHS6ANT5MEVM
+                name: Offers
+                path_lower: /mia member/offers
+                link_permissions:
+                  resolved_visibility: {.tag: team_only}
+                  requested_visibility: {.tag: team_only}
+                  can_revoke: true
+                  effective_audience: {.tag: team}
+                  link_access_level: {.tag: viewer}
+                  visibility_policies: []
+                  can_set_expiry: true
+                  can_remove_expiry: true
+                  allow_download: true
+                  can_allow_download: true
+                  can_disallow_download: true
+                  allow_comments: true
+                  team_restricts_comments: false
+                  require_password: false
+            has_more: false
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /sharing/modify_shared_link_settings
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0, settings: {audience: no_one}}
+          answer:
+            .tag: folder
+            url: https://www.dropbox.com/scl/fi/4u6y80tOeEGF/file?rlkey=2a3d7e7368b9&dl=0
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            name: Offers
+            path_lower: /mia member/offers
+            link_permissions:
+              resolved_visibility: {.tag: no_one}
+              requested_visibility: {.tag: public}
+              can_revoke: true
+              effective_audience: {.tag: no_one}
+              link_access_level: {.tag: viewer}
+              visibility_policies: []
+              can_set_expiry: true
+              can_remove_expiry: true
+              allow_download: true
+              can_allow_download: true
+              can_disallow_download: true
+              allow_comments: true
+              team_restricts_comments: false
+              require_password: false
+          repeats: true
+      written: {begun: true}
+      output: {file: id:CWD6DJSY7HRHS6ANT5MEVM, kind: folder}
+    - title: Somebody who has a folder
+      input: {file: /Mia Member/Offers, permission: otto@northwind.test}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "588890971", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_folder_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "588890971"}
+          answer:
+            users:
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+              - access_type: {.tag: editor}
+                permissions: []
+                is_inherited: false
+                user: {account_id: dbid:UCR9VRH9WHF342MQPYM3MWA5PL4W9GRV, email: otto@northwind.test, display_name: Otto Outside, same_team: false}
+              - access_type: {.tag: viewer}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:SXC7LUX6FESRD2YAYXJ4V552H4DDZLWT
+                  email: viewer@acme.test
+                  display_name: Victor Viewer
+                  same_team: true
+                  team_member_id: dbmid:ZB6HZXJUFX8KC6RSUKCRX262GMRW497K
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+        - request:
+            method: POST
+            path: /sharing/remove_folder_member
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "588890971", member: {.tag: email, email: otto@northwind.test}, leave_a_copy: false}
+          answer: {.tag: async_job_id, async_job_id: 4q2WKUndXOKu5IYt}
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/check_remove_member_job_status
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {async_job_id: 4q2WKUndXOKu5IYt}
+          answer: {.tag: complete}
+          prepares: true
+          repeats: true
+      written: {begun: true}
+      output: {file: id:CWD6DJSY7HRHS6ANT5MEVM, kind: folder}
+    - title: "Asked once more after the answer was lost: the right is gone"
+      input: {file: /Mia Member/Offers, permission: viewer@acme.test}
+      known: {begun: true}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Mia Member/Offers}
+          answer:
+            .tag: folder
+            name: Offers
+            path_lower: /mia member/offers
+            path_display: /Mia Member/Offers
+            id: id:CWD6DJSY7HRHS6ANT5MEVM
+            sharing_info: {read_only: false, parent_shared_folder_id: "133338430", shared_folder_id: "588890971", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /sharing/list_folder_members
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {shared_folder_id: "588890971"}
+          answer:
+            users:
+              - access_type: {.tag: owner}
+                permissions: []
+                is_inherited: false
+                user:
+                  account_id: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD
+                  email: member@acme.test
+                  display_name: Mia Member
+                  same_team: true
+                  team_member_id: dbmid:GFC54FW8G9X8KHV4QXKATUG6E9LK3Y6A
+            groups: []
+            invitees: []
+          prepares: true
+          repeats: true
+          takes: [401, 403, 409]
+      output: {file: id:CWD6DJSY7HRHS6ANT5MEVM, kind: folder}
+  trash-file:
+    - version: 0105f001b11200000002
+      input: {file: id:NNRXBFE5NNDACYT93GTL8Z}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:NNRXBFE5NNDACYT93GTL8Z}
+          answer:
+            .tag: file
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f001b11200000002
+            size: 19
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/delete_v2
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:NNRXBFE5NNDACYT93GTL8Z, parent_rev: 0105f001b11200000002}
+          answer:
+            metadata:
+              .tag: file
+              name: 4713.pdf
+              path_lower: /finance/invoices/2027/4713.pdf
+              path_display: /Finance/Invoices/2027/4713.pdf
+              id: id:NNRXBFE5NNDACYT93GTL8Z
+              client_modified: 2027-03-22T09:00:00Z
+              server_modified: 2027-03-22T09:00:00Z
+              rev: 0105f001b11200000002
+              size: 19
+              sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+              is_downloadable: true
+              content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          repeats: true
+          takes: [409]
+      written: {file: id:NNRXBFE5NNDACYT93GTL8Z, kind: file, name: 4713.pdf, path: /Finance/Invoices/2027/4713.pdf}
+      output: {file: id:NNRXBFE5NNDACYT93GTL8Z, kind: file, name: 4713.pdf, path: /Finance/Invoices/2027/4713.pdf}
+    - title: "Asked once more after the answer was lost: it is gone"
+      input: {file: /Finance/Invoices/Paid}
+      known: {file: id:6AF3BWKAEYZ39D99N6NCCV, kind: folder, name: Paid, path: /Finance/Invoices/Paid}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: id:6AF3BWKAEYZ39D99N6NCCV}
+          status: 409
+          answer: {error_summary: path/not_found/, error: {.tag: path, path: {.tag: not_found}}}
+          prepares: true
+          repeats: true
+          takes: [409]
+      output: {file: id:6AF3BWKAEYZ39D99N6NCCV, kind: folder, name: Paid, path: /Finance/Invoices/Paid}
+  restore-file:
+    - input: {file: id:NNRXBFE5NNDACYT93GTL8Z, path: /Finance/Invoices/2027/4713.pdf, kind: file}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027/4713.pdf}
+          status: 409
+          answer: {error_summary: path/not_found/.., error: {.tag: path, path: {.tag: not_found}}}
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/list_revisions
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027/4713.pdf, mode: path, limit: 100}
+          answer:
+            is_deleted: true
+            server_deleted: 2027-03-22T09:00:00Z
+            entries:
+              - name: 4713.pdf
+                path_lower: /finance/invoices/2027/4713.pdf
+                path_display: /Finance/Invoices/2027/4713.pdf
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f001b11200000002
+                size: 19
+                is_downloadable: true
+                content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+                id: id:NNRXBFE5NNDACYT93GTL8Z
+              - name: 4713.pdf
+                path_lower: /finance/invoices/2027/4713.pdf
+                path_display: /Finance/Invoices/2027/4713.pdf
+                client_modified: 2027-03-22T09:00:00Z
+                server_modified: 2027-03-22T09:00:00Z
+                rev: 0105f001544500000002
+                size: 13
+                is_downloadable: true
+                content_hash: 37449d45c80651fe671b17840038c7098013fe5d71c52b9d7f0bc69fd8aac687
+                id: id:NNRXBFE5NNDACYT93GTL8Z
+            has_more: false
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: POST
+            path: /files/restore
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/2027/4713.pdf, rev: 0105f001b11200000002}
+          answer:
+            name: 4713.pdf
+            path_lower: /finance/invoices/2027/4713.pdf
+            path_display: /Finance/Invoices/2027/4713.pdf
+            id: id:NNRXBFE5NNDACYT93GTL8Z
+            client_modified: 2027-03-22T09:00:00Z
+            server_modified: 2027-03-22T09:00:00Z
+            rev: 0105f0020ddf00000002
+            size: 19
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", modified_by: dbid:ZEXYC6JPMG5AFU8UCLCEM8ZHRAHQQGTD}
+            is_downloadable: true
+            content_hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403
+          takes: [409]
+      written: {hash: 4072b2b1482167ebec1b4a62900584ca70a2daddbc5690f425d3fc05ac3e9403}
+      output:
+        file: id:NNRXBFE5NNDACYT93GTL8Z
+        name: 4713.pdf
+        kind: file
+        size: 19
+        path: /Finance/Invoices/2027/4713.pdf
+        changedAt: 2027-03-22T09:00:00Z
+        link: https://www.dropbox.com/home/Finance/Invoices/2027?preview=4713.pdf
+    - title: "Asked once more after the answer was lost: the folder is there again"
+      input: {file: id:6AF3BWKAEYZ39D99N6NCCV, path: /Finance/Invoices/Paid, kind: folder}
+      known: {begun: true}
+      request: {method: POST, path: /users/get_current_account}
+      answer: *a1
+      prepares: true
+      repeats: true
+      then:
+        - request:
+            method: POST
+            path: /files/get_metadata
+            headers: {dropbox-api-path-root: '{".tag":"root","root":"133338430"}'}
+            body: {path: /Finance/Invoices/Paid}
+          answer:
+            .tag: folder
+            name: Paid
+            path_lower: /finance/invoices/paid
+            path_display: /Finance/Invoices/Paid
+            id: id:E8748WCL9AFHR78N66RX32
+            sharing_info: {read_only: false, parent_shared_folder_id: "445305714", traverse_only: false, no_access: false}
+          prepares: true
+          repeats: true
+          takes: [409]
+      output:
+        file: id:E8748WCL9AFHR78N66RX32
+        name: Paid
+        kind: folder
+        size: null
+        path: /Finance/Invoices/Paid
+        changedAt: null
+        link: https://www.dropbox.com/home/Finance/Invoices/Paid
+tasks:
+  - {language: en, text: Which invoices are in our Dropbox?, finds: find-files}
+  - {language: en, text: Who can open this file in Dropbox?, finds: read-file-facts}
+  - {language: en, text: Read the contract that lies in Dropbox, finds: read-file}
+  - {language: en, text: Make a new folder in Dropbox for this customer, finds: make-folder}
+  - {language: en, text: Upload the signed contract to Dropbox, finds: put-file}
+  - {language: en, text: Put a new version of the price list in Dropbox, finds: replace-file}
+  - {language: en, text: Delete the old draft in Dropbox, finds: trash-file}
+  - {language: en, text: Bring back the file that was deleted, finds: restore-file}
+  - {language: en, text: Give Eddie access to the folder, finds: share-file}
+  - {language: en, text: Make a link to the file that the whole company can open, finds: share-file-with-company}
+  - {language: en, text: Take away the access to the file, finds: unshare-file}
+  - {language: de, text: Welche Rechnungen liegen in unserer Dropbox?, finds: find-files}
+  - {language: de, text: Wer kann diese Datei öffnen?, finds: read-file-facts}
+  - {language: de, text: Lies den Vertrag bei Dropbox, finds: read-file}
+  - {language: de, text: Leg für diesen Kunden einen neuen Ordner an, finds: make-folder}
+  - {language: de, text: Lade den unterschriebenen Vertrag hoch, finds: put-file}
+  - {language: de, text: Ersetze die Preisliste durch die neue Datei, finds: replace-file}
+  - {language: de, text: Lösche den alten Entwurf, finds: trash-file}
+  - {language: de, text: Hol die gelöschte Datei zurück, finds: restore-file}
+  - {language: de, text: Gib Eddie Zugriff auf den Ordner, finds: share-file}
+  - {language: de, text: "Mach einen Link, den die ganze Firma öffnen kann", finds: share-file-with-company}
+  - {language: de, text: Nimm den Zugriff auf die Datei wieder weg, finds: unshare-file}

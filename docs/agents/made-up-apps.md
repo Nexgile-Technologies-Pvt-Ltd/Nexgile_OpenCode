@@ -1368,6 +1368,57 @@ It follows these documents, read on 2026-12-29: [developer.box.com/reference](ht
 | `POST /_dev/box/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/box/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Dropbox: the files of a team, who may open them, and links
+
+`dropbox`, at `/api.dropboxapi.com`, `/content.dropboxapi.com`, `/www.dropbox.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A field that the reference does not name, or a value of another kind | 400 with a line of text: Error in call to API function "files/get_metadata": request body: … | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+| An argument in a header with a sign that is not ASCII | 400 with a line of text | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding) |
+| A token whose time is over | 401 "expired_access_token" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+| A call that needs a right which nobody agreed to | 401 "missing_scope" with "required_scope" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A renewal after a sign-in without "token_access_type=offline" | no "refresh_token" comes with the token | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization) |
+| A path that begins at a root which is no longer the one of the account | 422 "invalid_root" with the right one | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes) |
+| A path or an id that leads nowhere for this account | 409 "path/not_found" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/get-metadata) |
+| A path that ends with a slash or a space | 409 "path/malformed_path" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats) |
+| A folder with a name that something there has | 409 "path/conflict/folder" or "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/create-folder-v-2) |
+| An upload over a file that has another version by now | 409 "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload of the same content with "strict_conflict" | 409 "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload whose sum is another one | 409 "content_hash_mismatch" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload when no room is left | 409 "path/insufficient_space" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A change by somebody who may only look at it | 409 "path/no_write_permission" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A deletion of a file that has another version by now | 409 "path_write/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/delete-v-2) |
+| The download of what is no file, such as a Paper document | 409 "unsupported_file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/download) |
+| A version that is not one of this path, or is older than 180 days | 409 "invalid_revision" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/restore) |
+| A second link of the same person to the same file | 409 "shared_link_already_exists" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/create-shared-link-with-settings) |
+| A link for the team by somebody who is in none | 409 "settings_error/not_authorized" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/create-shared-link-with-settings) |
+| A folder that is shared already | 409 "bad_path/already_shared" with its number | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/share-folder) |
+| Somebody outside when the team does not allow it | 409 "cant_share_outside_team" for a folder, and "no_permission" beside the address for a file | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/add-folder-member) |
+| Another person in a folder of the team | 409 "team_folder" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/add-folder-member) |
+| Taking back from a file what somebody has through a folder | 409 "no_explicit_access" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/remove-file-member-2) |
+| More than 10 requests a second for a while (the documents give no number) | 429 "too_many_requests" with Retry-After | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+
+It does not play: files of more than 150 MB, which go in parts; what Dropbox tells by itself (webhooks), and asking for changes with a cursor; apps that see only a folder of their own; a program of the whole team that works in the name of its members; file requests, tags, templates of properties, and thumbnails.
+
+It follows these documents, read on 2026-12-29: [docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash), [docs.dropboxapi.com/dropbox-api/docs/error-handling](https://docs.dropboxapi.com/dropbox-api/docs/error-handling), [docs.dropboxapi.com/dropbox-api/docs/sharing](https://docs.dropboxapi.com/dropbox-api/docs/sharing), [docs.dropboxapi.com/dropbox-api/docs/get-started/authorization](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/dropbox/put` | `{ person, path, text }` a person puts a file there, or a new version of the one that is there: { "person": "olivia", "path": "/Finance/Invoices/4713.pdf", "text": "Invoice" } |
+| `POST /_dev/dropbox/folder` | `{ path }` somebody makes a folder: { "path": "/Finance/Invoices/2027" } |
+| `POST /_dev/dropbox/move` | `{ item, to }` a person moves something, or gives it another name: { "item": "/Finance/Invoices", "to": "/Finance/Bills" } |
+| `POST /_dev/dropbox/delete` | `{ item }` a person deletes something, with all that is in it |
+| `POST /_dev/dropbox/share` | `{ item, person, may }` somebody gets a right: { "item": "/Mia Member/Contracts", "person": "olivia", "may": "viewer" } |
+| `POST /_dev/dropbox/link` | `{ item, person, audience, password? }` a person makes a link: "public", "team", "no_one" or "members" |
+| `POST /_dev/dropbox/lock` | `{ item, person? }` a person locks a file. Without a person, nobody has it locked any more |
+| `POST /_dev/dropbox/busy` | `{ times }` so many changes are refused, because others write there at the same time (429) |
+| `POST /_dev/dropbox/behind` | `{ on }` the search does not know what is new from now on. With false it knows everything |
+| `POST /_dev/dropbox/team` | `{ full?, slow?, outside?, team_links? }` no room left, folders that take their time to be shared, whether somebody outside gets a right, and whether a link can be for the whole team |
+| `POST /_dev/dropbox/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/dropbox/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/dropbox/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

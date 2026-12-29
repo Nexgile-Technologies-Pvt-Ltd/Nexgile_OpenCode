@@ -48,6 +48,8 @@ export interface FallingSystem {
   key: string
   /** The secret that shows that an event comes from this system. */
   events?: string
+  /** For a system where somebody has to agree (`sign_in: { area: … }`): with whose account over there an administrator does it. */
+  agreesAs?: string
   /** The workflows of the package that may use it, when they do not have its name. */
   workflows?: readonly string[]
 }
@@ -57,6 +59,16 @@ export interface Unknown {
   run_id: string
   action: string
   input: Record<string, string>
+}
+
+/** An administrator connects the account of the area: over there they agree, and their browser comes back. */
+async function agree(program: Program, admin: TestCaller, name: string, account: string): Promise<void> {
+  const begun = await call(program, admin, 'POST', `${AREA}/connections/${name}/connect`)
+  const back = (await fetch(`${begun.headers.get('location')}&as=${account}`, { redirect: 'manual' })).headers.get('location')
+  if (begun.status !== 303 || back === null) throw new Error(`${name}: ${begun.status} ${JSON.stringify(begun.body)}`)
+  const attempt = begun.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+  const done = await call(program, { ...admin, headers: { ...admin.headers, cookie: `${admin.headers.cookie}; ${attempt}` } }, 'GET', `/connect/callback${new URL(back).search}`)
+  if (done.status !== 200) throw new Error(`${name}: ${done.status} ${String(done.body).slice(0, 500)}`)
 }
 
 export class ProgramsWithSystems extends FallingPrograms {
@@ -70,11 +82,14 @@ export class ProgramsWithSystems extends FallingPrograms {
     const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
     const connections = all.map(({ name, settings, env, events }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, ...(events && { events: { secret: { env: `${env}_EVENTS` } } }), test: true })}\n`).join('')
     let text = ''
-    const t = await createInstallation((sound) => (text = sound.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
+    // a made-up system sends a browser back to this machine only
+    const isAgreed = all.some(({ agreesAs }) => agreesAs !== undefined)
+    const t = await createInstallation((sound) => (text = (isAgreed ? sound.replace('https://tools.example.com/agents', 'http://localhost:4100/agents') : sound).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
     for (const { env, key, events } of all) Object.assign(t.env, { [env]: key, ...(events && { [`${env}_EVENTS`]: events }) })
     const program = await t.start({ fetch: undefined, env: t.env })
     await activate(program, files)
     const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    for (const { name, agreesAs } of all) if (agreesAs !== undefined) await agree(program, ada, name, agreesAs)
     const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
     for (const { name, workflows = [name] } of all) for (const workflow of workflows) {
       const { status, body } = await call(program, ada, 'PUT', `${AREA}/identities/workflow/orders/${workflow}`, { sponsor: ada.id, until, connections: { [name]: name } })

@@ -21,6 +21,8 @@ let programs: ProgramsWithSystems
 beforeAll(async () => {
   apps = await startFakeApps({ port: 0 })
   line = slowLine(apps.url)
+  // so the access that somebody agreed to is renewed again and again meanwhile
+  await apps.do('dropbox', 'lifetime', { seconds: 20 })
   programs = await ProgramsWithSystems.open(line, await businessSystems(apps), { ...workflow(), ...BUSINESS_FILES })
 }, 60_000)
 afterAll(async () => {
