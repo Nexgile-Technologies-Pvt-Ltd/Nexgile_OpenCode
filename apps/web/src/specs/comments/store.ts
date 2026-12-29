@@ -18,6 +18,14 @@ export interface NewThreadDraft {
   quote: string
 }
 
+/** Where the text of a thread is. */
+export interface ThreadPlace {
+  from: number
+  to: number
+  /** What stands there now, where it is not what the thread was started on. */
+  textNow?: string
+}
+
 /** RVW-5: the answer that a person looks at now, drawn into the text where it would go. */
 export interface AnswerPreview {
   threadId: string
@@ -42,12 +50,12 @@ export interface CommentStore {
   loaded(): boolean
   /** The last read's failure, or null. */
   failed(): unknown
-  /** Where each placed thread's text is (`from`, `to`), set by the highlights. */
-  placed(): ReadonlyMap<string, { from: number; to: number }>
+  /** Where each placed thread's text is, set by the highlights. */
+  placed(): ReadonlyMap<string, ThreadPlace>
   /** RVW-4: the findings whose words are others by now than those that their change was offered for. */
   outdated(): ReadonlySet<string>
   /** `isMoving`: somebody types, and the places only went along with the text. Then `subscribe` hears of them once they stand still. */
-  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>, isPreviewOld?: boolean, isMoving?: boolean): void
+  setPlaced(placed: ReadonlyMap<string, ThreadPlace>, outdated?: ReadonlySet<string>, isPreviewOld?: boolean, isMoving?: boolean): void
   preview(): AnswerPreview | null
   setPreview(preview: AnswerPreview | null): void
   /** The words of the previewed answers are others by now. */
@@ -104,7 +112,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let threads = new Map<string, SpecCommentThread>()
   let isLoaded = false
   let failure: unknown = null
-  let placedMap: ReadonlyMap<string, { from: number; to: number }> = new Map()
+  let placedMap: ReadonlyMap<string, ThreadPlace> = new Map()
   let outdatedSet: ReadonlySet<string> = new Set()
   let shownPreview: AnswerPreview | null = null
   let isOldPreview = false
@@ -227,7 +235,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
       emit()
     },
     setPlaced(next, outdated = NONE, isPreviewOld = false, isMoving = false) {
-      const isSame = next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)
+      const isSame = next.size === placedMap.size && [...next].every(([id, r]) => { const was = placedMap.get(id); return was?.from === r.from && was.to === r.to && was.textNow === r.textNow })
       const isAlike = isPreviewOld === isOldPreview && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))
       if (isSame && isAlike && (isMoving || !hasMoved)) return
       if (isMoving && isAlike && next.size === placedMap.size && [...next.keys()].every((id) => placedMap.has(id))) {

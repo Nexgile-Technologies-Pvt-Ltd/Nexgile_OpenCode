@@ -226,6 +226,12 @@ describe('a document', () => {
     const { word } = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments']))
     expect(word.comments.map((x) => x.text)).toEqual(['About all of it', 'On text that is no longer there: “A letter”\nOn paper?'])
     expect(word.text).toContain('Money goes back in three days.')
+
+    // somebody answers the question in the text: it stands on the new words and says what they were
+    await createThread(env, by, A, documentId, { anchor: { type: 'quote', quote: { exact: 'three days' } }, body: 'Why so long?' })
+    await edit(documentId, '# Requirements\n\nMoney goes back in one hour.\n')
+    const answered = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments']))
+    expect(answered.word.comments.at(-1)).toMatchObject({ text: 'The text has changed since this comment. It was: “three days”\nWhy so long?', on: 'one hour' })
   })
 
   test('approvals name the step, the person, the date and the version, and one of an earlier text says so', async () => {

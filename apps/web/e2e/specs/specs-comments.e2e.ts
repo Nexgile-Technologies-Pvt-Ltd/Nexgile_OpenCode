@@ -13,6 +13,8 @@
  *   view; a body with a `javascript:` link, an HTML `img` with `onerror` and a `<script>` shows as text and opens no
  *   dialog; a Viewer reads the thread with no reply box and no Resolve. A member who loses access opens the link and
  *   gets the not-found page, and the inbox item names the document only through its link.
+ * - The answer to a comment changes its text: the comment stays on the new words, for everybody and after a reload, and
+ *   says what the old ones were; it goes with its criterion when somebody moves that.
  * - #1121: words that did not go through are sent with Retry as they stand in the box, which is empty after; a comment or
  *   a reply whose answer was lost on the way back is there once.
  */
@@ -23,7 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -284,6 +286,55 @@ test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting 
   await view.locator('[data-comment-resolve]').click()
   await expect(view).toHaveAttribute('data-comment-status', 'resolved')
   expect((await threads(team, documentId))[0]!.status).toBe('resolved')
+})
+
+test('somebody answers a comment in the text: it stays on the new words and says what they were, for who reads along, after a reload and at another place of the document', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const [editor, asker] = [team.people[EDITOR]!.page, team.people[COMMENTER]!.page]
+  const made = await clientOf(team, team.people[COMMENTER]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: '15 minutes', prefix: 'lock the account for ', suffix: '' } }, body: 'Why so long?' },
+  })
+  await openDocument(asker, team, target, 'requirements')
+  await openPanel(asker, 'comments')
+  await asker.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  const note = threadView(asker).locator('[data-comment-changed-note]')
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect(note).toHaveCount(0)
+
+  await openDocument(editor, team, target, 'requirements')
+  await expect.poll(() => highlightText(editor), soon()).toBe('15 minutes')
+  // the other criterion says 15 minutes as well
+  await selectText(editor, '15 minutes')
+  await editor.keyboard.type('an hour', { delay: 10 })
+  for (const page of [editor, asker]) await expect.poll(() => highlightText(page), soon()).toBe('an hour')
+  await expect(note).toHaveText(`${en('specs.comments.thread.textChanged')}15 minutes`)
+  await expect(threadView(asker).locator('[data-comment-quote]')).toContainText('an hour')
+
+  // as it was, and cut and pasted below the other: it is stored at its new place, where it is answered again
+  await editor.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect(note).toHaveCount(0)
+  await caretAtEndOf(editor, WORDS)
+  await editor.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  await editor.keyboard.press('ControlOrMeta+x')
+  await expect(highlighted(editor)).toHaveCount(0)
+  await caretAtEndOf(editor, 'refuse it')
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.press('ControlOrMeta+v')
+  await expect(editorContent(editor).locator('li').last()).toContainText(WORDS)
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect.poll(async () => JSON.stringify((await threads(team, documentId))[0]!.anchor) !== JSON.stringify(made.anchor), { timeout: 40_000, intervals: [500] }).toBe(true)
+  await caretAtEndOf(editor, WORDS)
+  for (let word = 0; word < 2; word++) await editor.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await editor.keyboard.type('one day', { delay: 10 })
+  for (const page of [editor, asker]) await expect.poll(() => highlightText(page), soon()).toBe('one day')
+  await asker.reload()
+  await openPanel(asker, 'comments')
+  await expect.poll(() => highlightText(asker), soon(20_000)).toBe('one day')
+  await expect(asker.locator(`[data-comment-thread-item="${made.id}"] [data-comment-text-changed]`)).toHaveText(en('specs.comments.panel.textChanged'))
+  expect((await threads(team, documentId))[0]).toMatchObject({ orphanedAt: null, anchor: { quote: { exact: '15 minutes' } } })
 })
 
 test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {

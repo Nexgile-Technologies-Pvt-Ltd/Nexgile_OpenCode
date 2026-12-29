@@ -88,6 +88,8 @@ export interface CommentsPanelViewProps {
   counts: Readonly<Record<CommentFilter, number>>
   /** Threads whose text is placed in the document. */
   placed: ReadonlySet<string>
+  /** Those of them where something else stands now than what they were started on. */
+  changed?: ReadonlySet<string> | undefined
   canComment: boolean
   /** A sentence (an i18n key) shown once. */
   notice: string | null
@@ -111,7 +113,7 @@ export interface CommentsPanelViewProps {
 }
 
 /** One thread of the list. Its button is named by all that it shows: who wrote, that it is unread, the words it is about and the comment. */
-function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentThread; placed: boolean; hasKind: boolean; onOpen(id: string): void }) {
+function ThreadItem({ thread, placed, isChanged, hasKind, onOpen }: { thread: SpecCommentThread; placed: boolean; isChanged: boolean; hasKind: boolean; onOpen(id: string): void }) {
   const { t } = useTranslation()
   const first = thread.comments[0]
   const author = first ? commentAuthor(first, t) : t('specs.comments.someone')
@@ -140,6 +142,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
           <AskedMark thread={thread} />
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
+          {isChanged && <span className="shrink-0 text-foreground/70" data-comment-text-changed="">{t('specs.comments.panel.textChanged')}</span>}
           {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
           {!removed && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
         </span>
@@ -230,7 +233,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
       {props.shown.length > 0 && (
         <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.panel.list')} data-comments-list="">
           {props.shown.map((thread) => (
-            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} hasKind={findings !== undefined} onOpen={props.onOpen} />
+            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} isChanged={props.changed?.has(thread.id) === true} hasKind={findings !== undefined} onOpen={props.onOpen} />
           ))}
         </ol>
       )}
@@ -302,6 +305,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
+  const changed = useMemo(() => new Set([...placedMap].flatMap(([id, r]) => (r.textNow === undefined ? [] : [id]))), [placedMap])
   const found = useFindings(store)
   const placeAt = usePlaceAt(ctx, found.all > 0)
   const offers = useOffers(client, ctx, store)
@@ -416,6 +420,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         canAttach: ctx.shared !== true,
         ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
+        textNow: placedMap.get(selected.id)?.textNow,
         people: selected.membersOnly ? members : people,
         guestsRead: readers.guestsRead,
         ...(selected.membersOnly || (readers.guestsRead && !selected.comments.some((c) => c.authorUserId !== null && readers.guests.has(c.authorUserId)))
@@ -546,6 +551,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
       filter={filter}
       counts={counts}
       placed={placed}
+      changed={changed}
       canComment={ctx.allowed.includes('document.comment')}
       notice={store.notice()}
       thread={threadProps}

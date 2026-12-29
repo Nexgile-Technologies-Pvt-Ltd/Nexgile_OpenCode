@@ -359,6 +359,12 @@ describe('a thread', () => {
     expect(textOf(whole)).toContain('On the whole document')
   })
 
+  test('where somebody changed its text since, it leads to what stands there now and says what it was', () => {
+    const markup = render(createElement(ThreadView, props({ thread: thread(), textNow: 'warn the person' })))
+    expect(textOf(markup)).toMatch(/Show in the document: ?warn the person.*The text has changed since this comment\. It was: ?lock the account/)
+    expect(render(createElement(ThreadView, props({ thread: thread() })))).not.toContain('data-comment-changed-note')
+  })
+
   test('its text is back (an undo) before the thread was read again: the quote leads to it, nothing says it was removed', () => {
     const markup = render(createElement(ThreadView, props({ thread: thread({ orphanedAt: '2026-12-02T11:00:00.000Z' }), placed: true })))
     expect(markup).not.toContain('data-comment-orphaned')

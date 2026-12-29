@@ -8,10 +8,10 @@
  * view of the findings (`store.view()`) says which marks are shown: with one kind chosen only those of that kind, and
  * none while they are hidden for reading. The open thread is always marked.
  *
- * Where a thread's text is comes from its stored anchor (CRDT relative positions, then its quote: SPC-15's
- * `resolveAnchors` on the shared document behind the editor), so it follows what others type. The places are read
- * again 200 ms after the document stops changing (meanwhile the highlights move with the edits) and when the threads
- * change; the store gets them (`setPlaced`) for the panel's document order.
+ * Where a thread's text is comes from its stored anchor (CRDT relative positions, then its quote: `commentPlaces` on the
+ * shared document behind the editor), so it follows what others type, also when somebody answers the question by writing
+ * something else there. The places are read again 200 ms after the document stops changing (meanwhile the highlights move
+ * with the edits) and when the threads change; the store gets them (`setPlaced`) for the panel's document order.
  *
  * Ctrl+Alt+M (Cmd+Option+M on macOS) starts a comment on the selection (on the whole document without one) for people
  * who may comment.
@@ -29,17 +29,19 @@ import { findingDecorations, type PlacedFinding } from './finding-marks'
 import { viewFor, type FindingsView } from './findings-view'
 import { countKinds, isOpenFinding, numberKinds } from './kinds'
 import { commentAuthor, type Translate } from './model'
-import type { AnswerPreview, CommentStore, NewThreadDraft } from './store'
+import type { AnswerPreview, CommentStore, NewThreadDraft, ThreadPlace } from './store'
 
 export type RangeAnchor = Extract<CommentAnchor, { type: 'range' }>
-export type Placement = ReadonlyMap<string, { from: number; to: number }>
+export type Placement = ReadonlyMap<string, ThreadPlace>
+
+type OnRange = SpecCommentThread & { anchor: RangeAnchor }
 
 /** The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. */
-export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (anchors: RangeAnchor[]) => Array<{ from: number; to: number } | null>): Placement {
-  const open = threads.filter((t): t is SpecCommentThread & { anchor: RangeAnchor } => t.status === 'open' && t.anchor.type === 'range')
-  const out = new Map<string, { from: number; to: number }>()
+export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>): Placement {
+  const open = threads.filter((t): t is OnRange => t.status === 'open' && t.anchor.type === 'range')
+  const out = new Map<string, ThreadPlace>()
   if (open.length === 0) return out
-  const ranges = resolve(open.map((t) => t.anchor))
+  const ranges = resolve(open)
   const size = doc.content.size
   open.forEach((t, i) => {
     const r = ranges[i]
@@ -150,7 +152,7 @@ export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from
 export function lineOfDraft(editor: Pick<Editor, 'state' | 'isDestroyed'> | null, kind: SpecDocumentKind, { anchor }: Pick<NewThreadDraft, 'anchor'>): number | null {
   if (!editor || editor.isDestroyed || anchor.type !== 'range') return null
   const doc = sharedDoc(editor.state)
-  return doc ? (yjsAdapter.resolveAnchors(doc, kind, [anchor as unknown as SpecAnchor])[0]?.from ?? null) : null
+  return doc ? (yjsAdapter.commentPlaces(doc, kind, [anchor as unknown as SpecAnchor])[0]?.from ?? null) : null
 }
 
 function sharedDoc(state: EditorState): CollabDoc | null {
@@ -196,9 +198,25 @@ export interface CommentHighlightOptions {
 /** Draws the comment highlights of `editor`'s document (every mode); the function returned removes them. */
 export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, options: CommentHighlightOptions): () => void {
   const { store, kind, t, onOpen } = options
-  const resolveIn = (state: EditorState) => (anchors: RangeAnchor[]) => {
+  /** Words that somebody moved are found by what they say. From then on they are followed at their new place, where they may change too. */
+  const followed = new Map<string, { of: string; anchor: SpecAnchor }>()
+  const resolveIn = (state: EditorState) => (threads: OnRange[]): Array<ThreadPlace | null> => {
     const doc = sharedDoc(state)
-    return doc ? yjsAdapter.resolveAnchors(doc, kind, anchors as unknown as SpecAnchor[]) : anchors.map(() => null)
+    if (!doc) return threads.map(() => null)
+    const anchors = threads.map((x) => {
+      const now = followed.get(x.id)
+      return now && now.of === JSON.stringify(x.anchor.start) ? now.anchor : (x.anchor as unknown as SpecAnchor)
+    })
+    const places = yjsAdapter.commentPlaces(doc, kind, anchors)
+    // a page that opens reads its text in parts: what is not there yet did not move
+    const moved = places.flatMap((place, i) => (place?.isMoved ? [i] : []))
+    const isThere = yjsAdapter.hasArrived(doc, moved.map((i) => anchors[i]!))
+    const settled = moved.filter((_, k) => isThere[k])
+    if (settled.length > 0) {
+      const own = yjsAdapter.placesAt(doc, kind, settled.map((i) => places[i]!))
+      settled.forEach((i, k) => followed.set(threads[i]!.id, { of: JSON.stringify(threads[i]!.anchor.start), anchor: { ...anchors[i]!, ...own[k]! } }))
+    }
+    return places.map((place) => place && { from: place.from, to: place.to, ...(place.textNow === null ? {} : { textNow: place.textNow }) })
   }
   /** Which of `anchors` are not the words any more that they were. */
   const changedIn = (state: EditorState, anchors: readonly RangeAnchor[]): boolean[] => {
@@ -247,11 +265,11 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
         if (!tr.docChanged) return value
         // until the places are read again, the highlights move with the edit
         const mapping = editMapping(tr)
-        const placed = new Map<string, { from: number; to: number }>()
+        const placed = new Map<string, ThreadPlace>()
         for (const [id, r] of value.placed) {
           const from = mapping.map(r.from, 1)
           const to = mapping.map(r.to, -1)
-          if (from < to) placed.set(id, { from, to })
+          if (from < to) placed.set(id, { ...r, from, to })
         }
         return { ...value, placed, decorations: value.decorations.map(mapping, tr.doc), stale: true }
       },

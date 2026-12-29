@@ -132,6 +132,7 @@ export {
   yjsAdapter,
   type CollabDoc,
   type CollabDocAdapter,
+  type PlacedComment,
   type SpecAnchor,
   type SpecQuote,
   type ValidateUpdateResult,

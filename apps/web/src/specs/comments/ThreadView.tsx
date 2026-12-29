@@ -57,6 +57,8 @@ export interface ThreadViewProps {
   canModerate: boolean
   /** Its text is placed in the document now (so "Show in document" can go there). */
   placed: boolean
+  /** What stands there now, where it is not what the thread was started on. */
+  textNow?: string | undefined
   people: readonly MentionCandidate[]
   drafts: DraftStore
   busy: boolean
@@ -428,6 +430,7 @@ export function ThreadView(props: ThreadViewProps) {
   const resolved = thread.status === 'resolved'
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
   const quote = thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : null
+  const textNow = props.textNow === undefined ? null : shownText(props.textNow, t)
   const headingId = `spec-comment-thread-${thread.id}`
   // EDT-8: on a thread the agent started, Useful, Not useful, Skip and Reopen replace the buttons they are on, so the
   // keyboard would land on the page; it moves to the first button of what replaced them (Reopen, or Useful)
@@ -471,10 +474,18 @@ export function ThreadView(props: ThreadViewProps) {
           {quote && <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>}
         </div>
       ) : quote !== null ? (
-        <button type="button" className="min-h-6 rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic pointer-coarse:min-h-11 text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
-          <span className="sr-only">{t('specs.comments.thread.showInDocument')} </span>
-          {quote}
-        </button>
+        <>
+          <button type="button" className="min-h-6 rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic pointer-coarse:min-h-11 text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
+            <span className="sr-only">{t('specs.comments.thread.showInDocument')} </span>
+            {textNow ?? quote}
+          </button>
+          {textNow !== null && (
+            <div className="flex flex-col gap-0.5 text-label-sm" data-comment-changed-note="">
+              <p className="font-medium">{t('specs.comments.thread.textChanged')}</p>
+              <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>
+            </div>
+          )}
+        </>
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>
       )}

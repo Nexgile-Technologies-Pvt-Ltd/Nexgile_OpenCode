@@ -19,7 +19,7 @@
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttachmentVideoType, type CommentAnchor, type DocumentFileFormat, type DocumentFilePart, type DocumentFileSet, type RequirementSource, type CodeToday } from '@nexgile/platform-client'
-import { placeOfPosition, textBlocks, yjsAdapter } from '@nexgile/spec-editor'
+import { placeOfPosition, textBlocks, yjsAdapter, type PlacedComment } from '@nexgile/spec-editor'
 import type { JSONContent } from '@tiptap/core'
 import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { compareAnchorIds, kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
@@ -302,7 +302,7 @@ async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document:
     if (include.includes('comments')) {
       const threads = await openThreads(tx, userId, document.id)
       const ranges = threads.map((thread) => thread.anchor as CommentAnchor)
-      const found = yjsAdapter.resolveAnchors(live, loaded.kind, ranges.filter((a) => a.type === 'range'))
+      const found = yjsAdapter.commentPlaces(live, loaded.kind, ranges.filter((a) => a.type === 'range'))
       const blocks = textBlocks(node)
       let next = 0
       content.comments = threads
@@ -346,7 +346,7 @@ async function openThreads(tx: OrgTx, userId: string, documentId: string): Promi
 }
 
 /** A thread as the file shows it; null when all its comments were deleted. `at`: undefined for one on the whole document, null when its words are gone. */
-function commentOf(thread: ThreadView, at: { from: number; to: number } | null | undefined, blocks: ReturnType<typeof textBlocks>, dates: Intl.DateTimeFormat, t: Translate): DocFileComment | null {
+function commentOf(thread: ThreadView, at: PlacedComment | null | undefined, blocks: ReturnType<typeof textBlocks>, dates: Intl.DateTimeFormat, t: Translate): DocFileComment | null {
   const entries = thread.comments.flatMap((c) => {
     if (c.deletedAt) return []
     const text = [c.body.replace(COMMENT_MENTION, '@$1'), ...c.attachments.map((a) => t('specs.docFiles.file.attached', { name: a.name }))].join('\n')
@@ -356,13 +356,14 @@ function commentOf(thread: ThreadView, at: { from: number; to: number } | null |
   if (!said) return null
   // RVW-1: what is wrong with these words, unless the text begins with it, as an agent's of before there were kinds does
   const first = thread.kind && kindOfLabel(said.text) === null ? { ...said, text: t('specs.docFiles.file.kind', { kind: commentKindLabel(thread.kind, t), text: said.text }) } : said
+  const words = thread.anchor.type === 'range' ? thread.anchor.quote.exact.trim() : ''
+  const about = (key: string) => (words ? { ...first, text: `${t(key, { words })}\n${first.text}` } : first)
   const start = at ? placeOfPosition(blocks, at.from) : null
   const end = at && start ? (placeOfPosition(blocks, at.to) ?? start) : null
-  if (start && end) {
-    return { place: start.place, from: start.offset, to: end.offset, ...(end.place > start.place ? { endPlace: end.place } : {}), entries: [first, ...answers] }
+  if (at && start && end) {
+    return { place: start.place, from: start.offset, to: end.offset, ...(end.place > start.place ? { endPlace: end.place } : {}), entries: [at.textNow === null ? first : about('specs.docFiles.file.wordsWere'), ...answers] }
   }
-  const words = thread.anchor.type === 'range' ? thread.anchor.quote.exact.trim() : ''
-  return { place: null, from: null, to: null, entries: [words ? { ...first, text: `${t('specs.docFiles.file.wordsGone', { words })}\n${first.text}` } : first, ...answers] }
+  return { place: null, from: null, to: null, entries: [about('specs.docFiles.file.wordsGone'), ...answers] }
 }
 
 // ── pictures and links ──────────────────────────────────────────────────────

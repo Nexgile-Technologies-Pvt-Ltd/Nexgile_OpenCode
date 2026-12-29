@@ -3147,7 +3147,8 @@ authenticated caller (`CommentActor`), never from a body.
   `conflict`, `details.reason` `guest_in_thread`). `specs.members.list` with `documentId` says `guestsReadDocument`.
 - **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
   suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
-  document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+  document's open range threads with `commentPlaces`: on their words, or on what somebody wrote in their place, and with new positions in the
+  anchor where the words were moved; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
   `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
 - **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
   `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422

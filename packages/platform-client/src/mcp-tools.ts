@@ -5056,6 +5056,8 @@ const ListDocumentCommentsOutput = z.strictObject({
         quote: z.string().max(COMMENT_LIMITS.quoteExact).nullable(),
         /** The passage was removed from the document since. */
         orphaned: z.boolean(),
+        /** What stands there now, where somebody changed the passage since. */
+        textNow: z.string().max(COMMENT_LIMITS.quoteExact).optional(),
         /** RVW-1: what is wrong with the passage; null for a normal comment. */
         kind: z.enum(FINDING_KINDS).nullable(),
         /** The change that would settle it, when one is offered. */

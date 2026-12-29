@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createDb, type Db } from '@nexgile/db'
 import { COMMENT_LIMITS, commentMention, SkillRatings, SpecComment, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type { Transaction } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -363,6 +364,77 @@ describe('threads on a live document', () => {
     await until(async () => (await one(P.ana, doc, back.body.id)).orphanedAt === null, 'un-orphaned', 5000)
     expect((await activityOf(back.body.id)).filter((r) => r.verb === 'specs.comment.orphaned')).toHaveLength(1)
   })
+
+  test('the answer changes the text: the thread stays at the new words; words that were moved are followed, and may change at their new place too', async () => {
+    const twin = 'WHEN the code is older than 15 minutes THEN the system SHALL refuse it'
+    const doc = await newDoc(`Links open once.\n\nWHEN the link is older than 15 minutes THEN the system SHALL refuse it\n\n${twin}\n\nNothing else.`)
+    const editor = await connect(P.editor, doc)
+    const at = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact: '15 minutes', prefix: 'the link is older than ', suffix: '' })
+    const { start, end, quote } = yjsAdapter.anchorAt(editor.doc(), doc.kind, at.from!, at.to!)
+    const { id } = (await newThread(P.ana, doc, 'Why so long?', { type: 'range', start, end, quote })).body
+    const change = (what: Parameters<typeof yjsAdapter.edit>[2]) => yjsAdapter.edit(editor.doc(), doc.kind, what, 'editor')
+    const lineOf = (tr: Transaction, words: string) => {
+      let found = { from: 0, to: 0 }
+      tr.doc.descendants((node, pos) => {
+        if (node.isTextblock && node.textContent.includes(words)) found = { from: pos, to: pos + node.nodeSize }
+        return !node.isTextblock
+      })
+      return found
+    }
+    /** What the thread is on, as its anchor is stored now. */
+    const on = async () => {
+      const stored = await one(P.ana, doc, id)
+      const [place] = yjsAdapter.commentPlaces(editor.doc(), doc.kind, [stored.anchor as never])
+      return { orphaned: stored.orphanedAt !== null, quote: (stored.anchor as { quote: { exact: string } }).quote.exact, start: (stored.anchor as { start: unknown }).start, isMoved: place?.isMoved, textNow: place?.textNow }
+    }
+    const revisionOf = () => scalar(w.t.admin`select revision::int as n from spec_documents where id = ${doc.id}`)
+    /** The check ran after a new revision, and left the thread as it was. */
+    const checked = async (line: string) => {
+      const before = await revisionOf()
+      change((tr) => tr.insertText(line, lineOf(tr, 'open once').to - 1))
+      await until(async () => (await revisionOf()) > before, 'the next revision')
+      await tick(300)
+    }
+
+    change((tr) => {
+      const { from } = lineOf(tr, 'the link')
+      const first = from + 1 + 'WHEN the link is older than '.length
+      tr.insertText('5 minutes', first, first + '15 minutes'.length)
+    })
+    await checked(' One.')
+    expect(await on()).toEqual({ orphaned: false, quote: '15 minutes', start, isMoved: false, textNow: '5 minutes' })
+
+    // as it was, and then to the end of the document
+    change((tr) => {
+      const { from } = lineOf(tr, 'the link')
+      const first = from + 1 + 'WHEN the link is older than '.length
+      tr.insertText('15 minutes', first, first + '5 minutes'.length)
+    })
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'the link')
+      const line = tr.doc.slice(from, to).content
+      tr.insert(tr.doc.content.size, line)
+      tr.delete(from, to)
+    })
+    await until(async () => (await on()).isMoved === false, 'followed to its new place')
+    const moved = await on()
+    expect(moved).toEqual({ orphaned: false, quote: '15 minutes', start: expect.anything(), isMoved: false, textNow: null })
+    expect(moved.start).not.toEqual(start)
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'the link')
+      tr.insertText('Links that are a day old open nothing', from + 1, to - 1)
+    })
+    await checked(' Two.')
+    expect(await on()).toMatchObject({ orphaned: false, quote: '15 minutes', textNow: 'Links that are a day old open nothing' })
+
+    // the line goes: the one that is like it is not its place
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'a day old')
+      tr.delete(from, to)
+    })
+    await until(async () => (await on()).orphaned, 'orphaned')
+    expect(yjsAdapter.toMarkdown(editor.doc(), doc.kind)).toContain(twin)
+  }, 60_000)
 
   test("GRN-6.2: a thread on a suggestion's inserted text stays placed while it waits, and is orphaned when the suggestion is rejected", async () => {
     const doc = await newDoc('Sessions end after a period of inactivity.')

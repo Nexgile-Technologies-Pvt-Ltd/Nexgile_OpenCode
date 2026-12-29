@@ -70,9 +70,9 @@ describe('which threads are highlighted, and where', () => {
     const whole = thread({ anchor: { type: 'document' } })
     const gone = thread({ anchor: { type: 'range', start: { item: null, assoc: 0 }, end: { item: null, assoc: -1 }, quote: { exact: 'not in the document', prefix: '', suffix: '' } } })
     let calls = 0
-    const placed = placeThreads([lock, resolved, whole, gone], state.doc, (anchors) => {
+    const placed = placeThreads([lock, resolved, whole, gone], state.doc, (on) => {
       calls++
-      return yjsAdapter.resolveAnchors(ydoc, KIND, anchors as never)
+      return yjsAdapter.resolveAnchors(ydoc, KIND, on.map((x) => x.anchor) as never)
     })
     expect(calls).toBe(1)
     expect([...placed.keys()]).toEqual([lock.id])
@@ -86,7 +86,7 @@ describe('which threads are highlighted, and where', () => {
     const a = anchored(ydoc, state, 'lock the account')
     const b = anchored(ydoc, state, 'Nothing else', { comments: [] })
     a.comments.push({ ...a.comments[0]!, id: `${a.comments[0]!.id}-2` })
-    const placed = placeThreads([a, b], state.doc, (anchors) => yjsAdapter.resolveAnchors(ydoc, KIND, anchors as never))
+    const placed = placeThreads([a, b], state.doc, (on) => yjsAdapter.commentPlaces(ydoc, KIND, on.map((x) => x.anchor) as never) as never)
     const opened: string[] = []
     const set = commentDecorations(state.doc, placed, new Map([a, b].map((x) => [x.id, x])), a.id, t, (id) => opened.push(id))
     const all = set.find()
@@ -190,6 +190,53 @@ describe('which threads are highlighted, and where', () => {
     store.upsert({ ...lock, status: 'open' })
     rebuild()
     expect(commentHighlightsKey.getState(view.state)!.placed.has(lock.id)).toBe(true)
+  })
+})
+
+describe('the answer to a comment changes the text', () => {
+  function drawn() {
+    const { ydoc, state } = shared()
+    const wait = anchored(ydoc, state, '15 minutes')
+    const store = storeWith([wait])
+    store.upsert(wait)
+    const { editor, view, plugins } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const highlights = plugins().find((p) => p.spec.key === commentHighlightsKey)!.spec.view!(view as never)
+    /** What somebody does in the shared document, as this page shows it. */
+    const change = (what: (tr: EditorState['tr']) => void) => {
+      const before = view.state
+      yjsAdapter.edit(ydoc, KIND, what, 'somebody')
+      view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, yjsAdapter.read(ydoc, KIND).content).setMeta(ySyncPluginKey, { isChangeOrigin: true, binding: null }))
+      view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
+      highlights.update!(view as never, before)
+    }
+    const place = () => store.placed().get(wait.id)
+    return { change, place, on: () => { const at = place(); return at && textAt(view.state, at) }, view, store, wait }
+  }
+  const find = (tr: EditorState['tr'], words: string) => rangeOf({ doc: tr.doc } as EditorState, words)
+
+  test('it stands on the new words, and the thread learns which those are', () => {
+    const { change, place, on } = drawn()
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, '15 minutes'); tr.insertText('an hour', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['an hour', 'an hour'])
+    change((tr) => { const { from, to } = find(tr, 'an hour'); tr.insertText('15 minutes', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, ' for 15 minutes'); tr.delete(from, to) })
+    expect(place()).toBeUndefined()
+  })
+
+  test('words that moved to another line are followed there, so that they may change there too', () => {
+    const { change, place, on } = drawn()
+    change((tr) => {
+      const line = tr.doc.child(2)
+      const at = tr.doc.child(0).nodeSize + tr.doc.child(1).nodeSize
+      tr.insert(tr.doc.content.size, line)
+      tr.delete(at, at + line.nodeSize)
+    })
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, '15 minutes'); tr.insertText('one day', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['one day', 'one day'])
   })
 })
 

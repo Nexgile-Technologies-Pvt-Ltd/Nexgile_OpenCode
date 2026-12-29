@@ -114,6 +114,9 @@ describe('a thread in the list', () => {
     expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })], { placed: new Set() }))).toContain('Text removed')
     // its text is back in the document
     expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })]))).not.toContain('Text removed')
+    const answered = thread()
+    expect(textOf(view([answered]))).not.toContain('Text changed')
+    expect(textOf(view([answered], { changed: new Set([answered.id]) }))).toContain('Text changed')
     expect(textOf(view([thread({ anchor: { type: 'document' } })]))).toContain('On the whole document')
     expect(textOf(view([thread()], { placed: new Set() }))).toContain('Finding the text…')
     expect(textOf(view([thread({ comments: [comment({ body: '', deletedAt: '2026-12-02T11:00:00Z' })] })]))).toContain('Comment deleted')

@@ -29,7 +29,10 @@ text, and works on an approved document too.
   answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
   Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
   tab shows its place in the text.
-- The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
+- The highlight follows the words while anyone types before or inside them, and when the line with them is moved. Resolved threads show no highlight.
+- When somebody answers a comment by changing its words, the comment stays there: "why 15 minutes?" stands on "5 minutes" then. The thread
+  shows the words of now and says "The text has changed since this comment. It was:" with the old ones; in the list it says
+  "Text changed". A Word or PDF file made with the comments says the same.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
 

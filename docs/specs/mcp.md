@@ -1373,7 +1373,7 @@ Read (AGT-2). The comment threads of a spec, product, steering or system design 
 optional: `status` keeps `open` (the default), `resolved` or `all`; `kind` (RVW-1) keeps the threads of some kinds, or `none`, normal
 comments; `limit` is 1 to 100 threads, default 50, oldest
 first, and `cursor` takes the `nextCursor` of the previous page. Each thread has `id`, `status`, `quote` (the passage it
-is on, null for a comment on the whole document), `orphaned` (the passage was removed since), its `comments` (`id`,
+is on, null for a comment on the whole document), `orphaned` (the passage was removed since), `textNow` (what stands there now, only where somebody changed the passage since), its `comments` (`id`,
 `author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. RVW-1: its `kind`
 ([comments.md](comments.md#the-kind-of-a-comment)), its `offer` (the change that would settle it) and its `other` (the place it
 contradicts; only that there is one, for a person who may not open it), each null when it has none; `notAProblem` (RVW-2) is the reason
@@ -2972,6 +2972,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   and arguments say the same in fewer words; what a call takes is the same.
 - **2026-12 (PGE-6):** `read_what_waits` answers one more kind of thing: a page that the person looks after and that is not finished, such as
   criteria without a test or a page that is ready for approval.
+- **2026-12:** `list_document_comments` answers `textNow` of an open thread whose passage was changed since: what stands there now.
 - **2026-12 (KNW-5):** `propose_drawing` and `read_drawing`, tools of the Ask the agent chat only: a clickable design of a requirement or
   slides, as a page of its own that a person keeps. To make room for them a turn's list no longer says that a smallest number is 0 or 1, and
   some arguments of `set_workflow_state` say less.

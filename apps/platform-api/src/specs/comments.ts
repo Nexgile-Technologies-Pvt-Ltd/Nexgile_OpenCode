@@ -8,7 +8,7 @@
  *   409 `anchor_not_found`) and turned into a range there.
  * - Orphans: after each stored change (SPC-02's `onDocumentMaterialized('comments.orphaned')`, a change of suggestion
  *   marks alone included since GRN-6.2), the open threads of the
- *   document are placed with `resolveAnchors`; a thread whose text is gone gets `orphaned_at` (and loses it again when
+ *   document are placed with `commentPlaces`; a thread whose text is gone gets `orphaned_at` (and loses it again when
  *   the text comes back). It stays listed and can still be resolved.
  * - Rights: reading needs `specs.document.read`; a new thread or a reply `specs.document.comment`; editing is the
  *   author's, within 7 days (403 `edit_window_closed`); deleting is the author's or `specs.comment.moderate`'s; resolving
@@ -1283,7 +1283,8 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
 
 /**
  * The `comments.orphaned` handler: places the document's open range threads in the live document; a thread whose
- * text is gone gets `orphaned_at` (recorded as `specs.comment.orphaned`), one whose text is back loses it.
+ * text is gone gets `orphaned_at` (recorded as `specs.comment.orphaned`), one whose text is back loses it. A thread
+ * whose words were found at another place is anchored there from now on: with their place kept, they may change there too.
  */
 export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ orphaned: number; restored: number }> {
   const open = await env.db.withOrg(
@@ -1296,17 +1297,17 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   )
   if (open.length === 0) return { orphaned: 0, restored: 0 }
   const read = env.readLiveDocument ?? readLiveDocument
-  const placed = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) =>
-    adapter.resolveAnchors(
-      doc,
-      kind,
-      open.map((t) => t.anchor as Extract<CommentAnchor, { type: 'range' }>),
-    ),
-  )
-  if (!placed) return { orphaned: 0, restored: 0 }
+  const found = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) => {
+    const places = adapter.commentPlaces(doc, kind, open.map((t) => t.anchor as Extract<CommentAnchor, { type: 'range' }>))
+    const moved = open.flatMap(({ id }, i) => (places[i]?.isMoved ? [{ id, at: places[i] }] : []))
+    const anchors = adapter.placesAt(doc, kind, moved.map((m) => m.at))
+    return { placed: places, moved: moved.map(({ id }, i) => ({ id, ...anchors[i]! })) }
+  })
+  if (!found) return { orphaned: 0, restored: 0 }
+  const { placed, moved } = found
   const gone = open.filter((t, i) => placed[i] === null && t.orphanedAt === null)
   const back = open.filter((t, i) => placed[i] !== null && t.orphanedAt !== null)
-  if (gone.length === 0 && back.length === 0) return { orphaned: 0, restored: 0 }
+  if (gone.length === 0 && back.length === 0 && moved.length === 0) return { orphaned: 0, restored: 0 }
   const out = await env.db.withOrg(
     e.orgId,
     async (tx) => {
@@ -1321,6 +1322,12 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
         await tx.named('specs.comments.unorphan')`
           update spec_comment_threads set orphaned_at = null, updated_at = ${now}
           where org_id = ${tx.orgId} and id = any(${uuidArray(back.map((t) => t.id))}::uuid[])`
+      }
+      if (moved.length) {
+        await tx.named('specs.comments.follow_moved')`
+          update spec_comment_threads t set anchor = t.anchor || jsonb_build_object('start', m.start, 'end', m."end")
+          from jsonb_to_recordset((${{ v: moved }}::jsonb) -> 'v') as m(id uuid, start jsonb, "end" jsonb)
+          where t.org_id = ${tx.orgId} and t.id = m.id and t.status = 'open'`
       }
       const byId = new Map(gone.map((t) => [t.id, t]))
       for (const { id } of orphaned) {
@@ -1337,6 +1344,14 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   )
   if (out.orphaned > 0) env.metrics.orphaned.inc({}, out.orphaned)
   return out
+}
+
+/** For each thread on a passage that somebody changed since: what stands there now. */
+export async function changedPassages(read: typeof readLiveDocument, orgId: string, documentId: string, threads: ReadonlyArray<{ id: string; status: CommentThreadStatus; anchor: CommentAnchor }>): Promise<Map<string, string>> {
+  const on = threads.flatMap(({ id, status, anchor }) => (status === 'open' && anchor.type === 'range' ? [{ id, anchor }] : []))
+  if (on.length === 0) return new Map()
+  const places = await read(orgId, documentId, ({ doc, adapter, kind }) => adapter.commentPlaces(doc, kind, on.map((t) => t.anchor)))
+  return new Map(on.flatMap(({ id }, i) => { const now = places?.[i]?.textNow; return now ? [[id, now] as const] : [] }))
 }
 
 /**

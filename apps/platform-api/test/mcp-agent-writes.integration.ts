@@ -379,6 +379,24 @@ describe('what a turn writes', () => {
     })
   })
 
+  test('a comment whose words somebody changed since says what stands there now, so that the agent does not answer the old text', async () => {
+    const write = (from: string, to: string) =>
+      applyServerChange(A, requirementsId, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'text-now' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, adapter.toMarkdown(live, kind).replace(from, to), kind, 'text-now'))
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const { id } = (await call(c, 'comment_on_document', { document: requirementsId, quote: { exact: 'accept each link once' }, body: 'Why only once?' })).structuredContent.thread
+      const read = async () => {
+        const res = await call(c, 'list_document_comments', { document: requirementsId, limit: 100 })
+        const thread = (res.structuredContent.threads as Array<{ id: string; quote: string; orphaned: boolean; textNow?: string }>).find((t) => t.id === id)!
+        return [thread.quote, thread.orphaned, thread.textNow, (res.content as Array<{ text: string }>)[0]!.text.split('\n').find((l) => l.includes(id))!.includes('(changed since, now "accept each link twice") on "accept each link once"')]
+      }
+      expect(await read()).toEqual(['accept each link once', false, undefined, false])
+      await write('accept each link once', 'accept each link twice')
+      expect(await read()).toEqual(['accept each link once', false, 'accept each link twice', true])
+      await write('accept each link twice', 'accept each link once')
+      expect(await read()).toEqual(['accept each link once', false, undefined, false])
+    })
+  })
+
   test('a quote copied with its Markdown marks (a heading, a list number, bold) is found without them', async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const heading = await call(c, 'comment_on_document', { document: requirementsId, quote: { exact: '## Requirement 1: Sign in' }, body: 'Is this the only requirement?' })
