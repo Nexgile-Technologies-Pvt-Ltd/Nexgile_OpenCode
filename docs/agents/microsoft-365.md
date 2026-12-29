@@ -94,10 +94,10 @@ The page **Accounts** of the system in the Console shows what the actions that y
 <!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
 | Right | What it opens | For a program | What needs it |
 | --- | --- | --- | --- |
-| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite` | Read, draft, move and mark the own mails | None: it has no mailbox of its own | Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send` | Send mails in the own name | None: it has no mailbox of its own | Send a mail, Answer a mail |
-| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite.Shared` | Read, draft, move and mark mails in shared mailboxes | `Mail.ReadWrite` | With `mailbox`: Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send.Shared` | Send mails from shared mailboxes | `Mail.Send` | With `mailbox`: Send a mail, Answer a mail |
 | `Calendars.ReadBasic` | See when people are busy | None: it has no mailbox of its own | Find free times |
@@ -176,6 +176,47 @@ The text and the points of a task are a second thing for Planner. When it takes 
 - A message goes once and is never tried again. When its answer was lost, the step says that nobody knows, and a person looks into the channel. To look by itself, the Runtime would need the right to read what people write to each other, and an administrator would have to give it for the whole company. So no action reads a message either.
 - `only: { post-in-channel: { channel: ["…"] }, write-in-chat: { person: [example.com], chat: ["…"] } }` holds messages to some channels, to the domains of your company and to some chats. A chat can have guests in it, so list the chats when messages must stay inside.
 - Microsoft takes one message a second for each channel or chat, and [does not want Teams used as a log](https://learn.microsoft.com/en-us/graph/api/channel-post-messages).
+
+## A new mail starts a workflow
+
+The start `mail-came` begins a run for each mail that comes into a folder. Without `folder` it is the inbox, without `mailbox` the first one of the program or the own one of the account.
+
+```yaml
+triggers:
+  - id: invoice-came
+    kind: app
+    connection: invoices
+    start: mail-came
+    version: "1"
+    with: { mailbox: invoices@example.com, from: example.org, subject: Invoice, hasFile: true }
+    input: { mail: "${output.mail}", from: "${output.from}", text: "${output.text}" }
+```
+
+`from` takes one address or a whole domain. The domain has to be the same: `example.org` does not mean `shop.example.org` or `my-example.org`. `subject` looks for these words anywhere in the subject, and capital letters do not count. The workflow gets the text as Markdown, at most 20,000 characters, and the names of the files. The files themselves come with `read-mail`.
+
+What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
+
+- **A mail that somebody moves** into the folder later starts nothing, because the time counts at which it came into the mailbox. When a rule in Outlook moves it on arrival, it counts.
+- **A mail that somebody deletes** before the Runtime has read it starts nothing.
+- **A draft** starts nothing.
+
+**The Runtime asks every minute.** Nothing has to be set up for that.
+
+**Microsoft can also tell it at once.** For that:
+
+1. The Runtime has an address that Microsoft reaches over the internet with HTTPS, and lets `POST /api/v1/connection-events/…` through.
+2. An administrator opens the connection in the Console and presses **Make the secret** under **Secret of its events**. In the settings file, it is `events: { secret: … }` with 24 to 128 characters.
+
+The Runtime then makes a subscription in Microsoft Graph for each folder that a workflow waits for. It lasts for three days and is made longer every hour. When nobody needs it any more, it ends by itself. The right to read the mails is enough for it. The page **Starts** shows when the last event came.
+
+| What the operators read (`start.not_told`) | What helps |
+| --- | --- |
+| Microsoft cannot reach the address, or it did not answer in ten seconds | Open the address to the internet, or leave the events out: the Runtime goes on asking |
+| An account hears only what comes into its own mailbox | A connection that signs in as a program hears every mailbox of its list |
+| Something else with the same app hears already of this folder | Microsoft tells one app only once about a folder. Give each area, and each Runtime, an app of its own |
+| The secret has more than 128 characters | Make a new one on the page of the connection |
+
+An event without the secret is refused, and the operators read it as `event.refused`. Whoever knows the secret can do no more than make the Runtime look into the mailbox a little sooner.
 
 ## When Microsoft says no
 

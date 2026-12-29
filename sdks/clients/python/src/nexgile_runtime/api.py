@@ -302,7 +302,7 @@ class StartInfoAppEvents(TypedDict):
     """Of `starts.list`."""
 
     address: str
-    page: str
+    page: str | None
     hasSecret: bool
 
 

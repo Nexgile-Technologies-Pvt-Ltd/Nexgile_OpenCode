@@ -281,7 +281,7 @@ export interface StartInfoAppProblem {
 /** Of `starts.list`. */
 export interface StartInfoAppEvents {
   address: string
-  page: string
+  page: string | null
   hasSecret: boolean
 }
 

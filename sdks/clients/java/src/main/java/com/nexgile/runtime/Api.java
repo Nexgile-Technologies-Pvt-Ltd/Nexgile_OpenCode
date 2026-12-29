@@ -343,6 +343,7 @@ public final class Api {
 
     /**
      * Of {@code starts.list}.
+     * @param page can be null
      */
     public record StartInfoAppEvents(String address, String page, Boolean hasSecret) {
         static StartInfoAppEvents of(Object json) {

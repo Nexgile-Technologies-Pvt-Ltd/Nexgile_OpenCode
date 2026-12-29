@@ -106,7 +106,7 @@ import { sessionCaller } from './sign-in/session.ts'
 import { settingsFilePart } from './settings-file-part.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { createSharedTime } from './shared-time.ts'
-import { connectionEventSecrets, eventSecrets, lookAtEventSecrets } from './event-secrets.ts'
+import { connectionEventSecrets, eventSecrets, eventsToTell, lookAtEventSecrets } from './event-secrets.ts'
 import { hashKeysOf, lookAtHashKeys } from './hash-keys.ts'
 import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
@@ -489,7 +489,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers, undefined, (area) => files.isOn(area))
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
+    const secretsOfConnection = connectionEventSecrets(connectionsNow, settings, secrets)
+    const connectors = await createConnectors({ eventsOf: eventsToTell(settings, secretsOfConnection), office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock, office: files.office, browser }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })
@@ -513,14 +514,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, clock, log, studioRules, onMore: () => line.onWaits() })
     const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
-    const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(connectionsNow, settings, secrets)]
+    const secretsOf = eventSecrets(settings, secrets)
     const { usage, part: usagePart } = createUsage({ settings, areaSettings, store, clock, log }, options.usageTimes)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log })
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), answerTo: (...args) => appEvents.answerTo(...args), whyNotApp }, asks: !options.inTest && !play, budgets, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const wantedTests = new WantedTests({ store, clock, ask: async (wanted) => (studio ? await studio.askTests(wanted) : null) })
     const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })

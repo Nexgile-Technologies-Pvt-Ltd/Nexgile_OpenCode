@@ -273,16 +273,23 @@ const SenderTokenSchema = z
 export type AppSenderToken = z.infer<typeof SenderTokenSchema>
 
 const RenewSchema = z
-  .strictObject({ every: DurationSchema, request: RequestSchema })
-  .describe('The system tells it only when it was asked to, and only for a time. It is asked again as often as this. Without the settings that the request names, nobody asks.')
+  .strictObject({
+    every: DurationSchema,
+    request: RequestSchema.optional(),
+    code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that sees to it. It gets our address and the secret of the events in "told", so nobody writes the address down over there.').optional(),
+    when: PlaceSchema.describe('An event with something at this place is about the telling itself, such as that it ends soon. It is asked again at once then.').optional(),
+  })
+  .describe('The system tells it only when it was asked to, and only for a time. It is asked again as often as this. Without the settings that the request names, or without the secret that the function needs, nobody asks.')
 
 const EventSchema = z
   .strictObject({
     signature: SignatureSchema.optional(),
     token: SenderTokenSchema.optional(),
-    page: link.describe('Where somebody writes down the address that gets the events.'),
+    secret_in: PlaceSchema.describe('Nothing is signed: the event itself brings the secret that is only for events, at this place. In a list, each of them does.').optional(),
+    page: link.describe('Where somebody writes down the address that gets the events. Without it, the function in "renew" tells the system.').optional(),
+    question: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,49}$/).describe('Before the system sends anything, it asks the address with this name behind the "?", and wants the text of it back.').optional(),
     inside: PlaceSchema.describe('The event comes in a message of another service, at this place, as JSON in Base64.').optional(),
-    list: z.literal(true).describe('The body is a list of events, and what follows is about each of them.').optional(),
+    list: z.union([z.literal(true), PlaceSchema]).describe('The body is a list of events, or has one at this place, and what follows is about each of them.').optional(),
     is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it.').optional(),
     account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
     account_by: z.literal('name').describe('The event says it as people do, such as with the address of a mailbox, and not with the id of the account.').optional(),
@@ -291,8 +298,16 @@ const EventSchema = z
     renew: RenewSchema.optional(),
   })
   .superRefine((event, ctx) => {
-    if ((event.signature === undefined) === (event.token === undefined)) ctx.addIssue({ code: 'custom', message: 'Say how an event shows who sent it: with a "signature" or with a "token".' })
-    if (event.account_by !== undefined && event.account === undefined) ctx.addIssue({ code: 'custom', path: ['account_by'], message: 'Say in "account" where the event names it.' })
+    const say = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+    if ([event.signature, event.token, event.secret_in].filter((one) => one !== undefined).length !== 1) say([], 'Say how an event shows who sent it: with a "signature", with a "token", or with the secret in it ("secret_in"). One of the three.')
+    if (event.account_by !== undefined && event.account === undefined) say(['account_by'], 'Say in "account" where the event names it.')
+    const { renew } = event
+    if (renew && (renew.request === undefined) === (renew.code === undefined)) say(['renew'], 'It is asked with a "request" or with a function in "code": one of the two.')
+    if ((event.page === undefined) !== (renew?.code !== undefined)) say(['page'], 'Somebody writes our address down on a page of the system, or the function in "renew" tells it: one of the two.')
+    if (renew?.code !== undefined && event.secret_in === undefined && event.signature?.secret !== 'own') say(['renew', 'code'], 'The function tells the system a secret that is only for events: "secret_in", or a signature with "secret: own".')
+    // whoever holds the secret of one event has the one of all, so what stands in it starts nothing by itself
+    if (event.secret_in !== undefined && !event.tells_only) say(['secret_in'], 'Nobody has signed what stands in such an event, so it can only tell that something is new. Write "tells_only: true".')
+    if (renew?.when !== undefined && !event.tells_only) say(['renew', 'when'], 'Such an event holds no entry, so it needs "tells_only: true".')
   })
 export type AppEvent = z.infer<typeof EventSchema>
 
@@ -537,7 +552,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     requests(path, [start.ask, start.fields])
     if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { event, ask } = start
-    for (const [where, at] of [[['ask', 'request'], ask.request?.at], [['event', 'renew', 'request'], event?.renew?.request.at]] as const) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, ...where, 'at'], `"addresses" has no "${at}".`)
+    for (const [where, at] of [[['ask', 'request'], ask.request?.at], [['event', 'renew', 'request'], event?.renew?.request?.at]] as const) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, ...where, 'at'], `"addresses" has no "${at}".`)
     requests([...path, 'event', 'page'], event?.page)
     requests([...path, 'event', 'renew'], event?.renew, true)
     if (event?.signature?.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')

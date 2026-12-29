@@ -305,7 +305,7 @@ public sealed record StartInfoAppProblem
 public sealed record StartInfoAppEvents
 {
     [JsonPropertyName("address")] public string Address { get; init; } = null!;
-    [JsonPropertyName("page")] public string Page { get; init; } = null!;
+    [JsonPropertyName("page")] public string? Page { get; init; }
     [JsonPropertyName("hasSecret")] public bool HasSecret { get; init; }
 }
 

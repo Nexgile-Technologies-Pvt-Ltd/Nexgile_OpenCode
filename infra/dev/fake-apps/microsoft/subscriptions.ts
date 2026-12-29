@@ -210,11 +210,16 @@ export function createSubscriptions(base: GraphBase): Subscriptions {
           const until = untilOf(c.body.expirationDateTime, thing.longest)
           const notificationUrl = addressOf(c.body.notificationUrl, 'notificationUrl')
           const lifecycleNotificationUrl = c.body.lifecycleNotificationUrl === undefined || c.body.lifecycleNotificationUrl === null ? null : addressOf(c.body.lifecycleNotificationUrl, 'lifecycleNotificationUrl')
-          const same = mine(c).find(s => s.resource === resource && s.changeType === kinds.join(','))
-          if (same) throw invalid(`Subscription Id ${same.id} already exists for the requested combination`, 409)
+          const once = () => {
+            const same = mine(c).find(s => s.resource === resource && s.changeType === kinds.join(','))
+            if (same) throw invalid(`Subscription Id ${same.id} already exists for the requested combination`, 409)
+          }
+          once()
           if (alive().filter(s => s.owner === what.owner && s.what === what.what).length >= 1000) throw new GraphError(403, 'ExtensionError', 'The mailbox has 1,000 subscriptions already.')
           await validate(notificationUrl)
           if (lifecycleNotificationUrl !== null && lifecycleNotificationUrl !== notificationUrl) await validate(lifecycleNotificationUrl)
+          // somebody else can have asked for the same while the address was asked
+          once()
           const made: Subscription = { ...what, id: randomUUID(), resource, changeType: kinds.join(','), notificationUrl, lifecycleNotificationUrl, clientState, until, person: c.person, immutable: wantsImmutable(c), held: null }
           all.push(made)
           return { status: 201, body: { ...shown(made), clientState } }

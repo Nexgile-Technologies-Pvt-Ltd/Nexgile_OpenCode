@@ -5477,6 +5477,9 @@
                                 "elsewhere"
                               ]
                             },
+                            "isMadeHere": {
+                              "type": "boolean"
+                            },
                             "endsAt": {
                               "anyOf": [
                                 {
@@ -5504,6 +5507,7 @@
                           },
                           "required": [
                             "state",
+                            "isMadeHere",
                             "endsAt",
                             "oldUntil"
                           ],
@@ -11631,6 +11635,9 @@
                                 "elsewhere"
                               ]
                             },
+                            "isMadeHere": {
+                              "type": "boolean"
+                            },
                             "endsAt": {
                               "anyOf": [
                                 {
@@ -11658,6 +11665,7 @@
                           },
                           "required": [
                             "state",
+                            "isMadeHere",
                             "endsAt",
                             "oldUntil"
                           ],
@@ -55089,6 +55097,9 @@
                                         "elsewhere"
                                       ]
                                     },
+                                    "isMadeHere": {
+                                      "type": "boolean"
+                                    },
                                     "endsAt": {
                                       "anyOf": [
                                         {
@@ -55116,6 +55127,7 @@
                                   },
                                   "required": [
                                     "state",
+                                    "isMadeHere",
                                     "endsAt",
                                     "oldUntil"
                                   ],
@@ -87821,7 +87833,10 @@
                                             "type": "string"
                                           },
                                           "page": {
-                                            "type": "string"
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
                                           },
                                           "hasSecret": {
                                             "type": "boolean"
@@ -89369,18 +89384,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "validationToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
           }
         ],
         "requestBody": {
           "required": true,
           "description": "At most 1048576 bytes.",
           "content": {
-            "application/json": {}
+            "application/json": {},
+            "text/plain": {}
           }
         },
         "responses": {
           "200": {
-            "description": "Done",
+            "description": "The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).",
             "content": {
               "application/json": {
                 "schema": {

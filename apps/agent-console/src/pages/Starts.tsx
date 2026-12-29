@@ -194,17 +194,20 @@ function InApp({ app: { connection, system, start, what, everySeconds, askedAt, 
       )}
       {events && (
         <div className="mt-1">
-          <p>{t('starts.app.events', { system })}</p>
+          <p>{t(events.page === null ? 'starts.app.tells' : 'starts.app.events', { system })}</p>
           <code className="font-mono text-mono-ui break-all">{events.address}</code>
           <p>
-            <a href={events.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-              {t('starts.app.page', { system })}
-            </a>
-            {eventAt !== null && ` · ${t('starts.app.event', { system, at: at(eventAt) })}`}
+            {events.page !== null && (
+              <a href={events.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                {t('starts.app.page', { system })}
+              </a>
+            )}
+            {events.page !== null && eventAt !== null && ' · '}
+            {eventAt !== null && t('starts.app.event', { system, at: at(eventAt) })}
           </p>
           {!events.hasSecret && (
             <div className="mt-2">
-              <Notice>{t('starts.app.noSecret')}</Notice>
+              <Notice>{events.page === null ? t('starts.app.tells.noSecret', { system, connection }) : t('starts.app.noSecret')}</Notice>
             </div>
           )}
         </div>

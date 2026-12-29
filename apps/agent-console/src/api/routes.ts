@@ -721,6 +721,7 @@ export interface ApiRoutes {
       mayGoOn: boolean
       eventSecret: {
         state: "kept" | "missing" | "elsewhere"
+        isMadeHere: boolean
         endsAt: string | null
         oldUntil: string | null
       } | null
@@ -1487,6 +1488,7 @@ export interface ApiRoutes {
       mayGoOn: boolean
       eventSecret: {
         state: "kept" | "missing" | "elsewhere"
+        isMadeHere: boolean
         endsAt: string | null
         oldUntil: string | null
       } | null
@@ -6780,6 +6782,7 @@ export interface ApiRoutes {
         mayGoOn: boolean
         eventSecret: {
           state: "kept" | "missing" | "elsewhere"
+          isMadeHere: boolean
           endsAt: string | null
           oldUntil: string | null
         } | null
@@ -11000,7 +11003,7 @@ export interface ApiRoutes {
           } | null
           events: {
             address: string
-            page: string
+            page: string | null
             hasSecret: boolean
           } | null
         } | null
@@ -11143,7 +11146,10 @@ export interface ApiRoutes {
     params: {
       address: string
     }
-    query: undefined
+    query: {
+      validationToken?: string
+      mark?: string
+    }
     body: Blob
     answer: {
       runs: number

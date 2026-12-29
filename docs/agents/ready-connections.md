@@ -487,7 +487,7 @@ task-finished:
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
 
 **A token in place of a signature.** Some systems send their events through a service for messages, and that one shows with a token who it is (OpenID Connect). `inside` is where the event lies in the message, as JSON in Base64:
 
@@ -511,15 +511,34 @@ The Runtime takes the event only when one of the issuer's keys has signed the to
 
 **`renew`** is for a system that tells what is new only after it was asked to, and only for a time. The Runtime asks for it with the first look and then as often as `every` says. When the system says no, the operators have the entry `start.not_told`, and everything new is still found by asking.
 
+**A secret in the event itself.** Some systems sign nothing. They bring back a secret that they were given together with our address. And before they send anything, they ask the address whether it wants to hear them. Microsoft 365 does both:
+
+```yaml
+starts:
+  mail-came:
+    event:
+      secret_in: clientState          # each event brings the secret at this place
+      question: validationToken       # the name behind the "?" of the question, whose text the system wants back
+      list: value
+      tells_only: true                # nobody has signed what stands in it, so it starts nothing by itself
+      renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+```
+
+- `secret_in` needs `tells_only: true`. Whoever sees one event knows the secret of all, so an event is only a reason to ask the system itself, with our own account.
+- **`renew.code`** names a function that tells the system our address, so there is no `page` on which somebody writes it down. It gets `told: { address, secret }`. The secret is the part `events` of the connection, which an administrator makes on its page. Until then nobody tells the system anything, and the Runtime asks for what is new. Behind the address stands a short mark of the secret, `?mark=…`. So the function sees that what it once told the system belongs to a secret of before, and tells it anew.
+- **`renew.when`** is a place that only an event about the telling itself has, such as that it ends soon. The function runs at once then.
+- **`question`**: the Runtime answers with the same text, as plain text that no browser runs, and only for a connection whose system asks like that. It says nothing about who sent the question, and nothing begins with it.
+- After a "no" of the system, nobody asks it again to tell what is new for ten minutes.
+
 **`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`. It can also stand beside the key (`with`, or the name in `basic`) of a system that has another way to sign in: then a connection with a key has to say it, and one with another way does without it.
 
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 
-**What the format cannot say yet**: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
+**What the format cannot say yet**: one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
 
 ## Change an action or a start
 

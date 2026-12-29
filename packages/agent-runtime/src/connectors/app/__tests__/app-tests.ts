@@ -16,7 +16,7 @@ import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgi
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
-import { type StartScene, startTests } from './start-tests.ts'
+import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 
@@ -131,10 +131,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
-  function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
+  function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -626,10 +626,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   } else if (app.fields_of) throw new Error('Write "fields_of" into the examples.')
 
   // a start works for the area, and no person is there whose account it could have
-  const forArea: StartScene['connected'] = (play, given) => connected(play, given, forPerson === null ? way : { area: client })
+  const forArea: StartScene['connected'] = (play, given, hasEvents) => connected(play, given, forPerson === null ? way : { area: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }, hasEvents)
   startTests(app, examples, RUN, {
     // a function may ask first which fields there are
-    connected: (play, fields) => forArea((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }, fields),
+    connected: (play, fields, hasEvents) => forArea((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }, fields, hasEvents),
     isBefore: (seen) => early({}, seen) !== undefined,
     strict: (seen, example, at) => strict(app, addresses, at, seen, example),
     strictAnywhere,

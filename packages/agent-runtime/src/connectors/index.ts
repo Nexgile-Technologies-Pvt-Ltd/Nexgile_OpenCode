@@ -10,7 +10,7 @@ import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
-import { type AppConnector, createAppConnector, type DayLimitsHeard } from './app/index.ts'
+import { type AppConnector, type AppConnectorOptions, createAppConnector, type DayLimitsHeard } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
@@ -56,6 +56,8 @@ export interface ConnectorsParts {
   documents?: DocumentReader
   /** Hears when a system of the catalogue takes no more calls today, and when it does again (CNX-8). */
   dayLimits?: DayLimitsHeard
+  /** `AppConnectorOptions.eventsOf` */
+  eventsOf?: AppConnectorOptions['eventsOf']
   /** Tests a connection of the kind `index`: the lines to it belong to the search. */
   testIndex?(asked: TestAsked): Promise<ConnectionTest | null>
   /** The document systems from which knowledge bases read (KBS-8). No agent calls them either. */
@@ -134,7 +136,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testDocuments, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testDocuments, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -229,7 +231,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch,
     now,
   })
-  const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits })
+  const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits, eventsOf })
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['web', web]])
   return {
     async of(areaId, connection) {

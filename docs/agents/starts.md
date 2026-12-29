@@ -245,16 +245,18 @@ connections:
       oldSecret: { env: TODOIST_EVENTS_OLD }   # only while the secret is changed
 ```
 
+**Some systems learn the address from the Runtime**, such as [Microsoft 365](microsoft-365.md#a-new-mail-starts-a-workflow). Then there is no page to write it down. An administrator presses **Make the secret** on the page of the connection. The Runtime gives it to the system with the address, asks it to go on before the time is over, and gives it the new one when the secret changes. Each event has to bring the secret back. It only says that something is new, so the Runtime asks the system what it is.
+
 Some systems send their events through a service for messages, such as Google Cloud Pub/Sub. That one shows with a token who it is, and there is no secret. In place of it, `fields` of the connection name the account that sends the events, and where the system tells what is new ([an example](ready-connections.md#a-start)). Over there, the subscription signs in with this account, and for the address that the page shows.
 
 | Status | Means |
 | --- | --- |
-| 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, or when it is about another account |
+| 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, when it is about another account, or when it only says that something is new. A question of the system whether the address wants to hear it gets its own text back |
 | 400 | It is proven, and is no JSON |
-| 401 | Unknown address, wrong signature or token, old time, no secret. It is one answer for all |
+| 401 | Unknown address, wrong signature, token or secret, old time, no secret. It is one answer for all |
 | 503 | A run cannot begin at the moment, for example because an operator has to look at the release. The system sends it again, and the Runtime also finds it when it asks |
 
-For a wrong signature or token the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
+For a wrong signature, token or secret the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
 
 ## The clock
 

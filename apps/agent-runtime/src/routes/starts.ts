@@ -1,7 +1,7 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
-import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { MARK_OF_SECRET, openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
@@ -10,6 +10,7 @@ import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } fr
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
+import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
@@ -284,7 +285,7 @@ const Start = z.object({
     /** Why nobody can ask now. */
     problem: z.object({ code: z.string(), message: z.string() }).nullable(),
     /** Where the system can send what happens, so that a run begins at once. `page`: where somebody writes it down over there. Null: the system sends none, or this area does not allow it. Only for operators, builders and administrators. */
-    events: z.object({ address: z.string(), page: z.string(), hasSecret: z.boolean() }).nullable(),
+    events: z.object({ address: z.string(), /** Where somebody writes the address down. Null: the Runtime tells it to the system itself, as soon as the connection has a secret for events. */ page: z.string().nullable(), hasSecret: z.boolean() }).nullable(),
   }).nullable(),
 })
 
@@ -314,13 +315,12 @@ const Form = z.object({
 async function appsToSee(runtime: Runtime, area: string, starts: readonly StartToSee[]) {
   const [rows, secrets] = starts.some(({ app }) => app) ? await runtime.store.inArea(area, async (tx) => [await listConnections(tx), await listSecrets(tx)] as const, 'starts.connections') : [[], []]
   const kept = new Set(secrets.map(({ name }) => name))
-  const { origin, path } = runtime.settings.address
   return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
     const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
     const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
     const start = system && startIn(system, app, row ? openApp(row.settings)?.fields : undefined)
     const hasSecret = row ? runtime.appEvents.hasSecret(area, row, kept) : null
-    const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
+    const events = start?.event && hasSecret !== null ? { address: addressOfEvents(runtime.settings, area, app.connection), page: start.event.page ?? null, hasSecret } : null
     return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }
   }
 }
@@ -480,23 +480,29 @@ export const startRoutes = [
     who: { kind: 'anyone', why: 'the system signs the event with a secret of the connection, and that is checked before anything in it is read' },
     summary: 'Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run.',
     params: z.object({ address: z.string() }),
+    query: z.object({ /** Microsoft Graph asks with it whether somebody is there, and wants it back as a text. */ validationToken: z.string().max(4_000).optional(), /** The Runtime has put it there when it told the system this address. It says which secret goes with it. */ [MARK_OF_SECRET]: z.string().max(100).optional() }),
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
-    file: { type: 'application/json', max: MAX_BODY },
-    answer: z.object({ /** How many runs there are for it. */ runs: z.int() }),
+    // the question whether somebody is there comes as an empty text
+    file: { type: ['application/json', 'text/plain'], max: MAX_BODY },
+    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
     errors: ['not_signed_in', 'unavailable'],
-    async handle({ runtime, request: { headers }, params, file: body }) {
+    async handle({ runtime, request: { headers }, params, query, file: body }) {
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
       if (area === undefined || connection === undefined || !hasFeature(runtime.settings, area, 'connections')) throw notProven()
       const later = () => new HttpError('unavailable', 'This event cannot be taken at the moment. Send it again.', { headers: { 'retry-after': '30' } })
-      const { origin, path } = runtime.settings.address
-      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: `${origin}${path}/api/v1/connection-events/${params.address}`, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
-        if (err instanceof SecretUnreadable) throw later()
-        throw err
-      })
+      const unread = (err: unknown): never => {
+        throw err instanceof SecretUnreadable ? later() : err
+      }
+      if (Object.entries(query).some(([name, value]) => name !== MARK_OF_SECRET && value !== undefined)) {
+        const answer = await runtime.appEventDoor.answerTo(area, connection, query).catch(unread)
+        if (answer === null) throw notProven()
+        return new Response(answer, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+      }
+      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: addressOfEvents(runtime.settings, area, connection), headerOf: (name) => headers.get(name) }).catch(unread)
       if (result.kind === 'not_proven') throw notProven()
       if (result.kind === 'not_json') throw new HttpError('bad_request', 'The body of the event is not JSON in UTF-8.')
       if (result.kind === 'later') throw later()
-      return { runs: result.runs.length }
+      return Response.json({ runs: result.runs.length })
     },
   }),
   route({

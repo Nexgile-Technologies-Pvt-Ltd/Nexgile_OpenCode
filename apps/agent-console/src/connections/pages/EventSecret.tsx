@@ -1,4 +1,7 @@
-/** The secret with which a ready system signs what it tells the Runtime. It is another one than that with which the Runtime signs in there, and somebody copies it from a page of the system. */
+/**
+ * The secret that shows that an event comes from a ready system. It is another one than that with which the Runtime signs in there. Somebody copies it from a
+ * page of the system, or this page makes it, where the Runtime gives it to the system by itself.
+ */
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client.ts'
 import { Kept, NewSecretTimes, SecretFields } from '../../http-services/pages/Secret.tsx'
@@ -14,6 +17,7 @@ import { FormGrid } from '../../http-services/pages/Fields.tsx'
 import { endOfDay } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { madeSecret } from '../made-secret.ts'
 import { useTyped } from '../typed.ts'
 import { SecretTimes } from './SecretTimes.tsx'
 
@@ -43,10 +47,11 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
   const { given, isReplacing: isOpen, endsOn, goesOn, type, typePart, forget } = useTyped(`${EVENTS} ${area.id}/${name}`)
   const [wrong, setWrong] = useState<ReadonlyMap<string, ReactNode>>(new Map())
   const [state, setState] = useState<'idle' | 'sends' | 'kept' | Lost | ApiError>('idle')
-  const words = { way: () => NO_WORDS, field: () => NO_WORDS, part: () => ({ label: 'connect.secret.events' as const, hint: null }) }
+  const words = { way: () => NO_WORDS, field: () => NO_WORDS, part: () => ({ label: 'connect.secret.events' as const, hint: eventSecret.isMadeHere ? ('connect.secret.events.made.hint' as const) : null }) }
   const heal = (at: string): void => setWrong((before) => new Map([...before].filter(([one]) => one !== at)))
   const open = (): void => {
     type({ isReplacing: true })
+    if (eventSecret.isMadeHere) typePart(EVENTS, madeSecret())
     setState('idle')
     focusOn(() => box.current?.querySelector<HTMLElement>('input'))
   }
@@ -86,7 +91,7 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
         <h2 id={id} className="text-title">
           {t('connect.secret.events')}
         </h2>
-        <p className="max-w-prose text-label text-secondary">{t('connect.secret.events.about')}</p>
+        <p className="max-w-prose text-label text-secondary">{t(eventSecret.isMadeHere ? 'connect.secret.events.made' : 'connect.secret.events.about')}</p>
       </div>
       {eventSecret.state === 'missing' && <Notice>{t('connect.secret.events.missing')}</Notice>}
       {eventSecret.state === 'elsewhere' && <p>{t('connect.secret.elsewhere')}</p>}
@@ -137,7 +142,7 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
           <SecretTimes area={area} name={name} times={eventSecret} part={EVENTS} timeZone={timeZone} mayChange={mayChange} at={at} refresh={refresh} />
         </>
       ) : (
-        eventSecret.state === 'missing' && mayChange && <Button onClick={open}>{t('connect.secret.events.give')}</Button>
+        eventSecret.state === 'missing' && mayChange && <Button onClick={open}>{t(eventSecret.isMadeHere ? 'connect.secret.events.make' : 'connect.secret.events.give')}</Button>
       )}
       <Said when={state} className="text-label font-medium empty:hidden">
         {state === 'kept' ? t('connect.said.secret') : null}

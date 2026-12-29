@@ -1,11 +1,11 @@
 /**
- * Events that a system of the catalogue sends by itself. Its sender proves with a signature that it knows the secret, or with a token who it is,
- * and only then somebody reads what stands in the event. One address belongs to one connection. A system that knows one address for its whole program sends there what
+ * Events that a system of the catalogue sends by itself. Its sender proves with a signature that it knows the secret, or with a token who it is, or
+ * it brings the secret itself, and only then somebody uses what stands in the event. One address belongs to one connection. A system that knows one address for its whole program sends there what
  * happens in the accounts of the others too, so every connection of the same system is asked whether the event is its own.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { accountIn, entryInEvent, eventsIn, isMeant, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
-import type { AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { accountIn, entryInEvent, eventsIn, isAboutTelling, isMeant, secretsIn, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
+import type { AppEvent, AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
 import { bearerIn, type KeysDeps, KeysNotRead, readToken, SigningKeys } from '../../http/signing-keys.ts'
@@ -16,10 +16,12 @@ import { type Apps, openApp, type OpenApp, placed } from './settings.ts'
 /** An older event may be a copy that somebody sends again. */
 const MOST_AGE_MS = 5 * 60_000
 /** Whoever sees one event can try secrets at home. The secret of a program comes from its vendor, and is as long as it is. */
-const LEAST_OWN_BYTES = 24
+export const LEAST_OWN_BYTES = 24
+/** Stands behind our address when the Runtime itself tells it to a system, with some signs that say which secret goes with it. */
+export const MARK_OF_SECRET = 'mark'
 
 /** What the operators read when nothing of what was tried has shown who sent an event: the first of these that was found. */
-const MOST_TELLING: readonly NotProvenEvent[] = ['old_time', 'wrong_signature', 'wrong_token', 'short_secret', 'no_secret', 'no_sender', 'no_events']
+const MOST_TELLING: readonly NotProvenEvent[] = ['old_time', 'wrong_signature', 'wrong_secret', 'wrong_token', 'short_secret', 'no_secret', 'no_sender', 'no_events']
 
 export interface AppEventsDeps extends KeysDeps {
   apps?: Apps
@@ -39,7 +41,7 @@ interface Known {
   secret: string | null
 }
 /** How the sender of an event shows who it is. */
-type Shown = { signature: AppSignature } | { token: AppSenderToken }
+type Shown = { signature: AppSignature } | { token: AppSenderToken } | { inEvent: Pick<AppEvent, 'secret_in' | 'list' | 'inside'> }
 
 /** One event that a start waits for. */
 interface Told {
@@ -59,7 +61,20 @@ export class AppEvents {
     const open = openApp(settings, this.deps.apps ?? APPS)
     const all = open ? waysOf(open) : []
     if (!open || all.length === 0) return null
-    return all.every((one) => ('token' in one ? Object.hasOwn(open.fields, one.token.email) : this.placesOf(areaId, { name, open, secret }, one.signature, kept).length > 0))
+    return all.every((one) => ('token' in one ? Object.hasOwn(open.fields, one.token.email) : this.placesOf(areaId, { name, open, secret }, 'signature' in one ? one.signature : { secret: 'own' }, kept).length > 0))
+  }
+
+  /**
+   * What a system wants to hear before it sends events to the address of a connection: its own words back. Null: this one asks no such thing, or nobody
+   * has given the secret of its events, so none would be taken. Rejects with `SecretUnreadable` as `read` does.
+   */
+  async answerTo(areaId: string, connection: string, query: Readonly<Record<string, string | undefined>>): Promise<string | null> {
+    const found = (await this.deps.connectionsIn(areaId)).find(({ name }) => name === connection)
+    const open = found && openApp(found.settings, this.deps.apps ?? APPS)
+    const asked = open ? eventsOf(open).flatMap(({ question }) => (question === undefined ? [] : (query[question] ?? []))).find((one) => one !== '') : undefined
+    if (!open || asked === undefined) return null
+    for (const { read } of this.placesOf(areaId, { ...found, open }, { secret: 'own' })) if ((await read()).length > 0) return asked
+    return null
   }
 
   /** Rejects with `SecretUnreadable` when the key service is away: the sender comes again later. */
@@ -88,7 +103,7 @@ export class AppEvents {
     } catch {
       return { kind: 'not_json' }
     }
-    const found: Array<{ trigger: string; entry: AppEntry | null }> = []
+    const found: Extract<EventFound, { kind: 'proven' }>['found'] = []
     for (const known of all) {
       const { name, open } = known
       if (open.app.id !== addressed.open.app.id) continue
@@ -96,7 +111,7 @@ export class AppEvents {
         const start = one.connection === name && one.app === open.app.id && (open.allowed.starts?.has(one.start) ?? true) ? startIn(open.app, one, open.fields) : null
         const { event: about } = start ?? {}
         if (!start || !about || choiceProblem(open, one) !== null) return []
-        return eventsIn(about, body).filter((event) => isMeant(about, event)).map((event) => ({ one, start, event }))
+        return eventsIn(about, body).filter((event) => isMeant(about, event) || isAboutTelling(about, event)).map((event) => ({ one, start, event }))
       })
       if (mine.length === 0) continue
       // whoever knows the secret of one connection has shown nothing about another one that has another secret
@@ -109,16 +124,21 @@ export class AppEvents {
         if (!isOwn) continue
         const said = entryInEvent(start, event)
         const entry = said && entryFor(start, said, open.app.name)
+        if (entry !== null) {
+          if (isWanted(open, { start, name: one.start, chosen: one.chosen }, entry.output)) found.push({ trigger: one.trigger, entry })
+          continue
+        }
         // that something is new is said once, however many events say it
-        if (entry === null && found.some((other) => other.trigger === one.trigger && other.entry === null)) continue
-        if (entry === null || isWanted(open, { start, name: one.start, chosen: one.chosen }, entry.output)) found.push({ trigger: one.trigger, entry })
+        let news = found.find((other) => other.trigger === one.trigger && other.entry === null)
+        if (!news) found.push((news = { trigger: one.trigger, entry }))
+        if (isAboutTelling(start.event!, event)) news.renew = true
       }
     }
     return { kind: 'proven', found }
   }
 
   /** One that is only for events comes first: a person's key says nothing about the program that sends them. */
-  private placesOf(areaId: string, { name, open, secret }: Known, signature: AppSignature, kept?: ReadonlySet<string>): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
+  private placesOf(areaId: string, { name, open, secret }: Known, signature: Pick<AppSignature, 'secret'>, kept?: ReadonlySet<string>): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
     const own = this.deps.eventSecretsOf(areaId, name, kept).map((read) => ({ read: async () => [...(await read())], isOwn: true }))
     if (own.length > 0 || signature.secret === 'own' || secret === null) return own
     const { sign_in: signIn } = open
@@ -137,7 +157,9 @@ export class AppEvents {
     const wrong = new Set<NotProvenEvent>()
     const away: unknown[] = []
     for (const one of ways) {
-      const found = 'token' in one ? await this.tokenProblem(one.token, known.open, sent) : await this.signatureProblem(areaId, known, one.signature, sent, away)
+      const found = 'token' in one ? await this.tokenProblem(one.token, known.open, sent)
+        : 'signature' in one ? await this.secretProblem(areaId, known, one.signature, 'wrong_signature', (key) => held(one.signature, key, sent, this.deps.now()), away)
+        : await this.secretProblem(areaId, known, { secret: 'own' }, 'wrong_secret', (key) => (isBroughtBy(sent.body, one.inEvent, key) ? null : 'wrong_secret'), away)
       if (found === null) return null
       wrong.add(found)
     }
@@ -145,7 +167,8 @@ export class AppEvents {
     return MOST_TELLING.find((reason) => wrong.has(reason))!
   }
 
-  private async signatureProblem(areaId: string, known: Known, signature: AppSignature, sent: SentEvent, away: unknown[]): Promise<NotProvenEvent | null> {
+  /** `problemOf`: what is wrong with the event when this is the secret. Null: nothing. `unread`: what the operators read when nobody can read the secret. */
+  private async secretProblem(areaId: string, known: Known, signature: Pick<AppSignature, 'secret'>, unread: NotProvenEvent, problemOf: (key: Uint8Array) => NotProvenEvent | null, away: unknown[]): Promise<NotProvenEvent | null> {
     const wrong = new Set<NotProvenEvent>(['no_secret'])
     for (const { read, isOwn } of this.placesOf(areaId, known, signature)) {
       let secrets: string[]
@@ -155,12 +178,12 @@ export class AppEvents {
         if (!(error instanceof SecretUnreadable)) throw error
         // that a secret cannot be read, the operators know from whoever reads it
         if (error.code === 'away') away.push(error)
-        wrong.add('wrong_signature')
+        wrong.add(unread)
         continue
       }
       for (const secret of secrets) {
         const key = Buffer.from(secret, 'utf8')
-        const problem = isOwn && key.byteLength < LEAST_OWN_BYTES ? 'short_secret' : held(signature, key, sent, this.deps.now())
+        const problem = isOwn && key.byteLength < LEAST_OWN_BYTES ? 'short_secret' : problemOf(key)
         if (problem === null) return null
         wrong.add(problem)
       }
@@ -183,10 +206,14 @@ export class AppEvents {
   }
 }
 
-/** Every way in which the events that this area allows show who sent them. */
-function waysOf({ app, allowed }: OpenApp): Shown[] {
+/** The events that this area allows to start something, in every version that a package can know. */
+function eventsOf({ app, allowed }: OpenApp): AppEvent[] {
   const starts = Object.entries(app.starts ?? {}).filter(([id]) => allowed.starts?.has(id) ?? true)
-  const all = starts.flatMap(([id, start]) => [start, ...(app.older_starts?.[id] ?? [])]).flatMap(({ event }): Shown[] => (event?.signature ? [{ signature: event.signature }] : event?.token ? [{ token: event.token }] : []))
+  return starts.flatMap(([id, start]) => [start, ...(app.older_starts?.[id] ?? [])]).flatMap(({ event }) => event ?? [])
+}
+/** Every way in which they show who sent them. */
+function waysOf(open: OpenApp): Shown[] {
+  const all = eventsOf(open).map(({ signature, token, secret_in, list, inside }): Shown => (signature ? { signature } : token ? { token } : { inEvent: { secret_in, list, inside } }))
   return [...new Map(all.map((one) => [JSON.stringify(one), one])).values()]
 }
 
@@ -203,6 +230,19 @@ async function isAbout({ app, way, acts_for }: OpenApp, { event: about }: StartD
   }
   const own = await accountOf()
   return own === null ? 'wait' : about!.account_by === 'name' ? isSameName(said, own.name) : said === own.id
+}
+
+/** Whether each event in this body brings the secret. A body without one shows nothing. */
+function isBroughtBy(body: Uint8Array, about: Pick<AppEvent, 'secret_in' | 'list' | 'inside'>, key: Uint8Array): boolean {
+  let read: Json
+  try {
+    read = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json
+  } catch {
+    return false
+  }
+  const digest = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest()
+  const wanted = digest(key)
+  return secretsIn(about, read)?.every((one) => timingSafeEqual(digest(one), wanted)) ?? false
 }
 
 function held(signature: AppSignature, key: Uint8Array, { headerOf, body, address }: SentEvent, now: Date): 'wrong_signature' | 'old_time' | null {
