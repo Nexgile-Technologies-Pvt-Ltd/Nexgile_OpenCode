@@ -3,10 +3,12 @@
  * what has to come of it again. What the business systems hold before it, no try can know: the person says it in `start`.
  */
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
 import { byPlace, filePath, walkSteps, withTextsAsFiles, type Json, type PackageTest, type TestFile } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry, StudioTryFile } from '@nexgile/platform-client'
 import { asMadeUp, withGiven } from '../given/given'
+import { othersOf } from './other-answers'
 import { stepIdOf } from './standing'
 import { thingOf } from './start'
 import type { SeenTry } from './try-store'
@@ -87,9 +89,23 @@ function expectOf(model: PackageModel, one: StudioTry, steps: readonly TryStep[]
   }
 }
 
-const NOTE = `# Made from a try in Studio. Before it can pass, say in "start" what the business systems hold, such as the invoice of this case.
-# Then look at "expect": it says what came of the try, and only you know whether that was right.
-`
+/** `hasSystems`: the package reaches business systems. `asksOthers`: a flow or an agent of another package has answered. */
+const noteOn = ({ hasSystems, asksOthers }: { hasSystems: boolean; asksOthers: boolean }): string =>
+  [
+    '# Made from a try in Studio.', ...(hasSystems ? [' Before it can pass, say in "start" what the business systems hold, such as the invoice of this case.'] : []),
+    ...(asksOthers ? ['\n# "others" holds what flows and agents of other packages answered. None of them works in this test.'] : []),
+    `\n# ${hasSystems || asksOthers ? 'Then look' : 'Look'} at "expect": it says what came of the try, and only you know whether that was right.\n`,
+  ].join('')
+
+/** Everything in a try that no model wrote: what it was given, what systems gave, and what people said. */
+function givenIn({ steps, said }: Pick<SeenTry, 'steps' | 'said'>, { input, files }: { input: unknown; files: readonly StudioTryFile[] }): SaidByOthers {
+  const given = new SaidByOthers()
+  given.add(input as Json)
+  for (const { text } of files) if (text) given.add(text)
+  for (const { what } of said) given.add(what as unknown as Json)
+  for (const { tools } of steps) for (const { output } of tools) if (output && 'value' in output) given.add(output.value as Json)
+  return given
+}
 
 /** A test of a package begins with a workflow or with an agent. */
 export const canBeTest = ({ state, start }: Pick<StudioTry, 'state' | 'start'>): boolean => start.kind !== 'step' && Object.hasOwn(STATES, state)
@@ -99,10 +115,11 @@ export function testOf({ model, files }: { model: PackageModel; files: PackageFi
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
   const { answers, isInner } = answersOf(steps, seen, byPlace(model.workflows, one.start.id), kept)
   const shape = thingOf(model, one.start)?.input
+  const others = othersOf(model, one.start, steps, givenIn(seen, given))
   const input = shape ? withTextsAsFiles(shape, withGiven(shape, given.input, asMadeUp(given.files, kept))) : given.input
   const test: PackageTest = {
-    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
+    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), ...(others.length > 0 && { others }), expect: expectOf(model, one, steps),
   }
   const written = writeFile('tests', id, test)
-  return { path: filePath('tests', id), text: written.ok ? { ok: true, text: NOTE + written.text } : { ok: false, problem: written.problems[0]!.message }, hasInnerAnswers: isInner }
+  return { path: filePath('tests', id), text: written.ok ? { ok: true, text: noteOn({ hasSystems: Object.keys(model.connections?.connections ?? {}).length > 0, asksOthers: others.length > 0 }) + written.text } : { ok: false, problem: written.problems[0]!.message }, hasInnerAnswers: isInner }
 }

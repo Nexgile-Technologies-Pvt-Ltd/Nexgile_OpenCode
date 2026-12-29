@@ -165,6 +165,8 @@ others:
 - `gave` has to have the shape of `expects.output`: a test cannot promise what your package does not expect.
 - `refused` without `takes` is a call that does not begin: the step hears this code and this message at once. With `takes` the other flow began
   and failed, and the step hears `run_failed` with the code.
+- A test that is asked for something without an entry fails, and the result names the call and the lines that are missing.
+- A test that Studio makes from a [try](try-a-draft.md) or from a conversation has the answers of that try under `others` already.
 
 **The people of the other package** need no answers in such a test, because nobody there is asked. A stand-in never changes a business system, so
 a test that has to see a change needs the real package.

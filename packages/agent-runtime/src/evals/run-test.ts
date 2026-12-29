@@ -8,6 +8,7 @@ import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
+import { sayingWhatIsMissing } from './no-answer.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Evidence, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
@@ -66,13 +67,14 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     if (systems.length === 0) systems.push(...(await checkSystems(checked, room, over, true)))
     const { facts, changes } = await endOf(room, result.runId, before, people)
     if (talked) facts.output = outputOfTalk(talked.turns)
-    result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
     if (facts.levels) result.levels = facts.levels
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     const kept = checkKept(test, await room.kept(askedKept(pkg, test), result.runId))
-    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures, ...(talked?.failures ?? [])])
+    const ended = sayingWhatIsMissing(checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures, ...(talked?.failures ?? [])]), room.notes?.() ?? [])
+    result.failures = ended.failures
+    result.notes.push(...ended.notes)
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects
     if (away && (result.failures.length > 0 || facts.state === 'failed') && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {

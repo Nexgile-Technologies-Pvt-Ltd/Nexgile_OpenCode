@@ -174,6 +174,7 @@ describe('the next release', () => {
     expect(show({ needs: needs().filter(({ code }) => code !== 'owners') })).not.toContain('answers for')
     contains(show({ needs: needs().map((need) => (need.code === 'second_person' ? { ...need, people: 0 } : need)) }), ['A second person has approved exactly these files.'])
     // the names of the first hundred are here, and the number of all of them
+    contains(show({ needs: needs({ map: { waiting: ['ontology/a.yaml'], left: 1, total: 1 } }) }), ['Its one entry isn’t approved yet.'])
     contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
   })
   test('what the rules of a unit ask for: allowed ready connections, and somebody of the unit who approves (ORG-3)', () => {

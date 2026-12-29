@@ -120,6 +120,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
       case 'map':
         return need.ok
           ? need.total === 0 ? t('studio.releases.need.map.none') : t('studio.releases.need.map.ok', { count: need.total, number: formatNumber(need.total) })
+          : need.total === 1 ? t('studio.releases.need.map.missingOnly')
           : t('studio.releases.need.map.missing', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total) })
       case 'known_answers':
         return !need.ok

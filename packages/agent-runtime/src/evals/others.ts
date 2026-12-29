@@ -8,14 +8,14 @@ import { ASKED_STEP, askedAgentOf, askedWorkflowId, callsFrom, firstOf, isInRang
 import { type Agent, type AgentPackage, type DataSchema, durationMs, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, type PackageTest, type Read, testedBy, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
+import { NO_ANSWER_THERE } from './no-answer.ts'
 
 /** The connection of the release that stands in. Nothing is ever sent there. */
 export const ANSWERS_OF_THE_TEST = 'answers-of-the-test'
 /** The fields of an `operation` that say whose answer is wanted, and which part of it. */
 const [WHOSE, PART] = ['answer_of', 'part']
-/** An agent hears these words, so they say nothing of a test. */
-const NO_ANSWER = { code: 'no_answer', message: 'No answer to this is there.' } as const
-const LONGEST_NOTE = 300
+const NO_ANSWER = { code: 'no_answer', message: NO_ANSWER_THERE } as const
+const LONGEST_NOTE = 200
 
 /** `from`: the package that calls. */
 type Call = OtherCall & { from: AgentPackage }

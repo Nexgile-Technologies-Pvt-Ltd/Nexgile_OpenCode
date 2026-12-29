@@ -97,7 +97,7 @@ describe('the case runs again without its systems', () => {
     const { recorded: [read, , book], ...rest } = case7 as PackageTest & { recorded: [Recorded, Recorded, Recorded] }
     const result = await run({ ...rest, recorded: [read, book] }, returnsPackage())
     expect(result.result).toBe('failed')
-    expect(result.notes).toEqual([expect.stringMatching(/^The function "shareOf" was asked with \{"total":"100.00","percent":50\}, and no answer/)])
+    expect(result.failures.map(({ message }) => message).join('\n')).toMatch(/: The function "shareOf" was asked with \{"total":"100.00","percent":50\}, and no answer/)
   }, 60_000)
 })
 
@@ -113,7 +113,9 @@ describe('a question in plain language, whose tables are not there either', () =
     heard.length = 0
     world.model.script = ({ answers }) => {
       heard.push(...answers.slice(heard.length))
-      return answers.length < 2 ? { tool: 'ask-figures', input: { query: query(answers.length === 0 ? '_typo' : '') } } : { says: 'We sold 1,200.00 EUR.' }
+      if (answers.length < 2) return { tool: 'ask-figures', input: { query: query(answers.length === 0 ? '_typo' : '') } }
+      // without an answer of the tables the Runtime takes no figure from an agent
+      return { says: answers.at(-1)!.includes('may see no row') ? 'You may see no order, so I cannot say it.' : 'We sold 1,200.00 EUR.' }
     }
   })
   test('is held against the map as always, and then answered from the test', async () => {
@@ -131,7 +133,8 @@ describe('a release that does something else', () => {
   test('hears of nothing that nobody recorded, and the result names it', async () => {
     const result = await run(lamp('120.00', [list('120.00')], { result: 'booked' }))
     expect(result.result).toBe('failed')
-    expect(result.notes).toEqual(['The read "get-invoice" was asked with {"invoiceId":"inv-1"}, and no answer to it is recorded. Add it to "recorded", or leave out what does not matter in "with" of an answer that is there.'])
+    // where a person reads why it failed, and not beside it
+    expect([result.failures.map(({ message }) => message).join('\n'), result.notes]).toEqual([expect.stringContaining('The read "get-invoice" was asked with {"invoiceId":"inv-1"}, and no answer to it is recorded. Add it to "recorded", or leave out what does not matter in "with" of an answer that is there.'), []])
   }, 60_000)
 
   test('and pays back another amount is found by it', async () => {

@@ -10,6 +10,7 @@ import { byPlace, filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type Agen
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
+import { othersOf } from '../other-answers'
 import type { SeenTry } from '../try-store'
 import { asksTables } from '../TableOfTool'
 import { answerIn, roleOf, type Answer, type SeenChat, type TurnOfModel } from './talk'
@@ -80,6 +81,8 @@ interface Systems {
   expected: NonNullable<PackageTest['expect']['actions']>
   /** The titles of what gave more than the page knows of it. */
   tooLong: string[]
+  /** Everything that no model wrote. */
+  given: SaidByOthers
 }
 
 /** A document or a page of the web, as a test has it. */
@@ -136,7 +139,7 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
   }
   const done = [...actions.values()].map(({ with: asked, ...one }) => ({ ...one, ...(Object.keys(asked).length > 0 && { with: asked }) }))
   return {
-    recorded, start: Object.fromEntries([...found].map(([connection, documents]) => [connection, [...documents.values()]])), tooLong: [...tooLong],
+    given: others, recorded, start: Object.fromEntries([...found].map(([connection, documents]) => [connection, [...documents.values()]])), tooLong: [...tooLong],
     // what it wanted to do, and nobody let it
     expected: [...done, ...[...wanted].filter((id) => !done.some(({ action }) => action === id)).map((action) => ({ action, times: 0 }))],
   }
@@ -178,10 +181,11 @@ const fileOf = ({ name, text, file }: StudioTryMessageFile, kept: KeptAsMadeUp) 
 /** `wanted`: by the group of the message. `madeUp`: rows for the tables of a database, in the place of what it answered. */
 export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'as'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
-  const { recorded, start: documents, expected, tooLong } = systemsOf(model, turns, new Set(madeUp.keys()))
+  const { recorded, start: documents, expected, tooLong, given: known } = systemsOf(model, turns, new Set(madeUp.keys()))
   const start: Record<string, Json> = { ...documents, ...Object.fromEntries(madeUpStart(madeUp)) }
   const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
   const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
+  const others = othersOf(model, turns[0]!.seen.try.start, turns.flatMap(({ seen }) => seen.steps), known)
   const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
   const { roles, ...called } = chat.as
   const isUsual = Object.keys(called).length === 0 && roles.length === 1 && usual !== undefined && roleOf(usual) === roles[0]
@@ -194,7 +198,7 @@ export function chatTestOf({ model, files }: { model: PackageModel; files: Packa
       const answer = asExpected(wanted.get(group) ?? NOTHING_WANTED)
       return { says: text, ...(taken.length > 0 && { files: taken }), ...(answer && { answer }) }
     }),
-    ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),
+    ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }), ...(others.length > 0 && { others }),
     expect: { state: 'done', ...(expected.length > 0 && { actions: expected }) },
   }
   const made = writeFile('tests', id, test)
