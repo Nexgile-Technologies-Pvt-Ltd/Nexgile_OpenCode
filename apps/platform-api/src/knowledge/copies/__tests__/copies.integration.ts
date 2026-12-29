@@ -22,6 +22,7 @@ import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../../specs/store.ts'
 import { createAgentKnowledgeSearch } from '../../agent-context.ts'
 import { chunkMarkdown } from '../../chunker.ts'
+import { lockKnowledge } from '../../files.ts'
 import { replaceChunks } from '../../ingest.ts'
 import { refuseForSecret } from '../../refuse.ts'
 import { createPgKnowledgeRetriever } from '../../retrieve.ts'
@@ -432,6 +433,31 @@ describe('this one counts', () => {
     expect((await search(P.viewer, at, 'alder allowance')).every((h) => !h.replacedBy)).toBe(true)
     expect(await decide(P.editor, newest, 'ask_again', [oldest, middle])).toBe(204)
     expect((await list(P.editor, at)).total).toBe(1)
+  })
+
+  test('two people say so at the same moment, and one of them never opened the file: both are answered, and none ends as a deadlock', async () => {
+    const at = await project()
+    const files = await threeVersions('larch', at)
+    const [oldest, middle, newest] = files
+    await w.t.admin`update knowledge_files set only_opened_by = ${P.owner.userId} where project_id = ${at}`
+    // as the first of the two does it: the lock of the organisation's knowledge, then the files
+    let second: ReturnType<typeof decide> | undefined
+    await w.t.db.withOrg(A, async (tx) => {
+      await lockKnowledge(tx)
+      second = decide(P.editor, newest, 'all', [oldest, middle])
+      second.catch(() => {})
+      for (let i = 0; ; i++) {
+        const [row] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (row.n > 0) break
+        if (i > 400) throw new Error('the second did not wait for a lock')
+        await Bun.sleep(25)
+      }
+      expect(await tx.named('test.lock_files')`select id from knowledge_files where org_id = ${A} and project_id = ${at} order by id for update`).toHaveLength(3)
+    })
+    expect(await second!).toBe(204)
+    // it is noted all the same that somebody else was let to that file, and to that one only
+    const opened = (await w.t.admin`select id from knowledge_files where project_id = ${at} and only_opened_by is null`) as Array<{ id: string }>
+    expect(opened.map((f) => f.id)).toEqual([newest])
   })
 })
 

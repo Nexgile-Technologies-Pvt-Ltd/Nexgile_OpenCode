@@ -42,6 +42,7 @@ import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
 import { LABEL_COLUMNS, labelsJson, type LabelRow } from './labels/read.ts'
+import { lockKnowledge } from './lock.ts'
 import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
@@ -304,14 +305,6 @@ export async function requireFile(tx: OrgTx, fileId: string, opts: { lock?: bool
   const row = await findFile(tx, fileId, opts)
   if (!row) throw new ApiError('not_found')
   return row
-}
-
-/**
- * Serialises the changes that add files or bytes, and KB-2's folder changes and filing, in the organisation (released at commit).
- * It comes before the quota's lock of the organisation's plan, never after: bytes the server stores take it as `lock` of `finishServerUpload`.
- */
-export async function lockKnowledge(tx: OrgTx): Promise<void> {
-  await tx.named('knowledge.lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${tx.orgId}`}, 0))`
 }
 
 /**
@@ -1048,4 +1041,4 @@ export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise
   return fileJson(await requireFile(tx, fileId))
 }
 
-export { isKnowledgeContentType }
+export { isKnowledgeContentType, lockKnowledge }
