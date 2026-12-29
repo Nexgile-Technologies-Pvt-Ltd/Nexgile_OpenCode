@@ -886,6 +886,8 @@ class AgentStep {
       instructions: this.system,
       messages: [...this.messages],
       tools: [...this.tools.values()].map(({ name, description, input }) => ({ name, description, input })),
+      // some models search on when they only read that they cannot
+      ...(this.hasHeardTheEnd && { mayCall: false as const }),
       maxOutputTokens: agent.maxOutputTokens,
       ...(agent.temperature !== undefined && { temperature: agent.temperature }),
       ...(agent.topP !== undefined && { topP: agent.topP }),

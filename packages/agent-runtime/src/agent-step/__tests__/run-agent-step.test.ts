@@ -714,6 +714,8 @@ describe('the limits', () => {
     const reads = new PlayedModel([again('0'), again('0'), says(GOOD)])
     const { result } = await runOnce(reads, invoice(), stepRequest({ limits, tools: [readInvoice] }))
     expect([result.kind, heard(reads)]).toEqual(['done', [0, 0, 1]])
+    // it hears it, and the vendor is told too: the tools stand there, and none may be called
+    expect(reads.requests.map(({ mayCall, tools }) => [mayCall, tools.length])).toEqual([[undefined, 1], [undefined, 1], [false, 1]])
 
     const asksOn = new PlayedModel([again('0')])
     expect(failure((await runOnce(asksOn, invoice(), stepRequest({ limits, tools: [readInvoice] }))).result)).toBe('too_many_calls')

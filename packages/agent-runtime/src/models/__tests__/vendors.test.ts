@@ -110,6 +110,18 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     const body = JSON.stringify(modelRequests()[1]!.body)
     expect(body).toContain('INV-1: 80.00 EUR')
     expect(body).toContain('get-invoice')
+    expect(body).not.toMatch(/"none"/i)
+
+    // the last answer of a step: the tools are still there, and none may be called
+    vendors.plan({ kind: 'text', text: ['Done.'] })
+    await client.call(request({ mayCall: false, tools: [REFUND_TOOL], messages: [{ role: 'user', text: 'Say hello.' }, kept, { role: 'tool', callId: call!.callId, name: 'get-invoice', text: 'paid', isError: false }] }))
+    const last = JSON.stringify(modelRequests()[2]!.body)
+    expect(last).toContain('Reads one invoice.')
+    expect(/"tool_?choice":(?:"none"|\{"type":"none"\})|"mode":"NONE"/i.test(last)).toBe(!kind.startsWith('bedrock'))
+    // nobody says it of a request without tools: some vendors refuse that
+    vendors.plan({ kind: 'text', text: ['Done.'] })
+    await client.call(request({ mayCall: false }))
+    expect(JSON.stringify(modelRequests()[3]!.body)).not.toMatch(/"none"/i)
   })
 
   test('an answer that is cut at its longest length says so', async () => {
