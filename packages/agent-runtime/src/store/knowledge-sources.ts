@@ -352,6 +352,8 @@ export interface KnownPage extends Standing {
   missed: number
   change: number | null
   isLeftOut: boolean
+  /** It is known which pages it leads to. */
+  hasLinks: boolean
 }
 
 /**
@@ -361,7 +363,7 @@ export interface KnownPage extends Standing {
 export async function pagesBesideBase(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' | 'latest'>, source: Pick<SourceRow, 'id' | 'changedAt'>): Promise<KnownPage[]> {
   const rows = all(await sqlOf(tx)<Omit<KnownPage, 'about' | 'marks' | 'file'> & { about: string | null; marks: string; fileId: string | null; fileState: string | null; fileWhy: string | null }>`
     select p.address, p.depth, p.place::float8 as place, p.reading, p.linked, p.asked, p.said, p.why, p.leads_to as "leadsTo", p.canonical, p.title, p.digest, p.mark, p.changed_on as "changedOn", to_jsonb(p.marks)::text as marks,
-      p.about::text as about, f.id as "fileId", f.state as "fileState", f.why as "fileWhy", p.result, p.missed, p.change, p.left_out_by is not null as "isLeftOut",
+      p.about::text as about, f.id as "fileId", f.state as "fileState", f.why as "fileWhy", p.result, p.missed, p.change, p.left_out_by is not null as "isLeftOut", p.links is not null as "hasLinks",
       coalesce(h.source = ${source.id}, false) as "hasDocument",
       -- one whose source was deleted belongs to nobody, and this one can go on with it
       h.name is not null and (h.source is null or (h.source <> ${source.id} and exists (select 1 from knowledge_sources o where o.area_id = p.area_id and o.id::text = h.source))) as "isOfOthers",
@@ -435,8 +437,11 @@ export interface FoundLink {
 /**
  * What came of one page, with the addresses that it leads to. No more than `most` pages are asked for, and the reading says so when there were more. False: another program has
  * the reading now, or it is over.
+ *
+ * A page of which the site says that it is the one of before leads to the same pages as before: also to one that was away and is there again, or that was never there.
+ * `isAll` false: there are links that nobody wants to know now, because they are too many clicks away.
  */
-export async function savePage(tx: AreaTx, held: HeldReading, address: string, page: SavedPage, { links, most, until }: { links: readonly FoundLink[]; most: number; until: Date }): Promise<boolean> {
+export async function savePage(tx: AreaTx, held: HeldReading, address: string, page: SavedPage, { links: found, isAll = true, most, deepest, until }: { links: readonly FoundLink[]; isAll?: boolean; most: number; deepest: number; until: Date }): Promise<boolean> {
   const sql = sqlOf(tx)
   const { source, number } = held
   // holds the row: two pages of one reading that are saved at the same moment would each count without the other
@@ -451,9 +456,30 @@ export async function savePage(tx: AreaTx, held: HeldReading, address: string, p
       where ${which}`
   // an answer of the site ends the row of those that it did not give
   if (said !== 'broken') await sql`update knowledge_readings set rests = 0 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and rests > 0`
-  if (links.length === 0) return true
+  const links = said !== 'same' ? found : all(await sql<FoundLink>`
+    select q.address, l.depth + 1 as depth from knowledge_source_pages q join (
+      select p.depth, unnest(p.links) as place from knowledge_source_pages p where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.address = ${address} and p.depth < ${deepest}) l
+      -- "+ 0": one look at all pages of the source, and not one for each link
+      on l.place = q.place + 0
+    where q.area_id = ${tx.area} and q.source_id = ${source}::uuid order by q.place`)
+  const isCut = links.length > 0 && !(await askFor(tx, held, address, links, { most, deepest }))
+  if (isCut) await sql`update knowledge_readings set is_cut = true where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and not is_cut`
+  if (text || isCut)
+    await sql`
+      update knowledge_source_pages p set links = ${isAll && !isCut ? partOf(tx)`array(
+        select q.place from knowledge_source_pages q join jsonb_to_recordset(${JSON.stringify(links)}::text::jsonb) as l (address text) on l.address = q.address
+        where q.area_id = p.area_id and q.source_id = p.source_id order by q.place)` : partOf(tx)`null`}
+      where ${which}`
+  return true
+}
+
+/** Adds the pages to which one leads to those that the reading asks for. False: there are more than it may take. */
+async function askFor(tx: AreaTx, { source, number }: HeldReading, address: string, links: readonly FoundLink[], { most, deepest }: { most: number; deepest: number }): Promise<boolean> {
+  const sql = sqlOf(tx)
   await sql`
-    update knowledge_source_pages p set linked = ${number}, depth = l.depth, found_on = ${address}, turn = case when p.turn > 1 then least(p.turn, l.depth + 2) else p.turn end
+    update knowledge_source_pages p set linked = ${number}, depth = l.depth, found_on = ${address}, turn = case when p.turn > 1 then least(p.turn, l.depth + 2) else p.turn end,
+      -- it has come nearer, and nobody knows yet what is behind it
+      is_known = p.is_known and (p.links is not null or l.depth >= ${deepest})
     from jsonb_to_recordset(${JSON.stringify(links)}::text::jsonb) as l (address text, depth int)
     where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.address = l.address and p.reading = ${number} and (p.linked < ${number} or p.depth > l.depth)`
   const { known } = one(await sql<{ known: number }>`select count(*)::int as known from knowledge_source_pages where area_id = ${tx.area} and source_id = ${source}::uuid and reading = ${number}`)!
@@ -461,14 +487,13 @@ export async function savePage(tx: AreaTx, held: HeldReading, address: string, p
     select l.address, l.depth from rows from (jsonb_to_recordset(${JSON.stringify(links)}::text::jsonb) as (address text, depth int)) with ordinality as l (address, depth, n)
     where not exists (select 1 from knowledge_source_pages p where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.address = l.address and p.reading = ${number}) order by l.n`)
   const room = Math.max(0, most - known)
-  if (fresh.length > room) await sql`update knowledge_readings set is_cut = true where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and not is_cut`
-  if (fresh.length === 0 || room === 0) return true
+  if (fresh.length === 0 || room === 0) return fresh.length === 0
   await sql`
     insert into knowledge_source_pages (area_id, source_id, address, depth, found_on, reading, turn, linked)
     select ${tx.area}, ${source}::uuid, l.address, l.depth, ${address}, ${number}, l.depth + 2, ${number}
     from rows from (jsonb_to_recordset(${JSON.stringify(fresh.slice(0, room))}::text::jsonb) as (address text, depth int)) with ordinality as l (address, depth, n) order by l.n
     on conflict (area_id, source_id, address) do update set depth = excluded.depth, found_on = excluded.found_on, reading = excluded.reading, turn = excluded.turn, linked = excluded.linked, is_known = false`
-  return true
+  return fresh.length <= room
 }
 
 export interface PageResult {

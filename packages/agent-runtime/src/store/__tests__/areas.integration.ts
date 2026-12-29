@@ -1109,7 +1109,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   pagesBesideBase: { call: (tx) => store.pagesBesideBase(tx, BASE, { id: WEBSITE, changedAt: at }), answer: [] },
   beginPages: { call: (tx) => store.beginPages(tx, WEBSITE, 3, { starts: [], again: [{ address: HOME_PAGE, isKnown: true }] }), answer: undefined },
   nextPages: { call: (tx) => store.nextPages(tx, WEBSITE, 2, 10), answer: [] },
-  savePage: { call: (tx) => store.savePage(tx, READS, NEXT_PAGE, { said: 'gone' }, { links: [{ address: 'https://help.example.com/mine', depth: 1 }], most: 10, until: at }), answer: false },
+  savePage: { call: (tx) => store.savePage(tx, READS, NEXT_PAGE, { said: 'gone' }, { links: [{ address: 'https://help.example.com/mine', depth: 1 }], most: 10, deepest: 4, until: at }), answer: false },
   reportPages: { call: (tx) => store.reportPages(tx, WEBSITE, [{ address: HOME_PAGE, group: 'gone', why: null, sameAs: null, missed: 1, change: null, isBrought: true }], [NEXT_PAGE]), answer: undefined },
   listPages: { call: (tx) => store.listPages(tx, WEBSITE), answer: [] },
   countPages: { call: (tx) => store.countPages(tx, WEBSITE), answer: { groups: {}, marked: 0 } },
@@ -1704,7 +1704,7 @@ async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questio
     await store.openReading(tx, { id: WEBSITE, fromNew: true }, { askedBy: BY_PERSON, hosts: ['help.example.com'] }, at)
     await store.takeReading(tx, READS.holder, at, until)
     await store.beginPages(tx, WEBSITE, number, { starts: [{ address: HOME_PAGE, isKnown: false }], again: [] })
-    await store.savePage(tx, { ...READS, number }, HOME_PAGE, { said: 'page', status: 200, text: { ...PAGE_TEXT, file: number === 2 ? FILE.page : null } }, { links: [NEXT_PAGE, ...(number === 1 ? [out] : [])].map((address) => ({ address, depth: 1 })), most: 10, until })
+    await store.savePage(tx, { ...READS, number }, HOME_PAGE, { said: 'page', status: 200, text: { ...PAGE_TEXT, file: number === 2 ? FILE.page : null } }, { links: [NEXT_PAGE, ...(number === 1 ? [out] : [])].map((address) => ({ address, depth: 1 })), most: 10, deepest: 4, until })
     if (number === 2) break
     await store.reportPages(tx, WEBSITE, [HOME_PAGE, NEXT_PAGE, out].map((address) => ({ address, group: 'new', why: null, sameAs: null, missed: 0, change: null, isBrought: false })), [])
     await store.erasePage(tx, BASE.id, out, PERSON, at)

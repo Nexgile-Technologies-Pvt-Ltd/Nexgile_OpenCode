@@ -109,6 +109,69 @@ describe('reading a site', () => {
     expect((await w.report(id)).new).toEqual(['/prices'])
     expect(await w.documents()).toContain('/prices')
   }, 60_000)
+
+  test('a page that was away comes back also when the page with its link has not changed, and a link to nothing stays in the report', async () => {
+    const w = await world(small())
+    w.site.pages.get('/guides/')!.main += '<a href="/guides/7/">The seventh</a>'
+    const { id } = await w.add()
+    await w.round()
+    expect((await w.report(id)).broken).toEqual(['/guides/7/ not_found'])
+    const page = w.site.pages.get('/guides/4/')!
+    w.site.pages.delete('/guides/4/')
+    for (let time = 0; time < 5; time++) await readAgain(w, id)
+    // the link to both is still on their list, which the site has not sent again
+    expect(w.site.log.filter(({ path }) => path === '/guides/').map(({ status }) => status)).toEqual([200, 304, 304, 304, 304, 304])
+    expect((await w.report(id)).broken!.toSorted()).toEqual(['/guides/4/ not_found', '/guides/7/ not_found'])
+    expect(await w.documents()).not.toContain('/guides/4/')
+    w.site.pages.set('/guides/4/', page)
+    w.site.pages.set('/guides/7/', { title: 'The seventh', main: '<h1>The seventh</h1><p>It took a while.</p>' })
+    await readAgain(w, id)
+    expect((await w.report(id)).new!.toSorted()).toEqual(['/guides/4/', '/guides/7/'])
+    // without its page and without a link to it, nobody asks for it any more
+    w.site.pages.delete('/guides/7/')
+    w.site.pages.get('/guides/')!.main = w.site.pages.get('/guides/')!.main!.replace('<a href="/guides/7/">The seventh</a>', '')
+    for (let time = 0; time < 3; time++) await readAgain(w, id)
+    expect(JSON.stringify(await w.report(id))).not.toContain('/guides/7/')
+    const asked = w.site.asked('/guides/7/')
+    await readAgain(w, id)
+    expect(w.site.asked('/guides/7/')).toBe(asked)
+  }, 60_000)
+
+  test('more pages than the source may take: that is said after each reading, and when one goes, another one has room', async () => {
+    const w = await world(small())
+    const { id } = await w.add({ most: 8 })
+    await w.round()
+    const before = await w.documents()
+    expect((await w.source(id)).last).toMatchObject({ isCut: true })
+    await readAgain(w, id)
+    expect((await w.source(id)).last).toMatchObject({ isCut: true, change: null })
+    expect(await w.documents()).toEqual(before)
+    // a dead link would be asked for in its place
+    w.site.pages.delete('/guides/1/')
+    for (const page of w.site.pages.values()) page.main = page.main?.replace(/<a href="[^"]*\/guides\/1\/[^"]*">/g, '<a href="/">')
+    for (let time = 0; time < 3; time++) await readAgain(w, id)
+    const after = await w.documents()
+    expect(after).toHaveLength(before.length)
+    expect(after.filter((path) => !before.includes(path))).toHaveLength(1)
+    expect((await w.source(id)).last).toMatchObject({ isCut: true })
+  }, 60_000)
+
+  test('a page that comes nearer to the first one brings those behind it', async () => {
+    const pages = new Map(Object.entries({
+      '/': { title: 'Help', main: '<h1>Help</h1><p>Where to begin.</p><a href="/one">One</a>' },
+      '/one': { title: 'One', main: '<h1>One</h1><p>The first step.</p><a href="/two">Two</a>' },
+      '/two': { title: 'Two', main: '<h1>Two</h1><p>The second step.</p><a href="/three">Three</a>' },
+      '/three': { title: 'Three', main: '<h1>Three</h1><p>The third step.</p>' },
+    }))
+    const w = await world({ site: { pages } })
+    const { id } = await w.add({ depth: 2 })
+    await w.round()
+    await readAgain(w, id)
+    expect(await w.documents()).toEqual(['/', '/one', '/two'])
+    w.site.pages.get('/')!.main += '<a href="/two">Two</a>'
+    await readAgain(w, id)
+    expect(await w.documents()).toEqual(['/', '/one', '/three', '/two'])
+  }, 60_000)
 })
 
 const small = () => ({ site: { pages: helpSite({ guides: 6, isOdd: false }) } })
@@ -342,7 +405,7 @@ describe('when', () => {
         await holdReading(tx, held, until)
         isHeld.resolve()
         await isAsked.promise
-        return savePage(tx, held, first, { said: 'page' }, { links: [{ address: `${w.origin}/new-${name.length}`, depth: 1 }], most: 10, until })
+        return savePage(tx, held, first, { said: 'page' }, { links: [{ address: `${w.origin}/new-${name.length}`, depth: 1 }], most: 10, deepest: 4, until })
       })
       await isHeld.promise
       const done = act(id)
@@ -362,7 +425,7 @@ describe('when', () => {
     const held = { source: id, number, holder: 'other' }
     await w.t.store.inArea(AREA, async (tx) => {
       await beginPages(tx, id, number, { starts: [{ address: first, isKnown: false }], again: [] })
-      await savePage(tx, held, first, { said: 'broken', why: 'busy' }, { links: [], most: 10, until })
+      await savePage(tx, held, first, { said: 'broken', why: 'busy' }, { links: [], most: 10, deepest: 4, until })
     })
     const page = () => w.sql`select asked, said from knowledge_source_pages where source_id = ${id}::uuid`
     await w.t.store.inArea(AREA, (tx) => restReading(tx, { ...held, holder: 'one that has lost it' }, until, [first]))
@@ -669,6 +732,24 @@ describe('what stands in a page', () => {
     })
     expect(w.lines.filter(([event]) => event === 'source_reading_failed')).toEqual([])
     expect((await w.source(id)).last).toMatchObject({ state: 'done' })
+  }, 60_000)
+
+  test('a page that says little: one that only asks for a password, one that waits for its scripts, and a guide beside which one can sign in', async () => {
+    const w = await world(small())
+    const signIn = '<form><label>Name <input name="user"></label><label>Password <input type="password" name="word"></label><button>Sign in</button></form>'
+    const pages: Record<string, string> = {
+      '/sign-in': `<main><h1>Sign in</h1><p>Please sign in to go on.</p>${signIn}</main>`,
+      '/beside': `<main><h1>Returns</h1><p>${'You send a parcel back within thirty days, and we pay for it. '.repeat(8)}</p>${signIn}</main>`,
+      '/shop': '<body><div id="root">Loading …</div><script src="/app.js"></script></body>',
+    }
+    w.site.pages.get('/')!.main += Object.keys(pages).map((path) => `<a href="${path}">x</a>`).join('')
+    for (const [path, raw] of Object.entries(pages)) w.site.pages.set(path, { raw: `<!doctype html><title>One</title>${raw}` })
+    const { id } = await w.add()
+    await w.round()
+    const report = await w.report(id)
+    expect(report.closed).toEqual(['/sign-in sign_in'])
+    expect(report.unreadable).toEqual(['/shop scripts'])
+    expect(report.new).toContain('/beside')
   }, 60_000)
 
   test('what goes wrong in the program itself: a page that the database cannot keep is named, and a reading that fails is not begun again without a pause', async () => {
