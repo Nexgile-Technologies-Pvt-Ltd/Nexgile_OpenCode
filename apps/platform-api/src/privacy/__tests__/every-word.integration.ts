@@ -60,14 +60,18 @@ afterAll(async () => {
   if (tmp) rmSync(tmp, { recursive: true, force: true })
 })
 
-/** The zip that `userId` gets of the organisation, made by the job itself: each file by its name. */
-async function zipOf(userId: string, stored = new Map<string, Stored>()): Promise<Record<string, string>> {
+/** The zip that `userId` gets of the organisation, made by the job itself: each file by its name. `before` runs before each read, by its name. */
+async function zipOf(userId: string, stored = new Map<string, Stored>(), before?: (read: string) => Promise<void>): Promise<Record<string, string>> {
   const id = Bun.randomUUIDv7()
   await t.admin`insert into data_exports (id, kind, org_id, requested_by, status, created_at) values (${id}, 'org', ${f.orgA.id}, ${userId}, 'queued', now())`
   const registry = new MetricsRegistry()
   let zip: Uint8Array | null = null
+  const withOrg: typeof t.db.withOrg = async (orgId, fn, opts) => {
+    await before?.(opts?.name ?? '')
+    return t.db.withOrg(orgId, fn, opts)
+  }
   const deps = {
-    db: t.db,
+    db: Object.assign(Object.create(t.db) as typeof t.db, { withOrg }),
     config: testConfig(),
     logger: captured.logger,
     auditSink: createAuditSink({ db: t.db, env: 'test' }),
@@ -261,6 +265,25 @@ describe('an organisation with something in every table', () => {
       expect({ table, theirs: theirs.length > 0, found: theirs.filter(([word]) => found.has(word)).map(([, one]) => one.column) }).toEqual({ table, theirs: true, found: [] })
       if (table !== 'spec_held_texts') expect({ table, everybodys: everybodys.some(([word]) => found.has(word)) }).toEqual({ table, everybodys: true })
     }
+  })
+
+  test('a project that is deleted for good while the zip is made: the zip is made, and says that this project is not whole', async () => {
+    const { stored } = await fill({ ...OPEN, only: new Set(['test_cases', 'test_executions']) })
+    const [gone] = (await t.admin`select project_id as id from test_executions where org_id = ${f.orgA.id} limit 1`) as Array<{ id: string }>
+    const files = await zipOf(f.people.owner.userId, stored, async (read) => {
+      if (read === 'privacy.export_t_test_executions') await t.admin`delete from spec_projects where id = ${gone!.id}`
+    })
+    const of = (table: string) => files[`tables/${table}.jsonl`]!.split('\n').filter((line) => line.includes(gone!.id)).length
+    expect({ projects: of('spec_projects') > 0, cases: of('test_cases') > 0, results: of('test_executions') }).toEqual({ projects: true, cases: true, results: 0 })
+    expect(JSON.parse(files['manifest.json']!).notes.projects).toBe('projects that went away while this export was made: 1. What is here of them is not whole')
+  })
+
+  test('the manifest counts each kind of thing that is kept to people', async () => {
+    const { stored } = await fill({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'studio_projects' ? { access: 'people', unit_id: null } : table === 'demand_lists' ? { is_limited: true } : null) })
+    expect(JSON.parse((await zipOf(f.people.owner.userId, stored))['manifest.json']!).notes).toMatchObject({
+      tables_studio: expect.stringMatching(/^projects of Studio not included: \d+, /),
+      tables_lists: expect.stringMatching(/^lists of demands not included: \d+, /),
+    })
   })
 
   test('a table that is read in small pages has the same rows, each once and in the same order', async () => {

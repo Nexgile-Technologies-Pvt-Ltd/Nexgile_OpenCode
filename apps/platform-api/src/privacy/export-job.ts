@@ -717,6 +717,15 @@ export interface ExportRunResult {
   row?: ExportRow
 }
 
+/**
+ * The projects that the export reads. Each table is read on its own, so a project that is deleted for good meanwhile, or closed to the person who
+ * asked, has its tests in the archive and not their results.
+ */
+async function projectsOf(ctx: ExportPartContext): Promise<Set<string>> {
+  const read = (tx: OrgTx) => tx.named('privacy.export_projects')<{ id: string }>`select id from spec_projects where org_id = ${tx.orgId}`
+  return new Set((await withoutPrivateArea(() => ctx.db.withOrg(ctx.orgId!, read, { name: 'privacy.export_projects', ...asWhoAsked(ctx) }))).map((p) => p.id))
+}
+
 /** Builds and stores one export. Throws to be retried (the attempts are not all used yet); else marks it failed. */
 export async function runExport(deps: ExportDeps, rawPayload: Record<string, unknown>, job: Pick<JobContext, 'orgId' | 'attempt' | 'maxAttempts' | 'log' | 'signal'>): Promise<ExportRunResult> {
   const payload = payloadOf(rawPayload)
@@ -763,11 +772,17 @@ export async function runExport(deps: ExportDeps, rawPayload: Record<string, unk
       now: at,
       deps,
     }
+    const projects = row.kind === 'org' ? await projectsOf(ctx) : new Set<string>()
     for (const [name, fn] of parts) {
       if (job.signal.aborted) throw new Error('the job was taken over by another worker')
       const t0 = deps.now()
       await (row.kind === 'org' ? withoutPrivateArea(() => fn(ctx)) : fn(ctx))
       log.info('Export part done', { event: 'privacy.export.part', part: name, duration_ms: deps.now() - t0 })
+    }
+    if (projects.size > 0) {
+      const there = await projectsOf(ctx)
+      const gone = [...projects].filter((id) => !there.has(id)).length
+      if (gone > 0) ctx.note('projects', `projects that went away while this export was made: ${gone}. What is here of them is not whole`)
     }
     const manifest = {
       formatVersion: ARCHIVE_FORMAT_VERSION,

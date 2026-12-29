@@ -127,6 +127,7 @@ What the agent made of somebody's answer is in it once that person said yes to i
 it: their private area with its attachments, and the files that they gave to their own chats with the agent. Each person finds
 these in their own export. A file that waits for a decision about personal data in it, or that was refused for it, is left
 out too.
+When a project is deleted for good while the export is made, the manifest says that what is here of it is not whole.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
 nobody's.
 

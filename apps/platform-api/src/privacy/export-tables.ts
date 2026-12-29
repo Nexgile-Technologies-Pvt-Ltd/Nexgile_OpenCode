@@ -763,7 +763,7 @@ async function noteShutProjects(ctx: ExportPartContext): Promise<void> {
     (tx) => tx.named('privacy.export_shut_projects')<{ n: number }>`select count(*)::int as n from studio_projects_shut()`,
     { name: 'privacy.export_shut_projects', userId: ctx.userId },
   )
-  if (row!.n > 0) ctx.note('tables', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
+  if (row!.n > 0) ctx.note('tables_studio', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
 }
 
 /** SCP-2: how many lists of demands are not in the export, because the person who asked is none of those they are for. */
@@ -773,7 +773,7 @@ async function noteLimitedLists(ctx: ExportPartContext): Promise<void> {
     (tx) => tx.named('privacy.export_limited_lists')<{ n: number }>`select cardinality(hidden_demand_lists()) as n`,
     { name: 'privacy.export_limited_lists', ...asWhoAsked(ctx) },
   )
-  if (row!.n > 0) ctx.note('tables', `lists of demands not included: ${row!.n}, which are for named people. Who manages the project can add themselves to a list on its page, and then ask for the export again`)
+  if (row!.n > 0) ctx.note('tables_lists', `lists of demands not included: ${row!.n}, which are for named people. Who manages the project can add themselves to a list on its page, and then ask for the export again`)
 }
 
 /** The `tables/<table>.jsonl` files of an organisation export; counts `tables.<table>` rows for each. */
