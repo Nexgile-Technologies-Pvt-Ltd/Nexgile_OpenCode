@@ -248,12 +248,23 @@ function valueOf(digit: string): string {
 const withOurDigits = (text: string): string =>
   !/(?![0-9])\p{Nd}/u.test(text) ? text : text.replace(/(?![0-9])[\u0080-\uffff]/gu, (sign) => (DIGIT.test(sign) ? valueOf(sign) : sign)).replace(/(?<=\d)[．٫](?=\d)/gu, '.').replace(/(?<=\d)[，٬](?=\d)/gu, ',').replace(/[％٪]/gu, '%')
 
-/** With the same in another unit: "24 hours" and "1 day". */
+/** With the same in other units: "24 hours", "1 day" and 86400 seconds. */
 export function sameIn(reading: string, unit: string | null): ReadonlyArray<readonly [string, string | null]> {
   const all: Array<readonly [string, string | null]> = [[reading, unit]]
-  const up = unit === null ? undefined : SAME[unit]
-  if (up) all.push([plainNumber(Number(reading) / up[1]), up[0]])
-  for (const [small, [large, many]] of Object.entries(SAME)) if (large === unit) all.push([plainNumber(Number(reading) * many), small])
+  if (unit === null) return all
+  let [value, up] = [Number(reading), SAME[unit]]
+  while (up) {
+    value /= up[1]
+    all.push([plainNumber(value), up[0]])
+    up = SAME[up[0]]
+  }
+  const down = (large: string, many: number): void => {
+    for (const [small, [one, times]] of Object.entries(SAME)) if (one === large) {
+      all.push([plainNumber(many * times), small])
+      down(small, many * times)
+    }
+  }
+  down(unit, Number(reading))
   return all
 }
 
