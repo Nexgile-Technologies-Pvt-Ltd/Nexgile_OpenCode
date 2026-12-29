@@ -60,7 +60,8 @@ changes by itself.
 
 An auditor asks why something is as it is, and who agreed to it. At the lower end of the map, and of the list, one sentence answers that:
 "Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." **Download as evidence** beside it makes a
-PDF of the same, which can be read without the app.
+PDF of the same, which can be read without the app. Of a feature, and of the requirements of a spec, the sentence says too when no test is
+connected to any of it; when some of its requirements have a test and others do not, the first page of the PDF names those without.
 
 - **For one criterion** it has one or two pages, for a page of requirements a part for each criterion. One file holds up to 30; with more,
   the app says how many there are. Press one requirement in the text then, and download its file.

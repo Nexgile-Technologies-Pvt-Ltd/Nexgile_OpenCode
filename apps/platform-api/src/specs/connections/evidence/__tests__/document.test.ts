@@ -216,6 +216,17 @@ test('what is missing is a sentence for each gap', () => {
   expect(closed.split('\n')).toHaveLength(3)
 })
 
+test('of several requirements the first page names those without a test; not when all have one, when none has, or when tests are not for this person', () => {
+  const bare: Connections = { ...full, nodes: full.nodes.filter((x) => x.kind !== 'test'), edges: [], groups: full.groups.filter((g) => g.kind !== 'test') }
+  const at = (id: string, answer: Connections) => part({ place: { ...criterion, id }, answer })
+  const short = (parts: EvidencePart[]) => file(evidence({ of: null, parts })).words.split('In short\n')[1]!.split('\n').slice(0, 2)[1]
+  expect(short([at('1.1', full), at('1.2', bare), at('1.3', full)])).toBe('1 of the 3 requirements in this file has no test: 1.2.')
+  expect(short([at('1.1', full), at('1.2', bare), at('1.3', bare)])).toBe('2 of the 3 requirements in this file have no test: 1.2, 1.3.')
+  // a test that this person may not open is one
+  const hidden = { ...bare, groups: [{ kind: 'test', count: 1, shown: 0, states: {} }] as Connections['groups'] }
+  for (const parts of [[at('1.1', full), at('1.2', full)], [at('1.1', bare), at('1.2', bare)], [at('1.1', full), at('1.2', hidden)], [at('1.1', full), at('1.2', { ...bare, closed: ['tests'] })]]) expect(file(evidence({ of: null, parts })).words).not.toContain('requirements in this file')
+})
+
 test('the words of people are words: marks of a text and other scripts stay as they were written', () => {
   const odd = ['**Bold** <script>alert(1)</script> [a link](https://evil.example)', 'إذا كان المنتج نفسه في السلتين', '如果两个购物篮中有相同的商品。']
   for (const text of odd) {

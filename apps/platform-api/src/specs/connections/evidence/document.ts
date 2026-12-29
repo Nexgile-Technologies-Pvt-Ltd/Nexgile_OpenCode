@@ -115,6 +115,7 @@ export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone }
     // a document that begins with a heading gets no title of its own: the file has one already
     heading(1, t('specs.connections.evidence.file.inShort')),
     paragraph(text(connectionsSummary(of.whole, { t, locale: 'en', day: say.day, isFile: true }))),
+    ...say.untested(),
     ...of.parts.flatMap((part) => say.part(part)),
     ...(of.rest.length === 0 ? [] : [heading(1, t('specs.connections.evidence.file.rest')), table([t('specs.connections.evidence.file.what'), t('specs.connections.evidence.file.known')], [[t('specs.connections.evidence.file.row.source'), of.rest.flatMap((s) => say.source(s, undefined, true))]])]),
     heading(1, t('specs.connections.evidence.file.about')),
@@ -170,6 +171,14 @@ class Said {
     private readonly t: Translate,
     readonly day: (at: string | Date) => string,
   ) {}
+
+  /** Tests of some requirements say nothing of the others: which have none stands on the first page, not only in each part. That none has any is in the sentence before. */
+  untested(): JSONContent[] {
+    const { parts } = this.of
+    const without = parts.filter(({ place, answer }) => place !== null && !answer.closed.includes('tests') && !answer.nodes.some((n) => n.kind === 'test') && !answer.groups.some((g) => g.kind === 'test' && g.count > 0))
+    if (without.length === 0 || without.length === parts.length) return []
+    return [paragraph(text(this.t('specs.connections.evidence.file.untested', { count: without.length, all: parts.length, places: without.map(({ place }) => numberOf(place!)).join(', ') })))]
+  }
 
   part(part: EvidencePart): JSONContent[] {
     const { t } = this

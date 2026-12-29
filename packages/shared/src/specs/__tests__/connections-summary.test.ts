@@ -46,6 +46,13 @@ describe('the sentence', () => {
     // a rule of a feature is what is there already
     expect(say(about([], { start: { ...criterion, kind: 'requirement', place: {} } }))).toBe('Nobody said where it comes from, no test yet.')
   })
+  test('a page of requirements says that it has no test, once anything is connected to it; another page does not', () => {
+    const item = node('work_item', { key: 'SHP-1', state: 'todo' })
+    const of = (kind: string, nodes: Node[], more: Partial<SummaryOf> = {}) => say(about(nodes, { start: { ref: `${kind}:d`, kind, title: 'Checkout', state: 'open', place: {} }, ...more }))
+    // an auditor who read only "SHP-1 not done yet." would think that the rest is in order
+    for (const kind of ['feature', 'spec']) expect([of(kind, [item]), of(kind, []), of(kind, [item, ...tests('proved')]), of(kind, [item], { closed: ['tests'] })]).toEqual(['SHP-1 not done yet, no test yet.', 'Nothing is connected yet.', 'SHP-1 not done yet, its test passed.', 'SHP-1 not done yet.'])
+    for (const kind of ['page', 'design']) expect(of(kind, [item])).toBe('SHP-1 not done yet.')
+  })
   test('what could not be read, or is not for this person, is not called missing', () => {
     expect(say(about([], { missing: ['sources'], closed: ['tests'] }))).toBe('Nothing planned or built for it yet.')
     expect(say(about([], { missing: ['sources', 'work'], closed: ['tests'] }))).toBe('Nothing is connected yet.')
