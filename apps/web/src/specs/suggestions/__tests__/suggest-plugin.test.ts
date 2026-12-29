@@ -272,7 +272,7 @@ describe('installSuggestWriter', () => {
     const { editor, view, plugins } = fakeEditor(stateOf())
     const off = installSuggestWriter(editor as never, { mine: new Set(), onNew: () => undefined, onRefused: () => undefined, newId: () => 'w1' })
     const plugin = plugins()[0] as unknown as { props: { handleDOMEvents: { compositionstart(v: unknown): boolean } } }
-    const begins = () => plugin.props.handleDOMEvents.compositionstart(Object.assign(view, { editable: true }))
+    const begins = () => plugin.props.handleDOMEvents.compositionstart(Object.assign(view, { editable: true, dom: { ownerDocument: { getSelection: () => ({ isCollapsed: true }) }, contains: () => false } }))
     const from = at(view.state, ' of inactivity')
     const to = from + ' of inactivity'.length
     view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))

@@ -16,27 +16,55 @@ export function marksOfWriting({ $from, $to, empty }: TextSelection): Mark[] {
 
 const isOwnElement = (mark: Mark): boolean => mark.type.spec.inclusive === false
 
-/** Whether the marked text is a piece of one run of plain, bold or slanted text: the browser puts the word in its place well. */
-function isInOneRun({ $from, $to }: TextSelection): boolean {
-  return $from.sameParent($to) && $from.index() === $to.indexAfter() - 1 && !$from.parent.child($from.index()).marks.some(isOwnElement)
+/** Whether the marked text is a piece of one run of text, in elements that `mayStandIn` lets pass: the browser puts the word in its place well. */
+function isInOneRun({ $from, $to }: TextSelection, mayStandIn: (mark: Mark) => boolean): boolean {
+  return $from.sameParent($to) && $from.index() === $to.indexAfter() - 1 && $from.parent.child($from.index()).marks.every(mayStandIn)
 }
 
 /**
  * A word of an input method begins. Marked text goes before the word comes, as it would go with the word's first letter: where it
  * ends in another element than it begins, that letter stood there twice. At the caret the word gets a place outside the element that
- * the text behind the caret stands in.
+ * the text behind the caret stands in. A word that a phone changes, letter by letter, stays what it was: part of a link, or a proposal.
  */
-function giveWordItsPlace(view: EditorView): boolean {
+function giveWordItsPlace(view: EditorView, isChange: boolean): void {
   const { selection, storedMarks, tr } = view.state
-  if (!view.editable || storedMarks || !(selection instanceof TextSelection)) return false
-  if (!selection.empty && isInOneRun(selection)) return false
+  if (storedMarks || !(selection instanceof TextSelection)) return
+  if (!selection.empty && isInOneRun(selection, (mark) => (isChange ? mark.type.name !== N.suggestionDelete : !isOwnElement(mark)))) return
   const own = marksOfWriting(selection)
   if (!selection.empty) tr.deleteSelection()
   const { $from } = tr.selection
   // ProseMirror gives the caret an element with exactly the marks that are stored
   if (!Mark.sameSet($from.marks(), own) || $from.nodeAfter?.marks.some((mark) => isOwnElement(mark) && !mark.isInSet(own))) tr.setStoredMarks(own)
   if (tr.docChanged || tr.storedMarksSet) view.dispatch(tr)
-  return false
+}
+
+/** An input method selects the word that it is about to change, and the editor hears of it too late. Whether text is selected now. */
+function selectAsInPage(view: EditorView): boolean {
+  const { anchorNode, anchorOffset, focusNode, focusOffset, isCollapsed } = view.dom.ownerDocument.getSelection()!
+  const { doc, selection, tr } = view.state
+  if (isCollapsed || !view.dom.contains(anchorNode) || !view.dom.contains(focusNode)) return !selection.empty
+  const marked = TextSelection.between(doc.resolve(view.posAtDOM(anchorNode!, anchorOffset)), doc.resolve(view.posAtDOM(focusNode!, focusOffset)))
+  if (!marked.eq(selection)) view.dispatch(tr.setSelection(marked))
+  return true
+}
+
+/** Calls `prepare` before an input method writes the first letters of a word, or changes one, with what it will replace as the selection. */
+export function beforeWord(prepare: (view: EditorView, isChange: boolean) => void): NonNullable<EditorProps['handleDOMEvents']> {
+  return {
+    compositionstart(view) {
+      if (!view.editable) return false
+      selectAsInPage(view)
+      prepare(view, false)
+      return false
+    },
+    // The keyboard of a phone takes the word at the cursor back without a start, and often leaves it as it was
+    compositionupdate(view, event) {
+      if (!view.editable || view.composing || !selectAsInPage(view)) return false
+      const { doc, selection: { from, to } } = view.state
+      if (doc.textBetween(from, to) !== event.data) prepare(view, true)
+      return false
+    },
+  }
 }
 
 /** `tr`, which wrote `text` at `from`, without the mark of a deletion on it; null when it has none. */
@@ -64,5 +92,5 @@ export const besideStruck: Pick<EditorProps, 'handleTextInput' | 'handleDOMEvent
     if (tr) view.dispatch(tr.scrollIntoView())
     return tr !== null
   },
-  handleDOMEvents: { compositionstart: giveWordItsPlace },
+  handleDOMEvents: beforeWord(giveWordItsPlace),
 }

@@ -10,7 +10,7 @@ import { PlatformApiError } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { createSuggestModeController, REFUSAL_KEYS, UNREGISTERED_STORAGE_PREFIX } from '../controller'
-import { draftsOf, isSuggesting, suggestsRemotely } from '../suggest-remote'
+import { BLUR_MS, draftsOf, isSuggesting, suggestsRemotely } from '../suggest-remote'
 import { fakeEditor, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -124,6 +124,7 @@ describe('createSuggestModeController', () => {
     const plugin = view.state.plugins.find((p) => (p as unknown as { key: string }).key.startsWith('specSuggestRemote'))!
     ;(plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, from + 10, '30 minutes')
     ;(plugin.props as { handleDOMEvents: { blur: (v: unknown) => boolean } }).handleDOMEvents.blur(view)
+    await Bun.sleep(BLUR_MS + 10)
     await settle()
     // there is no Editing mode to send this person to
     view.dispatch(view.state.tr.addMark(from, from + 2, view.state.schema.marks[N.bold]!.create()))

@@ -602,6 +602,7 @@
   background: var(--background);
 }
 
+.spec-editor .spec-editor-content hr.ProseMirror-selectednode,
 .spec-editor .spec-editor-content .spec-embed.ProseMirror-selectednode {
   outline: 2px solid var(--accent-solid);
   outline-offset: 2px;

@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, BrowserContextOptions, Page } from '@playwright/test'
 import { drawLate } from '@nexgile/ui/late-drawing'
 
 async function launch(): Promise<Browser | string> {
@@ -49,8 +49,8 @@ export async function browserPage(entry: string) {
       if (outDir) rmSync(outDir, { recursive: true, force: true })
       if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
     },
-    async open(work: (page: Page) => Promise<void>): Promise<void> {
-      const page = await (browser as Browser).newPage()
+    async open(work: (page: Page) => Promise<void>, options: BrowserContextOptions = {}): Promise<void> {
+      const page = await (browser as Browser).newPage(options)
       try {
         await page.addInitScript(drawLate, 120)
         await page.goto(`http://127.0.0.1:${server!.port}/`)

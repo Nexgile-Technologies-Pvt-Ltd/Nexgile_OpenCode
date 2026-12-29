@@ -13,7 +13,7 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
 - If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
-  suggested yourself removes it instead of striking it through. Enter inside a paragraph suggests a line break.
+  suggested yourself removes it instead of striking it through. Enter inside a paragraph or an API contract suggests a line break.
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
   a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.

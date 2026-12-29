@@ -9,6 +9,7 @@ import { EditorState, Plugin, PluginKey, type PluginView, type Transaction } fro
 export interface FakeView {
   state: EditorState
   composing: boolean
+  hasFocus(): boolean
   readonly props: Record<string, unknown> & { dispatchTransaction?: (tr: Transaction) => void }
   setProps(p: Record<string, unknown>): void
   updateState(s: EditorState): void
@@ -22,6 +23,7 @@ export function fakeEditor(initial: EditorState) {
   const view: FakeView = {
     state: initial,
     composing: false,
+    hasFocus: () => false,
     get props() {
       return props
     },
@@ -76,9 +78,9 @@ export function fakeTimers() {
     },
     clearTimer: (h: unknown) => void pending.delete(h as number),
     pending: () => [...pending.values()].map((p) => p.ms),
-    /** Runs the timers waiting now (not the ones they start). */
-    run() {
-      const now = [...pending.entries()]
+    /** Runs the timers waiting now (not the ones they start); with `ms` those that wait so long. */
+    run(ms?: number) {
+      const now = [...pending.entries()].filter(([, p]) => ms === undefined || p.ms === ms)
       for (const [id] of now) pending.delete(id)
       for (const [, p] of now) p.fn()
     },

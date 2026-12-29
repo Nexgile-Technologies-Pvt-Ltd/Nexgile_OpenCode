@@ -1,12 +1,14 @@
-/** Browser fixture of ../input-method.browser.test.ts: a design in Suggesting. `window.page` puts the caret, and says what stands there. */
+/** Browser fixture of ../input-method.browser.test.ts and ../phone-keyboard.browser.test.ts: a design in Suggesting. `window.page` puts the caret, and says what stands there. */
 import { baseKeymap } from '@tiptap/pm/commands'
 import { keymap } from '@tiptap/pm/keymap'
 import { EditorState, Plugin, TextSelection, type PluginKey } from '@tiptap/pm/state'
 import { EditorView } from '@tiptap/pm/view'
 import { N, parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { LineBreaksAsText } from '../../../editor/line-breaks'
+import { phoneKeysPlugin } from '../../../editor/phone-keys'
 import { installSuggestionMarks } from '../../marks-view'
 import { installSuggestWriter } from '../../suggest-plugin'
+import { draftsOf, installSuggestRemote } from '../../suggest-remote'
 
 export interface InputMethodPage {
   /** Selects from `from` to `to`, counted from the start of the first paragraph; without `to` the caret stands there. */
@@ -15,13 +17,15 @@ export interface InputMethodPage {
   shown(): string
   /** Goes on in Editing. */
   edit(): void
+  /** Goes on in Suggesting as somebody who may only comment: what they write is a draft beside the text. */
+  comment(): void
 }
 
 const schema = specSchema('design')
 const doc = schema.nodeFromJSON(parseSpecMarkdown('# Design\n\nIt ends after 15 minutes of rest.\n\n**Never** for long.\n\n[Rules](https://example.test) hold.\n', 'design').doc)
 const root = document.getElementById('root')!
 root.style.whiteSpace = 'break-spaces'
-const view = new EditorView(root, { state: EditorState.create({ schema, doc, plugins: [keymap(baseKeymap), new Plugin({ props: { domParser: new LineBreaksAsText(schema) } })] }) })
+const view = new EditorView(root, { state: EditorState.create({ schema, doc, plugins: [keymap(baseKeymap), new Plugin({ props: { domParser: new LineBreaksAsText(schema) } }), phoneKeysPlugin()] }) })
 const editor = {
   view,
   isDestroyed: false,
@@ -46,6 +50,16 @@ const page: InputMethodPage = {
     view.focus()
   },
   shown() {
+    const drafts = draftsOf(view.state)
+    if (drafts.length > 0) {
+      const [from, to] = [view.state.selection.$from.start(), view.state.selection.$from.end()]
+      let [text, at] = ['', from]
+      for (const draft of [...drafts].sort((a, b) => a.from - b.from)) {
+        text += view.state.doc.textBetween(at, draft.from) + (draft.from < draft.to ? `[${view.state.doc.textBetween(draft.from, draft.to)}]` : '') + (draft.text && `+${draft.text}+`)
+        at = draft.to
+      }
+      return text + view.state.doc.textBetween(at, to)
+    }
     let text = ''
     view.state.selection.$from.parent.forEach((node) => {
       const names = node.marks.map((mark) => mark.type.name)
@@ -54,5 +68,9 @@ const page: InputMethodPage = {
     return text
   },
   edit,
+  comment() {
+    edit()
+    installSuggestRemote(editor, { api: { create: () => new Promise<never>(() => undefined) }, anchor: () => ({}) as never, t: (key: string) => key, onRefused: () => undefined })
+  },
 }
 Object.assign(window, { page })

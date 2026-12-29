@@ -11,7 +11,7 @@ import { initProseMirrorDoc, ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tipta
 import type { XmlElement, XmlText } from 'yjs'
 import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, proposeSuggestion, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, NOT_SENT_YET, placeOf, previousCharPos, rangeOfPlace, SENT_DRAFT_MS, suggestsRemotely, type Draft } from '../suggest-remote'
+import { BLUR_MS, collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, NOT_SENT_YET, placeOf, previousCharPos, rangeOfPlace, SENT_DRAFT_MS, suggestsRemotely, type Draft } from '../suggest-remote'
 import { fakeEditor, fakeTimers, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -45,6 +45,20 @@ const key = () => `k${++n}`
 describe('editDrafts', () => {
   const doc = docOf()
   const p = at(doc, ' of inactivity')
+
+  test('letters struck one by one and then the whole word they are in are one deletion; written words are not taken with it', () => {
+    const [from, to] = [at(doc, 'minutes'), p]
+    let e = editDrafts([], doc, { type: 'backspace', from: to, to }, key)
+    e = editDrafts(e.drafts, doc, { type: 'backspace', from: e.caret!, to: e.caret! }, key)
+    expect(e.drafts).toMatchObject([{ from: to - 2, to, text: '' }])
+    for (const action of ['backspace', 'type'] as const) {
+      const whole = editDrafts(e.drafts, doc, action === 'type' ? { type: 'type', from, to, text: 'min' } : { type: 'backspace', from, to }, key)
+      expect(whole.send).toEqual([])
+      expect(whole.drafts).toMatchObject([{ from, to, text: action === 'type' ? 'min' : '', status: 'editing' }])
+    }
+    const written = editDrafts(e.drafts, doc, { type: 'type', from: to, to, text: 'es' }, key)
+    expect(editDrafts(written.drafts, doc, { type: 'backspace', from, to }, key).send).toMatchObject([{ from: to - 2, to, text: 'es' }])
+  })
 
   test('typing starts a draft and adds to it while the caret is in it; typing elsewhere sends it and starts another', () => {
     let e = editDrafts([], doc, { type: 'type', from: p, to: p, text: 'a' }, key)
@@ -316,8 +330,8 @@ describe('the place of a draft in the shared document', () => {
 })
 
 describe('installSuggestRemote', () => {
-  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null, md = MD) {
-    const { editor, view, plugins } = fakeEditor(stateOf(md))
+  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null, md = MD, state = stateOf(md)) {
+    const { editor, view, plugins } = fakeEditor(state)
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
     const refused: string[] = []
@@ -376,6 +390,39 @@ describe('installSuggestRemote', () => {
     expect(draftsOf(view.state)).toEqual([])
     off()
     expect(view.state.plugins).toHaveLength(0)
+  })
+
+  test('a draft is not sent while a word is put together in it, and a look away that comes back at once ends nothing', async () => {
+    const { view, timers, calls, plugin, off } = setup(async () => ({ id: 'sug1' }))
+    const p = at(view.state.doc, ' of inactivity')
+    plugin.props.handleTextInput(view, p, p, 'a')
+    Object.assign(view, { composing: true })
+    timers.run()
+    expect(calls).toEqual([])
+    expect(timers.pending()).toEqual([DRAFT_SEND_MS])
+    Object.assign(view, { composing: false, hasFocus: () => true })
+    plugin.props.handleDOMEvents.blur(view)
+    timers.run(BLUR_MS)
+    expect(calls).toEqual([])
+    timers.run()
+    expect(calls).toHaveLength(1)
+    await settle()
+    off()
+  })
+
+  test('Enter in an API contract begins the next line under this one, in the draft too', () => {
+    const contract = specSchema('contract')
+    const { view, plugin, off } = setup(async () => ({ id: 'sug1' }), null, '', EditorState.create({ schema: contract, doc: contract.nodeFromJSON(parseSpecMarkdown('info:\n  title: Pay\n', 'contract').doc) }))
+    const p = at(view.state.doc, 'Pay', true)
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, p)))
+    const enter = () => plugin.props.handleKeyDown(view, { key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })
+    expect(enter()).toBe(true)
+    plugin.props.handleTextInput(view, p, p, 'x-note:')
+    enter()
+    plugin.props.handleTextInput(view, p, p, '  a: 1')
+    enter()
+    expect(draftsOf(view.state)).toMatchObject([{ text: '\n  x-note:\n    a: 1\n    ' }])
+    off()
   })
 
   test("the caret goes after the person's text when its marks arrive, so typing on continues after it (sent or still sending)", async () => {
@@ -440,6 +487,7 @@ describe('installSuggestRemote', () => {
     view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, from, to)))
     plugin.props.handleTextInput(view, from, to, '30 minutes')
     plugin.props.handleDOMEvents.blur(view)
+    timers.run(BLUR_MS)
     await settle()
     expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notSentYet', text: '30 minutes', from, to }])
     expect(calls[0]!.body).toMatchObject({ kind: 'replace', text: '30 minutes' })
@@ -477,6 +525,7 @@ describe('installSuggestRemote', () => {
     plugin.props.handleTextInput(view, p, p, ' (Berlin)')
     expect(closing()).toBe(true)
     plugin.props.handleDOMEvents.blur(view)
+    timers.run(BLUR_MS)
     await settle()
     expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notSentYet', text: ' (Berlin)' }])
     const waited: number[] = []
@@ -559,6 +608,7 @@ describe('installSuggestRemote', () => {
       expect(asked().map(([text]) => text)).toEqual(['one', 'else'])
       type(' three', p)
       plugin.props.handleDOMEvents.blur(view)
+      timers.run(BLUR_MS)
       await settle()
       expect(asked()).toHaveLength(2)
       // the marks may be here before the answer

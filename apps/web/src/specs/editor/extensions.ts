@@ -30,6 +30,8 @@
  * - What is written over a starting document's hint, or below it, does not take over its italics (`hints.ts`).
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
+ * - Backspace and Delete never choose a block of text unseen (`block-edges.ts`).
+ * - Enter and Backspace on a phone with Android do what they do on a computer (`phoneKeysPlugin`).
  * - Tables (EDT-4): the table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a paste
  *   into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView`. A dragged width is a cell attribute
  *   of the shared document (everyone in it sees it, and a reload keeps it), never in the Markdown. A column is not
@@ -67,7 +69,9 @@ import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
 import { createEmbedView } from './attachments/embed-view'
-import { LineBreaksAsText } from './line-breaks'
+import { SpecBlockEdgeKeys } from './block-edges'
+import { indentOf, LineBreaksAsText } from './line-breaks'
+import { phoneKeysPlugin } from './phone-keys'
 import { suggestionCopyPlugin } from '../suggestions/copy-plugin'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
@@ -518,12 +522,10 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ownBlockCaretPlugin(),
         lineStartPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
+        phoneKeysPlugin(),
       ]
     },
   })
-
-/** The start of `text`'s last line: its spaces and tabs. */
-const indentOf = (text: string): string => /[ \t]*/.exec(text.slice(text.lastIndexOf('\n') + 1))![0]
 
 /**
  * DSI-1: what the page adds to the source text of an API contract. Enter starts the next line where this one starts
@@ -556,6 +558,7 @@ const SourceBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
+        phoneKeysPlugin(),
         // the block scrolls in its own box, which the keyboard reaches read-only too (as a wide table's)
         new Plugin({
           view: initial => {
@@ -722,7 +725,7 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   const { guest } = setup
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest) : extension)),
-    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
+    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecBlockEdgeKeys, SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),

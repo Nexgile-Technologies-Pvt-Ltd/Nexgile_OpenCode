@@ -24,3 +24,6 @@ export class LineBreaksAsText extends DOMParser {
     return this.ofPage.parse(dom, inBlock ? { ...options, preserveWhitespace: 'full' } : options)
   }
 }
+
+/** The start of `text`'s last line: its spaces and tabs. */
+export const indentOf = (text: string): string => /[ \t]*/.exec(text.slice(text.lastIndexOf('\n') + 1))![0]
