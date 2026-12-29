@@ -118764,6 +118764,13 @@
                               "null"
                             ]
                           },
+                          "values": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "other_person"
+                            ]
+                          },
                           "read": {
                             "anyOf": [
                               {
@@ -118884,6 +118891,7 @@
                           "newer",
                           "holds",
                           "lookedBy",
+                          "values",
                           "read",
                           "recognised",
                           "hasPictures"
@@ -121198,6 +121206,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -121318,6 +121333,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -123431,6 +123447,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -123551,6 +123574,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -125645,6 +125669,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -125765,6 +125796,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -127434,6 +127466,13 @@
                                     "null"
                                   ]
                                 },
+                                "values": {
+                                  "type": "string",
+                                  "enum": [
+                                    "shown",
+                                    "other_person"
+                                  ]
+                                },
                                 "read": {
                                   "anyOf": [
                                     {
@@ -127554,6 +127593,7 @@
                                 "newer",
                                 "holds",
                                 "lookedBy",
+                                "values",
                                 "read",
                                 "recognised",
                                 "hasPictures"

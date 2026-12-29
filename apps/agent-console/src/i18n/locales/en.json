@@ -5256,6 +5256,7 @@
   "inbox.data.code": "Calculated by code of the agent",
   "inbox.data.deleted": "The personal data of this case was deleted, so nobody sees it any more.",
   "inbox.data.errors": "Its errors",
+  "inbox.data.fileOfOther": "It was made of what was read with the access of another person. Only this person and auditors can open it.",
   "inbox.data.for": "with the access of {{person}}",
   "inbox.data.leftOut_one": "{{count}} more answer is not shown here. The page of the run has all of them.",
   "inbox.data.leftOut_other": "{{count}} more answers are not shown here. The page of the run has all of them.",

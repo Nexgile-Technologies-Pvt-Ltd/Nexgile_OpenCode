@@ -5256,6 +5256,7 @@
   "inbox.data.code": "Berechnet durch Code des Agenten",
   "inbox.data.deleted": "Die personenbezogenen Daten dieses Vorgangs wurden gelöscht. Niemand sieht sie mehr.",
   "inbox.data.errors": "Seine Fehler",
+  "inbox.data.fileOfOther": "Darin steckt, was mit dem Zugang einer anderen Person gelesen wurde. Nur diese Person und die Rolle „Prüfung“ können es öffnen.",
   "inbox.data.for": "mit dem Zugang von {{person}}",
   "inbox.data.leftOut_one": "{{count}} weitere Antwort steht nicht hier. Auf der Seite des Laufs sind alle.",
   "inbox.data.leftOut_other": "{{count}} weitere Antworten stehen nicht hier. Auf der Seite des Laufs sind alle.",

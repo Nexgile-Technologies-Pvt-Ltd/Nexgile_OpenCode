@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { PageViewer } from '../../files/PageViewer.tsx'
 import { valuesIn } from '../../files/recognised.ts'
 import { useTexts } from '../../state/console.tsx'
-import type { DoneWith } from './GivenFiles.tsx'
+import type { DoneWith } from './FilesBehind.tsx'
 
 export function PagesOfFile({ area, file, action: { input, inputFields } }: { area: string; file: { id: string; name: string }; action: DoneWith }) {
   const { t } = useTexts()

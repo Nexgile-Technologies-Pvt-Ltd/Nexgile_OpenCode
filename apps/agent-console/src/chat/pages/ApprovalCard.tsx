@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { Changes } from '../../inbox/pages/Changes.tsx'
-import { FilesBehind } from '../../inbox/pages/GivenFiles.tsx'
+import { FilesBehind } from '../../inbox/pages/FilesBehind.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from '../../inbox/pages/Now.tsx'
 import { Section, SendingNotice, TrueValues, Until } from '../../inbox/pages/parts.tsx'
 import { AllSeen, Undo, WhyAsked } from '../../inbox/pages/Reasons.tsx'

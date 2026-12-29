@@ -14870,6 +14870,7 @@ export interface ApiRoutes {
           count: number
         }> | null
         lookedBy: string | null
+        values: "shown" | "other_person"
         read: {
           why: string | null
           holds: Array<{
@@ -15216,6 +15217,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -15537,6 +15539,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -15856,6 +15859,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -16112,6 +16116,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
