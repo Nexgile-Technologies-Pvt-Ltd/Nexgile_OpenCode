@@ -51,6 +51,9 @@ function documentsOf(entry: MapEntry, before: MapRow | undefined, documents: Dra
   return Object.keys(known).length > 0 ? { documents: known } : {}
 }
 
+/** Bytes of a find that is taken in: `studio_map_entries.content` holds 4 MB, and the map adds an owner, dates and an id to it. */
+const FIND_BYTES = L.entryBytes - 64 * 1024
+
 /** The finds that can be an entry, with a wish for an id only where an entry can have it. Only a person approves, whatever a file says. */
 async function readable(finds: readonly Find[]): Promise<{ finds: Find[]; /** For each of them, its place in the list that came in. */ places: number[] }> {
   const kept: Find[] = []
@@ -58,7 +61,8 @@ async function readable(finds: readonly Find[]): Promise<{ finds: Find[]; /** Fo
   for (const [place, find] of finds.entries()) {
     const { id, state: _state, approved: _approved, ...words } = find.content
     const content = { ...(id !== undefined && idProblem(id) === null && { id }), ...words }
-    if (!(await digestOf({ kind: find.kind, content: { ...content, id: 'x' } }))) continue
+    // one that is too large is left out and counted like them, so that the others come in
+    if (Buffer.byteLength(JSON.stringify(content)) > FIND_BYTES || !(await digestOf({ kind: find.kind, content: { ...content, id: 'x' } }))) continue
     kept.push({ ...find, content })
     places.push(place)
   }

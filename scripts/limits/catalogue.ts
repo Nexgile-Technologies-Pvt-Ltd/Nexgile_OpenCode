@@ -2066,6 +2066,7 @@ function studioArea(): LimitArea {
       { what: 'Findings of the check in an answer about a draft', key: 'answer', limit: num(a.findings), window: '—', over: 'the answer counts all of them', owner: 'STU-3' },
       { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
       { what: 'Entries of a business map, without those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
+      { what: 'One entry that comes into a business map with a file or from a program', key: 'entry', limit: `${m.entryBytes / 1024 / 1024} MB`, window: '—', over: 'left out and counted in the answer (`notReadable`); the others come in', owner: 'ONT-6' },
       { what: 'Drafts in one import, and the guesses, questions and warnings of one of them', key: 'request', limit: `${num(m.entries)} and ${num(m.points)}`, window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Entries that one click approves together', key: 'request', limit: num(m.together), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },

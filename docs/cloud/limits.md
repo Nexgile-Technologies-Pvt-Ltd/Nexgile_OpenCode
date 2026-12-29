@@ -3218,6 +3218,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Findings of the check in an answer about a draft | answer | 50 | — | the answer counts all of them | STU-3 |
 | Entries on one page of the list of a business map | page | 100 | — | 400 `validation_failed`; the page says where the next one begins | ONT-6 |
 | Entries of a business map, without those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |
+| One entry that comes into a business map with a file or from a program | entry | 4 MB | — | left out and counted in the answer (`notReadable`); the others come in | ONT-6 |
 | Drafts in one import, and the guesses, questions and warnings of one of them | request | 20,000 and 200 | — | 400 `validation_failed` | ONT-6 |
 | Entries that one click approves together | request | 50 | — | 400 `validation_failed` | ONT-6 |
 | Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |

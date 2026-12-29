@@ -196,6 +196,12 @@ describe('drafts of a program', () => {
     expect(await m.entry(id, 'object/invoices')).toMatchObject({ title: 'Our invoices', digest: null, proposals: [{}] })
   })
 
+  test('one entry of more than 4 MB is left out and counted, and the others come in', async () => {
+    const id = await m.project([])
+    expect(await put(id, [table('huge', { description: '注'.repeat(1_400_000) }), table('large', { description: 'n'.repeat(4_000_000) }), table('small')])).toMatchObject({ added: 2, notReadable: 1 })
+    expect((await m.map(id)).entries.map((entry) => entry.id).sort()).toEqual(['large', 'small'])
+  })
+
   test('the same name from two databases is said, and nothing is joined', async () => {
     const id = await m.project([])
     const other = table('customer')

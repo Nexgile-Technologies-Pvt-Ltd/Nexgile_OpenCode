@@ -37,6 +37,8 @@ export const STUDIO_MAP_LIMITS = {
   page: 100,
   /** What one import of drafts may have. */
   draftBytes: 32 * 1024 * 1024,
+  /** Bytes of one entry. */
+  entryBytes: 4 * 1024 * 1024,
   /** Characters of a reason or a note, as `PACKAGE_LIMITS.reason`. */
   note: 1_000,
   /** So many approvals of one person within so many seconds are marked. */

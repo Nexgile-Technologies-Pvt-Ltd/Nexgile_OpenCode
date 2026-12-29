@@ -104,7 +104,7 @@ map is full, new finds are refused until somebody takes out entries that no agen
   so a wrong owner is put right by sending the file again. An entry that somebody changed or approved keeps its own. An owner who is not in the
   organisation or may not approve is refused, as with `give`.
 - A find that waits beside an entry says only what its source says. Whoever takes it keeps the owner and the days of the entry.
-- An entry without a source is not taken, and neither is one with a value that no entry can have, such as a number with a point. The answer
+- An entry without a source is not taken, and neither is one with a value that no entry can have, such as a number with a point, or one of more than 4 MB. The answer
   counts both.
 
 ## Results of the checks
