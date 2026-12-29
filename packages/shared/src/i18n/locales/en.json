@@ -8144,7 +8144,7 @@
   "specs.agent.chat.changes.confirm.acceptOneTitle": "Accept {{suggestions}} in {{title}}?",
   "specs.agent.chat.changes.confirm.reject": "Reject {{suggestions}}",
   "specs.agent.chat.changes.confirm.rejectAllTitle": "Reject {{suggestions}} in {{documents}}?",
-  "specs.agent.chat.changes.confirm.rejectDescription": "The agent's pending suggestions from this chat are rejected, each document on its own, and the documents keep their text. A suggestion someone changed after the agent proposed it stays pending.",
+  "specs.agent.chat.changes.confirm.rejectDescription": "The agent's pending suggestions from this chat are rejected, each document on its own, and the documents keep their text. A suggestion someone changed after the agent proposed it is rejected too.",
   "specs.agent.chat.changes.confirm.rejectOneTitle": "Reject {{suggestions}} in {{title}}?",
   "specs.agent.chat.changes.documentCount_one": "{{n}} document",
   "specs.agent.chat.changes.documentCount_other": "{{n}} documents",
