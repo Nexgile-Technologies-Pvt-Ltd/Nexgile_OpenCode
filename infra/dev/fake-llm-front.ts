@@ -24,11 +24,13 @@
  *   `DELETE /_dev/sites/<site>` removes it; `GET /_dev/sites` lists them. Loopback origins only, as for upstreams. A
  *   runner's browser reaches this port (`host.docker.internal:4120`) in development only, through RUN-09's gateway.
  *
+ * `POST /v1/messages`, as one asks Anthropic, is answered by `made-up-messages.ts`: the Runtimes of trials ask this way.
  * A request for any other model gets the fixed reply, as before. Development and test only.
  */
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { answerMessages } from './made-up-messages.ts'
 
 /** `scripted-` and 8 lowercase hex digits: the ids `scriptedModel` (apps/web/e2e) makes. */
 export const SCRIPTED_MODEL_PATTERN = /^scripted-[0-9a-f]{8}$/
@@ -396,6 +398,12 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
         for (const id of upstreams.keys()) if (!listed.has(id)) list.value.data.push({ id, object: 'model', owned_by: 'e2e-scripted' })
         return json(res, 200, list.value)
       }
+    }
+    // the server behind this one speaks as OpenAI does. The Runtime of a trial asks as one asks Anthropic
+    if (method === 'POST' && path === '/v1/messages') {
+      const said = answerMessages(new Headers(forwardHeaders(req.headers, bytes.length) as Record<string, string>), body)
+      res.writeHead(said.status, { 'content-type': said.type }).end(said.text)
+      return
     }
     forward(req, res, bytes, new URL(url, backend), 'the fake model')
   }

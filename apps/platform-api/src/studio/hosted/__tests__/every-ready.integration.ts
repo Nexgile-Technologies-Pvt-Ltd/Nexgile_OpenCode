@@ -5,44 +5,20 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { filesOfReady, READY_IDS, type ReadyId } from '@nexgile/agent-spec/app-store'
 import { StudioProject, StudioRelease, StudioTrialOffer } from '@nexgile/platform-client'
+import { answerMessages, MADE_UP_USAGE } from '../../../../../../infra/dev/made-up-messages.ts'
 import type { Answer } from '../../../../test/helpers/two-orgs.ts'
 import { type Browser, type RealWorld, realWorld } from './real-world.ts'
 
-/** Something that fits the schema: the first of several, and as little as it takes. */
-function fitting(schema: any): unknown {
-  if (schema.const !== undefined) return schema.const
-  if (schema.enum) return schema.enum[0]
-  const several = schema.anyOf ?? schema.oneOf
-  if (several) return fitting(several[0])
-  const type = Array.isArray(schema.type) ? schema.type[0] : schema.type
-  if (type === 'object') return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, of]) => [name, fitting(of)]))
-  if (type === 'array') return Array.from({ length: schema.minItems ?? 1 }, () => fitting(schema.items))
-  if (type === 'integer' || type === 'number') return schema.minimum ?? 1
-  if (type === 'boolean') return true
-  if (schema.format === 'date') return '2027-05-03'
-  if (schema.format === 'decimal' || schema.pattern) return '120.00'
-  return 'An answer of the made-up model'.padEnd(schema.minLength ?? 0, '.').slice(0, schema.maxLength)
-}
 /** Every request that came to the maker of the models. */
-let asked: any[] = []
-function answer(request: any): object[] {
-  asked.push(request)
-  const system = typeof request.system === 'string' ? request.system : request.system.map(({ text }: any) => text).join('\n')
-  const schema = JSON.parse(system.slice(system.indexOf('{', system.lastIndexOf('# Your answer'))))
-  return [
-    { type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: request.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1_000, output_tokens: 1 } } },
-    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(fitting(schema)) } },
-    { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } },
-    { type: 'message_stop' },
-  ]
-}
+let asked: unknown[] = []
 
 let all: RealWorld
 let mine: Browser
 beforeAll(async () => {
-  all = await realWorld(answer)
+  all = await realWorld((headers, body) => {
+    asked.push(body)
+    return answerMessages(headers, body)
+  })
   const { owner } = all.c.members.A
   expect((await all.app.call(owner, 'POST', `${all.studio}/signing/key`, { heldBy: 'studio', name: 'Acme releases', instead: null })).status).toBe(200)
   mine = all.browser(all.c.members.A.editor)
@@ -102,9 +78,9 @@ test.each([...READY_IDS])('%s', async (id) => {
   asked = []
   const began = performance.now()
   // the one press
-  const { plan, trial: made } = StudioTrialOffer.parse(ok(await app.call(A.editor, 'POST', trial, {}), 201))
+  const { plan } = StudioTrialOffer.parse(ok(await app.call(A.editor, 'POST', trial, {}), 201))
   expect(plan.obstacles).toEqual([])
-  await until(made!.id, (look) => look.release?.releaseId === release.id && look.release.state !== 'waiting', 60_000)
+  await until((await all.look()).trial!.id, (look) => look.release?.releaseId === release.id && look.release.state !== 'waiting', 60_000)
   const { sent } = StudioTrialOffer.parse(ok(await app.call(A.editor, 'GET', trial)))
   expect(sent).toMatchObject({ state: 'active', problem: null, answered: plan.systems.map(({ name }) => name).sort() })
 
@@ -142,6 +118,6 @@ test.each([...READY_IDS])('%s', async (id) => {
 
 test('each call of a model counts for the limit of the trial', async () => {
   console.log(Object.entries(times).map(([id, ms]) => `${id} ${ms} ms`).join(', '))
-  // 1,000 tokens in and 200 out, for 2 and 10 US dollars a million
-  expect(Number((await all.look()).trial!.spentUsd)).toBeCloseTo(calls * (0.002 + 0.002), 6)
+  // 2 and 10 US dollars for a million
+  expect(Number((await all.look()).trial!.spentUsd)).toBeCloseTo((calls * (MADE_UP_USAGE.input_tokens * 2 + MADE_UP_USAGE.output_tokens * 10)) / 1e6, 6)
 })

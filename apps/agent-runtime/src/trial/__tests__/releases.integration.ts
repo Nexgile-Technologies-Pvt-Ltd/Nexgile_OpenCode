@@ -28,7 +28,7 @@ const name = `trial_test_${randomBytes(6).toString('hex')}`
 const studio = new MadeUpStudio(systemClock)
 let [server, systems, folder, key]: [ReturnType<MadeUpStudio['serve']>, TrialSystems, string, TestKey] = [] as never
 let lines: Array<Record<string, unknown>> = []
-const say = (level: string) => (event: string, more?: object) => { if (level !== 'info') console.log('LOG', level, event, JSON.stringify(more)); lines.push({ level, event, ...more }) }
+const say = (level: string) => (event: string, more?: object) => void lines.push({ level, event, ...more })
 const log = { info: say('info'), warn: say('warn'), error: say('error') } as Log
 let machine: Machine
 /** This test breaks something on purpose. */

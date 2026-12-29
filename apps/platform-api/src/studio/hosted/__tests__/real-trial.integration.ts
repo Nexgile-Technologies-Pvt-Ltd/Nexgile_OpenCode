@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { StudioTrialLook } from '@nexgile/platform-client'
+import { MADE_UP_USAGE } from '../../../../../../infra/dev/made-up-messages.ts'
 import { stepTrial, watchTrials } from '../jobs.ts'
 import { openKeys } from '../keys.ts'
 import { TRIAL_MODELS_PATH } from '../models.ts'
@@ -13,7 +14,7 @@ import { type Browser, type RealWorld, realWorld } from './real-world.ts'
 
 let all: RealWorld
 beforeAll(async () => {
-  all = await realWorld(() => [{ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } }, { type: 'message_stop' }])
+  all = await realWorld()
 }, 60_000)
 afterAll(() => all?.close())
 
@@ -58,7 +59,7 @@ test('from the press to the first page, over a night, to the end', async () => {
   }, { name: 'test' })
   const said = await fetch(`${env.studioAddress}${TRIAL_MODELS_PATH}/v1/messages`, { method: 'POST', headers: { 'x-api-key': models }, body: JSON.stringify({ model: 'claude-sonnet-5-6', max_tokens: 10, stream: true, messages: [{ role: 'user', content: 'x' }] }) })
   expect([said.status, (await said.text()).includes('message_stop')]).toEqual([200, true])
-  expect(Number((await look()).trial!.spentUsd)).toBeCloseTo((10 * 2 + 10) / 1e6, 9)
+  expect(Number((await look()).trial!.spentUsd)).toBeCloseTo((MADE_UP_USAGE.input_tokens * 2 + MADE_UP_USAGE.output_tokens * 10) / 1e6, 9)
   // its file with the keys is gone since it answers
   expect((await readdir(join(folder, id))).filter((name) => name.endsWith('.json') && name !== 'keys.json')).toEqual([])
 

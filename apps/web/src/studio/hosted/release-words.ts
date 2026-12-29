@@ -50,7 +50,7 @@ export interface WayStepWords {
 const WAITS_FOR: Readonly<Partial<Record<StudioTrialState, string>>> = { making: 'studio.trial.way.sent.making', sleeping: 'studio.trial.way.sent.waking', waking: 'studio.trial.way.sent.waking' }
 
 export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTrialState): WayStepWords[] {
-  const { version, forTests, approvedBy, state, problem, activeAt, plan, answered } = release
+  const { version, forTests, approvedBy, isTakenBack, state, problem, activeAt, plan, answered } = release
   const { madeUp, madeUpNames, leftOut, leftOutNames } = systemsOf(plan)
   const said = problemWords(t, release)
   const isActive = activeAt !== null && state !== 'waiting' && (problem === null || problem === 'systems')
@@ -70,7 +70,8 @@ export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTr
       step: 'systems', how: areThere ? 'done' : isActive ? 'failed' : 'next', title: t(madeUp.length > 0 || leftOut.length > 0 ? 'studio.trial.way.systems' : 'studio.trial.way.systems.none'),
       more: [isActive && !areThere && said, madeUpNames, leftOut.length > 0 && t('studio.trial.way.systems.leftOut', { names: leftOutNames })].filter(Boolean).join(isActive && !areThere ? ' ' : ' · '),
     },
-    { step: 'ready', how: areThere ? 'yours' : 'next', title: t('studio.trial.way.ready'), more: t(talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none') },
+    // nothing new starts with one that was taken back
+    { step: 'ready', how: areThere && !isTakenBack ? 'yours' : 'next', title: t('studio.trial.way.ready'), more: t(talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none') },
   ]
 }
 

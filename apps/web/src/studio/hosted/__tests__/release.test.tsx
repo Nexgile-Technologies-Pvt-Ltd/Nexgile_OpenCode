@@ -160,7 +160,11 @@ describe('beside the trial', () => {
   })
 
   test('taken back, and replaced by another version, are said', () => {
-    expect(card({ ...SENT, isTakenBack: true })).toContain('data-way-taken-back')
+    const back = card({ ...SENT, isTakenBack: true })
+    expect(back).toContain('data-way-taken-back')
+    // nothing new starts with it, so nothing leads there
+    expect(back).not.toContain('data-way-id')
+    expect(card(SENT)).toContain('data-way-id')
     expect(card({ ...SENT, isReplaced: true })).toContain('data-way-replaced')
   })
 

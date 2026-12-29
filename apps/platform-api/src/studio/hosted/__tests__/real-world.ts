@@ -6,6 +6,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StudioTrialLook } from '@nexgile/platform-client'
+import { answerMessages, type MadeUpAnswer } from '../../../../../../infra/dev/made-up-messages.ts'
 import { orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { startServers, WebSocketRouteRegistry } from '../../../server.ts'
 import { trialEnv } from '../index.ts'
@@ -37,14 +38,14 @@ function freePort(): number {
   return port
 }
 
-/** `answer`: what the maker of the models says to a call with its key, as the events of a stream. */
-export async function realWorld(answer: (asked: any) => object[]): Promise<RealWorld> {
+/** `answer`: what the maker of the models says to a call with its key. */
+export async function realWorld(answer: (headers: Headers, body: unknown) => MadeUpAnswer = answerMessages): Promise<RealWorld> {
   const maker = Bun.serve({
     hostname: '127.0.0.1', port: 0,
     async fetch(request) {
       if (request.headers.get('x-api-key') !== MODEL_KEY) return new Response(null, { status: 401 })
-      const events = answer(await request.json()) as Array<{ type: string }>
-      return new Response(events.map((one) => `event: ${one.type}\ndata: ${JSON.stringify(one)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
+      const { status, type, text } = answer(request.headers, await request.json())
+      return new Response(text, { status, headers: { 'content-type': type } })
     },
   })
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-real-trial-'))
