@@ -9,7 +9,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import { sessionOf, type SessionInfo } from '../../modules/identity/sessions.ts'
 import { APPROVAL_CALLS, approvalsEnv, approvePhaseOf, rehearseApproval } from '../approvals.ts'
-import { getGuestDocument } from '../guests/documents.ts'
+import { guestPhase } from '../guests/documents.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, specResource, WRITES } from '../http.ts'
 import type { SealKeys } from './record.ts'
 import { cancelRequest, claimedBy, inputOf, readRequest, requestJson, resultOf, storeRequest, type RequestRow } from './requests.ts'
@@ -67,9 +67,9 @@ export function signatureHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: REQUEST_AUDIT },
       async handle(ctx, { params, body }) {
         if (!ctx.org?.guest) throw new ApiError('not_found')
-        const document = await getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId, {})
-        if (!document.signing || !document.specId) throw new ApiError('forbidden', 'You were not asked to approve this document.')
-        return start(ctx, params.orgId, { id: document.specId, phase: document.signing.phase }, body, true)
+        const asked = await guestPhase(deps.db, params.orgId, actorOf(ctx), params.documentId)
+        if (!asked) throw new ApiError('forbidden', 'You were not asked to approve this document.')
+        return start(ctx, params.orgId, { id: asked.specId, phase: asked.phase }, body, true)
       },
     },
 

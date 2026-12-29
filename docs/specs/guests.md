@@ -50,7 +50,8 @@ settings under **Guests**. The dialog says in one sentence what the person will 
 - Choose **the whole spec**, with the documents it gets later, or **documents** (up to 20 at once). Knowledge notes and
   skills cannot be given to a guest.
 - For a **feature**, choose whether **everything under it** goes with it: the features below it and the specs that change one of
-  them, also later ones ([a part of a project](areas.md#guests)). The role is then Viewer or Commenter.
+  them, also later ones ([a part of a project](areas.md#guests)). In the project's settings this is **A part of the project**, for one
+  or more features at once. The role is then Viewer or Commenter.
 - **Keep the comments written until now for members** is ticked. It leaves alone what a guest could read before, and a comment that a
   guest wrote in: nobody loses what they have read. The dialog says how many comments were kept.
 - Choose the role and the last day: today at the earliest, a year from now at the latest, 90 days when you choose
@@ -195,7 +196,17 @@ Open the link in the email and sign in with the address it was sent to, or make 
 most: the link, your address, the code from a second email, and the legal documents the first time. You land on the
 document: its text, its comments beside it, and what you can do with it at the top. It works on a phone too. If your
 access ends while the document is open, the page says so within a few seconds. **Shared with you** lists all you were
-given by that organisation; what waits for you is first. The link of the email works once: opened again it says so, and
+given by that organisation; what waits for you is first. The rest stands in the order of the project: a feature, the specs that change
+it with their documents, the features under it. **Not finished yet** marks a document in which something of the text that it began with is
+left to fill in. From a dozen documents on you can find one by its name. A document leads you to the feature above it, to the other
+documents of the same spec and to what is under a feature, as far as they are yours; so does a link in the text. A link to anything
+that you were not given is plain text, and so is every link into the organisation's pages in a comment.
+
+If somebody gave you a [file of evidence](connections.md#save-it-as-evidence) about their work, **Check a file…** at the end of
+**Shared with you** says whether it is still as it was made. It has to be of a project in which something is shared with you now.
+The file stays in your browser.
+
+The link of the email works once: opened again it says so, and
 leads you to **Shared with you**. You get an email when somebody mentions you, asks for your
 approval or gives you another document, and can turn each kind off. Being a guest costs nothing, and changes nothing
 about an organisation of your own.
@@ -210,7 +221,10 @@ about an organisation of your own.
 - Web: `apps/web/src/guest/` has the pages of a guest (`/guest-invite`, `/shared/<organisation>` and
   `/shared/<organisation>/<document>`), `apps/web/src/specs/guests/` the invitation and the lists for a project, and
   `apps/web/src/settings/pages/GuestsPage.tsx` the overview. Names with the guest mark go through
-  `specs/approvals/name-words.ts`. `apps/web/e2e/specs/specs-guest-approval.e2e.ts` walks through all of it.
+  `specs/approvals/name-words.ts`. `apps/web/e2e/specs/specs-guest-approval.e2e.ts` walks through all of it, and
+  `specs-auditor-guest.e2e.ts` through a part of a project.
+- `guests/places.ts` says where a guest's documents stand and which links of a text lead to one of them (`underId`, `written`, `around`,
+  `links`). It is asked for documents that are theirs, and mentions no other: not that a feature has a parent that they do not have.
 - Code: `apps/platform-api/src/specs/guests/`, `src/authz/guest.ts` and `decideGuest` in `src/authz/authorize.ts`; the
   tables, functions and policies are in migration `0211_guests.sql`; schemas and routes in
   `packages/platform-client/src/schemas/guests.ts`. The routes are listed in the

@@ -1496,6 +1496,7 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 | `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
 | `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
 | `POST /guest/documents/:documentId/approve` `{ revision, note?, stepId?, contracts? }`, `…/withdraw-approval`, `…/send-back` `{ reason }` | `guest.documents.approve`, `.withdrawApproval`, `.sendBack` | a guest who is an Approver of the document |
+| `GET /guest/evidence/check?sha256=` | `guest.evidence.check` | a guest: whether a file of evidence is as it was made in a project in which something is theirs now |
 
 - **Default deny.** `authorize()` looks for a guest only when the route's `authz` says `guests: true`: besides the routes above
   the live document's ticket, the comments and the pictures of a document. An API token, an OAuth client and a service are

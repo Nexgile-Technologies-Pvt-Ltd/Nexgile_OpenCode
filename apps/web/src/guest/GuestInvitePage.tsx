@@ -203,7 +203,12 @@ export default function GuestInvitePage() {
           </p>
           {invitation.titles.length > 0 && (
             <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-label-sm" data-guest-invitation-titles={invitation.titles.length}>
-              {invitation.titles.map((name, index) => <li key={index} className="min-w-0 break-words font-medium" {...nameProps(name, 200)} />)}
+              {invitation.titles.map((name, index) => (
+                <li key={index} className="min-w-0 break-words">
+                  <span className="font-medium" {...nameProps(name, 200)} />
+                  {invitation.withArea && <span className="text-foreground/70"> {t('web.guest.invite.withArea')}</span>}
+                </li>
+              ))}
             </ul>
           )}
           {invitation.message && <InvitationMessage from={invitation.inviterName} message={invitation.message} />}

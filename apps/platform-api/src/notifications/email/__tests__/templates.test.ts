@@ -182,6 +182,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const role of GUEST_ROLES) {
     for (const inviterName of ['Sam Rivera', null]) {
       one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role, inviterName }, ctx)
+      // SGN-7: a part of a project, which nobody approves as a whole
+      if (role !== 'approver') one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], withArea: true, role, inviterName }, ctx)
       for (const documents of [1, 4]) one('guest.document_added', { ...SAMPLE_PAYLOADS['guest.document_added'], role, inviterName, documents }, { ...ctx, guest: true })
     }
   }
@@ -314,13 +316,20 @@ test('the email on Mondays says each number that is there, and none that no Runt
   ])
 })
 
-test('an invitation to a whole project says project; one to a document says document (SGN-10)', () => {
+test('an invitation to a whole project says project, one to a part of it says part, one to a document says document (SGN-10, SGN-7)', () => {
   const invited = (data: object) => renderEmail('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role: 'viewer', ...data }, ctxRecording().ctx)
   for (const inviterName of ['Sam Rivera', null]) {
     const project = invited({ wholeProject: true, inviterName })
     expect(project.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} invited you to a project on Nexgile`)
     expect(project.text).toContain('Open the project')
     expect(project.text).not.toMatch(/a document|the document/)
+    for (const role of ['viewer', 'commenter']) {
+      const part = invited({ withArea: true, role, inviterName })
+      expect(part.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared part of a project with you on Nexgile`)
+      expect(part.text).toContain('Open the documents')
+      expect(part.text.includes('comment on them')).toBe(role === 'commenter')
+      expect(part.text).not.toMatch(/a document|the document\b/)
+    }
     const document = invited({ inviterName })
     expect(document.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared a document with you on Nexgile`)
     expect(document.text).toContain('Open the document')

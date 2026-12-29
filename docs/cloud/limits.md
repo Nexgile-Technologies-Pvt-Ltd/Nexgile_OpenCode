@@ -70,6 +70,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guest.documents.sendBack` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.startSigning` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.withdrawApproval` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/withdraw-approval) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.evidence.check` (GET /api/v1/orgs/:orgId/guest/evidence/check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |

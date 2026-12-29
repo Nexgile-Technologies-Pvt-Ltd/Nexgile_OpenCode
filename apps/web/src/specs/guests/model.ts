@@ -12,8 +12,14 @@ export const PROJECT_GUESTS_FLAG = 'specs.project_guests'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
-/** What an invitation gives: one document, chosen ones of a spec, a spec with every document it has and gets, a feature with everything under it (SGN-7), or all of the project (SGN-10). */
-export type InviteWhat = { kind: 'project' } | { kind: 'document'; title: string } | { kind: 'documents'; count: number; specTitle: string } | { kind: 'spec'; title: string } | { kind: 'feature'; title: string }
+/** What an invitation gives: one document, chosen ones of a spec, a spec with every document it has and gets, one feature or several with everything under them (SGN-7), or all of the project (SGN-10). */
+export type InviteWhat =
+  | { kind: 'project' }
+  | { kind: 'document'; title: string }
+  | { kind: 'documents'; count: number; specTitle: string }
+  | { kind: 'spec'; title: string }
+  | { kind: 'feature'; title: string }
+  | { kind: 'features'; count: number }
 
 export const WILL_SEE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'specs.guests.invite.will.approver',
@@ -27,19 +33,26 @@ export function rolesOf(what: { wholeProject?: boolean | undefined; withArea?: b
   return what.wholeProject ? GUEST_PROJECT_ROLES : GUEST_ROLES.filter(role => !what.withArea || role !== 'approver')
 }
 
+function seen(t: Translate, what: InviteWhat): string {
+  switch (what.kind) {
+    case 'project':
+      return t('specs.guests.invite.what.project')
+    case 'spec':
+      return t('specs.guests.invite.what.spec', { title: what.title })
+    case 'feature':
+      return t('specs.guests.invite.what.feature', { title: what.title })
+    case 'features':
+      return t('specs.guests.invite.what.features', { count: what.count })
+    case 'document':
+      return t('specs.guests.invite.what.document', { title: what.title })
+    case 'documents':
+      return t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
+  }
+}
+
 /** The one sentence of the dialog: what the person will see, until when, and what they can do. */
 export function willSee(t: Translate, role: GuestGrantRole, what: InviteWhat, date: string): string {
-  const seen =
-    what.kind === 'project'
-      ? t('specs.guests.invite.what.project')
-      : what.kind === 'spec'
-        ? t('specs.guests.invite.what.spec', { title: what.title })
-        : what.kind === 'feature'
-          ? t('specs.guests.invite.what.feature', { title: what.title })
-          : what.kind === 'document'
-            ? t('specs.guests.invite.what.document', { title: what.title })
-            : t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
-  return t(WILL_SEE_KEYS[role], { what: seen, date })
+  return t(WILL_SEE_KEYS[role], { what: seen(t, what), date })
 }
 
 const DAY_MS = 86_400_000

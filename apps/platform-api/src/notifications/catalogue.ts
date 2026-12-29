@@ -476,6 +476,8 @@ export const NOTIFICATION_TYPES = {
       inviterName: Display.nullable(),
       /** SGN-10: a role on a whole project. */
       wholeProject: z.literal(true).optional(),
+      /** SGN-7: features with everything under them. */
+      withArea: z.literal(true).optional(),
       role: z.enum(GUEST_GRANT_ROLES),
       endsOn: z.iso.date(),
       acceptUrl: z.url().max(2048),

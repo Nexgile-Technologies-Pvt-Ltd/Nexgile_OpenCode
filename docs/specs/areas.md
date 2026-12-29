@@ -82,8 +82,9 @@ and the one for a spec's features say it as well.
 ## Guests
 
 A [guest](guests.md) can be given a feature **with everything under it**, as Viewer or Commenter, until a day you choose. They
-read and comment on the documents of that part: the features, and the specs that change them. They get no lists, no work
-items and no search, like every guest.
+read and comment on the documents of that part: the features, and the specs that change them. They get no work items and no search of
+the project, like every guest; their own page lists the part as the project holds it. Give it in the feature's **Share** dialog, or in
+the project's settings under **Guests**, **Invite a guest**, **A part of the project**.
 
 ## Not there yet
 

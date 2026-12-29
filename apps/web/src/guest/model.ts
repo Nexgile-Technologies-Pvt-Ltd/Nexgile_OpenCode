@@ -24,10 +24,12 @@ export const GUEST_MAY_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   editor: 'web.guest.may.editor',
 }
 
-/** What the invitation's page is headed: a document, or a whole project (SGN-10); neither is known before it was looked up. */
-export function guestInviteTitleKey(invitation: { wholeProject?: true | undefined } | null): string {
+/** What the invitation's page is headed: one document or several, a part of a project (SGN-7), or a whole one (SGN-10); none is known before it was looked up. */
+export function guestInviteTitleKey(invitation: { wholeProject?: true | undefined; withArea?: true | undefined; titles?: readonly string[] } | null): string {
   if (!invitation) return 'web.guest.invite.titleAny'
-  return invitation.wholeProject ? 'specs.guests.projectInviteTitle' : 'web.guest.invite.title'
+  if (invitation.wholeProject) return 'specs.guests.projectInviteTitle'
+  if (invitation.withArea) return 'specs.guests.partInviteTitle'
+  return (invitation.titles?.length ?? 0) > 1 ? 'web.guest.invite.titleDocuments' : 'web.guest.invite.title'
 }
 
 /** Where the approval of a document stands, in the list. */

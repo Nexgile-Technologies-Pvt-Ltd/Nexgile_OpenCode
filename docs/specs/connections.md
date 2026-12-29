@@ -73,6 +73,8 @@ PDF of the same, which can be read without the app.
   The file is not kept by the app, so it does not change with the text. A new one names the new versions.
 - **Is it still as it was made?** Press the three dots beside the button, then **Check a file…**, and choose the file. The app says who made
   it and when, or that something in it was changed. The file stays in your browser: only its SHA-256 is compared.
+  Somebody from outside who has the file, such as an auditor, does the same at the end of **Shared with you**, as a
+  [guest](guests.md#for-guests) of the project.
 - **Under the three dots** you choose the paper too, A4 or US Letter. The browser remembers it.
 
 It holds what the person who makes it may read. A source that is not for them is written as "a source that the person who made this file

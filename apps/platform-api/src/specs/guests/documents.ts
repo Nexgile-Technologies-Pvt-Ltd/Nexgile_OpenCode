@@ -11,6 +11,7 @@ import { guestDocuments, guestOrgIds, guestRoleProjects, type GuestDocument as G
 import { ApiError } from '../../http/errors.ts'
 import { readGuestSigning, type GuestSigning } from '../approvals.ts'
 import { actionsOfGuestRole, type SpecsActor } from '../authz.ts'
+import { aroundOf, linksToOwn, placesOf, type Placed } from './places.ts'
 import { lastDayOf } from './store.ts'
 
 /** The organisations somebody is a guest of now. */
@@ -42,6 +43,9 @@ const WAITS: ReadonlySet<GuestApprovalState | null> = new Set<GuestApprovalState
 
 interface Read {
   org: GuestDocuments['org']
+  /** Every document they may open. */
+  all: Given[]
+  /** Of those, the one that was asked for, or all. */
   given: Given[]
   texts: TextRow[]
 }
@@ -53,13 +57,14 @@ async function read(db: Db, orgId: string, userId: string, documentId: string | 
     async (tx) => {
       const [org] = await tx.named('guests.org_name')<GuestDocuments['org']>`select id, slug::text as slug, left(name, 200) as name from organizations where id = ${orgId}`
       if (!org) throw new ApiError('not_found')
-      const given = (await guestDocuments(tx, userId)).filter((d) => documentId === null || d.documentId === documentId)
+      const all = await guestDocuments(tx, userId)
+      const given = all.filter((d) => documentId === null || d.documentId === documentId)
       const texts = await tx.named('guests.texts')<TextRow>`
         select d.id, left(d.title, 800) as title, d.kind, d.name, d.spec_id as "specId", left(s.title, 800) as "specTitle", d.lock, d.updated_at as "updatedAt"
         from spec_documents d left join specs s on s.id = d.spec_id
         where ${documentId}::uuid is null or d.id = ${documentId}::uuid
         order by d.updated_at desc, d.id desc`
-      return { org, given, texts }
+      return { org, all, given, texts }
     },
     { name: 'guests.documents' },
   )
@@ -74,7 +79,7 @@ export interface GuestBlocks {
 }
 const signingOf = (db: Db, orgId: string, actor: SpecsActor, given: readonly Given[], blocks: GuestBlocks = {}) => db.withOrg(orgId, (tx) => readGuestSigning(tx, actor, given, blocks), { userId: actor.userId, name: 'guests.signing' })
 
-function documentJson(text: TextRow, given: Given, signing: GuestSigning | undefined): GuestDocument {
+function documentJson(text: TextRow, given: Given, signing: GuestSigning | undefined, place: Placed | undefined): GuestDocument {
   return {
     documentId: text.id,
     title: text.title,
@@ -86,6 +91,8 @@ function documentJson(text: TextRow, given: Given, signing: GuestSigning | undef
     endsOn: lastDayOf(given.endsAt),
     updatedAt: new Date(text.updatedAt).toISOString(),
     approval: signing?.state ?? null,
+    underId: place?.underId ?? null,
+    written: place?.written ?? true,
   }
 }
 
@@ -93,20 +100,34 @@ function documentJson(text: TextRow, given: Given, signing: GuestSigning | undef
 export async function listGuestDocuments(db: Db, orgId: string, actor: SpecsActor): Promise<GuestDocuments> {
   const { org, given, texts } = await read(db, orgId, actor.userId, null)
   const signing = await signingOf(db, orgId, actor, given)
-  const items = texts.flatMap((text) => {
-    const g = given.find((x) => x.documentId === text.id)
-    return g ? [documentJson(text, g, signing.get(text.id))] : []
+  const places = await placesOf(db, orgId, given.map((g) => g.documentId))
+  const [grants, titles] = [new Map(given.map((g) => [g.documentId, g])), new Map(texts.map((t) => [t.id, t]))]
+  const items = places.flatMap((place) => {
+    const [g, text] = [grants.get(place.id), titles.get(place.id)]
+    return g && text ? [documentJson(text, g, signing.get(place.id), place)] : []
   })
   return { org, items: [...items.filter((i) => WAITS.has(i.approval)), ...items.filter((i) => !WAITS.has(i.approval))].slice(0, GUEST_LIMITS.documentsListed) }
 }
 
-/** One of them, or 404. */
-export async function getGuestDocument(db: Db, orgId: string, actor: SpecsActor, documentId: string, blocks: GuestBlocks): Promise<GuestDocumentDetail> {
-  const { given: [given], texts: [text] } = await read(db, orgId, actor.userId, documentId)
+/** The spec and the phase whose text it is, when an approval of it is asked of the guest: null otherwise, and 404 for a document that is not theirs. */
+export async function guestPhase(db: Db, orgId: string, actor: SpecsActor, documentId: string): Promise<{ specId: string; phase: GuestSigning['phase'] } | null> {
+  const { given: [given] } = await read(db, orgId, actor.userId, documentId)
+  if (!given) throw new ApiError('not_found')
+  const signing = (await signingOf(db, orgId, actor, [given])).get(documentId)
+  return signing && given.specId ? { specId: given.specId, phase: signing.phase } : null
+}
+
+/** One of them, or 404. `origins`: where the app is, so that an address of one of its pages is known in the text. */
+export async function getGuestDocument(db: Db, orgId: string, actor: SpecsActor, documentId: string, blocks: GuestBlocks, origins: readonly string[]): Promise<GuestDocumentDetail> {
+  const { all, given: [given], texts: [text] } = await read(db, orgId, actor.userId, documentId)
   if (!given || !text) throw new ApiError('not_found')
   const signing = (await signingOf(db, orgId, actor, [given], blocks)).get(documentId)
+  const near = all.filter((d) => d.projectId === given.projectId).map((d) => d.documentId)
+  const places = await placesOf(db, orgId, near)
   return {
-    ...documentJson(text, given, signing),
+    ...documentJson(text, given, signing, places.find((p) => p.id === documentId)),
+    around: aroundOf(places, documentId),
+    links: await linksToOwn(db, orgId, documentId, near, origins),
     projectId: given.projectId,
     lock: text.lock,
     allowed: actionsOfGuestRole(given.role),
