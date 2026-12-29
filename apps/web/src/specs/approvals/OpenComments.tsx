@@ -15,6 +15,7 @@ import { COMMENTS_PANEL_ID } from '../comments/attach'
 import { plainSnippet } from '../comments/CommentsPanel'
 import { commentAuthor } from '../comments/model'
 import { showSpecSidePanel } from '../editor/registries'
+import { everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { threadHref } from '../paths'
 
@@ -34,14 +35,27 @@ export function firstToSettle(threads: readonly SpecCommentThread[], max = NAMED
   return [...threads].sort((a, b) => Number(a.byAgent) - Number(b.byAgent) || a.createdAt.localeCompare(b.createdAt)).slice(0, max)
 }
 
+/**
+ * The open threads among which those are. The server answers the oldest first, so three of people are the first three; as long as there are
+ * fewer, a later page may hold one: a check by an agent can leave more findings than one page holds.
+ */
+export function threadsToSettle(client: Pick<SpecsClient, 'call'>, params: { orgId: string; documentId: string }): Promise<SpecCommentThread[]> {
+  let ofPeople = 0
+  return everyPage(async (cursor) => {
+    const { items, nextCursor } = await client.call('specs.comments.listThreads', { params, query: { status: 'open', ...pageAt(cursor) } })
+    ofPeople += items.filter((thread) => !thread.byAgent).length
+    return { items, nextCursor: ofPeople < NAMED ? nextCursor : null }
+  })
+}
+
 function useOpenThreads(at: CommentsPlace | null, count: number): readonly SpecCommentThread[] {
   const [threads, setThreads] = useState<readonly SpecCommentThread[]>([])
   const { client, orgId, documentId } = at ?? {}
   useEffect(() => {
     if (!client || !orgId || !documentId || count === 0) return setThreads([])
     let isWanted = true
-    client.call('specs.comments.listThreads', { params: { orgId, documentId }, query: { status: 'open', limit: 100 } }).then(
-      ({ items }) => isWanted && setThreads(items),
+    threadsToSettle(client, { orgId, documentId }).then(
+      (found) => isWanted && setThreads(found),
       () => undefined,
     )
     return () => {
