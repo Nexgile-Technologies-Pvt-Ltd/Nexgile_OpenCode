@@ -65,13 +65,13 @@ async function datedPhases(tx: OrgTx, projectId: string | null): Promise<DatedPh
 }
 
 /**
- * The filters with each relative phase value replaced by the ids it names today (`scope.localToday`, else UTC); the
+ * The filters with each relative phase value replaced by the ids it names today (`scope.today`); the
  * filters as they were when none is named. Ids and `none` given beside them are kept.
  */
 export async function resolvePhaseFilter<F extends WorkItemFilters>(tx: OrgTx, scope: QueryScope, f: F): Promise<F> {
   const relative = (f.phase ?? []).filter(isRelativePhase)
   if (relative.length === 0) return f
-  const ids = relativePhaseIds(await datedPhases(tx, scope.projectId), scope.localToday ?? scope.today, relative)
+  const ids = relativePhaseIds(await datedPhases(tx, scope.projectId), scope.today, relative)
   const kept = (f.phase ?? []).filter((v) => !isRelativePhase(v))
   return { ...f, phase: [...new Set([...kept, ...ids])] }
 }

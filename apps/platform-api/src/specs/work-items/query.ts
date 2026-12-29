@@ -47,10 +47,8 @@ export interface QueryScope {
   /** The project; null for "My work". */
   projectId: string | null
   viewer: { userId: string; orgRole: OrgRole }
-  /** Today in UTC (`YYYY-MM-DD`), for `due=overdue` and `due=this_week`. */
+  /** Today in the viewer's time zone (the query's `tz`, UTC without one; `YYYY-MM-DD`), for what is due and the relative phase filters. */
   today: string
-  /** WI-5: today in the viewer's time zone (the query's `tz`), for the relative phase filters; `today` without it. */
-  localToday?: string
 }
 
 /** The filters of a query (a `WorkItemViewQuery` without its sort and columns). */
@@ -71,7 +69,7 @@ const enumArray = (values: readonly string[], allowed: readonly string[]): strin
   return `{${values.join(',')}}`
 }
 
-/** Monday and Sunday of the week of `today` (UTC, ISO weeks). */
+/** Monday and Sunday of the week of `today` (ISO weeks). */
 export function weekOf(today: string): { from: string; to: string } {
   const d = new Date(`${today}T00:00:00.000Z`)
   const back = (d.getUTCDay() + 6) % 7

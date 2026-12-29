@@ -201,7 +201,7 @@ describe('the query', () => {
       const got = await walk(P.editor, base(), query, 200)
       expect({ query, numbers: numbers(got.items) }).toEqual({ query, numbers: expected })
     }
-    // `due=this_week` is Monday to Sunday of today (UTC)
+    // `due=this_week` is Monday to Sunday of today (UTC without `tz`)
     const week = await walk(P.editor, base(), 'due=this_week', 200)
     for (const it of week.items) expect(it.dueDate >= addDays(t, -6) && it.dueDate <= addDays(t, 6)).toBe(true)
   })
@@ -944,7 +944,7 @@ describe('WI-5: phases relative to today', () => {
     expect(await listed(P.editor, `${base}?phase=current&tz=America/Los_Angeles`)).toEqual([items[0]!.number])
     expect(await listed(P.editor, `${base}?phase=current&tz=Asia/Kolkata`)).toEqual([items[1]!.number])
     expect(await listed(P.editor, `${base}?phase=previous&tz=Asia/Kolkata`)).toEqual([items[0]!.number])
-    // tz without a relative phase changes nothing
+    // tz without a filter that follows the calendar changes nothing
     expect(await listed(P.editor, `${base}?tz=Asia/Kolkata&sort=key`)).toEqual([items[0]!.number, items[1]!.number])
     const groups = async (tz: string) => WorkItemGroups.parse((await api(P.editor, 'GET', `${base}/groups?groupBy=phase&phase=current&tz=${tz}`)).body).groups.map((g) => g.value)
     expect(await groups('UTC')).toEqual([ends])
@@ -956,6 +956,33 @@ describe('WI-5: phases relative to today', () => {
         .map((i) => i.number)
     expect(await mine('UTC')).toEqual([items[0]!.number])
     expect(await mine('Asia/Kolkata')).toEqual([items[1]!.number])
+  })
+
+  test("what is overdue and due this week goes by the viewer's day too: the list, groups, My work and the export", async () => {
+    const p = await aProject()
+    const before = w.clock.now
+    // half an hour before the week ends in UTC: already Monday in Kolkata (UTC+5:30), still Sunday in Los Angeles
+    const sunday = new Date(before)
+    sunday.setUTCHours(23, 30, 0, 0)
+    sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7))
+    w.clock.now = sunday.getTime()
+    try {
+      const d = today()
+      const due = (dueDate: string) => ({ dueDate, assigneeId: P.editor.userId })
+      const [late, onDay, next] = (await seed(p.id, [due(addDays(d, -1)), due(d), due(addDays(d, 1))])).map((i) => i.number)
+      const base = `${org()}/spec-projects/${p.id}/work-items`
+      for (const [query, inUtc, inKolkata] of [['due=overdue', [late], [late, onDay]], ['due=this_week', [late, onDay], [next]]] as const) {
+        expect(await listed(P.editor, `${base}?${query}&sort=key`)).toEqual([...inUtc])
+        expect(await listed(P.editor, `${base}?${query}&tz=America/Los_Angeles&sort=key`)).toEqual([...inUtc])
+        expect(await listed(P.editor, `${base}?${query}&tz=Asia/Kolkata&sort=key`)).toEqual([...inKolkata])
+        expect(WorkItemGroups.parse((await api(P.editor, 'GET', `${base}/groups?groupBy=status&${query}&tz=Asia/Kolkata`)).body).total).toBe(inKolkata.length)
+        const mine = WorkItemQueryPage.parse((await api(P.editor, 'GET', `${org()}/work-items?${query}&tz=Asia/Kolkata&sort=key&limit=200`)).body).items
+        expect(mine.filter((i) => i.key.startsWith(`${p.key}-`)).map((i) => i.number)).toEqual([...inKolkata])
+        expect((await api(P.editor, 'GET', `${base}/export.csv?${query}&tz=Asia/Kolkata&columns=key`)).text.trimEnd().split('\r\n')).toHaveLength(inKolkata.length + 1)
+      }
+    } finally {
+      w.clock.now = before
+    }
   })
 
   test('refusals: a word that is not a phase, a time zone that is not one, tz on a saved view; another organisation sees nothing', async () => {

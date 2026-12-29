@@ -27,7 +27,8 @@ first of the built-in views, so its address is the page's own (`/o/<org>/specs/<
   in a finished phase is shown.
 - **A row** is the item's key and title, its status, priority and person. These are text until you press them: then the choice opens
   in the same place. What is empty says so only while you are at the row. A turning circle says that an agent works on the item, and a
-  chip stands there only when somebody has to look: **Blocked** (point at it for the reason), **Overdue**, or **Waits for** another item.
+  chip stands there only when somebody has to look: **Blocked** (point at it for the reason), **Overdue** (the last day is over where you
+  are), or **Waits for** another item.
 - **Options** (above the list) groups the items by phase, person, status, requirement, priority, type or label, sorts them, and chooses the
   fields of each row; what you choose belongs to the view that you save. **Table** next to it shows the same items as the
   [table](#the-table), and **List** goes back.
@@ -64,7 +65,7 @@ a link opens the same items for anyone who may see them:
 | `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
 | `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
 | `blocked` | Blocked, or, while it is not Done or Canceled itself, waiting for an item that is not | `blocked=true` |
-| `due` | past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date | `due=overdue` |
+| `due` | past due and not finished, due this week (Monday to Sunday), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
 | `q` | words of the title, in any order, or a key or number | `q=NEX-12` |
 | `updatedSince` | changed since a time | `updatedSince=2027-01-04T00:00:00Z` |
@@ -126,7 +127,7 @@ board, on the roadmap and in My work.
 ### Export CSV
 
 **Export CSV** next to the heading saves the table as it is now as a file (`<KEY>-work-items-<date>.csv`): the items
-its filters keep (a phase filter relative to today in your time zone), in its sort, with the columns it shows in their
+its filters keep (what is overdue, due this week or in the current phase is so in your time zone), in its sort, with the columns it shows in their
 order. Everyone who can see the project can export it, Viewers too.
 
 - The first row holds the columns' names as the table shows them. Values are the table's words: a status, priority or
@@ -205,9 +206,10 @@ a later phase, and [Duplicate check](skills.md#duplicate-check) merges duplicate
 phases and cancels are a list under the agent's answer: **Apply changes** makes them as you with the same bulk edit as
 the table's, all at once.
 
-The web app sends your browser's time zone with these filters (`tz=Asia/Kolkata`), so "today" changes at your
-midnight; without `tz` the service uses UTC. A saved view keeps the relative value, never the phase it named that day,
-and the time zone is not part of it. A relative value can be combined with phases named directly and with `none`.
+The web app sends your browser's time zone with these filters, with `due=overdue` and with `due=this_week`
+(`tz=Asia/Kolkata`), so "today" changes at your midnight, as it does for the current phase and **Overdue** in the list and
+the line of today on the roadmap; without `tz` the service uses UTC. A saved view keeps the relative value, never the phase
+it named that day, and the time zone is not part of it. A relative value can be combined with phases named directly and with `none`.
 
 ## Changing many items at once
 

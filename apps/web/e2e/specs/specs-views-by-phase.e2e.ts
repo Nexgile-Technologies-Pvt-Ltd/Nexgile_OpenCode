@@ -239,6 +239,32 @@ test.describe('the work items by phase', () => {
     await expect(row(page, 'SHOP-7')).toHaveAttribute('data-shown', 'true')
   })
 
+  test("today is the reader's: somebody whose day is not the one in UTC finds the phase of their own day first, and nothing late a day too early", async ({ browser, specsTeam }) => {
+    const all = await shop(await specsTeam(browser, [TEAM[1]!]))
+    // a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00
+    const timezoneId = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago'
+    const theirs = new Intl.DateTimeFormat('en-CA', { timeZone: timezoneId, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    const isAhead = theirs > day(0)
+    const [earlier, later] = isAhead ? [day(0), theirs] : [theirs, day(0)]
+    // Written with the later one on top, so that only today's date can bring the earlier one before it
+    const baskets = await all.phase('Baskets', earlier, earlier)
+    const payments = await all.phase('Payments', later, later)
+    await all.make({ title: 'Table for saved baskets', phaseId: baskets.id, dueDate: earlier })
+    await all.make({ title: 'Pay again after a failed card', phaseId: payments.id, dueDate: later })
+    const context = await browser.newContext({ storageState: await all.team.people[VICTOR]!.page.context().storageState(), timezoneId })
+    const page = await context.newPage()
+    await openShown(page, all.team, all.path, row(page, isAhead ? 'SHOP-2' : 'SHOP-1'))
+    const first = isAhead ? 'Payments:' : 'Baskets:'
+    expect((await seen(page))[0]).toContain(first)
+    await expect(page.locator('[data-phase-late]')).toHaveText(isAhead ? [en('specs.views.list.wasDue', { day: said(earlier) })] : [])
+    if (isAhead) await expect(row(page, 'SHOP-1').locator('[data-attention="overdue"]')).toBeVisible()
+    else await expect(page.locator('[data-attention="overdue"]')).toHaveCount(0)
+    // The line on the roadmap stands on the same day
+    await openShown(page, all.team, `${all.path}/roadmap`, page.locator('[data-roadmap-today-line]').first())
+    await expect(page.locator('[data-roadmap-today-line]').first()).toHaveAttribute('data-roadmap-today-line', theirs)
+    await context.close()
+  })
+
   test('what a row shows: quiet fields, a chip only when somebody has to look, an agent at work; fields are added and belong to the view', async ({ browser, page, specsTeam }) => {
     const all = await threePhases(await specsTeam(browser, [TEAM[0]!]))
     const eddie = userIdOf(all.team, EDDIE)

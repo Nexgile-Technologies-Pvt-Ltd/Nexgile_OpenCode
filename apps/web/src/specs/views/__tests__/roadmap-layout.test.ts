@@ -55,7 +55,14 @@ describe('days', () => {
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
     expect(daysBetween('2026-12-01', '2027-01-01')).toBe(31)
-    expect(todayOf(new Date('2026-12-03T23:59:59.000Z'))).toBe('2026-12-03')
+  })
+
+  test('today is the day where the viewer is, and the one in UTC when their browser names no time zone', () => {
+    const at = Date.parse('2026-12-04T01:30:00.000Z')
+    expect(todayOf(at, 'America/Los_Angeles')).toBe('2026-12-03')
+    expect(todayOf(at, 'Pacific/Auckland')).toBe('2026-12-04')
+    expect(todayOf(Date.parse('2026-12-04T11:00:00.000Z'), 'Pacific/Auckland')).toBe('2026-12-05')
+    expect(todayOf(at, null)).toBe('2026-12-04')
   })
 
   test('the windows: 12 weeks from the Monday two weeks before (week), 9 months (month), 2 years from a quarter (quarter)', () => {

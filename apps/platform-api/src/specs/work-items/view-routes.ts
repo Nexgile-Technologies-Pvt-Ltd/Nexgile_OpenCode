@@ -37,12 +37,10 @@ const phaseResource = (i: { params: { orgId: string; phaseId: string } }) => ({ 
 /** WI-6: CSV exports a person may ask for (each reads up to 10,000 items). */
 export const EXPORTS: readonly RateLimitRule[] = [{ key: 'user', limit: 10, windowSeconds: 60 }]
 
-/** Whose items, and today: in UTC for the due filters, and in the viewer's time zone (`tz`) for the phase filters (WI-5). */
+/** Whose items, and today in the viewer's time zone (`tz`), else in UTC. */
 function scopeOf(deps: AppDeps, ctx: RequestContext, projectId: string | null, tz?: string): QueryScope {
   const role = ctx.org?.role ?? orgScope(ctx).role
-  const now = deps.now()
-  const today = new Date(now).toISOString().slice(0, 10)
-  return { projectId, viewer: { userId: actorOf(ctx).userId, orgRole: role }, today, localToday: tz ? dateInTimeZone(now, tz) : today }
+  return { projectId, viewer: { userId: actorOf(ctx).userId, orgRole: role }, today: dateInTimeZone(deps.now(), tz ?? 'UTC') }
 }
 
 async function timed<T>(ctx: RequestContext, projectId: string | null, q: object, run: () => Promise<T>): Promise<T> {
@@ -123,7 +121,7 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
         )
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: exportFileName(out.key, scope.localToday ?? scope.today) }
+        return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: exportFileName(out.key, scope.today) }
       },
     },
 
@@ -189,8 +187,8 @@ export function savedViewHandlers(deps: AppDeps): Handlers<V> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { viewer, today, localToday } = scopeOf(deps, ctx, params.projectId, query.tz)
-        return timed(ctx, params.projectId, {}, () => readNext(orgScope(ctx).tx, { projectId: params.projectId, me: viewer.userId, today: localToday ?? today }))
+        const { viewer, today } = scopeOf(deps, ctx, params.projectId, query.tz)
+        return timed(ctx, params.projectId, {}, () => readNext(orgScope(ctx).tx, { projectId: params.projectId, me: viewer.userId, today }))
       },
     },
 
