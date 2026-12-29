@@ -264,7 +264,7 @@ const READER: store.FactReader = { base: 'rules', edition: 1, reader: ['all'], c
 const ALL_DOCUMENTS: store.DocumentsToRead = { sources: null, names: null, again: false }
 const FACTS_READ = { base: 'rules', number: 1 }
 const MARKED: store.Mark = { name: 'rule', title: 'Rule', place: '', passage: null, isRight: true }
-const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
+const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, model: null, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
 /** A website of the base: its first reading has ended, and its second one has read one of two pages. */
 const WEBSITE = '01950000-0000-7000-8000-000000000007'
 const SITE_MESSAGE = '01950000-0000-7000-8000-000000000008'
@@ -1336,9 +1336,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addMeasurement: { call: (tx) => store.addMeasurement(tx, 'rules', MEASURES, at), answer: 'refused' },
   getMeasurement: { call: (tx) => store.getMeasurement(tx, 'rules', 1), answer: null },
   listMeasurements: { call: (tx) => store.listMeasurements(tx, 'rules'), answer: [] },
+  modelThatAnswers: { call: (tx) => store.modelThatAnswers(tx, BASE_SHELF, 'made-up'), answer: null },
   getMeasurementOfMessage: { call: (tx, ids) => store.getMeasurementOfMessage(tx, ids.measurementId), answer: null },
   listWorse: { call: (tx) => store.listWorse(tx, ['rules']), answer: new Map() },
-  isVersionMeasured: { call: (tx) => store.isVersionMeasured(tx, 'rules', 1), answer: false },
+  isVersionMeasured: { call: (tx) => store.isVersionMeasured(tx, 'rules', { version: 1, model: null }), answer: false },
   countWithoutVectors: { call: (tx) => store.countWithoutVectors(tx, { shelf: SHELF, edition: 1, model: 'm' }, 10), answer: 0 },
   listToMeasure: { call: (tx) => store.listToMeasure(tx, { quietSince: new Date('2030-01-01'), model: 'm' }), answer: [] },
   takeMeasurement: { call: (tx) => store.takeMeasurement(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },

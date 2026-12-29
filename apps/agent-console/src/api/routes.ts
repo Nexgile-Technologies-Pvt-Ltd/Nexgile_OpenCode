@@ -6158,6 +6158,7 @@ export interface ApiRoutes {
           version: number
           lost: number
           won: number
+          isOfModel: boolean
         } | null
         slow: {
           since: string
@@ -6237,6 +6238,7 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
@@ -6304,6 +6306,7 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
@@ -6383,6 +6386,7 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
@@ -8156,6 +8160,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8224,6 +8229,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8279,6 +8285,7 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       most: number
     }
@@ -8389,6 +8396,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8484,6 +8492,7 @@ export interface ApiRoutes {
       before: number | null
       lost: number
       won: number
+      isOfModel: boolean
       again: number
       ways: Array<{
         tries: {
@@ -8567,6 +8576,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8670,6 +8680,7 @@ export interface ApiRoutes {
       before: number | null
       lost: number
       won: number
+      isOfModel: boolean
       again: number
       ways: Array<{
         tries: {

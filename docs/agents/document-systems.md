@@ -4,7 +4,7 @@ A [knowledge base](knowledge-bases.md) can read SharePoint, Google Drive, Conflu
 
 Three rules hold everywhere on this page:
 
-1. **Whoever may not open a document there finds nothing of it here.** Not its text, not its title, not that there is something. A right that nobody can tell counts as none.
+1. **Whoever may not open a document there finds nothing of it here.** Not its text, not its title, not that there is something about it. A right that nobody can tell counts as none. Only the size of a whole base, in the list and beside its versions, is the number of all its documents for everybody.
 2. **Only what you have chosen is read.** The account may see more than that. Only an administrator of the area sees what there is to choose from.
 3. **The Runtime only reads.** It asks for rights that read, calls nothing that changes something, and no agent and no package can use the connection.
 

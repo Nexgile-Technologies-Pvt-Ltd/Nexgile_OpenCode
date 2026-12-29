@@ -15,7 +15,7 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
@@ -52,7 +52,7 @@ export interface BaseView extends BaseNow {
   /** Where its parts are searched when not in the database of the Runtime. Null: there. */
   index: IndexOfBase | null
   /** The last change has made the search worse: fewer known questions find the right part than before it. Null: it did not, or this one does not change the base. */
-  worse: { number: number; version: number; lost: number; won: number } | null
+  worse: Worse | null
   /** Its meaning is compared slowly, because the database has no index for so many parts. Null: it is not. */
   slow: SlowSearch | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */

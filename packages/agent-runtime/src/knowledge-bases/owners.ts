@@ -44,7 +44,7 @@ export async function tellBaseOwners(tx: AreaTx, at: Date): Promise<void> {
   const worse = await listWorse(tx, bases.map(({ id }) => id))
   for (const { id, owner } of bases) {
     if (!worse.has(id) || alone.some(({ about }) => about.base === id) || (await peopleNamed(tx, [owner])).length > 0) continue
-    alone.push({ about: { base: id, owner }, message: `The knowledge base "${id}" needs its owner: since its version ${worse.get(id)!.version}, fewer of its known questions find the right part. There is nobody here who is "${owner}". Give somebody this role, or give the base another owner.` })
+    alone.push({ about: { base: id, owner }, message: `The knowledge base "${id}" needs its owner: since ${worse.get(id)!.isOfModel ? 'another model compares the meaning' : `its version ${worse.get(id)!.version}`}, fewer of its known questions find the right part. There is nobody here who is "${owner}". Give somebody this role, or give the base another owner.` })
   }
   await settleTroubles(tx, NOBODY, alone, at)
 }

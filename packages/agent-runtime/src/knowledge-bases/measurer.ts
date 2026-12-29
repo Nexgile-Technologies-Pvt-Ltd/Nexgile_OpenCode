@@ -3,7 +3,7 @@
  *
  * - Each question is asked as an agent would ask it: the same search, with the settings of the version, and with what an agent may read.
  * - When another version answers, a base with known questions is measured by itself, as soon as nobody has changed it for a minute. When fewer of the
- *   questions find their right part than in the version before, the owner hears it.
+ *   questions find their right part than in the version before, the owner hears it. The same when another model for the meaning has read all of its documents.
  * - Several Runtimes with one database share the work. What one of them holds is given to nobody else until it says nothing any more.
  * - Restart: what was measured stays measured, and whoever goes on asks the rest. Each question has one row for each way, so none is there twice.
  * - Stop for the area: nothing is asked while it holds.
@@ -16,7 +16,7 @@ import { addAreaEvent } from '../record/index.ts'
 import type { SearchAnswer } from '../search/index.ts'
 import {
   addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
-  listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
+  listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
 import { type Drafts, NoDraft, type NotDrafted } from './drafts.ts'
@@ -139,12 +139,13 @@ export class Measurer {
   private async beginByItself(areaId: string): Promise<void> {
     const { store, clock, modelOf, quietMs = QUIET_MS } = this.parts
     const quietSince = new Date(clock.now().getTime() - quietMs)
-    for (const id of await store.inArea(areaId, (tx) => listToMeasure(tx, { quietSince, model: modelOf(areaId) }), 'measurer.due')) {
+    const model = modelOf(areaId)
+    for (const id of await store.inArea(areaId, (tx) => listToMeasure(tx, { quietSince, model }), 'measurer.due')) {
       await store.inArea(areaId, async (tx) => {
         const base = await getBase(tx, id, { holds: true })
         const [newest] = await listMeasurements(tx, id, { limit: 1 })
         // another program can have been faster
-        if (base && (newest?.version !== base.inUse || (newest.state === 'done' && !(await isVersionMeasured(tx, id, base.inUse))))) await beginMeasurement(tx, base, { why: 'changed', madeBy: MEASURES_ITSELF }, clock.now())
+        if (base && (newest?.version !== base.inUse || (newest.state === 'done' && !(await isVersionMeasured(tx, id, { version: base.inUse, model: await modelThatAnswers(tx, base.shelf, model) }))))) await beginMeasurement(tx, base, { why: 'changed', madeBy: MEASURES_ITSELF, model }, clock.now())
       }, 'measurer.begin')
     }
   }
@@ -218,7 +219,7 @@ export class Measurer {
 
   private async finish(areaId: string, one: Held, ms: number): Promise<void> {
     const { store, clock, log } = this.parts
-    const { base: id, number, version, why, again } = one
+    const { base: id, number, version, model, why, again } = one
     const ended = await store.inArea(areaId, async (tx) => {
       const base = await getBase(tx, id, { holds: true })
       if (!base || !(await holdMeasurement(tx, id, number, this.holder, this.until()))) return null
@@ -228,8 +229,8 @@ export class Measurer {
         await measureAgain(tx, id, number, new Date(at.getTime() + AGAIN_AFTER_MS))
         return { state: 'later', lost: 0, won: 0, questions: own.length }
       }
-      const { before, lost, won } = await differenceTo(tx, id, { number, version, before: null }, own)
-      const wasMeasured = await isVersionMeasured(tx, id, version, number)
+      const { before, lost, won } = await differenceTo(tx, id, { number, version, model, before: null }, own)
+      const wasMeasured = await isVersionMeasured(tx, id, { version, model }, number)
       await endMeasurement(tx, id, number, { state: 'done', before, lost: lost.length, won: won.length }, at)
       await forgetMeasurements(tx, id, KEPT)
       const isWorse = lost.length > won.length

@@ -50136,13 +50136,17 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
+                                  },
+                                  "isOfModel": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
                                   "number",
                                   "version",
                                   "lost",
-                                  "won"
+                                  "won",
+                                  "isOfModel"
                                 ],
                                 "additionalProperties": false
                               },
@@ -50659,13 +50663,17 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "isOfModel": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "number",
                             "version",
                             "lost",
-                            "won"
+                            "won",
+                            "isOfModel"
                           ],
                           "additionalProperties": false
                         },
@@ -51144,13 +51152,17 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "isOfModel": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "number",
                             "version",
                             "lost",
-                            "won"
+                            "won",
+                            "isOfModel"
                           ],
                           "additionalProperties": false
                         },
@@ -51657,13 +51669,17 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "isOfModel": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "number",
                             "version",
                             "lost",
-                            "won"
+                            "won",
+                            "isOfModel"
                           ],
                           "additionalProperties": false
                         },
@@ -65822,6 +65838,9 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "isOfModel": {
+                              "type": "boolean"
+                            },
                             "again": {
                               "type": "integer",
                               "minimum": -9007199254740991,
@@ -66140,6 +66159,7 @@
                             "before",
                             "lost",
                             "won",
+                            "isOfModel",
                             "again",
                             "ways"
                           ],
@@ -66263,6 +66283,9 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "isOfModel": {
+                              "type": "boolean"
+                            },
                             "again": {
                               "type": "integer",
                               "minimum": -9007199254740991,
@@ -66581,6 +66604,7 @@
                             "before",
                             "lost",
                             "won",
+                            "isOfModel",
                             "again",
                             "ways"
                           ],
@@ -66615,13 +66639,17 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "isOfModel": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "number",
                             "version",
                             "lost",
-                            "won"
+                            "won",
+                            "isOfModel"
                           ],
                           "additionalProperties": false
                         },
@@ -67447,6 +67475,9 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "isOfModel": {
+                            "type": "boolean"
+                          },
                           "again": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -67765,6 +67796,7 @@
                           "before",
                           "lost",
                           "won",
+                          "isOfModel",
                           "again",
                           "ways"
                         ],
@@ -68097,6 +68129,9 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "isOfModel": {
+                      "type": "boolean"
+                    },
                     "again": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -68415,6 +68450,7 @@
                     "before",
                     "lost",
                     "won",
+                    "isOfModel",
                     "again",
                     "ways"
                   ],
@@ -68717,6 +68753,9 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "isOfModel": {
+                          "type": "boolean"
                         },
                         "again": {
                           "type": "integer",
@@ -69036,6 +69075,7 @@
                         "before",
                         "lost",
                         "won",
+                        "isOfModel",
                         "again",
                         "ways"
                       ],
@@ -69461,6 +69501,9 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "isOfModel": {
+                      "type": "boolean"
+                    },
                     "again": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -69779,6 +69822,7 @@
                     "before",
                     "lost",
                     "won",
+                    "isOfModel",
                     "again",
                     "ways"
                   ],

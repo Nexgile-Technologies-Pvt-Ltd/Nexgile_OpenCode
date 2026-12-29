@@ -135,7 +135,7 @@ Until then the release answers with its words, and says so. A release that was a
 - **Which releases are read:** the active one, those with open runs, and the three newest of each package. The index of another one is deleted, and made again when somebody activates it.
 - A document that did not change since another release takes over the vectors of that one.
 - **When a release is deleted, its index goes in the same step.**
-- **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted.
+- **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted. A [knowledge base](knowledge-bases.md#measure-a-base) with known questions is measured then by itself, and its owner hears when it finds less than before.
 - While the area or the whole Runtime [is stopped](stops.md), no document is read.
 
 ## When something is wrong

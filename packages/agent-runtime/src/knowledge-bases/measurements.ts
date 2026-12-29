@@ -7,8 +7,8 @@ import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type OutsideOfBases } from '../search/index.ts'
 import {
-  addMeasurement, type AreaTx, type BaseRow, endMeasurement, getCompared, getKnownQuestions, getMeasurement, getVersion, hiddenThere, hurryMeasurement, listMeasuredOf, listMeasuredShort, listMeasurements, listWorse, type MadeBy, type MeasuredShort, type MeasuredWay, type MeasurementRow, namesOfDocuments, type OtherSettings,
-  questionCounts, questionsChangedSince, type SearchSettings, setCompared, type Store,
+  addMeasurement, type AreaTx, type BaseRow, endMeasurement, getCompared, getKnownQuestions, getMeasurement, getVersion, hiddenThere, hurryMeasurement, listMeasuredOf, listMeasuredShort, listMeasurements, listWorse, type MadeBy, modelThatAnswers, type MeasuredShort, type MeasuredWay, type MeasurementRow, namesOfDocuments, type OtherSettings,
+  questionCounts, questionsChangedSince, type SearchSettings, setCompared, type Store, type Worse,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, standsOutside } from './allowed.ts'
 import { AMONG, comparedWith, type Numbers, numbersOf } from './known.ts'
@@ -29,7 +29,7 @@ export interface ComparedWay {
 export interface WayView extends MeasuredWay {
   numbers: Numbers
 }
-export interface MeasurementView extends Omit<MeasurementRow, 'ways' | 'id' | 'tries'> {
+export interface MeasurementView extends Omit<MeasurementRow, 'ways' | 'id' | 'tries' | 'model'> {
   ways: WayView[]
   /** Searches that are done, of all that there are. */
   done: number
@@ -44,8 +44,8 @@ export interface MeasurementsNow {
   newest: MeasurementView | null
   /** The newest one that is complete, when that is another one. */
   complete: MeasurementView | null
-  /** The last change has made it worse. */
-  worse: { number: number; version: number; lost: number; won: number } | null
+  /** The last change has made it worse: another version, or another model for the meaning. */
+  worse: Worse | null
 }
 
 /** Which questions of a measurement somebody wants to see. `missed`: with the settings of the base, no right part is among the first five. `lost`: it was before. `gone`: they do not count any more. `wrong`: a wrong part was given. */
@@ -67,6 +67,8 @@ export interface MeasurementsParts {
   outside?: Pick<OutsideOfBases, 'of'>
   /** Who may read the documents that come from another system with their rights. Left out: there are none. */
   there?: RightsThere
+  /** The model that makes the vectors of an area. Null: there is none. */
+  modelOf(areaId: string): string | null
   ring(): void
 }
 
@@ -105,7 +107,7 @@ export class Measurements {
         await hurryMeasurement(tx, id, newest.number)
         return viewOf(tx, id, newest)
       }
-      const number = await beginMeasurement(tx, base, { why: 'asked', madeBy: madeByOf(asker) }, clock.now())
+      const number = await beginMeasurement(tx, base, { why: 'asked', madeBy: madeByOf(asker), model: this.parts.modelOf(areaId) }, clock.now())
       if (number === null) throw new BaseRefused('nothing_to_measure', base.inUse === base.startsAfter ? 'No version of this knowledge base answers yet.' : 'There is no question here of which somebody has said what the right part is.')
       return viewOf(tx, id, (await getMeasurement(tx, id, number))!)
     }, 'measurements.start')
@@ -228,7 +230,7 @@ async function measurementAt(tx: AreaTx, base: string, number: number): Promise<
 }
 
 const viewOf = async (tx: AreaTx, base: string, row: MeasurementRow): Promise<MeasurementView> => shown(row, await listMeasuredShort(tx, base, [row.number]))
-function shown({ id: _, tries: _tries, ways, ...row }: MeasurementRow, measured: ReadonlyArray<MeasuredShort>): MeasurementView {
+function shown({ id: _, tries: _tries, model: _model, ways, ...row }: MeasurementRow, measured: ReadonlyArray<MeasuredShort>): MeasurementView {
   const byWay = Map.groupBy(measured, ({ way }) => way)
   return {
     // questions that were deleted since then are gone from the list of a complete one
@@ -247,18 +249,18 @@ export function waysOf(settings: SearchSettings | null, compared: readonly Other
   return ways
 }
 
-/** Null: there is nothing to measure, or one is open already. The base has to be held. */
-export async function beginMeasurement(tx: AreaTx, base: BaseRow, { why, madeBy }: { why: MeasurementRow['why']; madeBy: MadeBy }, at: Date): Promise<number | null> {
+/** Null: there is nothing to measure, or one is open already. The base has to be held. `model`: that of the settings. */
+export async function beginMeasurement(tx: AreaTx, base: BaseRow, { why, madeBy, model }: { why: MeasurementRow['why']; madeBy: MadeBy; model: string | null }, at: Date): Promise<number | null> {
   if (base.inUse === base.startsAfter) return null
   const { known, marked } = await questionCounts(tx, base.id)
   if (marked === 0) return null
   const { settings } = (await getVersion(tx, base.id, base.inUse))!
-  return addMeasurement(tx, base.id, { version: base.inUse, ways: waysOf(settings, (await getCompared(tx, base.id)) ?? USUALLY_COMPARED), why, questions: known, madeBy }, at)
+  return addMeasurement(tx, base.id, { version: base.inUse, model: await modelThatAnswers(tx, base.shelf, model), ways: waysOf(settings, (await getCompared(tx, base.id)) ?? USUALLY_COMPARED), why, questions: known, madeBy }, at)
 }
 
-/** What is different to the last complete measurement of another version: `own` are the rows with the settings of the base. */
-export async function differenceTo(tx: AreaTx, base: string, row: Pick<MeasurementRow, 'number' | 'version' | 'before'>, own: ReadonlyArray<MeasuredShort>): Promise<{ before: number | null; lost: string[]; won: string[] }> {
-  const earlier = row.before !== null ? await getMeasurement(tx, base, row.before) : ((await listMeasurements(tx, base, { before: row.number, state: 'done', limit: 100 })).find(({ version }) => version !== row.version) ?? null)
+/** What is different to the last complete measurement of another version, or of this one with another model for the meaning: `own` are the rows with the settings of the base. */
+export async function differenceTo(tx: AreaTx, base: string, row: Pick<MeasurementRow, 'number' | 'version' | 'model' | 'before'>, own: ReadonlyArray<MeasuredShort>): Promise<{ before: number | null; lost: string[]; won: string[] }> {
+  const earlier = row.before !== null ? await getMeasurement(tx, base, row.before) : ((await listMeasurements(tx, base, { before: row.number, state: 'done', limit: 100 })).find(({ version, model }) => version !== row.version || model !== row.model) ?? null)
   if (!earlier) return { before: null, lost: [], won: [] }
   const changed = await questionsChangedSince(tx, base, earlier.madeAt)
   return { before: earlier.number, ...comparedWith(await listMeasuredShort(tx, base, [earlier.number], 0), own, (question) => !changed.has(question)) }

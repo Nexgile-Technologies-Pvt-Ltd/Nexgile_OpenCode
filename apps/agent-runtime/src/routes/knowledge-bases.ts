@@ -118,7 +118,7 @@ const Base = z.object({
   /** Documents that nobody could read. */
   unreadable: z.int(),
   /** For whoever changes documents: with its last change, fewer of its known questions find their right part. Null: as many or more do, nobody has measured it, or the caller does not change documents. */
-  worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int() }).nullable(),
+  worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
   /** Its meaning is compared slowly: the database has no index yet for so many parts, and compares a question with each of them. Null: it is not slow. `percent`: so much is read for the index that is being built, and null when that is not counted. */
   slow: z.object({ since: Time, isBuilding: z.boolean(), percent: z.int().nullable() }).nullable(),
   /** What the caller may do with it. */

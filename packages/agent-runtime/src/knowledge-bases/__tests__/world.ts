@@ -92,7 +92,7 @@ export async function basesWorld(options: Parameters<typeof createTestStore>[0] 
   return {
     t, sql, files, search, keeper, indexer, clock, rules, users, stopped, lines, woken, drafts, program, measurer,
     questions: new KnownQuestions({ store: t.store, clock, there, ring: () => {} }),
-    measurements: new Measurements({ store: t.store, clock, there, ring: () => {} }),
+    measurements: new Measurements({ store: t.store, clock, there, modelOf: (area) => models.of(area)?.model.name ?? null, ring: () => {} }),
     later: (ms) => void (ahead += ms),
     bases: new KnowledgeBases({ store: t.store, clock, files, there, usersOf: async () => users, ring: () => {} }),
     searching: new BaseSearching({ store: t.store, clock, search: asks, there, drafts: { of: async (wanted) => (drafts.push(wanted), { why: 'no_model' }) }, modelsOf: (area) => ({ meaning: models.of(area)?.model.name ?? null, sorts: models.sorting(area) !== null, drafts: false }), ring: () => {}, wakeSorting: (area) => void woken.push(area) }),

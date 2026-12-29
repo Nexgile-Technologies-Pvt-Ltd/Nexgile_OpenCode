@@ -3722,6 +3722,7 @@
   "bases.worse": "Since version {{version}} the search is worse",
   "bases.worse.lost_one": "{{count}} question does not find its right part among the first 5 any more.",
   "bases.worse.lost_other": "{{count}} questions do not find their right part among the first 5 any more.",
+  "bases.worse.model": "Since another model compares the meaning, the search is worse",
   "bases.worse.which": "Which ones?",
   "bases.worse.won_one": "{{count}} other one finds it now.",
   "bases.worse.won_other": "{{count}} others find it now.",

@@ -327,7 +327,7 @@ There are four ways to get one:
 
 - `GET …/measurements/<number>` shows what each question found with each of the settings. `?only=missed`, `lost`, `won`, `gone` or `wrong` narrows it. `GET …/measurements/<number>/file` is the same as a table. **Whoever counts its rows gets the numbers above.**
 - **A question whose right part only some may read** is asked as one of them, so that a right does not look like a bad search.
-- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question. When somebody has measured this version before its meaning was read, it is measured by itself all the same.
+- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question. When somebody has measured this version before its meaning was read, it is measured by itself all the same. The same happens when [another model for the meaning](search.md#what-happens-when-a-release-is-installed) has read all documents, or none compares it any more: `worse` then has `isOfModel`, and the page and the email name the model and not the version.
 - **It may stop at any moment** (`POST …/measurements/<number>/stop`, a stop of the area, a restart). What was measured stays, a restart goes on with the rest, and nothing is asked twice.
 - The last 30 measurements of a base are kept.
 
