@@ -5,6 +5,7 @@ import { hasOrder, type DataSchema, type Fits } from '@nexgile/agent-spec/schema
 import { readCondition, writeResult, type Cases, type NeverReached, type Spelling, type TableColumn } from '@nexgile/agent-spec/tables'
 import { formatList } from '../../format'
 import { bound, cell, dataType } from '../changes/values'
+import { otherwiseRowOf, textAt, type Table } from './edits'
 
 /** The numbers of the rows by their ids. */
 export type RowNumbers = ReadonlyMap<string, number>
@@ -15,6 +16,19 @@ export const rowWords = (t: TFunction, numbers: RowNumbers, id: string): string 
   if (id === '') return t('studio.tables.row.new')
   const number = numbers.get(id)
   return number === undefined ? t('studio.tables.row.gone', { id }) : t('studio.tables.row.named', { number, id })
+}
+
+/** What Undo or Redo has done, for whoever does not see it: how many rows there are now, or which cell says something else. Empty when it is neither. */
+export function differenceWords(t: TFunction, before: Table, now: Table): string {
+  const { columns, draft } = now
+  if (draft.rows.length !== before.draft.rows.length) return t('studio.tables.told.rowsNow', { count: draft.rows.length })
+  const places = [...draft.rows.keys(), otherwiseRowOf(draft)].flatMap((row) => [...columns, null].map((_, column) => ({ row, column })))
+  const other = places.filter((place) => textAt(before, place) !== textAt(now, place))
+  const [one] = other
+  if (!one || other.length > 1) return one ? t('studio.tables.told.cellsNow', { count: other.length }) : ''
+  const row = rowWords(t, numbersOf(draft.rows), draft.rows[one.row]?.id ?? 'otherwise')
+  const cell = t('studio.tables.grid.cell', { column: columns[one.column]?.title ?? t('studio.tables.column.note'), row })
+  return t('studio.tables.told.cellNow', { cell, text: textAt(now, one) || t('studio.tables.grid.empty') })
 }
 
 const inputOf = (columns: readonly TableColumn[], name: string): TableColumn | undefined => columns.find((column) => column.kind === 'input' && column.name === name)

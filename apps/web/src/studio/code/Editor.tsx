@@ -114,6 +114,10 @@ export interface EditorPlace {
   canRedo: boolean
 }
 export type EditorCommand = 'undo' | 'redo' | 'fits' | 'about'
+export interface EditorLine {
+  number: number
+  text: string
+}
 
 export interface EditorHandle {
   /** Tells what was typed in this moment. */
@@ -125,8 +129,8 @@ export interface EditorHandle {
   decide(index: number, takeTheirs: boolean): void
   /** Puts the cursor at the beginning of a line, in the middle of the window, or selects words of the line. */
   goTo(line: number, words?: { at: number; length: number }): void
-  /** What the keys do, for whoever has none. */
-  press(command: EditorCommand): void
+  /** What the keys do, for whoever has none. Returns the line in which the cursor is then: after Undo it is the one that has changed. */
+  press(command: EditorCommand): EditorLine
 }
 
 /** The part that is different, so that everything else in the editor stays where it is. */
@@ -293,11 +297,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     },
     press(command) {
       const editor = view.current!
-      if (command === 'undo') return void undo(editor)
-      if (command === 'redo') return void redo(editor)
-      // The arrows go through the list, and both go away when the text loses the focus
-      editor.focus()
-      void (command === 'fits' ? startCompletion(editor) : explainAtCursor(() => now.current.hints)(editor))
+      if (command === 'undo') undo(editor)
+      else if (command === 'redo') redo(editor)
+      else {
+        // The arrows go through the list, and both go away when the text loses the focus
+        editor.focus()
+        void (command === 'fits' ? startCompletion(editor) : explainAtCursor(() => now.current.hints)(editor))
+      }
+      const { number, text } = editor.state.doc.lineAt(editor.state.selection.main.head)
+      return { number, text }
     },
   }), [flush])
 

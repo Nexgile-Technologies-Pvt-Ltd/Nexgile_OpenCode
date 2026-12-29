@@ -41,7 +41,7 @@ import { OrderEditor } from './OrderEditor'
 import { RowNameDialog } from './RowNameDialog'
 import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
 import { TableStore, type KeptTable, type TableVersion } from './table-store'
-import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
+import { cellWords, columnWords, differenceWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
 import type { MapStateOf } from './use-map-states'
 import { useTableAnswer } from './use-table-answer'
@@ -138,6 +138,8 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const counted = useRef<{ rule: TableVersion['rule']; draft: TableDraft; before: TableDraft } | null>(null)
   /** What the last paste or press did, for them to read and for a screen reader to say. */
   const [told, setTold] = useState<string | null>(null)
+  /** What Undo or Redo did. Whoever sees the table sees it there, and hears it otherwise. */
+  const [moved, setMoved] = useState('')
   const now = () => { const { columns: all, draft: last } = store.getSnapshot(); return { columns: all, draft: last } }
   const onWrite = useCallback((place: Place, text: string) => {
     const { columns: all, draft: last } = store.getSnapshot()
@@ -159,8 +161,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const onCommand: GridProps['onCommand'] = (command) => {
     setTold(null)
     switch (command.do) {
-      case 'undo': return store.undo()
-      case 'redo': return store.redo()
+      case 'undo':
+      case 'redo': {
+        const before = now()
+        store[command.do]()
+        return setMoved(t(command.do === 'undo' ? 'studio.tables.told.undone' : 'studio.tables.told.redone', { what: differenceWords(t, before, now()) }).trim())
+      }
       case 'clear': return store.change(clear(now(), area))
       case 'fill': return store.change(fillDown(now(), area, store.known))
       case 'shift': {
@@ -390,6 +396,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const state = stateOf(rule)
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
+      <p role="status" className="sr-only" data-table-moved="">{moved}</p>
       <div role="status" className="min-w-0 empty:sr-only">
         {table.saved && (
           <p ref={news} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-table-saved={table.saved.version}>

@@ -82,7 +82,9 @@ test('the code and a table: a message comes into a place that was there, and und
   await listen(page)
   await page.keyboard.type(' # new')
   await pressToTheEnd(page, page.locator('[data-code-tool="undo"]'))
+  await expect(said(page, /^Taken back\. Line \d+: id: refund$/)).toHaveCount(1)
   await pressToTheEnd(page, page.locator('[data-code-tool="redo"]'))
+  await expect(said(page, /^Done again\. Line \d+: id: refund # new$/)).toHaveCount(1)
   await bar(page).getByRole('button', { name: en('studio.code.save') }).press('Enter')
   await saved(page, 2)
   await expect(said(page, en('studio.code.saved', { version: 2 }))).toHaveCount(1)
@@ -94,8 +96,10 @@ test('the code and a table: a message comes into a place that was there, and und
   await expect(said(page, en('studio.tables.told.deleted_one'))).toHaveCount(1)
   await expect.poll(() => cells(page, 'small')).toEqual([])
   await pressToTheEnd(page, page.locator('[data-table-tool="undo"]'))
+  await expect(said(page, en('studio.tables.told.undone', { what: en('studio.tables.told.rowsNow_other', { count: ROWS.length }) }))).toHaveCount(1)
   await expect.poll(async () => (await cells(page, 'small')).length).toBeGreaterThan(0)
   await pressToTheEnd(page, page.locator('[data-table-tool="redo"]'))
+  await expect(said(page, en('studio.tables.told.redone', { what: en('studio.tables.told.rowsNow_other', { count: ROWS.length - 1 }) }))).toHaveCount(1)
 })
 
 test('"Show more" goes to the first thing that came: a long file and a long list of mistakes', async ({ page, org }) => {
