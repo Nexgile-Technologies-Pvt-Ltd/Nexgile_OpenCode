@@ -890,6 +890,12 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
+/** A rule that nobody holds would be a promise. */
+function checkSources({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, content } of areas) if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+}
+
 /** Whoever names the people waits for their page. */
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
@@ -1011,6 +1017,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkStudio(settings, problem)
   checkModels(settings, problem)
   checkMemory(settings, problem)
+  checkSources(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
   checkImproving(settings, problem)

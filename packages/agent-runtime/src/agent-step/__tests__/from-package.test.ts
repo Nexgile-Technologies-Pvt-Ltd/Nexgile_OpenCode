@@ -53,6 +53,23 @@ describe('the request of the example package', () => {
     expect(agent.outputSchema).toMatchObject({ type: 'object', required: ['amount', 'reason'], additionalProperties: false })
   })
 
+  test('the sentences of its answer need a source by its own word, by that of the step, and by the rules of the area whatever those two say (SAF-5)', () => {
+    const rule = { least: '0.9', below: 'person' } as const
+    const of = (own?: object, more: Partial<AgentRequestInput> = {}) => requestFor(input(changed(own && { sources: own }), more)).agent.sources
+    expect(of()).toBeUndefined()
+    expect(of({ every_sentence: false })).toBeUndefined()
+    expect(of({ every_sentence: true })).toEqual({ least: '0.8', below: 'person', model: 'main' })
+    expect(of({ every_sentence: true }, { sources: { every_sentence: false } })).toBeUndefined()
+    // the rule alone, with the model of the agent
+    for (const own of [undefined, { every_sentence: false }]) expect(of(own, { sourcesRule: rule })).toEqual({ ...rule, model: 'main' })
+    expect(of({ every_sentence: true }, { sources: { every_sentence: false, model: 'small' }, sourcesRule: rule })).toEqual({ ...rule, model: 'small' })
+    // the higher share, and never its `say_so` where the rule wants more
+    expect(of({ every_sentence: true, least: '0.95', below: 'try_again', model: 'small' }, { sourcesRule: rule })).toEqual({ least: '0.95', below: 'try_again', model: 'small' })
+    expect(of({ every_sentence: true, below: 'say_so' }, { sourcesRule: rule })).toEqual({ ...rule, model: 'main' })
+    expect(of({ every_sentence: true, below: 'say_so' }, { sourcesRule: { least: '0.5', below: 'say_so' } })).toEqual({ least: '0.8', below: 'say_so', model: 'main' })
+    expect(of(undefined, { sourcesRule: null })).toBeUndefined()
+  })
+
   test('says whether something can have been decided by documents before', () => {
     const pkg = packageWith()
     const { call: _, object: __, ...read } = pkg.reads['get-invoice']!

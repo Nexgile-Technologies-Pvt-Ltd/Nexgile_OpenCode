@@ -4,9 +4,9 @@ import { type ClassifyStep, type ImproveStep, type RankStep, type Retry } from '
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepRequest, type AgentStepResult, decideAfter, memoryProblem, proposeAfter, runAgentStep, type SharedBudget, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { filesOf } from '../agent-step/input-files.ts'
-import type { Json, JsonObject } from '../contracts/index.ts'
+import type { Json, JsonObject, SentencesRule } from '../contracts/index.ts'
 import * as scores from '../scores/index.ts'
-import { agentRequest, FINAL_FOR_AGENTS, later, mayGoAgain, mustFit } from './attempts.ts'
+import { agentRequest, askedOfAnswers, FINAL_FOR_AGENTS, later, mayGoAgain, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
@@ -50,7 +50,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
   const most = 'judges' in by ? String(scores.scaleOf(pkg, by.judges).most) : mostOfRule(run, by)
   /** The answers that are there, by their keys. */
   const there = new Map<string, { asked: AgentStepRequest; result: Extract<AgentStepResult, { kind: 'done' }> }>()
-  const done = await untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair }) => {
+  const done = await untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair, sourcesRule }) => {
     const { shared: budgets, until, waitsForModel } = asker
     // for whoever reads the run, each answer is one more attempt of this step. The keys go on when a person lets the step go again
     const keyOf = (number: number) => `${name.key}/attempt-${(nth - 1) * step.max + number}`
@@ -58,7 +58,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
       ctx: run.ctx,
       record: services.record,
       make: async (key, draft, observationIds) => {
-        const request = agentRequest(run, step, key, value, observationIds)
+        const request = agentRequest(run, step, key, value, observationIds, sourcesRule)
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
         const asked: AgentStepRequest = { ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
@@ -126,6 +126,8 @@ interface Attempt {
   nth: number
   rests: readonly string[]
   waitsForRepair: readonly ToRepair[]
+  /** What the rules of the area ask of the sentences of an answer. */
+  sourcesRule: SentencesRule | null
 }
 type Result = { kind: 'done'; output: Json; rests?: readonly string[] } | { kind: 'failed'; code: string; message: string; attemptId?: string | null }
 
@@ -144,7 +146,7 @@ async function untilDone<Value extends JsonObject>(
   const { ctx, services, scope, start, checked } = run
   const begun = await run.first(work, input, async () => {
     await mayBegin()
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR] }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedOfAnswers(run)) }
   })
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
@@ -154,11 +156,11 @@ async function untilDone<Value extends JsonObject>(
   const shared = [own, ...sharedBudgets(budgetsOver(start, checked.pkg, ctx.retries), checked.pkg, services.agents)]
   const retry: Retry | undefined = 'retry' in step ? step.retry : undefined
   const activeMs = step.timeout === undefined ? QUESTION_MS : lengthOf(step.timeout)
-  let { retries } = begun.value
+  let { retries, sourcesRule } = begun.value
   for (let nth = 1, failures = 0; ; nth++) {
     const key = nth === 1 ? name.key : `${name.key}/attempt-${nth}`
     const asker: scores.Asker = { scope, workflowId: start.workflow, step: name.key, shared, activeMs, until: frame.deadline, waitsForModel, waitsForRepair, allowed: [...run.allowed] }
-    const result = await ask(value, key, asker, { nth, rests, waitsForRepair })
+    const result = await ask(value, key, asker, { nth, rests, waitsForRepair, sourcesRule })
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
     const seen = retries
@@ -166,11 +168,11 @@ async function untilDone<Value extends JsonObject>(
       if (result.kind === 'done') return run.writeDone(work, result.output, result.rests ?? rests)
       const { code, message, attemptId = null } = result
       const isWorthIt = failures < (retry?.attempts ?? 1) && mayGoAgain(retry, { code: code as never, receipts: [] })
-      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedOfAnswers(run)) }
       throw new StepProblem(code, attemptId === null ? message : `${message} (attempt ${attemptId})`)
     })
     if ('output' in kept) return { kind: 'done', ...kept }
-    retries = kept.retries
+    ;({ retries, sourcesRule } = kept)
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(retry!.wait) * 2 ** (failures - 1)))
   }

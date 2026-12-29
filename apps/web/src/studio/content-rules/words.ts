@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
-import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
@@ -43,6 +43,10 @@ export function checkWords(t: TFunction, id: string, { places, away, found }: On
   return saysAway ? `${line} ${t('studio.contentRules.checks.line.away', { away: t(`studio.contentRules.checks.away.${away}`) })}` : line
 }
 
+/** "At least 80%", as the choice says it. A share that is none is shown as it is. */
+export const leastWord = (t: TFunction, least: string): string => (Number(least) === 1 ? t('studio.contentRules.sources.whole') : Number.isFinite(Number(least)) ? t('studio.contentRules.sources.atLeast', { least: formatPercent(Number(least) * 100) }) : least)
+export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
+
 // ── what is different ────────────────────────────────────────────────────────
 
 export interface Difference { key: string; what: string; before: string; after: string }
@@ -53,12 +57,15 @@ const isMark = (what: string): what is OrderMark => MARKS.includes(what)
 
 /** The word that says what follows, in the words of its part of the page. */
 function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value: string | null): string {
+  if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
     case 'harm_away': return t(`studio.contentRules.harm.away.${value}`, { defaultValue: value })
     case 'mark': return t(`studio.contentRules.marks.then.${value}`, { defaultValue: value })
     case 'outside': return t(`studio.contentRules.outside.${value}`, { defaultValue: value })
+    case 'sources': return leastWord(t, value)
+    case 'sources_below': return belowWord(t, value)
     case 'topic': return t(`studio.contentRules.topics.then.${value}`, { defaultValue: value })
     case 'check': return t(`studio.contentRules.checks.away.${value}`, { defaultValue: value })
     case 'shown': return t('studio.contentRules.difference.shown')
@@ -137,6 +144,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   }
   const has = (...parts: string[]) => changes.some(({ part }) => parts.includes(part))
   if (has('harm', 'harm_away', 'harm_says', 'harm_tell')) words.push(t('studio.contentRules.summary.harm'))
+  if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)
   return formatList(rest > 0 ? [...words.slice(0, NAMED), t('studio.contentRules.summary.more')] : words)
@@ -158,10 +166,11 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
   return t(`studio.contentRules.reach.${reach}`)
 }
 
-const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge'] as const
+const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title' }
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {
   const check = /^checks\.(.+)$/.exec(what)?.[1]
-  const name = check === undefined ? (what === 'content.topics' ? t('studio.contentRules.topics.title') : written(what)) : checkName(t, check)
+  const name = check === undefined ? (PARTS[what] ? t(PARTS[what]) : written(what)) : checkName(t, check)
   return (WHYS as readonly string[]).includes(why) ? t(`studio.contentRules.notHeld.${why}`, { what: name }) : t('studio.contentRules.notHeld.other', { what: name, why })
 }
 

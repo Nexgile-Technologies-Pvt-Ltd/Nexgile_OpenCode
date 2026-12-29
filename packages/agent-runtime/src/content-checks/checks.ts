@@ -34,6 +34,7 @@ import {
   type HarmRule,
   type Json,
   type RevealedValue,
+  type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
 import { FieldWords } from './field-words.ts'
@@ -68,6 +69,8 @@ export interface ContentChecksOptions {
    * The checks of real work never have it.
    */
   sees?(seen: SeenText): void
+  /** Whether the area has the part that holds the sentences of an answer against what was read (`answer_sources`). Without it: yes. */
+  holdsSentences?(areaId: string): boolean
 }
 
 /** What the rules did something with in one text. */
@@ -263,7 +266,7 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
 
 const LETS_ALL_THROUGH = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'let_through'])) as Record<ContentShape, ContentRule>
 
-export function createContentChecks({ values, policyOf, outside = [], meanings, sees }: ContentChecksOptions): ContentChecks {
+export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. */
   async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
@@ -524,6 +527,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false)
   }
 
+  async function sourcesRule(of: ContentOf): Promise<SentencesRule | null> {
+    return holdsSentences(of.areaId) ? (await policyOf(of.areaId, of)).sources : null
+  }
+
   async function settledIn(of: ContentOf, text: string): Promise<number | null> {
     const { areaId } = of
     const policy = await policyOf(areaId, of)
@@ -547,7 +554,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
   }
 
-  return { check, reveal, knownIn, looksAtAnswers, settledTo: settledIn }
+  return { check, reveal, knownIn, looksAtAnswers, sourcesRule, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

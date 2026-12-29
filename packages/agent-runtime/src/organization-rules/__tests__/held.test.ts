@@ -62,6 +62,16 @@ describe('for a text of an area', () => {
     for (const [a, ofAll] of fails.entries()) for (const [b, own] of fails.entries()) expect(joined({ outsideCheckFails: ofAll }, { outsideCheckFails: own }).outsideCheckFails).toBe(fails[Math.max(a, b)]!)
   })
 
+  test('sources of answers: with every two choices, and an area alone or the organisation alone', () => {
+    const below = ['say_so', 'try_again', 'person'] as const
+    for (const [a, ofAll] of below.entries()) for (const [b, own] of below.entries()) for (const [one, other] of [['0.8', '0.95'], ['0.95', '0.8'], ['0.8', '0.8']] as const) {
+      expect(joined({ sources: { least: one, below: ofAll } }, { sources: { least: other, below: own } }).sources).toEqual({ least: one === other ? '0.8' : '0.95', below: below[Math.max(a, b)]! })
+    }
+    expect(joined({ sources: {} }, {}).sources).toEqual({ least: '0.8', below: 'person' })
+    expect(joined({}, { sources: { below: 'say_so' } }).sources).toEqual({ least: '0.8', below: 'say_so' })
+    expect(joined({ places: {} }, {}).sources).toBeNull()
+  })
+
   test('what a version does not say is left to the area, also the kinds that an area hides when it says nothing', () => {
     expect(withRules(held({}), DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
     expect(withRules(null, DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
@@ -104,6 +114,7 @@ describe('for a text of an area', () => {
       readable: ['Acme', 'Rose', 'Mill'].slice(next(4)),
       shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0),
       outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+      ...(next(2) === 0 && { sources: { least: pick(['0.5', '0.8', '1']), below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),
     })
     for (let round = 0; round < 1_500; round++) {

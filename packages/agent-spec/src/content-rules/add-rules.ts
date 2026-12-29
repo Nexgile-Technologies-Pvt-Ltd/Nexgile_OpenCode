@@ -1,5 +1,6 @@
 /** One set of rules on top of another one: of each kind the stricter holds, and nothing gets looser. For a ready beginning (SAF-2) or a ready set for a law (SAF-8) that somebody puts into the draft of an organisation. */
 import type { OrganizationRules } from './rules.ts'
+import { joinSourcesRules, sourcesRuleOf } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
 } from './words.ts'
@@ -43,7 +44,7 @@ function joinHarm(a: Content['harm'], b: Content['harm']): Content['harm'] {
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -51,6 +52,7 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     ...others,
     outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
     harm: joinHarm(a.harm, b.harm),
+    sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }) }
 }

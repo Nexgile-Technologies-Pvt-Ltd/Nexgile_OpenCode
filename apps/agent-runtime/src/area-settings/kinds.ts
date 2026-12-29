@@ -12,7 +12,7 @@ import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, NEEDS_ANSWER_SOURCES, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
@@ -110,7 +110,10 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(contentSchema, value),
       write: writeContentPolicy,
       isNoSecret: (path) => path.length === 3 && path[0] === 'places' && path[2] === 'secret',
-      needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
+      needs: (id, would, now) => [
+        ...(would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
+        ...(would.sources && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['sources'], message: NEEDS_ANSWER_SOURCES }] : []),
+      ],
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio

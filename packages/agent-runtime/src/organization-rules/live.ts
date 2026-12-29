@@ -31,6 +31,8 @@ export interface OrganizationRulesOptions {
   fileTakes: boolean | null
   /** Whether the area has a model that says what a text is about. */
   hasJudge(areaId: string): boolean
+  /** Whether the area holds the sentences of an answer against what was read (`answer_sources`). */
+  holdsSentences(areaId: string): boolean
   log: { info(event: string, details: Record<string, string | number | null>): void; warn(event: string, details: Record<string, string | number | null>): void }
 }
 
@@ -77,6 +79,7 @@ const WHY: Record<NotHeld['why'], string> = {
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
   no_judge: 'This area has no model that says what a text is about ("models.judge").',
+  no_part: 'The part "answer_sources" is off in this area. Write it under "features" of the area in the settings file.',
 }
 
 const NOTHING: Omit<RulesNow, 'takes' | 'isLocked' | 'offered'> = { held: null, taken: null, choice: null }
@@ -120,7 +123,11 @@ export class OrganizationRules {
     const { held } = this.state
     if (!held) return []
     const topics = held.content?.topics.length ? !this.options.hasJudge(areaId) : false
-    return [...held.notHeld, ...(topics ? [{ what: 'content.topics', why: 'no_judge' as const, area: areaId }] : [])]
+    const sources = held.content?.sources ? !this.options.holdsSentences(areaId) : false
+    return [
+      ...held.notHeld, ...(topics ? [{ what: 'content.topics', why: 'no_judge' as const, area: areaId }] : []),
+      ...(sources ? [{ what: 'content.sources', why: 'no_part' as const, area: areaId }] : []),
+    ]
   }
 
   /** Is told after another version or another choice came to this copy of the program. */

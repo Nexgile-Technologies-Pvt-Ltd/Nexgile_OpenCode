@@ -52,6 +52,18 @@ describe('what is different between two versions', () => {
     ])
   })
 
+  test('sources of answers: the share and what follows under it have a line each', () => {
+    const sources = (is?: object) => ({ content: { ...(is && { sources: is }) } }) as OrganizationRules
+    const share = { part: 'sources', before: '0.8' }
+    expect(changesOfRules(sources(), sources({}))).toEqual([{ part: 'sources', before: null, after: '0.8' }, { part: 'sources_below', before: null, after: 'person' }])
+    expect(changesOfRules(sources({}), sources())).toEqual([{ ...share, after: null }, { part: 'sources_below', before: 'person', after: null }] as never)
+    expect(changesOfRules(sources({}), sources({ least: '0.95' }))).toEqual([{ ...share, after: '0.95' }] as never)
+    expect(changesOfRules(sources({}), sources({ below: 'say_so' }))).toEqual([{ part: 'sources_below', before: 'person', after: 'say_so' }])
+    // the same in other words
+    expect(changesOfRules(sources({}), sources({ least: '0.80', below: 'person' }))).toEqual([])
+    expect(changesOfRules(sources({ least: '1' }), sources({ least: '1.0' }))).toEqual([])
+  })
+
   test('servers that are asked, and models that are allowed', () => {
     expect(changesOfRules({ checks: { 'own-rules': {} }, models: { names: ['claude-*'] } }, { checks: { 'own-rules': { places: ['input'], away: 'ask' }, 'azure-content-safety': { away: 'go_on' } }, models: { names: ['made-up-*'], labels: ['eu'] } })).toEqual([
       { part: 'check', what: 'own-rules', before: 'stop', after: 'ask', fields: ['places'] },

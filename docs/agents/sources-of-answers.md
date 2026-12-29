@@ -5,6 +5,7 @@ For whoever builds an agent that writes letters or answers questions, and for wh
 With `sources` the Runtime holds every sentence of an answer against what the agent has read, before the answer goes on. When too few of them have a source, a person decides, the agent tries again, or the answer says it.
 
 - [Switch it on](#switch-it-on)
+- [For all agents](#for-all-agents)
 - [What is a source, and what is a sentence](#what-is-a-source-and-what-is-a-sentence)
 - [How a sentence is held against the sources](#how-a-sentence-is-held-against-the-sources)
 - [When too few have a source](#when-too-few-have-a-source)
@@ -52,6 +53,25 @@ agent('writer', { …, sources: { everySentence: true, least: '0.8', below: 'per
 ```python
 agent("writer", …, sources=every_sentence(least="0.8", below="person", model=small))
 ```
+
+## For all agents
+
+An area, or the whole organization, can ask it of all agents, whatever their files say. The rule stands with the other [rules for texts](content-checks.md#what-an-area-chooses), as `content.sources`:
+
+```yaml
+areas:
+  customer-service:
+    features: [answer_sources]
+    content:
+      sources: { least: "0.9", below: person }   # sources: {} is 80 %, and a person decides
+```
+
+It is changed in the settings file or on the page [Changes](area-settings.md) of the Console. For the whole organization it is the card **Sources of answers** on the page with the [content rules](content-rules.md) in Studio, and an area can only ask for more than that.
+
+- **It holds for agents that say nothing,** and for those that say `every_sentence: false`. For an agent with `sources` of its own the higher share holds. What follows with too few sentences is what the agent says, except for `say_so`: then it is the word of the rule.
+- **A step keeps the rule with which it began.** A new version of the rules holds from the next step on.
+- **It holds for the answer of a step and of a conversation, not for the agents that an agent asks.** Their words go to the agent that asked them, and its answer is held.
+- **An area needs the part `answer_sources`.** Its own settings cannot name the rule without it. A rule of the organization does not hold there, and the page in Studio, the Console and `rules status` say so.
 
 ## What is a source, and what is a sentence
 
@@ -114,6 +134,7 @@ What was read with a person's own access is shown to nobody else, here as everyw
 - **What the agent has worked out in its head.** "Together that is EUR 240.00" has no source when no system and no program has said it. Let a [rule](decision-tables.md) or [code](calculate.md) do the sum: its answer is a source.
 - **Words of an earlier agent.** What one step has written is the input of the next one, and so a source for it. Switch `sources` on in the step that writes first.
 - **Files.** The text in a file that an agent fills in with `write_files` is not looked at.
+- **What an agent writes into an action.** The words that an agent gives a tool, such as the text of a mail, are no answer. Let the agent answer with the text and a step of the workflow send it: then it is held before it goes.
 - **Every wrong sentence.** A program finds each wrong number. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
 
 ## What it costs, and how long it takes

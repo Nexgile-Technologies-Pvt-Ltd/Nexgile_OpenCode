@@ -6,7 +6,7 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { changesOfRules, type OrganizationRules, type ShownOwnRule, type ShownRules } from '@nexgile/agent-spec/content-rules'
+import { changesOfRules, type OrganizationRules, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 
 export type Rules = ShownRules
@@ -27,9 +27,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }) } })
+  const { harm, sources, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -98,6 +98,13 @@ export const withHarmSetting = (change: (was: HarmSetting) => HarmSetting): Chan
   const isUsual = is.tell.length === HARM_AT_FIRST.tell.length && is.tell.every((role) => HARM_AT_FIRST.tell.includes(role))
   return withContent(rules, { harm: { ...said({ places, says: writtenSays(is) }), ...(is.away === 'go_on' && { away: is.away }), ...(!isUsual && { tell: is.tell }) } })
 }
+
+// ── sources of answers ───────────────────────────────────────────────────────
+
+/** Null: the version says nothing about them, and each agent decides. */
+export const sourcesOf = ({ content }: Rules): SourcesRule | null => (content?.sources ? sourcesRuleOf(content.sources) : null)
+/** Both parts are written, so that a version says what somebody has seen when they chose. Null: it says nothing any more. */
+export const withSources = (change: Partial<SourcesRule> | null): Change => (rules) => withContent(rules, { sources: change === null ? undefined : { ...(sourcesOf(rules) ?? sourcesRuleOf({})), ...change } })
 
 // ── checks outside ───────────────────────────────────────────────────────────
 

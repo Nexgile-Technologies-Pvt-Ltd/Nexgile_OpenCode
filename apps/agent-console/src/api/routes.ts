@@ -213,6 +213,10 @@ export interface ApiRoutes {
         }>
         readable: Array<string>
         shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        sources: {
+          least: string
+          below: "person" | "say_so" | "try_again"
+        } | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         harm: {
           places: {
@@ -4593,7 +4597,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4643,7 +4647,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4696,7 +4700,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean

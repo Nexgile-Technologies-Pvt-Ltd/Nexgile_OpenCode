@@ -1719,6 +1719,34 @@
                             ]
                           }
                         },
+                        "sources": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "least": {
+                                  "type": "string"
+                                },
+                                "below": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "say_so",
+                                    "try_again"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "least",
+                                "below"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "namesNotPossible": {
                           "anyOf": [
                             {
@@ -3640,6 +3668,7 @@
                         "topics",
                         "readable",
                         "shownToPeople",
+                        "sources",
                         "namesNotPossible",
                         "harm",
                         "harmWords",
@@ -37903,7 +37932,8 @@
                               "not_known",
                               "no_server",
                               "no_places",
-                              "no_judge"
+                              "no_judge",
+                              "no_part"
                             ]
                           }
                         },
@@ -38268,7 +38298,8 @@
                               "not_known",
                               "no_server",
                               "no_places",
-                              "no_judge"
+                              "no_judge",
+                              "no_part"
                             ]
                           }
                         },
@@ -38683,7 +38714,8 @@
                               "not_known",
                               "no_server",
                               "no_places",
-                              "no_judge"
+                              "no_judge",
+                              "no_part"
                             ]
                           }
                         },

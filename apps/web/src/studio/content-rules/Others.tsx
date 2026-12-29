@@ -6,7 +6,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatList } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL } from '../release/parts'
-import { Card, type CardProps, ChangeDialog, Choice, SMALL_BUTTON } from './parts'
+import { Card, type CardProps, ChangeDialog, Choice, Fact, SMALL_BUTTON } from './parts'
 import { KindsDialog } from './PersonalData'
 import { differenceOf, linesOf, type Rules, rulesOfKind, withContent, withModels } from './rules'
 import { happensWord, kindsInWords, kindWord, markWord, placesWord } from './words'
@@ -135,9 +135,6 @@ const withField = <K extends string, T>(fields: Partial<Record<K, T>> | undefine
   if (value !== undefined) next[name] = value
   return next
 }
-const Fact = ({ name, label, children }: { name: string; label: string; children: string }) => (
-  <div className="min-w-0 text-label-sm" data-rules-fact={name}><p className="font-medium">{label}</p><p className="text-secondary">{children}</p></div>
-)
 
 /** Which kinds the people read who decide. */
 function ShownDialog({ rules, edit, onClose }: { rules: Rules; edit: Edit; onClose(): void }) {

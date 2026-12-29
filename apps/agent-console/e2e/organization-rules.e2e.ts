@@ -12,6 +12,7 @@ const RULES = {
     own: [{ name: 'Project names', words: ['Kingfisher'], then: 'ask' }],
     topics: [{ name: 'Takeovers', about: 'Buying another company, or being bought', then: 'refuse' }],
     harm: { places: { input: { threats: { medium: 'refuse' } } } },
+    sources: { least: '0.9', below: 'try_again' },
   },
   checks: { 'export-control': { places: ['to_system'], away: 'stop' }, 'azure-content-safety': { places: ['input'] }, 'model-armor': { places: ['input'] } },
   models: { names: ['made-up*'], labels: ['eu'] },
@@ -46,12 +47,14 @@ const WORDS = {
     models: 'Models that may be asked: made-up*. Only connections to models with the label eu.', who: 'Only a person who administers every area of this Runtime can change something here.',
     notHeld: ['checks.model-armor: the settings file names no server for this check.', 'content.topics: this area has no model that looks for topics.'], mark: 'Organization',
     above: 'Rules of Acme, version 8, hold here too', harm: 'Threats: ', birth: 'Hidden also from the people who decide, because the organization says so: dates of birth',
+    sources: /^Sources of answers Organization$/, asks: 'At least 90% of the sentences of each answer need a source. With fewer, the agent answers once more, and then a person decides.',
   },
   'de-DE': {
     holds: 'Version 8 von Acme gilt in jedem Bereich dieser Runtime', approved: 'Geschrieben von adam@acme.test. Freigegeben von olivia@acme.test am', reason: 'Grund: „Dates of birth stay out“', through: 'Otto hat es am Server getan.',
     models: 'Modelle, die gefragt werden dürfen: made-up*. Nur Verbindungen zu Modellen mit dem Merkmal eu.', who: 'Hier kann nur jemand etwas ändern, der jeden Bereich dieser Runtime verwaltet.',
     notHeld: ['checks.model-armor: die Einstellungsdatei nennt keinen Server für diese Prüfung.', 'content.topics: dieser Bereich hat kein Modell, das nach Themen sucht.'], mark: 'Organisation',
     above: 'Auch die Regeln von Acme, Version 8, gelten hier', harm: 'Drohungen: ', birth: 'Auch für die Personen verborgen, die entscheiden, weil die Organisation es so will: Geburtsdaten',
+    sources: /^Quellen der Antworten Organisation$/, asks: 'Mindestens 90\u00a0% der Sätze jeder Antwort brauchen eine Quelle. Sind es weniger, antwortet der Agent noch einmal, und dann entscheidet eine Person.',
   },
 } as const
 for (const [locale, words] of Object.entries(WORDS)) {
@@ -69,9 +72,11 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await expect(main).toContainText(words.above)
       await expect(main).toContainText(words.birth)
       await expect(main).toContainText(words.harm)
-      // above the lines, dates of birth, an own word, a topic, the harmful content, and two checks that the area does not ask itself
+      await expect(main.getByRole('heading', { name: words.sources })).toBeVisible()
+      await expect(main).toContainText(words.asks)
+      // above the lines, dates of birth, an own word, a topic, the harmful content, the sources, and two checks that the area does not ask itself
       const marks = main.getByText(words.mark, { exact: true })
-      await expect(marks).toHaveCount(7)
+      await expect(marks).toHaveCount(8)
       await expect(main.locator('dt', { hasText: 'Project names' })).toHaveText(['Project names ' + words.mark, 'Project names (2) '])
       await expect(main.locator('dt', { hasText: 'Takeovers' })).toContainText(words.mark)
       await expect(main.locator('dt, label', { hasText: 'Export control' })).toContainText(words.mark)
@@ -91,6 +96,8 @@ test('in an area without the page of the rules they hold all the same, and the l
   await page.goto(`${bench.address}/areas/parish/overview`)
   const main = page.getByRole('main')
   await expect(main).toContainText('Rules of Acme, version 8, hold here too')
+  // this area does not have the part that would hold the sentences against their sources, so it promises nothing
+  await expect(main).not.toContainText('Sources of answers')
   await expect(card(page)).toHaveCount(0)
   expect((await page.request.get(`${bench.address}/api/v1/areas/parish/organization-rules`)).status()).toBe(404)
   await bench.tell('endRules')

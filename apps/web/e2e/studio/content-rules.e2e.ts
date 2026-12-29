@@ -178,6 +178,13 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await dialog(page).locator('[data-rules-lines="readable"]').fill('Example Corp\nExample GmbH')
   await saveDialog(page)
   await choice(page, 'invisible_characters').selectOption('approval')
+  // The sources of answers: with the first choice 80 %, and another share stays when what follows changes
+  await expect(choice(page, 'sources-least')).toHaveCount(0)
+  await choice(page, 'sources').selectOption('person')
+  await expect(choice(page, 'sources-least')).toHaveValue('0.8')
+  await choice(page, 'sources-least').selectOption('0.95')
+  await choice(page, 'sources').selectOption('try_again')
+  await expect(choice(page, 'sources-least')).toHaveValue('0.95')
   await choice(page, 'outside').selectOption('refuse')
   await page.locator('[data-rules-change="shown"]').click()
   await dialog(page).getByText('Email addresses').click()
@@ -188,7 +195,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   expect(written).toMatchObject({
     content: {
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
-      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse',
+      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] },
   })
@@ -257,6 +264,8 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await page.locator('[data-rules-open="1"]').click()
   await expect(page.locator('[data-rules-older="1"]')).toContainText('The works council asked for it.')
   await expect(card(page, 'topics')).toContainText('Prices')
+  await expect(card(page, 'sources')).toContainText(en('studio.contentRules.sources.then.try_again'))
+  await expect(card(page, 'sources')).toContainText('At least 95%')
   await expect(page.locator('[data-rules-choice], [data-rules-add]')).toHaveCount(0)
   await expectAccessible(page)
   await shot(page, 'older')
@@ -478,7 +487,7 @@ test('long lists, names of any kind, every state of a Runtime, a phone and 200 %
   await undecided.asks()
   await signedRules(page, org, rules)
   const many = await RulesRuntime.connect(page.request, org, 'x'.repeat(100), Array.from({ length: 50 }, (_, i) => `area-${i + 1}`))
-  many.notHeld = [{ what: 'content.topics', why: 'no_judge', area: 'area-48' }]
+  many.notHeld = [{ what: 'content.topics', why: 'no_judge', area: 'area-48' }, { what: 'content.sources', why: 'no_part', area: 'area-49' }]
   await many.takesIt()
   await refusing.refuses('unknown_key')
 
@@ -495,6 +504,7 @@ test('long lists, names of any kind, every state of a Runtime, a phone and 200 %
   await expect(page.locator('[data-rules-area="area-48"]')).toContainText('no model that looks for them')
   await page.locator('[data-rules-more-areas]').click()
   await expect(page.locator('[data-rules-area^="area-"]')).toHaveCount(50)
+  await expect(page.locator('[data-rules-area="area-49"]')).toContainText('This part is switched off in the area.')
   await page.locator('[data-rules-entry="Many"] [data-rules-all-words]').click()
   await expect(page.locator('[data-rules-entry="Many"]')).toContainText('word-500')
   // no more than 50 lists and 20 topics fit

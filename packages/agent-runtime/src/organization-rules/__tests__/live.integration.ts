@@ -38,7 +38,7 @@ const ADA: RulesActor = { kind: 'person', id: 'ada' }
 
 async function copy(more: Partial<OrganizationRulesOptions> = {}) {
   const warned: Array<Record<string, unknown>> = []
-  const rules = new OrganizationRules({ store: t.store, clock: { now: () => new Date() }, keys: keysOf('one'), trusted: [trusted], servers: [{ id: 'house', kind: 'http' }], fileTakes: null, hasJudge: () => true, log: { info: () => {}, warn: (event, details) => void warned.push({ event, ...details }) }, ...more })
+  const rules = new OrganizationRules({ store: t.store, clock: { now: () => new Date() }, keys: keysOf('one'), trusted: [trusted], servers: [{ id: 'house', kind: 'http' }], fileTakes: null, hasJudge: () => true, holdsSentences: () => true, log: { info: () => {}, warn: (event, details) => void warned.push({ event, ...details }) }, ...more })
   await rules.look()
   return { rules, warned }
 }
@@ -211,13 +211,14 @@ test('for a text the two are joined in far less than a millisecond, also the lon
 })
 
 test('the operators of an area hear what does not hold there, and nothing any more when it does', async () => {
-  const more: Rules = { checks: { 'azure-content-safety': { places: ['to_system'] }, house: {} }, content: { topics: [{ name: 'Law', about: 'What somebody should do in a lawsuit.' }] } }
-  const { rules } = await copy({ hasJudge: (area) => area === 'finance' })
+  const more: Rules = { checks: { 'azure-content-safety': { places: ['to_system'] }, house: {} }, content: { topics: [{ name: 'Law', about: 'What somebody should do in a lawsuit.' }], sources: {} } }
+  const { rules } = await copy({ hasJudge: (area) => area === 'finance', holdsSentences: (area) => area === 'finance' })
   await rules.take(await fileOf(8, more), STUDIO)
   await Promise.all([rules.tell('finance'), rules.tell('sales')])
   const cloud = { code: 'rules.not_held', about: { rule: 'checks.azure-content-safety' }, message: expect.stringContaining('version 8') }
   expect(await troubles('finance')).toEqual([cloud])
-  expect((await troubles('sales')).map(({ about }) => about)).toEqual(expect.arrayContaining([{ rule: 'checks.azure-content-safety' }, { rule: 'content.topics' }]))
+  expect((await troubles('sales')).map(({ about }) => about)).toEqual(expect.arrayContaining([{ rule: 'checks.azure-content-safety' }, { rule: 'content.topics' }, { rule: 'content.sources' }]))
+  expect(rules.notHeldIn('sales')).toContainEqual({ what: 'content.sources', why: 'no_part', area: 'sales' })
   expect(rules.notHeldIn('finance')).toEqual([{ what: 'checks.azure-content-safety', why: 'no_server' }])
   await rules.take(await fileOf(9), STUDIO)
   await rules.tell('sales')

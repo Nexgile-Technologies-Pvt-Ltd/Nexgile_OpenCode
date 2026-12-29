@@ -33,6 +33,14 @@ describe('of each kind the stricter holds', () => {
       harm: { away: 'wait', tell: ['operator', 'lead'], says: { refused: { any: 'We cannot take this text in.' }, self_harm: { any: 'Please call somebody.' } } },
     } as never)
   })
+  test('sources of answers: the higher share and the stricter word, and one that is alone stays as it is written', () => {
+    const sources = (is: object) => ({ content: { sources: is } }) as OrganizationRules
+    expect(addRules(sources({ least: '0.9', below: 'say_so' }), sources({ below: 'try_again' }))).toEqual(sources({ least: '0.9', below: 'try_again' }))
+    expect(addRules(sources({ below: 'say_so' }), sources({}))).toEqual(sources({ least: '0.8', below: 'person' }))
+    expect(addRules(sources({ least: '0.9' }), {})).toEqual(sources({ least: '0.9' }))
+    expect(addRules({}, sources({ least: '0.9' }))).toEqual(sources({ least: '0.9' }))
+    expect(addRules({}, sources({}))).toEqual(sources({}))
+  })
   test('nobody looked for harm before: now somebody does', () => {
     expect(addRules({ content: { harm: null } }, harm('ask'))).toEqual(harm('ask'))
     expect(addRules({ content: { harm: {} } }, {})).toEqual({ content: { harm: {} } })
