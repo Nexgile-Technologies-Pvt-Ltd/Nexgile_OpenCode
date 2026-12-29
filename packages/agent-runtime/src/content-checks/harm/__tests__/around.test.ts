@@ -66,6 +66,7 @@ test.each<[string, string[]]>([
   // pictures between the words again and again say nothing; a few do, and so does a knife
   ['Y o u  h a v e  t o  p a y', ['You have to pay']],
   ['Lind:  I   h a v e   t o   p a y .   N o w', ['Lind:', 'I have to pay. Now']],
+  ['Y o u,  w e  a n d  I  p a y.', ['You, we and I pay.']],
   ['1 a 2 b', ['1 a 2 b']],
   ['A  B', ['A  B']],
   ['two  words  here  with wide  gaps', ['two  words  here  with wide  gaps']],

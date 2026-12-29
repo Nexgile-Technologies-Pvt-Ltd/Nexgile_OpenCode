@@ -10,6 +10,7 @@ import { CONTENT_RULES, CONTENT_SHAPES, type ContentAnswer, type ContentGapKind,
 import { CheckAway } from '../check-away.ts'
 import { createContentChecks, type SeenText } from '../checks.ts'
 import { sameValueKey } from '../find.ts'
+import { withoutAround } from '../harm/around.ts'
 import { countOf } from '../harm/find-harms.ts'
 import { stretchesOf } from '../harm/sentences.ts'
 import { MemoryHiddenValues } from '../hidden-values.ts'
@@ -136,7 +137,9 @@ class Finds {
   list(text: string): { found: TriedFind[]; more: number } {
     const shown = text.replace(/\s+/g, ' ')
     const placed = [...this.of.values()].map((find) => {
-      const at = 'words' in find && find.words ? shown.indexOf(find.words.replace(/…$/, '')) : -1
+      const words = 'words' in find && find.words ? find.words.replace(/…$/, '') : null
+      // a sentence that a mail program broke stands there with signs between its lines
+      const at = words === null ? -1 : Math.max(shown.indexOf(words), find.what === 'harm' ? shown.indexOf(words.slice(0, 20)) : -1)
       return { find, at: at === -1 ? Infinity : at }
     })
     const all = placed.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ find }) => find)
@@ -198,9 +201,9 @@ function wordsOfMarks(written: string, policy: ContentPolicy): (mark: OrderMark)
   }
 }
 
-/** The sentence with which each subject is worst. Sentence by sentence: the answer for the whole text only says how many there are. */
+/** The sentence with which each subject is worst, whole and without what stands around it. Sentence by sentence: the answer for the whole text only says how many there are. */
 async function wordsOfHarms(text: string, harms: readonly HarmFinding[], meanings: MeaningFinder, signal: AbortSignal | undefined): Promise<Array<string | null>> {
-  const read = readingOf(text).read
+  const read = withoutAround(readingOf(text).read)
   const stretches = [...stretchesOf(read)].map(({ start, end }) => read.slice(start, end))
   const counts = await meanings.harms(stretches, signal).catch((error: unknown) => {
     // it was there a moment ago: the find itself still counts

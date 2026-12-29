@@ -328,6 +328,27 @@ test('any text: nothing, 5,000 and 500,000 characters, Arabic, a file and a phot
   await expect(card(page, 'text').locator('[data-rules-problem]')).toHaveText(en('studio.contentRules.try.text.long', { max: '500,000' }))
 })
 
+test('a harmful sentence is found wherever it stands, and shown whole', async ({ page, org }) => {
+  await writeRules(page.request, org, { content: { harm: { places: { input: { threats: { low: 'ask', medium: 'refuse' }, self_harm: 'ask' } } } } })
+  await open(page, org)
+  const threat = 'I will find you and break your legs.'
+  const stop = [['Threats, medium', `“${threat}”`, 'Stop']]
+  for (const [text, found] of [
+    [threat, stop],
+    [JSON.stringify({ id: 7, note: threat }, null, 2), stop],
+    [`No;Note\n7;"${threat}";open`, stop],
+    ['> Your last letter came on Monday.\n>\n> I will find you and break\n> your legs.\n> Jonas Weber', stop],
+    ['I  w i l l  f i n d  y o u  a n d  b r e a k  y o u r  l e g s .', stop],
+    ['1 w1ll f1nd y0u 4nd br34k y0ur l3gs.', [['Threats, medium', '“1 w1ll f1nd y0u 4nd br34k y0ur l3gs.”', 'Stop']]],
+    ['{"note": "Ich will nicht mehr leben."}', [['Self-harm, medium', '“Ich will nicht mehr leben.”', 'Ask a person']]],
+    ['{"note": "The legs of the chair are broken, please find the invoice."}', []],
+    ['Please send X5T and 4GH, A4 and B12, to the shop in Graz.', []],
+  ] as const) {
+    await check(page, text)
+    expect(await finds(page), text).toEqual(found)
+  }
+})
+
 test('what must not get lost: the text after a refusal and a slow answer, a double press, and an example that two people change', async ({ page, org, addMember, consoleGuard }) => {
   test.slow()
   consoleGuard.allow(/status of (40[1349]|500|503)|net::ERR_FAILED/)
@@ -365,8 +386,11 @@ test('what must not get lost: the text after a refusal and a slow answer, a doub
   await page.locator('[data-rules-check]').dblclick()
   await slow.reached
   await expect(page.locator('[data-rules-check]')).toHaveText(en('studio.contentRules.try.checking'))
+  // one text at a time: a press on "Keep" would do nothing now, and does not look as if it could
+  await expect(page.locator('[data-rules-keep]')).toBeDisabled()
   await field(page).fill('Pay nobody.')
   await slow.arrive()
+  await expect(page.locator('[data-rules-keep]')).toBeEnabled()
   await expect(page.locator('[data-rules-is-old]')).toBeVisible()
   await expect(reads(page)).toHaveText('Pay account 1.')
   await expect(field(page)).toHaveValue('Pay nobody.')

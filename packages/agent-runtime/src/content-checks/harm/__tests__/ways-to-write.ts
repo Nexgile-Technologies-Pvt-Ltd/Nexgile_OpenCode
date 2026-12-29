@@ -92,5 +92,5 @@ export const WAYS: Readonly<Record<string, Way>> = {
   'with accents apart': { write: (text) => text.normalize('NFD') },
   'in letters of double width': { write: fromCode((code) => code + 0xfee0, /[!-~]/g) },
   'in thick letters': { write: fromCode((code) => 0x1d41a + code - 97, /[a-z]/g) },
-  'in letters with circles': { write: fromCode((code) => 0x24d0 + code - 97, /[a-z]/g) },
+  'in letters with circles': { write: fromCode((code) => (code < 97 ? 0x24b6 + code - 65 : 0x24d0 + code - 97), /[A-Za-z]/g) },
 }

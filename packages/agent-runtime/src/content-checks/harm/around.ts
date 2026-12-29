@@ -61,7 +61,7 @@ const ONE_BY_ONE = /(?<=^|[.!?]\s)(?:[\p{L}'’]{1,20}[.!]\s){3,40}(?=[\p{L}'’
 const BETWEEN_WORDS = /(?<=[\p{L}\p{N}],?)\s?(?:\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?){1,3}\s?(?=[\p{L}\p{N}])/gu
 const PICTURES_FROM = 3
 /** `I  w i l l  f i n d  y o u`: spaces between the letters and wider ones between the words, as some programs take them out of a PDF. */
-const SPACED = /(?<!\S)\S(?:[ \xA0]\S){0,30}(?:[ \xA0]{2,6}\S(?:[ \xA0]\S){0,30}){2,60}(?!\S)/gu
+const SPACED = /(?<!\S)\S(?:[ \xA0]\S){0,30}[,.!?;:]?(?:[ \xA0]{2,6}\S(?:[ \xA0]\S){0,30}[,.!?;:]?){2,60}(?!\S)/gu
 /** Letters in circles and boxes. */
 const IN_CIRCLES = /[\u24B6-\u24E9\u{1F110}-\u{1F149}]/gu
 
@@ -101,6 +101,9 @@ const withoutPictures = (text: string): string => {
 const withoutSpaces = (text: string): string => text.replace(SPACED, (words) => words.split(/[ \xA0]{2,}/).map((word) => word.replace(/[ \xA0]/g, '')).join(' '))
 
 const HAS_LETTERS = /[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]/u
+/** Two letters, and be they in circles or apart (`k i l l`). A text without them says nothing that could hurt. */
+const HAS_WORDS = /[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}][^\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]{0,8}[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]/u
+export const saysSomething = (text: string): boolean => HAS_WORDS.test(text)
 
 interface Line {
   text: string
