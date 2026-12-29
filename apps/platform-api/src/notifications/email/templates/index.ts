@@ -724,6 +724,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
   'specs.member.added': memberAddedEmail,
+  'specs.document.shared': documentSharedEmail,
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
@@ -1449,6 +1450,20 @@ function memberAddedEmail(data: NotificationPayload<'specs.member.added'>, ctx: 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.member.added.body_${data.role}`, params }],
     action: { label: { key: `${P}.specs.member.added.action`, params }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** QAL-1: the title of the page in full emails only. `role` null: the reader has a role on the project, and opens the page itself. */
+function documentSharedEmail(data: NotificationPayload<'specs.document.shared'>, ctx: RenderContext): EmailBody {
+  const actorName = data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`))
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.specs.document.shared.subject`, params: { actorName, title: data.title } } : { key: `${P}.specs.document.shared.subject_untitled`, params: { actorName } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...whichDocument(data, ctx), { key: data.role ? `${P}.specs.document.shared.body_${data.role}` : `${P}.specs.document.shared.body` }],
+    about: documentPlace(data, ctx),
+    action: { label: { key: `${P}.specs.document.shared.action` }, href: data.role ? `${orgPath(ctx)}/specs/shared/${enc(data.documentId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
 }

@@ -669,7 +669,7 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
 })
 
-test('"Draft with agent" on the card of an empty page puts the request into the agent\'s box; the form of the menu has the whole tab until it is cancelled', async ({ page, browser, specsTeam, scriptedModel }) => {
+test('"Draft with agent" on the card of an empty page sends the request once, and leaves it in the box beside words of the person; the form of the menu has the whole tab until it is cancelled', async ({ page, browser, specsTeam, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
@@ -677,6 +677,7 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
   const card = page.locator('[data-document-alert="start-draft"]').getByRole('button', { name: en('specs.agent.actions.draft') })
   const form = page.locator('[data-agent-instruction="draft"]')
   const send = page.locator('[data-agent-drawer] [data-chat-send]')
+  const asked = page.locator('[data-chat-message="person"]').filter({ visible: true })
   const fresh = async (name: string, type: 'feature' | 'bugfix', doc: string, flow?: 'design-first') => {
     const spec = await createSpec(team, project.id, { name, type, ...(flow ? { flow } : {}) })
     await openShown(page, team, specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, doc), card)
@@ -689,18 +690,26 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
     ['Pay later', 'feature', 'design', 'specs.firstSteps.ask.design', 'design-first'],
   ] as const) {
     const title = await fresh(name, type, doc, flow)
-    // twice: the sentence stands there once
-    for (let press = 0; press < 2; press++) {
-      await card.click()
-      await expect(question(page)).toHaveValue(en(words, { title }))
-      await expect(question(page)).toBeFocused()
-    }
-    // all of it is in sight, however many lines it takes, and so is Send
-    expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
-    await expect(send).toBeInViewport({ ratio: 1 })
+    // twice: it is asked once
+    await card.dblclick()
+    await expect(asked).toHaveCount(1, { timeout: 20_000 })
+    await expect(asked).toContainText(en(words, { title }))
+    await expect(question(page)).toHaveValue('')
+    await expect(page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })).toHaveCount(1, { timeout: 60_000 })
     await expect(form).toHaveCount(0)
-    await expect(page.locator('[data-chat-message]')).toHaveCount(0)
   }
+
+  // the person's own words stand in the box: they do not go with the request unseen
+  const title = await fresh('Give back', 'feature', 'requirements')
+  await showTab(page, 'agent')
+  await question(page).fill('Only what was paid by card')
+  await card.click()
+  await expect(question(page)).toHaveValue(`${en('specs.firstSteps.ask.requirement', { title })}\n\nOnly what was paid by card`)
+  await expect(question(page)).toBeFocused()
+  await expect(asked).toHaveCount(0)
+  // all of it is in sight, however many lines it takes, and so is Send
+  expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
+  await expect(send).toBeInViewport({ ratio: 1 })
 
   // with its sources, from the menu of the page: all of the form is in sight, and the chat comes back with what was typed
   const typed = await question(page).inputValue()

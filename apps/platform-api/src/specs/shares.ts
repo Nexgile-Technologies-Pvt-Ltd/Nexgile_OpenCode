@@ -13,7 +13,7 @@
  *   what the caller may do there (the shared document's page). A document they have no share of answers 404.
  *
  * Each change is recorded with `recordSpecsEvent` (activity and audit: `specs.document.shared`,
- * `specs.document.share_changed`, `specs.document.unshared`), with ids and roles only.
+ * `specs.document.share_changed`, `specs.document.unshared`), with ids and roles only. Who gets one hears of it (`share-notice.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_SHARE_LIMITS, type OrgRole, type SPECS_SHARE_ROUTES, type SpecDocumentShare, type SharedDocument } from '@nexgile/platform-client'
@@ -22,6 +22,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
+import { createSpecsNotifier } from '../notifications/producers.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { documentActions, shareRoleOf, type SpecsShareRole } from './authz.ts'
 import { refuseOtherRole } from './changed-since.ts'
@@ -29,6 +30,7 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, specsContext, traceProject, WRITES } from './http.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
+import { tellShared } from './share-notice.ts'
 
 type R = typeof SPECS_SHARE_ROUTES
 
@@ -253,7 +255,8 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
           const { projectId } = await requireDocument(tx, params.documentId)
           await askBeforeSending(tx, askEnv(deps), actor, 'share', projectId, { documentIds: [params.documentId] }, body.acceptRestricted)
         }
-        const { share } = await putShare(tx, specsContext(deps, ctx), actor, params.documentId, params.userId, body.role, body.was)
+        const { share, change } = await putShare(tx, specsContext(deps, ctx), actor, params.documentId, params.userId, body.role, body.was)
+        if (change === 'added') await tellShared(tx, createSpecsNotifier(deps.notifier), actor.userId, share)
         return shareJson(share)
       },
     },

@@ -8,12 +8,14 @@
  * shared with and the person themself are left out. An organisation's view-only member can only view, whatever is
  * chosen: the dialog says so before sharing. Each change is said aloud (`aria-live`).
  *
- * On the new screens it also says where somebody belongs who should write: in the project (**Members** of its settings).
+ * On the new screens it also says where somebody belongs who should write: in the project (**Members** of its settings). And it
+ * offers the one-page summary (PGE-7) of a document that can have one, because whoever has to show this to somebody who
+ * decides looks here first (QAL-1).
  *
  * SGN-2.2: under the organisation's people, the ones from outside (**Invite a guest**, `guests/ProjectGuests.tsx`),
  * while `specs.guests` is on and never in a personal space.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPECS_SHARE_ROLES, type Member, type SpecDocument, type SpecDocumentShare, type SpecsShareRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -26,6 +28,7 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { changedAccess } from '../components/SavedMeanwhile'
+import { DocumentMenuContext, useDocumentMenuEntries } from '../editor/document-menu'
 import { GUESTS_FLAG } from '../guests/model'
 import { ProjectGuests } from '../guests/ProjectGuests'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -161,6 +164,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
           {canInviteToOrg(org.role) && <ShellLink href={orgMembersInvitePath(org.slug)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
         </div>
       )}
+      <OnePageInstead onClose={onClose} />
       <SharePicker people={people} exclude={exclude} busy={busy} onShare={share} />
       {problem && (
         <div data-share-error="">
@@ -200,6 +204,26 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
       )}
       <p className="sr-only" role="status" data-share-said="">{said}</p>
     </SettingsDialog>
+  )
+}
+
+/** **One-page summary** of the page's menu, for the person who opened Share to show this to somebody who decides. */
+function OnePageInstead({ onClose }: { onClose(): void }) {
+  const { t } = useTranslation()
+  const menu = useContext(DocumentMenuContext)
+  const entry = useDocumentMenuEntries().find(({ id }) => id === 'one-page')
+  if (!entry) return null
+  const make = () => {
+    onClose()
+    menu?.run(entry.id, entry.label, () => entry.onSelect?.(null))
+  }
+  return (
+    <div className="flex flex-col items-start gap-1 text-label-sm" data-share-one-page="">
+      <p>{t('specs.shares.dialog.onePage')}</p>
+      {entry.href !== undefined
+        ? <ShellLink href={entry.href} className={WAY}>{entry.label}</ShellLink>
+        : <button type="button" onClick={make} className={`${WAY} pointer-coarse:min-h-11`}>{entry.label}</button>}
+    </div>
   )
 }
 

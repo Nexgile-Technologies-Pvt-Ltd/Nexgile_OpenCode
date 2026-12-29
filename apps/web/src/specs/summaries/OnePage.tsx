@@ -47,7 +47,7 @@ export function OnePageOfDocument({ ctx }: { ctx: SpecDocumentContext }) {
   const project = projectOfPath(useShellPath())
   const newScreens = useNewScreens()
   if (!newScreens || !org || !project) return null
-  const place: SummaryPlace = { client: platform, orgId: ctx.orgId, orgSlug: org.slug, projectId: ctx.projectId, projectKey: project.key }
+  const place: SummaryPlace = { client: platform, orgId: ctx.orgId, orgSlug: org.slug, projectId: ctx.projectId, projectKey: project.key, documentId: ctx.documentId }
   return ctx.specId === null ? <OfProjectDocument ctx={ctx} place={place} /> : <OfSpec ctx={ctx} place={place} specId={ctx.specId} />
 }
 

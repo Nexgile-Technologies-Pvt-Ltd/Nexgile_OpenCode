@@ -17,9 +17,10 @@ or status proposals that a person accepts or rejects. The editor side is
 
 - The bar stands on the document that waits for approval. A Quick Spec has none, so there it stands on the first document
   that nobody wrote, once no suggestion waits in the ones before it.
-- For a document that is not written yet it is a card over the panel, **Nothing is written here yet**. Its **Draft with agent** puts the request
-  into the agent's box, with the same words as [Get started](getting-started.md): read it, add what the agent should
-  know, and press **Ask**. The box with the sources is in the page's menu under the same name; while it is open it has the
+- For a document that is not written yet it is a card over the panel, **Nothing is written here yet**. Its **Draft with agent** asks
+  the agent at once, in a new chat, with the same words as [Get started](getting-started.md). Pressed again while the agent
+  writes, it opens that chat. Where words of yours stand in the agent's box, the request joins them there, and you send it
+  yourself. The box with the sources is in the page's menu under the same name; while it is open it has the
   whole **Agent** tab, and **Cancel** brings the chat back. The card opens it too while the agent may not write in the chat.
 - The buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. Commenters,
   Viewers and anyone in **Viewing** mode do not see them, and the server refuses their requests (403).

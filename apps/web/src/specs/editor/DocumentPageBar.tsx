@@ -39,8 +39,8 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const { running, said, clear, say, run } = useActionRuns()
   const menu = useContext(DocumentMenuContext)
   useEffect(() => {
-    if (menu) menu.say = say
-  }, [menu, say])
+    if (menu) Object.assign(menu, { say, run })
+  })
   useEffect(() => {
     if (!said || said.isFailure) return
     const timer = setTimeout(clear, SAID_MS)

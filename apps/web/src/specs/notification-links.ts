@@ -57,6 +57,8 @@
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
  * - a role on a project (QAL-1, `specs.member.added`): the project's first page;
+ * - a document that somebody shared (QAL-1, `specs.document.shared`): the document, or `/o/<slug>/specs/shared/<documentId>` for
+ *   whoever sees nothing else of its project;
  * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings; the weekly
  *   state of a programme (`specs.programme.week_sent`): its page;
  * - a plan to retire a feature (IMP-11, `specs.feature_retirement.changed`): the feature, `/o/<slug>/specs/<KEY>/features/<name>`;
@@ -85,7 +87,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -101,6 +103,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     if (!documentId || !isDocumentId(documentId)) return specsHomePath(org.slug)
     const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
     return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
+  }
+  // QAL-1: a document that is all the person sees of its project has a page of its own; anybody else opens it where it is
+  if (item.type === 'specs.document.shared' && payloadString(item, 'role')) {
+    const documentId = payloadString(item, 'documentId')
+    return documentId && isDocumentId(documentId) ? sharedDocumentPath(org.slug, documentId) : specsHomePath(org.slug)
   }
   // SGN-8: whom the person stands in for, and who for them
   if (item.type === 'specs.deputy.changed') return DEPUTIES_PAGE

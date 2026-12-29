@@ -44,6 +44,8 @@ export interface OwnBar {
 export class DocumentMenu extends PageList<DocumentMenuEntry> {
   /** Says something under the bar, for a window that was opened from the menu and is done (`DocumentPageBar` puts it here). */
   say: (words: string) => void = () => {}
+  /** Runs an entry that another place of the page offers too (**Share**), as if it was chosen in the menu: once at a time, and the bar says what it answered. */
+  run: (id: string, name: string, act: () => unknown) => unknown = () => {}
   readonly ownBar = new PageList<OwnBar>()
 }
 

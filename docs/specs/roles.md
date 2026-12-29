@@ -91,7 +91,10 @@ Archiving a project (`project.delete`) is a project owner's right, and also ever
 A project's Owners and Admins (`members.manage`) can share one document with a member of the organisation whose
 project role does not cover it (EDT-7): **Share** in the bar over the document, or
 `PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
-person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
+person gets a notification and an email (`specs.document.shared`) that say who shared what, what they can do there and
+how to get there. They find it under **Shared with me** on the Specs home too, and open it at
+`/o/<org>/specs/shared/<documentId>`. Somebody with a role on the project can be chosen as well, to show them a page: they
+get the same message, which leads to the page itself.
 For somebody who should write there, the dialog leads to the members of the project; whoever may invite people to the
 organisation gets from there straight to the invitation.
 
@@ -109,7 +112,7 @@ organisation gets from there straight to the invitation.
   …/projects/:projectId/members/:userId` takes `was` too. Without it the role is set as before.
 - A document is shared with at most 100 people (422 `limit_reached`, `shares_per_document`).
 - Shared people are not project members: they cannot be mentioned in a comment (422 `mention_not_member`) and get no
-  notifications of the project. They cannot attach files to a comment, which take the project's storage.
+  notifications of the project but the one that it was shared with them. They cannot attach files to a comment, which take the project's storage.
 - Taking a share back (`DELETE …/shares/:userId`, or **Remove** in the dialog) closes the person's open document within
   a few seconds (the live connection closes with 4403). A deleted spec hides its shared documents until it is
   restored, and an archived project hides them until it is restored, which brings the project back as it was; the

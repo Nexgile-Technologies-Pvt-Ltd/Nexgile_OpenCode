@@ -260,6 +260,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.member.added':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', projectName: 'Nexgile', role: 'editor', actorName: 'A development member' }
+    case 'specs.document.shared':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), title: 'Demo: Requirements', role: 'viewer', actorName: 'A development member' }
     case 'specs.programme.joined':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', programmeId: crypto.randomUUID(), programme: 'Demo programme' }
     case 'specs.programme.week_sent':

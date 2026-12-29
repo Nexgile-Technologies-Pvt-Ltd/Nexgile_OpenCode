@@ -16,8 +16,12 @@ Choose **One-page summary** in the menu of
 - a folder of the specification, for what is in it;
 - a spec, for this one change.
 
-The chat of the agent opens with the request filled in. Read it, add what you want, such as "for the board", and send it. The agent answers
-with a card: press **Create**, and the page is there, beside what it is about. While there is a summary already, the entry opens it.
+**Share** in the bar of a spec and of the product overview offers it too, because whoever has to show a page to somebody who decides looks
+there first.
+
+The press is the question: the agent begins at once, in a new chat beside the page. It answers with a card: press **Create**, and the page
+is there, beside what it is about. While there is a summary already, the entry opens it. To say more, such as "for the board", write your
+words in the agent's box first: then the request waits there with them until you send it.
 
 | Part | What it says |
 | --- | --- |
