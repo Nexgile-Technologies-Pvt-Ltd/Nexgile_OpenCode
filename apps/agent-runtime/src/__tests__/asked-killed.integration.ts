@@ -198,7 +198,8 @@ test('two programs are killed at random places while 50 tasks are handed in: non
     await Bun.sleep(n * 700)
     for (let program = await start(); ; program = await start()) {
       await Bun.sleep(300 + Math.random() * 1_800)
-      if (Date.now() > calm) return program
+      // on a slow machine a program needs so long to start that the time alone would leave too few falls
+      if (Date.now() > calm && falls > 5) return program
       running.delete(program)
       await killProcess(program)
       falls++
