@@ -1224,7 +1224,7 @@
 
   .document-frame > :not(.frame-text),
   .frame-edge,
-  .frame-bar,
+  .frame-bar:not(:has(h1)),
   .frame-phases,
   .frame-foot,
   .selection-bar,
