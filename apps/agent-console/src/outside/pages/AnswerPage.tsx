@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { fieldsOf, type FormField } from '@nexgile/agent-spec/answers'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
+import { FileName } from '../../inbox/pages/GivenFiles.tsx'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { LanguageChoice } from '../../shell/Frame.tsx'
 import { timesIn, type Times } from '../../runs/times.ts'
@@ -29,6 +30,12 @@ export function AnswerPage({ area, link: text }: { area: string; link: string })
   const link = linkIn(text)
   const [isUnknown, setUnknown] = useState(link === null)
   return isUnknown || link === null ? <Ending standing="unknown" /> : <Behind area={area} link={link} onNone={() => setUnknown(true)} />
+}
+
+/** Of the files that they may open. Of another one the text keeps the number. */
+function nameAmong(files: AskedPage['files'], id: string): ReactNode {
+  const file = files.find((one) => one.id === id)
+  return file ? <FileName name={file.name} /> : id
 }
 
 function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone(): void }) {
@@ -125,7 +132,7 @@ function Opened({ params, link, door, at, look }: PartProps) {
         )}
         <div hidden={isClosed} className={isClosed ? '' : 'space-y-6'}>
           <div className="space-y-3">
-            <LongText text={page.text} />
+            <LongText text={page.text} nameFile={(id) => nameAmong(page.files, id)} />
             {page.files.length > 0 && <Files params={params} files={page.files} />}
           </div>
           {page.form ? (

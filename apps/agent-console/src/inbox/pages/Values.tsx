@@ -4,13 +4,13 @@
  * link that can stand there is ours: to a file that a person gave with an answer.
  */
 import { decimalIn, type Fields, moneyIn, type Row, rowsOf } from '@nexgile/agent-spec/values'
-import { useId, useState, type ReactNode } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { lookAlikes, nameOfSign, partsOf } from '@nexgile/agent-spec/signs'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
-import { filesIn, GivenFiles } from './GivenFiles.tsx'
+import { byName, filesIn, GivenFiles } from './GivenFiles.tsx'
 
 /** So many lines at first, and so many more with each click. */
 const FIRST_ROWS = 12
@@ -145,7 +145,7 @@ const MOST_MARKS = 1000
 const SPACES = { ' ': ['␣', 'space'], '\n': ['↵', 'line'], '\t': ['⇥', 'tab'] } as const
 
 /** The text, with a mark for what nobody sees: a sign without a picture, and a space or a line break at its beginning and end. */
-function Signs({ text, isEnd = true }: { text: string; isEnd?: boolean }) {
+function Signs({ text, isEnd = true, nameFile }: { text: string; isEnd?: boolean; nameFile?: ((id: string) => ReactNode) | undefined }) {
   const { t } = useTexts()
   const start = /^\s*/.exec(text)![0].length
   const end = isEnd ? Math.max(start, text.trimEnd().length) : text.length
@@ -164,7 +164,7 @@ function Signs({ text, isEnd = true }: { text: string; isEnd?: boolean }) {
   return (
     <>
       {edge(text.slice(0, start), 'start')}
-      {parts.map((part, index) => (part.isUnseen ? mark(part.text, String(index)) : part.text))}
+      {parts.map((part, index) => (part.isUnseen ? mark(part.text, String(index)) : nameFile ? byName(part.text, (id, at) => <Fragment key={`${index} ${at}`}>{nameFile(id)}</Fragment>) : part.text))}
       {edge(text.slice(end), 'end')}
     </>
   )
@@ -173,28 +173,37 @@ function Signs({ text, isEnd = true }: { text: string; isEnd?: boolean }) {
 /** Half of a sign of two would be shown as a sign that nobody wrote. */
 const beginning = (text: string, most = FIRST_SIGNS): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, '')
 
-export function LongText({ text, label = '' }: { text: string; label?: string }) {
+interface LongTextProps {
+  text: string
+  label?: string
+  /** Of a text for people: what stands in the place of the number of a file. Without it, the number, which is what a system gets. */
+  nameFile?: (id: string) => ReactNode
+}
+
+export function LongText({ text, label = '', nameFile }: LongTextProps) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > FIRST_SIGNS * 1.5
   // where nothing but the number of a file stands, people look for the file
-  const isFile = filesIn(text)[0] === text
+  const files = filesIn(text)
+  const isFile = files[0] === text
+  const named = nameFile && ((id: string) => (files.includes(id) ? nameFile(id) : id))
   return (
     <>
-      {isFile && <GivenFiles text={text} />}
+      {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
         <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto break-words whitespace-pre-wrap">
-          <Signs text={text} />
+          <Signs text={text} nameFile={named} />
         </div>
       ) : (
         <p dir="auto" className="break-words whitespace-pre-wrap">
-          <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} />
+          <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} nameFile={named} />
           {isLong && '…'}
         </p>
       )}
       <LookAlikes text={text} />
-      {!isFile && <GivenFiles text={text} />}
+      {!isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && (
         <Button className="mt-1" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)}>
           {isWhole ? t('inbox.values.less') : t('inbox.values.whole', { count: text.length })}

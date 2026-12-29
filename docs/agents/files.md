@@ -334,7 +334,7 @@ areas:
 
 ### A person says what a word is
 
-**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages.
+**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
 
 - **What came in** stands on the left, with what was read in each file: `Text recognised, 98% sure · 1 word to check`. **Look** marks a file with a word to check or a page that nobody could read. The first such file is open.
 - **The page** stands beside it, upright. A dashed line is around each word that is not sure. A press on a word shows it large, with the field in which the person writes what stands there. The words to check are buttons above the page too, so all of it works with the keyboard, and **The text of this page** finds every other word by a few letters.

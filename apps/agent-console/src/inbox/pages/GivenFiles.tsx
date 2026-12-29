@@ -20,10 +20,41 @@ const EVERY_MS = 600_000
 
 export const filesIn = (text: string): string[] => [...new Set(text.match(NUMBER))].slice(0, MOST)
 
-export function GivenFiles({ text }: { text: string }) {
-  const place = usePlace()
-  return place.kind === 'area' && filesIn(text).map((id) => <GivenFile key={id} area={place.area} id={id} />)
+/** The text, and in place of each number of a file what `name` says. */
+export function byName(text: string, name: (id: string, at: number) => ReactNode): ReactNode[] {
+  const shown: ReactNode[] = []
+  let end = 0
+  for (const { 0: id, index } of text.matchAll(NUMBER)) {
+    shown.push(text.slice(end, index), name(id, index))
+    end = index + id.length
+  }
+  return [...shown, text.slice(end)]
 }
+
+/** Whoever gave the file chose its name, so it does not look like the words around it. */
+export const FileName = ({ name }: { name: string }) => <bdi className="font-semibold break-all">{visible(name)}</bdi>
+
+/** The name of a file, for whoever may have it. For everybody else its number. */
+export const nameOfFile = (id: string): ReactNode => <NameOfFile id={id} />
+function NameOfFile({ id }: { id: string }) {
+  const place = usePlace()
+  return place.kind === 'area' ? <NameInArea area={place.area} id={id} /> : id
+}
+function NameInArea({ area, id }: { area: string; id: string }) {
+  const { data: file } = useAnswer('files.get', { params: { area, file: id } }, { every: EVERY_MS })
+  return file ? <FileName name={file.name} /> : id
+}
+
+/** `hasPages`: whoever is asked about a scan reads it here, and corrects a word that was read wrongly. */
+export function GivenFiles({ text, hasPages = false }: { text: string; hasPages?: boolean }) {
+  const place = usePlace()
+  return place.kind === 'area' && filesIn(text).map((id) => <GivenFile key={id} area={place.area} id={id} hasPages={hasPages} />)
+}
+
+/** Loaded when somebody looks at the pages of a file: most decisions are made without. */
+export const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'), 'paper')).PagesOfFile }
+/** Of a question: no values are looked for on the pages. */
+const NOTHING_DONE = { input: {}, inputFields: { titles: {}, forms: {} } }
 
 /** What a step or an agent has written: its pages, its versions, and what is different between them. */
 export const WRITTEN = { path: 'inbox/written-file', load: async () => (await withLateTexts(import('../../files/WrittenLook.tsx'), 'made', 'paper', 'written')).WrittenLook }
@@ -55,7 +86,7 @@ export function FileLink({ area, file: { id, name }, children }: { area: string;
   )
 }
 
-function GivenFile({ area, id }: { area: string; id: string }) {
+function GivenFile({ area, id, hasPages }: { area: string; id: string; hasPages: boolean }) {
   const { t, language } = useTexts()
   const params = { area, file: id }
   const { data: file } = useAnswer('files.get', { params }, { every: EVERY_MS })
@@ -67,13 +98,13 @@ function GivenFile({ area, id }: { area: string; id: string }) {
       <span className="text-secondary">{file.madeBy === null ? t('inbox.file.about', { size: sizeOf(language, file.size), who: visible(file.givenBy ?? '') || t('inbox.somebody') }) : `(${sizeOf(language, file.size)}, ${fromWhom({ t }, { ...file, version: file.written?.version ?? null })})`}</span>
     </p>
   )
-  if (file.written === null) return about
+  if (file.written === null && !(hasPages && file.madeBy === null && file.hasPictures)) return about
   // whoever is asked whether a letter is right reads it here, without saving it
   return (
     <div>
       {about}
       <Shown name={file.name} isOpen={isOpen} setOpen={setOpen}>
-        <OpenPage page={WRITTEN} area={area} file={file} />
+        {file.written ? <OpenPage page={WRITTEN} area={area} file={file} /> : <OpenPage page={PAGES} area={area} file={file} action={NOTHING_DONE} />}
       </Shown>
     </div>
   )

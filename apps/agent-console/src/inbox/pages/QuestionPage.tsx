@@ -16,6 +16,7 @@ import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
 import { AskedOutside } from './AskedOutside.tsx'
+import { nameOfFile } from './GivenFiles.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox } from './Values.tsx'
 
@@ -36,7 +37,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
             <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
           ) : view.text && (
             <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : t('inbox.fromOutside')}>
-              <LongText text={view.text} />
+              <LongText text={view.text} nameFile={nameOfFile} />
             </OutsideBox>
           )}
           <TrueValues kinds={view.trueValues} />

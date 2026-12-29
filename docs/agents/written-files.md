@@ -189,7 +189,7 @@ In the Console, the tab **Files** of a run has what came in on the left, and bel
 
 The same view is on the page of an approval, for each file that the action would send away, and it is open there. When there is a newer version than the one that the approval is about, the page says so, because the yes counts for the one that the approval names. In a chat, a written file stands below the answer with the button **Look at the pages**.
 
-A question shows a file when its text names it, for example `question: Is the letter right? The letter is ${steps.letter.output.file}.` Below the text stand the name of the file and **Look at the pages**. Whoever is asked sees the files that the question names, and no other file of the case: name the one before as well when they should compare the two.
+A question shows a file when its text names it, for example `question: Is the letter right? The letter is ${steps.letter.output.file}.` The text says the name of the file in place of its number, also on a card in Teams or Slack, and below it stands **Look at the pages**. Whoever is asked sees the files that the question names, and no other file of the case: name the one before as well when they should compare the two.
 
 | Route | What it gives |
 | --- | --- |
