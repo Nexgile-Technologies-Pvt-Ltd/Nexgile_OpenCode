@@ -267,7 +267,8 @@ test.describe('the four tabs beside a document', () => {
     }
     await last.press('Enter')
     await expect(section(page, 'agent')).toBeVisible()
-    // (whoever is at it now keeps it)
+    // (whoever is at it now keeps it; the focus comes with the next frame, which takes its time in WebKit)
+    await expect(page.locator('#spec-agent-heading')).toBeFocused()
     await says(QUICKLY, 'empty it in one night')
     await expect(section(page, 'agent')).toBeVisible()
     await page.mouse.move(400, 500)

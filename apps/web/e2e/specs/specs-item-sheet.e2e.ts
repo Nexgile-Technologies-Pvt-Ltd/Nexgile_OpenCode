@@ -830,7 +830,8 @@ test.describe('a work item beside its list', () => {
       }, key)
       await link(page, key).click()
       await expect(ready(page, key)).toContainText(`Part ${key.slice(5)} works`)
-      return page.evaluate(() => (window as unknown as { __item: { row: number; all: number } }).__item)
+      const measured = await page.waitForFunction(() => { const { __item: at } = window as unknown as { __item: { row: number; all: number } }; return at.all >= 0 && at })
+      return measured.jsonValue() as Promise<{ row: number; all: number }>
     }
     const seen: { row: number; all: number }[] = []
     for (const key of ['SHOP-2', 'SHOP-3', 'SHOP-4', 'SHOP-5', 'SHOP-6', 'SHOP-7', 'SHOP-8']) seen.push(await press(key))
