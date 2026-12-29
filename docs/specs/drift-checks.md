@@ -519,6 +519,10 @@ of its own.
 - **It also ends when the change of the code is taken back**, for sides that cannot be compared like that, such as two sentences: when the
   code of the difference is again what [the rules on its other sides were read from](rule-evidence.md#after-a-push), and was not when the difference was found. A rule that got
   other words since, a document whose text is no rule, and a difference that a person found or called "not a difference" wait for a person.
+- **And when the whole push is taken back** after which **Detect code drift** found it, also where it names lines that no rule was read from, such as
+  a paragraph that nothing starts any more: when every file of that push (up to 30) reads as it did before, and the push had brought
+  what the difference says of the code, or taken away the program that it names. It waits for a person when the push is taken back only in part,
+  when no rule among its sides was read from the code, when a document has another number, and when a text changed since.
 - **It opens again by itself** when its sides differ once more, for example because the change was taken back, and when nothing came of
   the answer: its bug was closed without a fix, or its suggestions were rejected. The page says why. One that is "not a
   difference" stays so until one of its sides has changed and a check finds it again.

@@ -24,6 +24,7 @@ import type { OrgTx } from '@nexgile/db'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import type { CommitChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import { findLiveProject } from '../../specs/authz.ts'
 import type { RepoRef } from '../../specs/repo-sync/git-host.ts'
@@ -34,12 +35,14 @@ import { outcome } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell, DIFFERENCES_PUSH_JOB, PUSH_ATTEMPTS } from './queue.ts'
 import { changed, endDifference, openAgain, SYSTEM } from './states.ts'
 import { isShownOtherwise, lockRows, placesOf, textArray, type PlaceRow } from './store.ts'
-import { foundAt, linesReadFrom, wasTakenBack } from './taken-back.ts'
+import { foundAt, isAsBefore, linesReadFrom, wasTakenBack, type AsBefore } from './taken-back.ts'
 import { readWhoChanged } from './who-changed.ts'
 
 export const DIFFERENCES_PUSH_SUBSCRIBER = 'drift.differences.pushes'
 /** Commits one run compares with the head; places read at others follow with the next push. */
 const BASES = 40
+/** Earlier pushes that one run compares with the commit before them, to see whether one was taken back. */
+const CHANGES = 10
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -119,14 +122,22 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
   const files = filesAt(head.commitSha)
   const behind = await env.db.withOrg(
     orgId,
-    (tx) => tx.named('drift.differences.behind')<{ id: string; commit: string }>`
-      select x.difference_id as id, x.commit_sha as commit from drift_difference_places x join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id
+    (tx) => tx.named('drift.differences.behind')<{ id: string; commit: string; state: string }>`
+      select x.difference_id as id, x.commit_sha as commit, d.state from drift_difference_places x join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id
       where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and (x.commit_sha <> ${head.commitSha} or x.says is null) and not d.before_merge and d.ended_why is distinct from 'same'
       order by x.commit_sha, x.difference_id`,
     { name: 'drift.differences.behind' },
   )
   const byBase = new Map<string, string[]>()
   for (const b of behind) byBase.set(b.commit, [...(byBase.get(b.commit) ?? []), b.id])
+  const waits = new Set(behind.flatMap((b) => (ENDS.has(b.state) ? [b.id] : [])))
+  const changes = new Map<string, Promise<CommitChanges | null>>()
+  const changesOf = (before: string, commit: string): Promise<CommitChanges | null> => {
+    const key = `${before} ${commit}`
+    const known = changes.get(key) ?? (changes.size < CHANGES && host.compareCommits ? host.compareCommits(ref, before, commit) : null)
+    if (known) changes.set(key, known)
+    return known ?? Promise.resolve(null)
+  }
   for (const [base, ids] of [...byBase].slice(0, BASES)) {
     const compared = (await host.compareCommits?.(ref, base, head.commitSha)) ?? null
     // a push that dropped commits, or one of very many files: the comparison does not list all of them
@@ -151,7 +162,7 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
       }
       if (now.size === 0) continue
       const places = read.map((p) => now.get(p.position) ?? p)
-      const isTakenBack = isRead && (await isBack(env, orgId, { id, projectId, repositoryId, connection: repo.id, places, was: read, head: files, filesAt }))
+      const isTakenBack = waits.has(id) && (await isBack(env, orgId, { id, projectId, connection: repo.id, isRead, repositoryId, places, was: read, head: files, filesAt, changesOf, touched: all }))
       await env.db.withOrg(orgId, (tx) => write(tx, env, id, base, now, { repositoryId, commit: head.commitSha, projectId, at, ...(isTakenBack ? { takenBack: read } : {}) }, counts), { name: 'drift.differences.push_write' })
     }
   }
@@ -159,18 +170,18 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
   return counts
 }
 
-/** Whether the head says again what the rules of this difference were read from. Nothing is read at the host where none has lines of its own there. */
-async function isBack(env: DifferencesEnv, orgId: string, o: { id: string; projectId: string; repositoryId: string; connection: string; places: readonly PlaceRow[]; was: readonly PlaceRow[]; head: Files; filesAt: (commit: string) => Files }): Promise<boolean> {
+/** Whether the push took back what this difference was found after. Nothing is read at the host where no rule among its sides was read from this repository. */
+async function isBack(env: DifferencesEnv, orgId: string, { id, projectId, connection, isRead, ...o }: { id: string; projectId: string; connection: string; isRead: boolean } & Omit<AsBefore, 'found' | 'read'>): Promise<boolean> {
   const known = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const commits = await foundAt(tx, o.id)
-      const read = commits && (await linesReadFrom(tx, o.projectId, o.connection, o.places, new Date(env.now())))
-      return read && read.length > 0 ? { commits: commits!, read } : null
+      const found = await foundAt(tx, id)
+      const read = found && (await linesReadFrom(tx, projectId, connection, o.places, new Date(env.now())))
+      return read && read.length > 0 ? { found: found!, read } : null
     },
     { name: 'drift.differences.read_from' },
   )
-  return known !== null && (await wasTakenBack({ ...known, places: o.places, was: o.was, repositoryId: o.repositoryId, head: o.head, filesAt: o.filesAt }))
+  return known !== null && ((isRead && (await wasTakenBack({ ...known, ...o }))) || (await isAsBefore({ ...known, ...o })))
 }
 
 /** The differences of a pull request that is not merged, at its new head `commit`; those that the check of this head `found` itself are left alone. */

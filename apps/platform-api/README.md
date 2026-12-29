@@ -1667,7 +1667,9 @@ documents, say different things. People read about it, and about the states, in
   one moment make one record; asked with `read` (the text the check read) it follows a passage to the text of now.
 - **How it ends and opens again.** `follow-text.ts` runs in the transaction that changes a document
   (`specs/collab/materialize.ts`), `follow-code.ts` in the job `drift.differences.push` after a push to a default branch (12 attempts, a host that
-  does not answer is asked again); `taken-back.ts` knows by the evidence of the rules when the code is again what a text was written from. `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
+  does not answer is asked again); `taken-back.ts` knows by the evidence of the rules when the code is again what a text was written from, and by the files of
+  the push after which an automation's run found the difference (`automation_runs.trigger_summary`) when all of it was taken back. At most 10 such
+  pushes are compared at the host in one run. `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
   state with its audit row (`specs.difference.*`).
 - **Locks.** The project's advisory lock, then its documents by id, then the differences by id.
 - **What people do.** `decide.ts` (answer, ask, hand over, open again), `view.ts` (what a reader may see), `store.ts` (lists and counts, less
