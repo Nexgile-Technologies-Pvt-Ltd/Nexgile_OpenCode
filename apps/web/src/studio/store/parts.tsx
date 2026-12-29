@@ -75,7 +75,7 @@ export function TalksWith({ agents }: { agents: readonly string[] }) {
   return (
     <p className="flex min-w-0 items-start gap-1.5 text-label-sm" data-store-talks={agents.length}>
       <MessagesSquare aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
-      <span dir="auto" className="min-w-0 wrap-anywhere">{t('studio.store.talks', { names: agents.map(written).join(', ') })}</span>
+      <span dir="auto" className="min-w-0 wrap-anywhere">{t('studio.store.talks', { names: agents.map((name) => written(name)).join(', ') })}</span>
     </p>
   )
 }
