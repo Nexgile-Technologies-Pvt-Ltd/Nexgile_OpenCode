@@ -89,7 +89,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -178,6 +178,14 @@ class Maker {
           at_once: 2, max: 3, budget: { money: { amount: '5.00', currency: 'EUR' } }, on_failure: 'continue',
         })
         gives('best.text')
+        break
+      case 'plan':
+        // what a worker reads stands in its result, in those of the workers behind it, and in what is put together
+        Object.assign(step, {
+          kind: 'plan', agent: 'looker', goal: 'Look at all of it.', with: { text }, tools: ['read:read-mine', 'read:read-ours', 'read:read-far'], at_once: 2, max: 6, rounds: 3, ...(random.below(3) === 0 && { approval: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' } }),
+          budget: { money: { amount: '5.00', currency: 'EUR' } }, on_failure: 'continue',
+        })
+        gives('result.text')
         break
       case 'wait':
         Object.assign(step, { kind: 'wait', event: 'something-came', key: "'all'", deadline: '5d', output: { type: 'object', properties: { text: { type: 'string', maxLength: 200_000 } }, required: ['text'] } })
@@ -399,6 +407,8 @@ export class MadeUpValues {
       classOf: (_, titles) => ({ [random.pick(titles)]: 100 }), pointsOf: () => random.below(100), judge: () => random.below(3) === 0, why: () => `It says ${text}.`,
     })
     if (scored !== null) return answerOf({ content: scored }, 'stop')
+    const [, part] = /# Your part: (the plan|one job|the result)/.exec(messages.map(({ role, content }) => (role === 'user' ? '' : wordsOf(content))).join('\n')) ?? []
+    if (part === 'the plan') return answerOf({ content: JSON.stringify(this.plans(said.includes('What has come of the plan'), text)) }, 'stop')
     const asked = messages.filter(({ role }) => role === 'tool').length
     const names = tools.map(({ function: { name } }) => name)
     const isDecider = said.includes('You decide.')
@@ -408,9 +418,21 @@ export class MadeUpValues {
     // of so many tools it would seldom calculate
     if (names.includes('calculate') && random.below(3) === 0) names.splice(0, names.length, 'calculate')
     if (isDecider && asked === 0) names.splice(0, names.length, ...names.filter((name) => name.includes('find-approved')))
-    const delta = isDone ? { content: JSON.stringify({ text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
+    const delta = isDone ? { content: JSON.stringify(part === 'one job' ? { result: text, ...(random.below(3) === 0 && { missing: [`More of ${text}`] }) } : { text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
     for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
     return answerOf(delta, isDone ? 'stop' : 'tool_calls')
+  }
+
+  /** A plan says in each of its fields what its agent has read. */
+  private plans(isLook: boolean, text: string) {
+    const { random } = this
+    if (isLook && random.below(2) === 0) return { why: `Enough of ${text}.`, enough: true, jobs: [], ...(random.below(2) === 0 && { missing: [`The rest of ${text}`] }) }
+    const id = `j${++this.calls}`
+    const jobs = [
+      { id, title: `About ${text}`, what: `Look at ${text}.`, ...(random.below(2) === 0 && { parts: [`${text} once`, `${text} twice`] }), tools: ['read-mine', 'read-ours', 'read-far'] },
+      ...(random.below(2) === 0 ? [{ id: `${id}-more`, title: 'More', what: `Look at ${text} again.`, needs: [id], tools: [] }] : []),
+    ]
+    return { why: `Because of ${text}.`, ...(isLook && { enough: false }), jobs }
   }
 
   files(): Record<string, string> {

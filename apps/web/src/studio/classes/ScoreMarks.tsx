@@ -1,8 +1,8 @@
-/** What the picture of a workflow says about a step with scores (FLW-6): what it came to in the newest try, and the way to the page that asks whether the scores are right. */
+/** What the picture of a workflow says about a step with scores (FLW-6) or a plan (FLW-7): what it came to in the newest try, and the way to the page that asks whether the scores are right. */
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { Picture, PictureStep, StepMarks } from '@nexgile/agent-picture'
+import { type Picture, type PictureStep, type StepMarks, textOf } from '@nexgile/agent-picture'
 import { formatDateTime } from '../../format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
@@ -10,9 +10,11 @@ import { LINK } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
+import { mostOfPlan } from '../canvas/facts'
 import { studioProjectPath } from '../paths'
 import { lastTry } from '../reshape/last-values'
 import { queryOf } from '../try/place'
+import { PlanBox, PlanOnCard } from '../try/Plan'
 import { Answers, bestLine, ScoredOutput, ScoresOnCard } from '../try/Scores'
 import { fieldsOfStep } from '../try/steps'
 import { classesNow, givesScores, lastScoresOf, scoresOf } from './last-scores'
@@ -46,6 +48,7 @@ export function useScoreMarks({ client, projectId, model, workflow, picture }: S
       },
       cameTo: (step, what) => {
         const scored = of(step)
+        if (step.known === 'plan') return <PlanOnCard step={scored ?? null} most={mostOfPlan(t, step)} goal={textOf(step.value.goal)} what={what} />
         return scored && <ScoresOnCard scored={scored} step={classesNow(step)} what={what} />
       },
       about: (step) => {
@@ -61,8 +64,9 @@ export function useScoreMarks({ client, projectId, model, workflow, picture }: S
                   {t('studio.classes.last.from', { time: formatDateTime(scores!.startedAt) })}{' '}
                   <ShellLink href={studioProjectPath(slug, projectId, 'try', queryOf({ open: scores!.tryId }))} className={LINK} data-to-last-try="">{t('studio.reshape.openTry')}</ShellLink>
                 </p>
-                <Answers answers={scored.answers ?? []} fields={output} />
-                <ScoredOutput step={scored} inPackage={classesNow(step)} fields={output} />
+                {scored.plan
+                  ? <PlanBox step={scored} />
+                  : <><Answers answers={scored.answers ?? []} fields={output} /><ScoredOutput step={scored} inPackage={classesNow(step)} fields={output} /></>}
               </section>
             )}
             {step.known === 'classify' && step.id !== '' && (

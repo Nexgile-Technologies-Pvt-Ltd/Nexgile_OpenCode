@@ -77,8 +77,8 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   for (const { made, runId } of runs) {
     expect({ seed: made.seed, result: (await w.over(runId)).result, steps: await w.states(runId) }).toEqual({ seed: made.seed, ...expected(made) })
     expect((await verifyRecord({ store: w.t.store }, { areaId: 'finance', runId })).problem).toBeNull()
-    // A step with a score asks models more than once, and scores more than one answer
-    const kept = (await w.kept(runId)).flatMap(({ event }) => (event.type.startsWith('question.') || event.type === 'model.called' ? [] : 'step' in event ? `${event.type} ${event.step}${event.type === 'answer.scored' ? ` ${event.number}` : ''}` : event.type))
+    // A step with a score asks models more than once, and scores more than one answer. A plan has versions
+    const kept = (await w.kept(runId)).flatMap(({ event }) => (event.type.startsWith('question.') || event.type === 'model.called' ? [] : 'step' in event ? `${event.type} ${event.step}${event.type === 'answer.scored' ? ` ${event.number}` : event.type === 'plan.made' ? ` ${event.version}` : ''}` : event.type))
     // Each step begins once and ends once, whatever became of the process
     expect(kept.filter((name, at) => kept.indexOf(name) !== at)).toEqual([])
     expect(kept.at(-1)).toBe('run.finished')
