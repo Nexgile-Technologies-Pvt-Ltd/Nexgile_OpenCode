@@ -14,11 +14,13 @@ export const mayTest = (roles: readonly string[]): boolean => roles.includes('op
 
 type Tested = Pick<Answer<'connections.test'>, 'ok' | 'code' | 'message' | 'steps'>
 
+const ACCOUNT_OPEN: ReadonlySet<string> = new Set(['in_message', 'no_person_access', 'not_proven'])
+
 /**
- * The test found nothing wrong, and it could not find out whether the system takes the account: a stranger gets the same answer, or whoever tests has
- * no account of their own there. Nobody says of such a connection that it works.
+ * The test found nothing wrong, and it could not find out whether the system takes the account: a stranger gets the same answer, whoever tests has
+ * no account of their own there, or the sign-in stands inside of a message and a test sends none. Nobody says of such a connection that it works.
  */
-export const isAccountOpen = ({ steps }: Pick<Tested, 'steps'>): boolean => steps.some(({ question, state, code }) => question === 'sign_in' && state === 'not_tested' && (code === 'not_proven' || code === 'no_person_access'))
+export const isAccountOpen = ({ steps }: Pick<Tested, 'steps'>): boolean => steps.some(({ question, state, code }) => question === 'sign_in' && state === 'not_tested' && code !== undefined && ACCOUNT_OPEN.has(code))
 
 export interface TestConnectionProps {
   area: string

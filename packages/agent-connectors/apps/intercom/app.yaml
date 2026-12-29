@@ -502,8 +502,8 @@ actions:
       en: "The numbers of the states come from \"List the kinds of tickets\"."
       de: "Die Nummern der Status stehen in „Die Arten von Tickets auflisten“."
     words:
-      en: [set the status, solve a ticket, close a ticket, assign a ticket, fill in a field of a ticket]
-      de: [Status setzen, Ticket lösen, Ticket schließen, Ticket zuweisen, Feld eines Tickets ausfüllen]
+      en: [set the status, solve a ticket, close a ticket, assign a ticket, fill in a field of a ticket, hand a ticket to a colleague]
+      de: [Status setzen, Ticket lösen, Ticket schließen, Ticket zuweisen, Feld eines Tickets ausfüllen, Ticket an einen Kollegen geben]
     docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/updateticket
     changes: true
     undo: null

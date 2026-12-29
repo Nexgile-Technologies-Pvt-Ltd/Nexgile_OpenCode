@@ -258,8 +258,8 @@ actions:
       en: "To resolve a case there is an action of its own, which also writes down how it ended. A status of an open case opens a resolved one again."
       de: "Um einen Vorgang zu lösen, gibt es eine eigene Aktion, die auch aufschreibt, wie er ausging. Der Status eines offenen Vorgangs öffnet einen gelösten wieder."
     words:
-      en: [set the status, hand over a case, change priority, update a case, cancel a case, open a case again]
-      de: [Status setzen, Vorgang übergeben, Priorität ändern, Vorgang bearbeiten, Vorgang abbrechen, Vorgang wieder öffnen]
+      en: [set the status, hand over a case, change priority, update a case, cancel a case, open a case again, hand a ticket to a colleague]
+      de: [Status setzen, Vorgang übergeben, Priorität ändern, Vorgang bearbeiten, Vorgang abbrechen, Vorgang wieder öffnen, Ticket an einen Kollegen geben]
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
@@ -1115,8 +1115,8 @@ actions:
     version: "1"
     title: { en: "Win or lose a deal", de: "Eine Verkaufschance gewinnen oder verlieren" }
     words:
-      en: [close an opportunity, deal is won, deal is lost]
-      de: [Opportunity schließen, Geschäft gewonnen, Geschäft verloren]
+      en: [close an opportunity, deal is won, deal is lost, close a deal]
+      de: [Opportunity schließen, Geschäft gewonnen, Geschäft verloren, Geschäft abschließen]
     docs: https://learn.microsoft.com/en-us/power-apps/developer/model-driven-apps/clientapi/reference/xrm-webapi/online/execute
     changes: true
     undo: null
@@ -1184,8 +1184,8 @@ actions:
       en: "It goes to the customer of the case, or to the person at the company whom the case names, and to nobody else. The queue that sends it needs a mailbox. An answer to it comes back to the case."
       de: "Sie geht an den Kunden des Vorgangs oder an die Person, die er bei der Firma nennt, und an niemand sonst. Die Warteschlange, die sie sendet, braucht ein Postfach."
     words:
-      en: [reply to a customer, send an answer, write back, mail from a case]
-      de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang]
+      en: [reply to a customer, send an answer, write back, mail from a case, tell the customer by mail]
+      de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang, den Kunden per E-Mail informieren]
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities
     changes: true
     undo: null

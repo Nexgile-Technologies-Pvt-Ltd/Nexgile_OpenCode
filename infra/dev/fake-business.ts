@@ -337,7 +337,8 @@ function createSystems(options: FakeBusinessOptions & { certificateOf?: (port: n
     const certificate = options.certificateOf?.(incoming.socket.remotePort)
     // whoever came over TLS finds the system at that address
     const address = certificate === undefined ? base() : base().replace(/^http:\/\/[^/]+/, `https://${incoming.headers.host}`)
-    const call: Call = { system: name, method, path: path.slice(name.length + 1) || '/', query: new URLSearchParams(search), headers, body, now: now(), base: `${address}/${name}`, ...(certificate !== undefined && { certificate }) }
+    const below = path.slice(name.length + 1)
+    const call: Call = { system: name, method, path: below || '/', sentPath: new URL(`${address}/${name}`).pathname + below, query: new URLSearchParams(search), headers, body, now: now(), base: `${address}/${name}`, ...(certificate !== undefined && { certificate }) }
     const entry: SeenCall = { seq: ++total, at: call.now.toISOString(), system: name, method, path: call.path + (search ? `?${search}` : ''), signIn: signInOf(headers, certificate), key: headers['idempotency-key'] ?? null, fault: null, worked: 0, status: 0 }
     calls.push(entry)
     if (calls.length > CALLS_KEPT) calls.splice(0, calls.length - CALLS_KEPT)

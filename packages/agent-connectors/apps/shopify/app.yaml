@@ -62,8 +62,8 @@ actions:
       en: 'The newest first. "name" is the number that a customer knows. Orders older than 60 days need the right "read_all_orders" too, and who has ordered needs "read_customers".'
       de: 'Die neuesten zuerst. „name“ ist die Nummer, die ein Kunde kennt. Bestellungen über 60 Tage brauchen auch das Recht „read_all_orders“, und wer bestellt hat, „read_customers“.'
     words:
-      en: [search orders, order number, orders of a customer, has the customer paid, which orders are not sent yet, orders of today]
-      de: [Bestellungen suchen, Bestellnummer, Bestellungen eines Kunden, hat der Kunde bezahlt, welche Bestellungen sind noch nicht verschickt, Bestellungen von heute]
+      en: [search orders, order number, orders of a customer, has the customer paid, which orders are not sent yet, orders of today, open orders]
+      de: [Bestellungen suchen, Bestellnummer, Bestellungen eines Kunden, hat der Kunde bezahlt, welche Bestellungen sind noch nicht verschickt, Bestellungen von heute, offene Bestellungen]
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders
     changes: false
     right: read_orders
@@ -334,8 +334,8 @@ actions:
       en: "Never more than what is left of the order, in the currency of the customer. It is read right before, with refunds that are still on their way. The money goes back the way it came, for good."
       de: "Nie mehr, als von der Bestellung übrig ist, in der Währung des Kunden. Sie wird direkt vorher gelesen, mit Erstattungen, die noch unterwegs sind. Das Geld geht endgültig den Weg zurück, den es kam."
     words:
-      en: [give money back, partial refund, return goods, reimburse a customer, pay back the shipping]
-      de: [Geld zurückgeben, Teilerstattung, Waren zurücknehmen, Kunden entschädigen, Versand erstatten]
+      en: [give money back, partial refund, return goods, reimburse a customer, pay back the shipping, book a refund, refund a customer, pay the money back]
+      de: [Geld zurückgeben, Teilerstattung, Waren zurücknehmen, Kunden entschädigen, Versand erstatten, Erstattung buchen, Geld zurückzahlen]
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate
     changes: true
     undo: null

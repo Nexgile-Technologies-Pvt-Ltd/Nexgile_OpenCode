@@ -295,8 +295,8 @@ actions:
       en: 'The text is Markdown. "[@Name](mention:<name to sign in with>)" names somebody. When the project wants a field filled in, the answer says which one, and nothing is made.'
       de: 'Der Text ist Markdown. „[@Name](mention:<Anmeldename>)“ nennt jemanden. Verlangt das Projekt ein Feld, nennt die Antwort es, und nichts wird angelegt.'
     words:
-      en: [create an issue, new ticket, report a bug, open a task, new story, hand over to development]
-      de: [Vorgang erstellen, neues Ticket, Fehler melden, Aufgabe anlegen, neue Story, an die Entwicklung geben]
+      en: [create an issue, new ticket, report a bug, open a task, new story, hand over to development, open an issue for a bug]
+      de: [Vorgang erstellen, neues Ticket, Fehler melden, Aufgabe anlegen, neue Story, an die Entwicklung geben, Issue zu einem Fehler anlegen]
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-post
     changes: true
     undo: delete-issue

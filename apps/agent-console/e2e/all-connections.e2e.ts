@@ -259,6 +259,8 @@ for (const [title, kind] of Object.entries(KINDS)) {
     await expect(card(page, 'Test')).toContainText('Nobody has tested it yet.')
     await testNow(page)
     expect(await answers(page)).toEqual(kind.answers)
+    // it "works" only when the sign-in is known to be right, or nobody signs in
+    if (kind.answers[0] === 'yes') await expect(card(page, 'Test')).toContainText(`“${name}” ${kind.answers[2] === 'yes' ? 'works.' : 'answers. Nobody knows yet whether it takes the account.'}`)
     await expect(line).toContainText(kind.kind)
     await expect(line).toContainText(kind.state)
     await nothingIsCut(page)

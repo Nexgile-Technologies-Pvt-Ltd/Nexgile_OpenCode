@@ -26,7 +26,7 @@ const YES: Readonly<Record<Asked, TextKey>> = { reached: 'connect.check.reached'
 const NO: Readonly<Record<Asked, TextKey>> = { reached: 'connect.check.reached.no', certificate: 'connect.check.certificate.no', sign_in: 'connect.check.signIn.no', can_read: 'connect.check.canRead.no', no_write: 'connect.check.noWrite.no' }
 const OPEN: Readonly<Record<Asked, TextKey>> = { reached: 'connect.check.reached.open', certificate: 'connect.check.certificate.open', sign_in: 'connect.check.signIn.open', can_read: 'connect.check.canRead.open', no_write: 'connect.check.noWrite.open' }
 /** What somebody can do about a question that has no answer. */
-const WHY: Readonly<Record<string, TextKey>> = { no_person_access: 'connect.check.why.noPersonAccess', not_proven: 'connect.check.why.notProven', no_test_path: 'connect.check.why.noTestPath', not_told: 'connect.check.why.notTold' }
+const WHY: Readonly<Record<string, TextKey>> = { no_person_access: 'connect.check.why.noPersonAccess', not_proven: 'connect.check.why.notProven', no_test_path: 'connect.check.why.noTestPath', not_told: 'connect.check.why.notTold', in_message: 'connect.check.why.inMessage', no_message: 'connect.check.why.noMessage' }
 /** What a system has to read, by the kind of the connection. */
 const COUNTS: Readonly<Record<string, TextKey>> = { a2a: 'connect.check.count.skills', mcp: 'connect.check.count.tools', sftp: 'connect.check.count.files', sharepoint: 'connect.check.count.sites', document_system: 'connect.check.count.places', web: 'connect.check.count.sites', sql: 'connect.check.count.tables', worker: 'connect.check.count.functions' }
 

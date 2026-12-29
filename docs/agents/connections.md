@@ -102,6 +102,8 @@ The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where so
 
 - **The test takes the secret of today.** It keeps no token of before, and it uses the new one of two. When that one is refused and the one before goes on, the test asks with it, too, and says until when agents go on with it (`old`).
 - **Where each person has an account of their own,** the account of whoever tests is asked. Without one, the sign-in stays open (`no_person_access`).
+- **A sign-in inside of a SOAP message** (`soap_header`) stays open too (`in_message`), because a test sends no message. The first read of an agent shows whether the system takes it, and `test_path` has no use there.
+- **The page says that a connection "works" only when the sign-in is known to be right,** or when nobody signs in there. Where it stays open, the page says that the system answers and that nobody knows yet whether it takes the account.
 - **A second test beside a running one** gets the answer of the first. After too many wrong passwords many systems lock an account, so nothing asks twice.
 - A server that does not answer costs at most 40 seconds: 10 for the first question, and 15 for each sign-in that is tried.
 - No answer holds a secret, also when the system repeats it.

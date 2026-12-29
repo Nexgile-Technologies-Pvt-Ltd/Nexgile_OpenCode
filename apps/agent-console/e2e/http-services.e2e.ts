@@ -195,9 +195,19 @@ for (const [index, [title, { name, fill }]] of Object.entries(WAYS).entries()) {
     const connection = `yard-${index + 1}`
     await place(page, connection, yardly.plain)
     await way(page, name).check()
+    // a test sends no SOAP message, so nobody is asked what it reads
+    const isInMessage = name === 'Password in a SOAP message'
+    await expect(where(page).getByLabel('What a test reads')).toHaveCount(isInMessage ? 0 : 1)
     await fill(page, yardly)
     await expectAccessible(page)
     await connect(page, connection)
+    // the page says "works" only when somebody has looked at the secret
+    await settled(page)
+    await button(page, 'Test now').click()
+    const test = main(page).getByRole('region', { name: 'Test', exact: true })
+    await expect(test).toContainText(isInMessage ? `“${connection}” answers. Nobody knows yet whether it takes the account.` : `“${connection}” works.`)
+    await expect(test).toContainText('The line is not encrypted, so there is no certificate')
+    if (isInMessage) await expect(test).toContainText('this sign-in stands inside of a SOAP message, and a test sends none. The first read of an agent shows it.')
     expect(await delivery(connection)).toBe('W-77')
     // what was typed is there as it was saved
     await page.reload()

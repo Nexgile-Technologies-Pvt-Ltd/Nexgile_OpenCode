@@ -1,8 +1,9 @@
 /**
  * Writes the table of rights into the guide of a system, `docs/agents/<id>.md`, between the two marks. So the page that an administrator
- * reads before they agree to a right says what the catalogue asks for, and no table has to be kept by hand.
+ * reads before they agree to a right says what the catalogue asks for, and no table has to be kept by hand. The same for the list of all
+ * systems, with how many actions and starts each has, in `docs/agents/ready-connections.md`.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ActionDescription, AppDescription } from '../src/schema/index.ts'
 import { rightsOf } from '../src/schema/index.ts'
@@ -10,6 +11,8 @@ import { isForPeopleOnly } from '../src/rights/index.ts'
 
 const DOCS = join(import.meta.dir, '..', '..', '..', 'docs', 'agents')
 const [BEGIN, END] = ['<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->', '<!-- /rights -->']
+
+const [LIST_BEGIN, LIST_END] = ['<!-- systems: written by `bun run catalogue` in packages/agent-connectors -->', '<!-- /systems -->']
 
 const cell = (text: string): string => text.replaceAll('|', '\\|')
 const code = (name: string): string => `\`${name}\``
@@ -45,4 +48,45 @@ export function guideOf(app: AppDescription, folder = DOCS): { path: string; tex
   const text = readFileSync(path, 'utf8')
   const [begin, end] = [text.indexOf(BEGIN), text.indexOf(END)]
   return begin === -1 || end < begin ? null : { path, text: `${text.slice(0, begin + BEGIN.length)}\n${rightsTable(app)}\n${text.slice(end)}` }
+}
+
+/** The page of `docs/agents` that tells about a system: its own guide, or the one of its kind with a part about it. */
+function pageOf({ id, name }: Pick<AppDescription, 'id' | 'name'>, folder: string): string | null {
+  if (existsSync(join(folder, `${id}.md`))) return `${id}.md`
+  for (const file of readdirSync(folder).filter((one) => one.endsWith('-systems.md')).sort()) {
+    // "Jira Data Center" stands in the part "Jira"
+    const text = readFileSync(join(folder, file), 'utf8')
+    const part = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim()).find((title) => name === title || name.startsWith(`${title} `))
+    // a page about one or two systems has their names in its first line
+    if (part === undefined && text.slice(0, text.indexOf('\n')).includes(name)) return file
+    if (part !== undefined) return `${file}#${part.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-')}`
+  }
+  return null
+}
+
+/** All systems by their name: how many of their actions only read and how many change something, their starts, and with what they were tried. */
+export function systemsTable(apps: readonly AppDescription[], folder = DOCS): string {
+  const rows = apps.toSorted((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)).map((app) => {
+    const actions = Object.values(app.actions)
+    const reading = actions.filter(({ changes }) => !changes).length
+    const page = pageOf(app, folder)
+    return { name: page === null ? cell(app.name) : `[${cell(app.name)}](${page})`, reading, changing: actions.length - reading, starts: Object.keys(app.starts ?? {}).length, tried: app.tried_with === 'real_account' ? 'A real account' : 'A made-up service' }
+  })
+  const sum = (of: 'reading' | 'changing' | 'starts'): number => rows.reduce((all, row) => all + row[of], 0)
+  return [
+    `${rows.length} systems with ${sum('reading') + sum('changing')} actions, of which ${sum('reading')} only read and ${sum('changing')} change something, and ${sum('starts')} starts.`,
+    '',
+    '| System | Actions that only read | Actions that change something | Starts | Tried with |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows.map(({ name, reading, changing, starts, tried }) => `| ${name} | ${reading} | ${changing} | ${starts} | ${tried} |`),
+  ].join('\n')
+}
+
+/** The page about ready connections with the list of today. */
+export function listOfSystems(apps: readonly AppDescription[], folder = DOCS): { path: string; text: string } {
+  const path = join(folder, 'ready-connections.md')
+  const text = readFileSync(path, 'utf8')
+  const [begin, end] = [text.indexOf(LIST_BEGIN), text.indexOf(LIST_END)]
+  if (begin === -1 || end < begin) throw new Error(`${path} has lost the marks ${LIST_BEGIN} and ${LIST_END} for the list of systems.`)
+  return { path, text: `${text.slice(0, begin + LIST_BEGIN.length)}\n${systemsTable(apps, folder)}\n${text.slice(end)}` }
 }

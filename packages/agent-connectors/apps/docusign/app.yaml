@@ -232,7 +232,7 @@ actions:
       en: "Everybody in it gets a mail from Docusign when it is their turn. Each envelope counts in the plan of the account. All documents have at most 25 MB together."
       de: "Jede Person darin bekommt eine E-Mail von Docusign, wenn sie an der Reihe ist. Jeder Umschlag zählt im Tarif des Kontos. Alle Dokumente zusammen haben höchstens 25 MB."
     words:
-      en: [get a contract signed, request a signature, send a contract, let a customer sign, new envelope]
+      en: [get a contract signed, request a signature, send a contract, let a customer sign, new envelope, have a contract signed]
       de: [Vertrag unterschreiben lassen, Unterschrift einholen, Vertrag senden, Kunde soll unterschreiben, neuer Umschlag]
     docs: https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create/
     changes: true

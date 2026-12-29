@@ -4905,6 +4905,8 @@
   "connect.check.waiting_one": "One run waits until it works again.",
   "connect.check.waiting_other": "{{count}} runs wait until it works again.",
   "connect.check.what": "What the test found",
+  "connect.check.why.inMessage": "Not known: this sign-in stands inside of a SOAP message, and a test sends none. The first read of an agent shows it.",
+  "connect.check.why.noMessage": "Not tested: a test sends no SOAP message.",
   "connect.check.why.noPersonAccess": "Each person signs in here with an account of their own. Connect yours first, then test again.",
   "connect.check.why.noTestPath": "Not tested: nobody has said what to read. Fill in “{{field}}”, under “{{more}}”.",
   "connect.check.why.notProven": "Not known: it answers a stranger in the same way.",

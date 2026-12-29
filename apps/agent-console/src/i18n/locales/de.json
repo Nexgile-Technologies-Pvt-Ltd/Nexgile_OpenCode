@@ -4905,6 +4905,8 @@
   "connect.check.waiting_one": "Ein Lauf wartet, bis sie wieder funktioniert.",
   "connect.check.waiting_other": "{{count}} Läufe warten, bis sie wieder funktioniert.",
   "connect.check.what": "Was der Test gefunden hat",
+  "connect.check.why.inMessage": "Nicht bekannt: Diese Anmeldung steht in einer SOAP-Nachricht, und ein Test schickt keine. Das erste Lesen eines Agenten zeigt es.",
+  "connect.check.why.noMessage": "Nicht getestet: Ein Test schickt keine SOAP-Nachricht.",
   "connect.check.why.noPersonAccess": "Hier meldet sich jede Person mit ihrem eigenen Konto an. Verbinden Sie zuerst Ihres und testen Sie dann noch einmal.",
   "connect.check.why.noTestPath": "Nicht getestet: Niemand hat gesagt, was gelesen werden soll. Füllen Sie „{{field}}“ aus, unter „{{more}}“.",
   "connect.check.why.notProven": "Nicht bekannt: Er antwortet Fremden genauso.",

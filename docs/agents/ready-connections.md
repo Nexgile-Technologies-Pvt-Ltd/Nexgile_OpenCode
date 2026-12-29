@@ -6,6 +6,46 @@ The first part of this page is for whoever connects a system. The second one, fr
 
 It works in an area that has the [switch](new-parts.md) `connections`. In Studio it is there when the organisation has the group `cnx`.
 
+## The systems
+
+<!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
+31 systems with 602 actions, of which 280 only read and 322 change something, and 84 starts.
+
+| System | Actions that only read | Actions that change something | Starts | Tried with |
+| --- | --- | --- | --- | --- |
+| [Asana](work-systems.md#asana) | 7 | 11 | 4 | A made-up service |
+| [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
+| [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
+| [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
+| [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
+| [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
+| [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
+| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
+| [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
+| [GitHub](work-systems.md#github) | 13 | 9 | 5 | A made-up service |
+| [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
+| [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
+| [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
+| [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 24 | 30 | 1 | A made-up service |
+| [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 19 | 24 | 9 | A made-up service |
+| [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
+| [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
+| [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
+| [Slack](message-systems.md#slack) | 4 | 4 | 0 | A made-up service |
+| [Stripe](finance-systems.md#stripe) | 6 | 6 | 3 | A made-up service |
+| [Telegram](message-systems.md#telegram) | 1 | 1 | 0 | A made-up service |
+| Todoist | 3 | 6 | 1 | A made-up service |
+| [Trello](work-systems.md#trello) | 6 | 15 | 4 | A made-up service |
+| [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
+| [Zendesk](customer-systems.md#zendesk) | 9 | 7 | 2 | A made-up service |
+<!-- /systems -->
+
 ## Set one up
 
 A package names the system, and which actions of it it uses, in their version ([the format](package-format.md)):

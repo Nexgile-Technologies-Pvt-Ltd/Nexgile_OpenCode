@@ -338,8 +338,8 @@ actions:
       en: "Never more than what is left of the payment, in its currency: it is read right before, and nothing is rounded. The money goes back the way it came. For cards, nobody can take it back here."
       de: "Nie mehr, als von der Zahlung noch übrig ist, in ihrer Währung: Sie wird direkt vorher gelesen. Das Geld geht den Weg zurück, den es kam. Bei Karten kann es hier niemand zurückholen."
     words:
-      en: [give money back, return a payment, partial refund, reimburse a customer, cancel an order and pay back]
-      de: [Geld zurückgeben, Zahlung zurückgeben, Teilerstattung, Kunden entschädigen, Bestellung stornieren und auszahlen]
+      en: [give money back, return a payment, partial refund, reimburse a customer, cancel an order and pay back, book a refund, refund a customer, pay the money back]
+      de: [Geld zurückgeben, Zahlung zurückgeben, Teilerstattung, Kunden entschädigen, Bestellung stornieren und auszahlen, Erstattung buchen, Geld zurückzahlen]
     docs: https://docs.stripe.com/api/refunds/create
     changes: true
     undo: null
