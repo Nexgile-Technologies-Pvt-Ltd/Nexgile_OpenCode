@@ -163,7 +163,7 @@ describe('the page of the item', () => {
 
 test('the list of all feedback: the way, the number, and when last in the words of an alarm; people see "the same words" as before', () => {
   const list = render(
-    <FeedbackInboxView orgSlug="acme" projectKey="SHOP" filters={NO_FILTERS} themes={[]} list={{ status: 'ready', items: [summary(1, { source: 'alarm', times: 38, lastAt: ago(120), alarm: { state: 'firing', lastHour: Array(12).fill(0) } }), summary(2, { times: 2, lastAt: ago(120) })], next: null, problem: null, more: false }} canSend canTriage selected={new Set()} now={NOW} onFilters={noop} onMore={noop} onRetry={noop} onToggle={noop} onToggleAll={noop} onBulk={noop} onNewFeedback={noop} onSuggest={noop} />,
+    <FeedbackInboxView orgSlug="acme" projectKey="SHOP" onResultRead={noop} filters={NO_FILTERS} themes={[]} list={{ status: 'ready', items: [summary(1, { source: 'alarm', times: 38, lastAt: ago(120), alarm: { state: 'firing', lastHour: Array(12).fill(0) } }), summary(2, { times: 2, lastAt: ago(120) })], next: null, problem: null, more: false }} canSend canTriage selected={new Set()} now={NOW} onFilters={noop} onMore={noop} onRetry={noop} onToggle={noop} onToggleAll={noop} onBulk={noop} onNewFeedback={noop} onSuggest={noop} />,
   )
   expect(textOf(list)).toContain('Alarm from production')
   expect(list).toContain('title="38 times, last 2 minutes ago" data-feedback-times="38"')

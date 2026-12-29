@@ -198,7 +198,7 @@ describe('filters and a change of many', () => {
   test('the controls of a regulation are relevant or not', () => {
     const markup = render(<StateCounts counts={list().counts} state={null} isControls onState={noop} />)
     expect([...markup.matchAll(/data-demand-count="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['listed', 'open', 'not_a_demand'])
-    const bar = (isControls: boolean, mayEditList: boolean) => render(<BulkBar count={2} proposed={0} people={[]} busy={false} isControls={isControls} mayEditList={mayEditList} onChange={noop} onLinks={noop} />)
+    const bar = (isControls: boolean, mayEditList: boolean) => render(<BulkBar count={2} proposed={0} people={[]} busy={false} isControls={isControls} mayEditList={mayEditList} onChange={noop} onLinks={noop} onClear={noop} />)
     expect([...bar(true, true).matchAll(/<option value="(open|met|partly_met|refused|not_a_demand)"/g)].map((m) => m[1])).toEqual(['open', 'not_a_demand'])
     expect(bar(false, true)).toContain('value="met"')
     // the kind is the list's: a project that uses a list of the organisation does not change it
@@ -212,7 +212,7 @@ describe('filters and a change of many', () => {
     expect(textOf(bar(null))).toContain(en('specs.demands.filter.section', { section: 'Invoices' }))
   })
   test('nothing to change yet: the button waits; proposed requirements are decided there too', () => {
-    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} isControls={false} mayEditList onChange={noop} onLinks={noop} />)
+    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} isControls={false} mayEditList onChange={noop} onLinks={noop} onClear={noop} />)
     expect(bar(0)).toMatch(/<button[^>]*disabled=""[^>]*data-bulk-apply/)
     expect(textOf(bar(0))).toContain(en('specs.demands.bulk.apply_other', { count: 50 }))
     expect([bar(0), bar(3)].map((m) => (m.match(/data-bulk-links/g) ?? []).length)).toEqual([0, 2])
@@ -301,7 +301,7 @@ describe('outside the contract (SCP-2)', () => {
     expect(markup).toMatch(/aria-current="page"[^>]*data-outside-view="goodwill"|data-outside-view="goodwill"[^>]*aria-current="page"/)
   })
   test('a mark can be taken away only where there is one', () => {
-    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} />)
+    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} onClear={noop} />)
     expect([has(bar('open'), 'data-outside-mark-clear'), has(bar('internal'), 'data-outside-mark-clear')]).toEqual([false, true])
     expect(bar('open')).not.toContain('data-outside-request-choice')
   })

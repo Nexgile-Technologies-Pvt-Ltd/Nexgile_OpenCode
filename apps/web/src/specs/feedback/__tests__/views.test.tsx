@@ -28,6 +28,7 @@ const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 function inbox(o: Partial<FeedbackInboxViewProps> = {}) {
   return render(
     <FeedbackInboxView
+      onResultRead={noop}
       orgSlug="acme"
       projectKey="NEX"
       filters={NO_FILTERS}

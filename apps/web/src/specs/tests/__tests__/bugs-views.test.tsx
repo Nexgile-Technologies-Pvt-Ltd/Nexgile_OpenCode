@@ -164,6 +164,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
 function runPage(allowed: TestsAction[], extra: Partial<TestRunViewProps> = {}): string {
   return render(
     <TestRunView
+      onAssignedRead={noop}
       orgSlug="acme-dev"
       projectKey="NEX"
       answer={{ run: run(), allowed, mayManage: false }}

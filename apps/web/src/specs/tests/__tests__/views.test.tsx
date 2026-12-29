@@ -46,6 +46,8 @@ function summary(n: number, extra: Partial<TestCaseSummary> = {}): TestCaseSumma
 function list(extra: Partial<TestCasesViewProps> = {}): string {
   return render(
     <TestCasesView
+      onDoneRead={noop}
+      onProblemRead={noop}
       orgSlug="acme-dev"
       projectKey="NEX"
       filters={NO_FILTERS}

@@ -114,6 +114,7 @@ function runPage(answer: Partial<TestRunAnswer> = {}, extra: Partial<TestRunView
   const a: TestRunAnswer = { run: run(), allowed: EDITOR, mayManage: true, ...answer }
   return render(
     <TestRunView
+      onAssignedRead={noop}
       orgSlug="acme-dev"
       projectKey="NEX"
       answer={a}

@@ -97,6 +97,7 @@ function runPage(extra: Partial<TestRunViewProps> = {}, answer: Partial<TestRunA
   const a: TestRunAnswer = { run: run(), allowed: EDITOR, mayManage: true, ...answer }
   return render(
     <TestRunView
+      onAssignedRead={noop}
       orgSlug="acme-dev"
       projectKey="NEX"
       answer={a}
