@@ -580,6 +580,7 @@ describe('the specs module sources', () => {
         'specs.differences.counts specs.project.view spec_project',
         'specs.differences.decide specs.project.view spec_project',
         'specs.differences.decideTogether specs.project.view spec_project',
+        'specs.differences.fromSource specs.document.read spec_document',
         'specs.differences.get specs.project.view spec_project',
         'specs.differences.handOver specs.project.view spec_project',
         'specs.differences.list specs.project.view spec_project',
