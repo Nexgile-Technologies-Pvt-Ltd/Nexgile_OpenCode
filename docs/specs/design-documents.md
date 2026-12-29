@@ -711,8 +711,8 @@ above the documents says so to the people who may change that (Editors and up): 
 drift** does and costs, then turns it on; **Not now** hides the line for the project for 60 days
 ([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
 
-**Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
-and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
+**Diagrams.** A ```` ```mermaid ```` fence is drawn as wide as the text. **Show code** brings its text beside the drawing, or above it
+on narrow screens, and the drawing follows as you type (300 ms after the last key). Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
 other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error
 is shown under it. A line that could not be read is not in the drawing and is named under it. A fence over 50 KB is not
 drawn, and one that takes more than 5 seconds is given up: the page goes on meanwhile, because a thread of its own draws.
@@ -723,8 +723,8 @@ outside), and the fence is stored exactly as typed.
 smaller, **Fit to the window** (0) shows all of it, **Copy as text** copies the text of the fence, and **Save as picture**
 downloads it as a PNG on light paper. Escape closes it.
 
-Who cannot change the document, or has it open in **Viewing**, sees the drawing without the text of its fence; **Show code** brings
-the text. It stands there from the start when nothing could be drawn or somebody commented on it, and a screen reader reads it in any case.
+The text of a fence stands there by itself when the caret is in it, when nothing could be drawn and when somebody commented on it. It
+stays until you press **Hide code**. A screen reader reads it in any case.
 
 **Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or **Link to code** in the document's menu (under **Add to the text**) or at selected text,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a

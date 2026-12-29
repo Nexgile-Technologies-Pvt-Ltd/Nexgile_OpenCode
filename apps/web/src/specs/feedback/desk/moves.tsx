@@ -217,7 +217,8 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
       {to === 'new' && (
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.feedback.desk.move.newTitle')}</label>
-          <input id={`${id}-title`} className={SPECS_FIELD} value={title} maxLength={FEEDBACK_LIMITS.titleChars} disabled={isBusy} onChange={(event) => setTitle(event.target.value)} data-desk-move-title="" />
+          <input id={`${id}-title`} className={SPECS_FIELD} value={title} maxLength={FEEDBACK_LIMITS.titleChars} disabled={isBusy} aria-describedby={`${id}-title-hint`} onChange={(event) => setTitle(event.target.value)} data-desk-move-title="" />
+          <p id={`${id}-title-hint`} className="text-label-sm text-foreground/70">{t('specs.feedback.themes.titleHint')}</p>
         </div>
       )}
       <FeedbackProblemNotice problem={problem} />

@@ -56,7 +56,7 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
 
 function recentOf(entry: OrgHomeRecentEntry, orgSlug: string): { area: HomeProduct; Icon: typeof Bot; name: string; href: string; key: string } {
   switch (entry.kind) {
-    case 'spec': return { area: 'specs', Icon: FileText, name: entry.specName, href: specPath(orgSlug, entry.projectKey, entry.specSlug), key: `${entry.projectKey}/${entry.specSlug}` }
+    case 'spec': return { area: 'specs', Icon: FileText, name: entry.specName, href: specPath(orgSlug, entry.projectKey, entry.specSlug, entry.document), key: `${entry.projectKey}/${entry.specSlug}` }
     case 'agent': return { area: 'studio', Icon: Bot, name: entry.name, href: studioProjectPath(orgSlug, entry.studioProjectId), key: entry.studioProjectId }
     case 'chat': return { area: 'agents', Icon: MessagesSquare, name: entry.title, href: chatPath(orgSlug, entry), key: `${entry.workspaceId}/${entry.sessionId}` }
   }

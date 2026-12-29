@@ -33,7 +33,7 @@ export const RUNNING: OrgHome['running'] = [
 
 export const RECENT: OrgHome['recent'] = [
   { kind: 'chat', at: ago(900), title: 'Compare supplier contracts', workspaceId: id(9), sessionId: 's 1', runnerProjectId: null },
-  { kind: 'spec', at: ago(1200), ...SPEC },
+  { kind: 'spec', at: ago(1200), ...SPEC, document: 'requirements' },
   { kind: 'agent', at: ago(3000), studioProjectId: id(5), name: 'Refund a customer' },
 ]
 

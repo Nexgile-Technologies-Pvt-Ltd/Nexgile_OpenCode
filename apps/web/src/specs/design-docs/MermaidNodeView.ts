@@ -1,14 +1,14 @@
 /**
- * Every ```mermaid fence of every document kind in the editor (SPC-09 step 7): the source as editable text and its
- * preview beside it (under it on narrow screens), drawn 300 ms after the last keystroke as every diagram of the Specs
+ * Every ```mermaid fence of every document kind in the editor (SPC-09 step 7): the drawing as wide as the text, and with **Show code** the
+ * source as editable text beside it (above it on narrow screens). The preview is drawn 300 ms after the last keystroke as every diagram of the Specs
  * pages (`diagram-drawer.ts`: `beautiful-mermaid` in a worker, then DOMPurify with its SVG profiles, loaded the first
  * time a diagram shows). A syntax error keeps the last drawing and shows the error under it; a note stands in place of
  * a drawing that `beautiful-mermaid` does not make, that is over 50 KB, or that takes too long.
  * When the code that draws does not arrive, the block says that it could not be drawn, and asks again at the next change.
  * **Show large** opens the drawing in its own size (`mermaid-large.ts`): beside the source a big one cannot be read.
- * Who does not write the document (`data-editor-reads` on the editor) sees the drawing alone, as wide as the text, and **Show code** brings
- * the source (editor.css). It comes by itself with the caret, with a comment on it, and where nothing could be drawn. A screen reader
- * reads it in any case: it says what the drawing says.
+ * The source comes by itself with the caret, with a comment on it, and where nothing could be drawn (editor.css). It stays
+ * until somebody presses **Hide code**, so that nothing jumps while they write. A screen reader reads it in any case: it says what the
+ * drawing says.
  *
  * The source stays the node's own text (the editor's `contentDOM`): the preview only reads it, so the stored fence is
  * what was typed, byte for byte (SPC-15). Other fences keep the schema's own `pre`.
@@ -90,7 +90,7 @@ export class MermaidBlockView implements NodeView {
     this.code.textContent = this.t(isShown ? 'specs.designDocs.mermaid.hideCode' : 'specs.designDocs.mermaid.showCode')
   }
 
-  /** Somebody who suggests a change moves the caret into the source: they see where they write. */
+  /** Whoever writes or suggests a change moves the caret into the source: they see where they write. */
   private readonly onSelection = (): void => {
     if (this.isCodeShown) return
     const at = document.getSelection()?.focusNode

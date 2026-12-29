@@ -274,7 +274,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       }}
       data-theme-form=""
     >
-      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
         <textarea

@@ -52,7 +52,7 @@ to the task.
 
 ### Recent work
 
-Your last specs, agents and chats. A chat is known from what its workspace reported in the last days; the workspace need
+Your last specs, agents and chats. A spec opens at the document that you worked on last, not at its next step. A chat is known from what its workspace reported in the last days; the workspace need
 not run for this.
 
 ### Today

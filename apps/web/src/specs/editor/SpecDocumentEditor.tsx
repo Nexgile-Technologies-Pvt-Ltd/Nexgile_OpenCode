@@ -551,7 +551,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       <RuleVariantsHost ctx={ctx} variants={variants} />
       {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
       {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} isDesign={documentInfo.kind === 'design' || documentInfo.kind === 'system_design'} mayDecide={projectAllowed.includes('document.edit') && !guest} />}
-      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} kind={documentInfo.kind} />}
+      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={agentLabel ?? documentInfo.title} kind={documentInfo.kind} />}
     </>
   )
   const refused = refusal && <Notice>{refusal.words}</Notice>
@@ -1104,7 +1104,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   }, [editor, synced])
 
   return (
-    <div ref={area} className={wait ? 'spec-editor relative min-h-72' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready} data-editor-reads={ctx.mode === 'viewing' || !ctx.allowed.includes('document.edit') ? '' : undefined}>
+    <div ref={area} className={wait ? 'spec-editor relative min-h-72' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
       <EditorContent editor={editor} lang={lang} />
       {/* A page without a word looks like one that nobody wrote yet. This lies over the empty text, so that the text stands where it stays when it comes */}
       {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 top-0" data-editor-loading="" />}

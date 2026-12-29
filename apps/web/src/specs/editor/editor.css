@@ -798,7 +798,7 @@
 }
 
 /*
- * System design documents (SPC-09). A ```mermaid fence: its source and its preview side by side, the preview under it
+ * System design documents (SPC-09). A ```mermaid fence: the drawing alone, and with "Show code" its source beside it, the drawing under it
  * on narrow screens; the preview is drawn by the node view (`design-docs/MermaidNodeView.ts`) and is not editable.
  */
 .spec-editor .spec-mermaid {
@@ -824,10 +824,9 @@
 .spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
 .spec-editor .spec-mermaid-message:empty { display: none; }
 .spec-editor .spec-mermaid-preview .spec-diagram-button { margin-top: 0.5rem; }
-/* Who does not write it reads the drawing; the source is there for a screen reader, and for everybody with "Show code". */
+/* The drawing is what is read, by whoever writes it too; the source is there for a screen reader, and for everybody with "Show code". */
 .spec-editor .spec-mermaid-code { margin-inline-start: 0.5rem; }
-.spec-editor:not([data-editor-reads]) .spec-mermaid-code { display: none; }
-.spec-editor[data-editor-reads] .spec-mermaid:is(:not([data-mermaid-state]), [data-mermaid-state="drawn"]):not([data-mermaid-code], :has(.spec-comment-range)) {
+.spec-editor .spec-mermaid:is(:not([data-mermaid-state]), [data-mermaid-state="drawn"]):not([data-mermaid-code], :has(.spec-comment-range)) {
   position: relative;
   grid-template-columns: minmax(0, 1fr);
 
@@ -841,7 +840,7 @@
     clip-path: inset(50%);
   }
 }
-.spec-editor[data-editor-reads] .spec-mermaid:is([data-mermaid-state]:not([data-mermaid-state="drawn"]), :has(.spec-comment-range)) .spec-mermaid-code { display: none; }
+.spec-editor .spec-mermaid:is([data-mermaid-state]:not([data-mermaid-state="drawn"]), :has(.spec-comment-range)) .spec-mermaid-code { display: none; }
 
 /*
  * DOC-3: a ```component or ```model fence. The card (`design-docs/DesignBlockView.ts`, not editable) says what the

@@ -260,7 +260,8 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   await expect(decision(editor)).toHaveAttribute('data-desk-decision', 'fix')
   const [fixed] = await d.answersOf(dark)
   const made = await d.client.call('specs.workItems.get', { params: { orgId: team.orgId, key: fixed!.workItem!.key } })
-  expect(made).toMatchObject({ title: 'A dark mode', type: 'feature' })
+  // nobody said yet what the theme is: what has to be fixed is a fault
+  expect(made).toMatchObject({ title: 'A dark mode', type: 'bug' })
   expect((await d.client.call('specs.cloudRuns.list', { params: { orgId: team.orgId, key: made.key }, query: {} })).runs).toEqual([])
   await editor.locator('[data-desk-start]').click()
   await expect(run).toBeVisible({ timeout: 30_000 })

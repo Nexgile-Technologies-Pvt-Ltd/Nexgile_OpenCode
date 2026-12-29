@@ -10,6 +10,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { isGuideAddress } from '@nexgile/shared/docs/guide-links'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
+import type { FileLinks } from '../../comments/read-markdown'
 import { langOf } from '../../text-lang'
 import { CodeText, Diagram, type DiagramProps } from '../../design-docs/Diagram'
 import { answerBlocks, appPageOf, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
@@ -25,6 +26,8 @@ export interface AnswerMarkdownProps {
    * drawing; a block that cannot be drawn stays text.
    */
   diagrams?: boolean
+  /** The text of a page that is proposed: a link to another page of the project is its name alone, as the page itself will show it. */
+  files?: FileLinks
   /** What draws (tests give their own). */
   draw?: DiagramProps['draw']
 }
@@ -79,17 +82,17 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
   )
 }
 
-function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[] } & Omit<AnswerMarkdownProps, 'text'>): ReactNode {
+function Inline({ parts, citations, place, onCiteHere, files }: { parts: AnswerInline[] } & Omit<AnswerMarkdownProps, 'text'>): ReactNode {
   return parts.map((p, i) => {
     switch (p.type) {
       case 'text':
         return <span key={i}>{p.text}</span>
       case 'strong':
-        return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</strong>
+        return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</strong>
       case 'em':
-        return <em key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</em>
+        return <em key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</em>
       case 'strike':
-        return <s key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</s>
+        return <s key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</s>
       case 'code':
         return (
           <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">
@@ -115,7 +118,7 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             {p.text !== p.href && !isGuideAddress(p.href) && <span className="break-all text-foreground/65"> ({p.href})</span>}
           </span>
         ) : (
-          <span key={i} data-answer-unsafe-link="">
+          <span key={i} className={files === 'words' ? 'rounded bg-foreground/[0.06] box-decoration-clone px-1 text-[0.9em] font-medium' : undefined} data-answer-unsafe-link="">
             {p.text}
           </span>
         )
@@ -154,11 +157,11 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   )
 }
 
-export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, draw }: AnswerMarkdownProps) {
-  const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
+export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, files = 'address', draw }: AnswerMarkdownProps) {
+  const shared = { citations, place, files, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" lang={langOf(text)} data-answer-body="">
-      {answerBlocks(text, citations).map((b, i) => {
+      {answerBlocks(text, citations, files).map((b, i) => {
         if (b.type === 'heading')
           return (
             <p key={i} className="font-semibold" role="heading" aria-level={Math.min(6, b.level + 3)}>

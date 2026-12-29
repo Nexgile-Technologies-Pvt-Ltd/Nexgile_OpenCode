@@ -274,7 +274,7 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   await flow.screenshot({ path: test.info().outputPath('mermaid-narrow.png') })
 })
 
-test('QAL-1: who reads a design sees its drawing without its code; "Show code" brings it, and it stands where nothing could be drawn; who writes has both', async ({ page, browser, specsTeam }) => {
+test('QAL-1: a design shows its drawing without its code; "Show code" brings it, it stands where nothing could be drawn, and it comes with the caret of whoever changes it', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const [VIEWER, COMMENTER] = ['drawing-viewer@example.test', 'drawing-commenter@example.test']
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }, { email: COMMENTER, orgRole: 'editor' }])
@@ -325,17 +325,25 @@ test('QAL-1: who reads a design sees its drawing without its code; "Show code" b
   await caretAfter(commenter, 'flowchart LR')
   await expect.poll(() => widthOf(parts(commenter).source)).toBeGreaterThan(200)
 
-  // who writes has both beside each other, in Viewing the drawing alone
+  // who writes reads the drawing too, has the code with one press, and keeps it while they write and after that
   await openDesignDoc(page, team, 'RD', 'billing')
-  await expect(parts(page).drawing).toBeVisible({ timeout: 30_000 })
-  expect(await widthOf(parts(page).source)).toBeGreaterThan(200)
-  await expect(parts(page).code).toBeHidden()
-  await editorContent(page).focus()
-  await page.keyboard.press('ControlOrMeta+Alt+v')
-  await expect.poll(() => widthOf(parts(page).source)).toBeLessThanOrEqual(1)
-  await expect(parts(page).code).toBeVisible()
-  await page.keyboard.press('ControlOrMeta+Alt+e')
-  await expect.poll(() => widthOf(parts(page).source)).toBeGreaterThan(200)
+  const mine = parts(page)
+  await expect(mine.drawing).toBeVisible({ timeout: 30_000 })
+  expect(await widthOf(mine.source)).toBeLessThanOrEqual(1)
+  await mine.code.click()
+  await expect.poll(() => widthOf(mine.source)).toBeGreaterThan(200)
+  await mine.code.click()
+  await expect.poll(() => widthOf(mine.source)).toBeLessThanOrEqual(1)
+  // the caret in the code brings it
+  await caretAtEndOf(page, 'The list:')
+  await caretAfter(page, 'flowchart LR')
+  await expect.poll(() => widthOf(mine.source)).toBeGreaterThan(200)
+  await page.keyboard.press('End')
+  await page.keyboard.type('\n  Z[Later] --> Y[Never]')
+  await expect(block(page, 0).locator('[data-mermaid-preview] svg').first()).toContainText('Never')
+  await caretAtEndOf(page, 'The list:')
+  expect(await widthOf(mine.source)).toBeGreaterThan(200)
+  await expect(mine.code).toHaveText(en('specs.designDocs.mermaid.hideCode'))
 })
 
 test('#1728: a pressed link opens the code on its host or the other document, for a Viewer with a press and for an Editor with Ctrl; one that leads nowhere says so', async ({ page, browser, specsTeam, fakeGithub }) => {

@@ -80,7 +80,8 @@ export const OrgHomeRun = z.strictObject({
 
 /** What the person worked on last. */
 export const OrgHomeRecent = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('spec'), at: Timestamp, ...SpecFields }),
+  /** `document`: the one that they worked on last; null when nothing of theirs was in a document. */
+  z.strictObject({ kind: z.literal('spec'), at: Timestamp, ...SpecFields, document: SpecPhaseSchema.nullable() }),
   z.strictObject({ kind: z.literal('agent'), at: Timestamp, studioProjectId: Id, name: Name }),
   z.strictObject({ kind: z.literal('chat'), at: Timestamp, title: Name, workspaceId: Id, sessionId: z.string().max(200).nullable(), runnerProjectId: z.string().max(200).nullable() }),
 ])

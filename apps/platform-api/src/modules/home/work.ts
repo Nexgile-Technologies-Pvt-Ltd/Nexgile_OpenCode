@@ -4,7 +4,7 @@
  * chat only of a workspace that they have access to, and what others say to an agent in Cowork is never told.
  */
 import type { OrgTx } from '@nexgile/db'
-import { ORG_HOME_LIMITS as L, workItemKey, type CloudRunStatus, type OrgHomeRecentEntry, type OrgHomeRunEntry, type OrgHomeTodayEntry } from '@nexgile/platform-client'
+import { ORG_HOME_LIMITS as L, SPEC_PHASES, workItemKey, type CloudRunStatus, type OrgHomeRecentEntry, type OrgHomeRunEntry, type OrgHomeTodayEntry } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../../specs/authz.ts'
 import type { HomeDeps, HomePerson } from './waiting.ts'
 
@@ -55,19 +55,24 @@ interface SpecRow {
 export async function recentFor(tx: OrgTx, deps: HomeDeps, person: HomePerson): Promise<OrgHomeRecentEntry[]> {
   const on = (flag: 'specs.enabled' | 'studio.enabled') => deps.flags.isEnabled(flag, { orgId: tx.orgId, userId: person.userId })
   const specs = on('specs.enabled')
-    ? await tx.named('home.recent_specs')<SpecRow & { at: Date }>`
+    ? await tx.named('home.recent_specs')<SpecRow & Pick<Extract<OrgHomeRecentEntry, { kind: 'spec' }>, 'document'> & { at: Date }>`
         select * from (
-          select distinct on (s.id) a.at, p.key as "projectKey", left(p.name, 200) as "projectName", s.slug as "specSlug", left(s.title, 200) as "specName"
+          select a.at, a.document, p.key as "projectKey", left(p.name, 200) as "projectName", s.slug as "specSlug", left(s.title, 200) as "specName"
           from (
-            select spec_id, at from spec_activity
-            where org_id = ${tx.orgId} and actor_user_id = ${person.userId} and source = 'person' and spec_id is not null
-            order by id desc limit 500
+            -- the spec opens by itself at its next step, which is empty on the day after an approval: they go on where they were
+            select l.spec_id, max(l.at) as at, (array_agg(coalesce(d.kind, l.phase) order by l.id desc) filter (where coalesce(d.kind, l.phase) = any(${`{${SPEC_PHASES.join(',')}}`}::text[])))[1] as document
+            from (
+              select id, spec_id, document_id, at, data ->> 'phase' as phase from spec_activity
+              where org_id = ${tx.orgId} and actor_user_id = ${person.userId} and source = 'person' and spec_id is not null
+              order by id desc limit 500
+            ) l
+            left join spec_documents d on d.org_id = ${tx.orgId} and d.id = l.document_id and d.deleted_at is null
+            group by l.spec_id
           ) a
           join specs s on s.org_id = ${tx.orgId} and s.id = a.spec_id and s.deleted_at is null
           join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
           left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
           where ${viewableProjectCondition(tx, person.role)}
-          order by s.id, a.at desc
         ) newest order by at desc limit ${L.recent}`
     : []
   const agents = on('studio.enabled')

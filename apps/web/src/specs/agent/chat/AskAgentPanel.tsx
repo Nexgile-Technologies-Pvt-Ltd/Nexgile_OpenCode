@@ -65,6 +65,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../p
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
+import { CommentMarkdown } from '../../comments/markdown'
 import { useNewScreens } from '../../hooks/useNewScreens'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
@@ -336,6 +337,15 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
   )
 }
 
+/** Where the text of something larger is read before it is made. */
+const PROPOSED_TEXT = 'mt-1 max-h-60 overflow-auto rounded bg-foreground/[0.04] p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+/** Text that begins on a line of its own: a list, a heading, code, or several lines. */
+const BLOCK = /^\s*(?:[-*+>#|]|\d+[.)]\s|```)|\n/
+
+/** What the agent proposes for a field of Markdown, as the page of the thing will show it. */
+const Drawn = ({ text }: { text: string }) => <CommentMarkdown body={text} mentionLabel={(name) => name} />
+
 /**
  * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance, out of scope and criteria of the
  * spec it will be created with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
@@ -399,7 +409,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {item.purpose && (
                   <div className="mt-1" data-proposal-item-purpose="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
-                    <p className="whitespace-pre-wrap break-words">{item.purpose}</p>
+                    <Drawn text={item.purpose} />
                   </div>
                 )}
                 {item.acceptance && item.acceptance.length > 0 && (
@@ -407,9 +417,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemAcceptance')}</p>
                     <ul className="list-disc pl-4">
                       {item.acceptance.map((line, j) => (
-                        <li key={j} className="break-words">
-                          {line}
-                        </li>
+                        <li key={j}><Drawn text={line} /></li>
                       ))}
                     </ul>
                   </div>
@@ -417,7 +425,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {item.outOfScope && (
                   <div className="mt-1" data-proposal-item-out-of-scope="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemOutOfScope')}</p>
-                    <p className="whitespace-pre-wrap break-words">{item.outOfScope}</p>
+                    <Drawn text={item.outOfScope} />
                   </div>
                 )}
                 {item.criteria && item.criteria.length > 0 && (
@@ -483,19 +491,18 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {c.lines.map((line) => <li key={line} className="break-words border-l-2 border-border pl-2" dir="auto">{line}</li>)}
               </ul>
             )}
-            {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
+            {c.description && <div className="mt-1"><Drawn text={c.description} /></div>}
             {c.preconditions && (
               <div className="mt-1">
                 <p className="text-foreground/70">{t('specs.agent.chat.proposal.testCasePreconditions')}</p>
-                <p className="whitespace-pre-wrap break-words">{c.preconditions}</p>
+                <Drawn text={c.preconditions} />
               </div>
             )}
             <ol className="mt-1 flex flex-col gap-0.5 pl-4" style={{ listStyleType: 'decimal' }} aria-label={t('specs.agent.chat.proposal.testCaseSteps', { count: c.steps.length })}>
               {c.steps.map((step, j) => (
                 <li key={j} className="break-words" data-proposal-step={j}>
-                  <span className="whitespace-pre-wrap">{step.action}</span>
-                  <br />
-                  <span className="whitespace-pre-wrap text-foreground/70">{t('specs.agent.chat.proposal.testCaseExpected', { text: step.expected })}</span>
+                  <Drawn text={step.action} />
+                  <div className="text-foreground/70"><Drawn text={t('specs.agent.chat.proposal.testCaseExpected', { text: BLOCK.test(step.expected) ? `\n\n${step.expected}` : step.expected })} /></div>
                 </li>
               ))}
             </ol>
@@ -566,7 +573,7 @@ function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackPropo
       {c.tool === 'update_feedback_theme' && typeof c.brief === 'string' && !applied && (
         <details className="text-label-sm" data-proposal-brief="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{c.brief}</pre>
+          <div role="group" aria-label={t('specs.agent.chat.proposal.feedback.briefText')} tabIndex={0} className={PROPOSED_TEXT}><Drawn text={c.brief} /></div>
         </details>
       )}
       {c.tool === 'update_feedback_theme' && c.case && !applied && (
@@ -746,7 +753,9 @@ function ProposalCard({
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
           <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
+          <div role="group" aria-label={t('specs.agent.chat.proposal.documentText')} tabIndex={0} className={PROPOSED_TEXT}>
+            <AnswerMarkdown text={proposal.markdown} citations={[]} place={place} diagrams files="words" />
+          </div>
         </details>
       )}
       {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}

@@ -77,13 +77,39 @@ describe('Let Cowork add it', () => {
     expect(textOf(markup)).toContain('Preparing…')
     expect(tagOf(markup, 'prompt')).not.toContain('disabled=""')
   })
-  test('names the work item, and says when it is done or closed', () => {
-    const workItem = { id: uuid('9e62', 7), key: 'SHOP-7', title: `Add the button ${SCRIPT}`, status: 'todo', open: true }
-    const markup = card({ workItem, started: 'SHOP-7' })
+  const workItem = { id: uuid('9e62', 7), key: 'SHOP-7', title: `Add the button ${SCRIPT}`, status: 'ready', open: true }
+  test('names the work item that is there, and still offers the start, for nothing ran yet', () => {
+    const markup = card({ workItem })
     expect(markup).toContain('href="/items/SHOP-7"')
-    expect(textOf(markup)).toContain(`The run has started. SHOP-7 Add the button ${SCRIPT}`)
+    expect(textOf(markup)).toContain(`SHOP-7 Add the button ${SCRIPT}`)
     expect(markup).not.toContain('<script>')
-    expect(textOf(card({ workItem: { ...workItem, open: false } }))).toContain('(done or closed)')
+    expect(textOf(markup)).toContain('Let Cowork add it Ready')
+    expect(textOf(markup)).toContain('Nothing runs before you start it.')
+    expect(presses(markup)).toEqual(['cowork', 'prompt'])
+  })
+  test('while the button is being added, the large button leads to the item', () => {
+    const just = card({ workItem, started: 'SHOP-7' })
+    expect(textOf(just)).toContain('The run has started. SHOP-7')
+    for (const markup of [just, ...['in_progress', 'in_review', 'blocked'].map((status) => card({ workItem: { ...workItem, status } }))]) {
+      expect(presses(markup)).toEqual(['follow', 'prompt'])
+      expect(textOf(markup)).toContain('The button is being added.')
+      expect(textOf(markup)).toContain('Open SHOP-7')
+      expect(textOf(markup)).not.toContain('Add the button with Cowork')
+    }
+    expect(textOf(card({ workItem: { ...workItem, status: 'in_review' }, hasRepository: false }))).not.toContain('Connect the repository')
+    // the run of another button's item says nothing about this one
+    expect(presses(card({ workItem, started: 'SHOP-8' }))).toEqual(['cowork', 'prompt'])
+  })
+  test('once it is there, adding it is offered quietly; after a canceled item it is as if there were none', () => {
+    const done = card({ workItem: { ...workItem, status: 'done', open: false } })
+    expect(textOf(done)).toContain('Let Cowork add it Done')
+    expect(textOf(done)).toContain('The button was added with this work item.')
+    expect(textOf(done)).toContain('Add it once more')
+    expect(textOf(done)).not.toContain('Add the button with Cowork')
+    const canceled = card({ workItem: { ...workItem, status: 'canceled', open: false } })
+    expect(textOf(canceled)).toContain('Let Cowork add it Easiest')
+    expect(textOf(canceled)).toContain('Add the button with Cowork')
+    expect(textOf(canceled)).toContain('(Canceled)')
   })
   test('a browser that does not copy: the text stands there, to be copied by hand', () => {
     const markup = card({ prompt: { text: `Add ${SCRIPT}` } })

@@ -244,6 +244,19 @@ describe('the work', () => {
     expect(recent[0]).toMatchObject({ kind: 'chat', title: 'Compare the contracts', sessionId: 's-1', workspaceId: ws })
     expect(recent[1]).toMatchObject({ kind: 'spec', specSlug: s.slug, specName: 'Refund letters', projectKey: p.key })
     expect(recent.filter(({ kind }) => kind === 'chat')).toHaveLength(1)
+    // the spec opens where the person was: in the document that they worked on last, not at its next step
+    const did = (verb: string, documentId: string | null, data: object, who: Person = P.mia) => w.t.admin`
+      insert into spec_activity (org_id, project_id, actor_user_id, source, verb, object_type, object_id, spec_id, document_id, data) values (${A}, ${p.id}, ${who.userId}, 'person', ${verb}, 'spec', ${s.id}, ${s.id}, ${documentId}, ${data}::jsonb)`
+    const documentOf = async () => (await home(P.mia)).recent.flatMap((one) => (one.kind === 'spec' && one.specSlug === s.slug ? [one.document] : []))
+    const [requirements] = await w.t.admin<Array<{ id: string }>>`select id from spec_documents where spec_id = ${s.id} and kind = 'requirements'`
+    await did('specs.document.changed', requirements!.id, {})
+    expect(await documentOf()).toEqual(['requirements'])
+    // what belongs to no document, and what others do, changes nothing
+    await did('specs.spec.renamed', null, {})
+    await did('specs.document.changed', null, { phase: 'design' }, P.editor)
+    expect(await documentOf()).toEqual(['requirements'])
+    await did('specs.phase.approved', null, { phase: 'design' })
+    expect(await documentOf()).toEqual(['design'])
     expect((await home(P.editor)).recent).toContainEqual(expect.objectContaining({ kind: 'agent', studioProjectId: agent }))
     expect((await home(P.viewer)).recent).toEqual([])
   })

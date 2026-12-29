@@ -715,6 +715,29 @@ test('BTN-3: Add the button with Cowork: says first which repository is missing,
   await expect(run(second)).toBeVisible({ timeout: 30_000 })
   expect(await itemsOf()).toHaveLength(1)
   expect((await itemOf()).description.purpose).toContain('label="Tell us"')
+  await run(second).getByRole('button', { name: en('cloud.common.cancel') }).click()
+
+  // the open page follows the item: while the button is being added the large button leads there, and once it is there nobody is asked to add it again
+  const card = second.locator('[data-connect-card="cowork"]')
+  const becomes = async (status: 'in_progress' | 'done' | 'canceled', stage: string) => {
+    await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: item!.key }, body: { version: (await itemOf()).version, status } })
+    await expect(card).toHaveAttribute('data-connect-stage', stage, { timeout: 30_000 })
+    await card.screenshot({ path: test.info().outputPath(`cowork-${stage}.png`) })
+  }
+  await expect(card).toHaveAttribute('data-connect-stage', 'prepared')
+  await becomes('in_progress', 'going')
+  await expect(cowork(second)).toHaveCount(0)
+  await expect(second.locator('[data-connect-follow]')).toHaveText(words('cowork.open', { key: item!.key }))
+  await expectNoSeriousViolations(second, { include: '[data-connect-card="cowork"]' })
+  await becomes('done', 'done')
+  await expect(cowork(second)).toHaveText(words('cowork.addAgain'))
+  await expectNoSeriousViolations(second, { include: '[data-connect-card="cowork"]' })
+  await becomes('canceled', 'none')
+  await expect(cowork(second)).toHaveText(words('cowork.add'))
+  // of a canceled item nothing goes on: the next press makes a new one
+  await cowork(second).click()
+  await expect(run(second)).toBeVisible({ timeout: 30_000 })
+  expect(await itemsOf()).toHaveLength(2)
 
   // somebody who does not know the address yet goes on without it, also with half an address in the field
   const other = await createProject(team, { name: 'Storefront of tomorrow', key: 'CNHB' })

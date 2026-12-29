@@ -306,6 +306,12 @@ describe('an answer that ended', () => {
     const page = textOf(view({ messages: [question, answer({ proposals: [{ ...doc, documentType: 'product', scope: null, onePage: { of: { kind: 'product', id: null }, words: 90, sources: 3 } }] })] }))
     expect(page).toContain(en('specs.agent.chat.proposal.onePageTextNote'))
     expect(page).not.toContain('suggestions')
+    // the text is drawn as the page will show it, without the signs it is written in: a source is its name, not its address
+    const drawn = view({ messages: [question, answer({ proposals: [{ ...doc, documentType: 'product', scope: null, onePage: { of: { kind: 'product', id: null }, words: 90, sources: 3 }, markdown: '# Basket shop\n\n## What it is\n\n- A **saved** basket. [Saved basket](../specs/basket/requirements.md)\n- See [the law](https://law.example/basket)' }] })] })
+    for (const sign of ['#', '**', '](', '../specs']) expect(textOf(drawn).slice(textOf(drawn).indexOf('Basket shop'))).not.toContain(sign)
+    expect(drawn).toMatch(/role="heading"[^>]*><span>Basket shop</)
+    expect(drawn).toMatch(/data-answer-unsafe-link="">Saved basket</)
+    expect(drawn).toContain('href="https://law.example/basket"')
     // the agent's text is shown as text, never as markup
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; Monthly 💳')

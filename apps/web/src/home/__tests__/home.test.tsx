@@ -145,6 +145,10 @@ describe('the page', () => {
     expect(html).toContain('/o/acme/specs/CHK/items/CHK-14')
     expect(html).toContain('$1.40 of $5.00')
     for (const deed of ['approved the design of Loyalty points', 'started the spec Loyalty points', 'worked on the spec Loyalty points', 'commented on Loyalty points', 'changed the agent Refund a customer', 'joined Acme']) expect(html).toContain(deed)
+    // recent work goes on in the document that the person worked on, and in the spec where that was none
+    expect(html).toContain('href="/o/acme/specs/CHK/s/loyalty/requirements"')
+    const without = RECENT.map((one) => (one.kind === 'spec' ? { ...one, document: null } : one))
+    expect(render({ home: home({ recent: without }) })).toContain('href="/o/acme/specs/CHK/s/loyalty"')
     // what was approved is what opens; the others open the spec
     expect([...html.matchAll(/href="(\/o\/acme\/specs\/CHK\/s\/[^"]*)"[^>]*aria-label="[^"]*Loyalty points"/g)].map(([, href]): string | null => href!.split('/s/')[1]!.split('/')[1] ?? null)).toEqual(['design', null, null, null])
   })

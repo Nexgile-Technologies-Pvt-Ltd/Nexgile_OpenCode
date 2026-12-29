@@ -125,9 +125,10 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     // the rules come first here, whatever questions wait beside them
     opens: (page) => page.locator('[data-rule-check] [data-answer="right"]'),
     async does(page) {
-      // a press in the first moment of a rule does nothing
+      // a press in the first moment of a rule does nothing; one whose answer is on its way takes the button away
       await expect(async () => {
-        await page.locator('[data-rule-check] [data-answer="right"]').click({ timeout: 1_000 })
+        const right = page.locator('[data-rule-check] [data-answer="right"]')
+        if (await right.count() > 0) await right.click({ timeout: 1_000 })
         await expect(page.locator('[data-rule-checks-empty="done"]')).toBeVisible({ timeout: 1_000 })
       }).toPass(soon)
       // the sample waits still, so it thanks for the answer and names what is left
@@ -143,9 +144,10 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       for (let left = 3; left > 0; left--) {
         await expect(rule).toBeVisible()
         const id = (await rule.getAttribute('data-grade-rule'))!
-        // a press in the first moment of a rule does nothing
+        // a press in the first moment of a rule does nothing; one whose answer is on its way takes the rule away
         await expect(async () => {
-          await page.locator(`[data-grade-rule="${id}"] [data-grade="right"]`).click({ timeout: 1_000 })
+          const right = page.locator(`[data-grade-rule="${id}"] [data-grade="right"]`)
+          if (await right.count() > 0) await right.click({ timeout: 1_000 })
           await expect(page.locator(`[data-grade-rule="${id}"]`)).toHaveCount(0, { timeout: 1_000 })
         }).toPass(soon)
       }
