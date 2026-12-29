@@ -223,7 +223,8 @@ p95 locally (`authorize.integration.ts`; the limit is 100 ms).
 A slug is PLT-13's `Slug` (3 to 40 of `a–z 0–9 -`, no dash at either end) and not one of the reserved words (`api`,
 `admin`, `www`, `app`, `auth`, `static`, `docs`, `status`, `nexgile`). Every slug in use is a row of `org_slugs`,
 whose primary key makes it unique whatever row-level security shows; a slug in use answers 409 `conflict` with
-`details.reason: 'slug_taken'`. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
+`details.reason: 'slug_taken'` and, when one of the next numbers is free, `details.suggestedSlug` (`acme-2`), which the
+forms offer beside the field. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
 organisation may take it back during that time; then anyone may, and the daily `org_slugs.cleanup` job deletes the
 reservation.
 
