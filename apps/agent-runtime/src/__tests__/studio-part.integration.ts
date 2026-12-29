@@ -229,7 +229,8 @@ test('Studio signed the files of a release again with newer tests: the list says
   const lists = () => t.lines.filter(({ event }) => event === 'studio_releases').length
   const before = await listed(first!)
   studio.publish([before])
-  await until('the list is there', async () => (await list()).length === 1)
+  // right after the pairing Studio can still say the list of the test before
+  await until('the list is there', async () => (await list()).map(({ version }) => version).join() === '5.0.0')
   const install = () => call(program, operator, 'POST', `${at}/${before.digest}/install`)
   const one = await install()
   expect(one.status).toBe(201)
@@ -252,7 +253,7 @@ test('Studio signed the files of a release again with newer tests: the list says
   // once more while it is active: it stays active, and there is nothing new about it
   expect((await install()).status).toBe(200)
   expect((await list())[0]).toMatchObject({ installed: { id, isActive: true }, isSignedAgain: false })
-  expect(await t.owner`select details->>'from' as "from" from area_events where type = 'release.signed_again' and details->>'releaseId' = ${id}`).toEqual([{ from: 'studio' }])
+  expect([...await t.owner<Array<{ from: string }>>`select details->>'from' as "from" from area_events where type = 'release.signed_again' and details->>'releaseId' = ${id}`]).toEqual([{ from: 'studio' }])
 
   // the signature is older than the one that is here, and an older Studio says nothing about it: neither is offered
   for (const signedAt of ['2026-12-20T09:00:00.000Z', undefined]) {
