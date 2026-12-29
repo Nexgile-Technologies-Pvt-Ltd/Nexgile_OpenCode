@@ -65,11 +65,13 @@ export interface CollabDocumentState {
   unsentText: string | null
   /** What the person typed while offline in a part that somebody else took away meanwhile, for **Copy my words**. */
   removedText: string | null
+  /** Whether what is typed offline outlives the page: false once the browser refused to keep the offline copy. */
+  keepsCopy: boolean
   /** While `offline-stale`: when the oldest edit not sent was made (ISO), which the status line names. */
   staleSince: string | null
 }
 
-const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, unsentText: null, removedText: null, staleSince: null }
+const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, unsentText: null, removedText: null, keepsCopy: true, staleSince: null }
 
 export interface UseCollabDocumentOptions {
   orgId: string
@@ -90,10 +92,11 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
     let provider: CollabProvider | null = null
     let failures = 0
     let reported = false
+    let isLossReported = false
     let detachDoc: (() => void) | null = null
     setState(INITIAL)
 
-    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'unsentText' | 'removedText' | 'staleSince'> => {
+    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'unsentText' | 'removedText' | 'keepsCopy' | 'staleSince'> => {
       const oldest = p.status() === 'offline-stale' ? p.oldestUnsentAt() : null
       return {
         status: p.status(),
@@ -101,6 +104,7 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
         pending: p.pendingUpdates(),
         unsentText: p.unsentText(),
         removedText: p.removedText(),
+        keepsCopy: p.keepsCopy(),
         staleSince: oldest === null ? null : new Date(oldest).toISOString(),
       }
     }
@@ -152,9 +156,14 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
           onStatus: () => {
             if (cancelled || !provider) return
             const p = provider
+            if (!p.keepsCopy() && !isLossReported) {
+              isLossReported = true
+              reportEditorProblem(new Error('the browser does not keep the offline copy'), 'offlineCopy', documentId)
+            }
             // after the first ticket, what the socket says: a document opened while approved can be written once it is
             // reopened (SPC-07), and one locked while open is read-only
-            setState(s => ({ ...s, ...read(p), ...(s.access !== null ? { access: p.access() } : {}) }))
+            // (while it connects the provider does not know the ticket yet that was asked for ahead of it)
+            setState(s => ({ ...s, ...read(p), ...(s.access !== null && p.status() !== 'connecting' ? { access: p.access() } : {}) }))
           },
           onDocReplaced: fresh => {
             if (cancelled || !provider) return
@@ -170,7 +179,6 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
       const p = provider
       watchDoc(p, doc)
       setState(s => ({ ...s, ...read(p), provider: p, doc, generation: s.generation + 1 }))
-      p.whenLoaded().catch(error => reportEditorProblem(error, 'offlineCopy', documentId))
     })()
 
     return () => {

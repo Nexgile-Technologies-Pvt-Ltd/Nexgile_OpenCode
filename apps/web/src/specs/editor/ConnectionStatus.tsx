@@ -22,6 +22,8 @@ export interface ConnectionStatusProps {
   status: CollabStatus
   reason: CollabReadOnlyReason | null
   pending: number
+  /** Whether the browser keeps what is typed offline. */
+  keepsCopy: boolean
   /** `specs.coediting` is off (from OPS-16's flags, before the socket said so too). */
   featureOff: boolean
   contentError: boolean
@@ -48,13 +50,13 @@ function useIsSlow(isBusy: boolean): boolean {
   return isBusy && isSlow
 }
 
-export function ConnectionStatus({ status, reason, pending, featureOff, contentError, staleSince, returnTo, kind, onlyTrouble = false, onSendStale, onDiscardStale }: ConnectionStatusProps) {
+export function ConnectionStatus({ status, reason, pending, keepsCopy, featureOff, contentError, staleSince, returnTo, kind, onlyTrouble = false, onSendStale, onDiscardStale }: ConnectionStatusProps) {
   const { t, i18n } = useTranslation()
   const line = contentError
     ? { key: 'specs.editor.status.contentError', tone: 'danger' as const, status: 'content-error' }
     : featureOff && (status === 'synced' || status === 'connected' || status === 'connecting' || status === 'read-only')
       ? { key: 'specs.editor.status.off', tone: 'warning' as const, status }
-      : statusLine(status, reason, pending, kind)
+      : statusLine(status, reason, pending, kind, keepsCopy)
   const isSlow = useIsSlow(line.tone === 'busy')
   const isSeen = !onlyTrouble || isSlow || line.tone === 'warning' || line.tone === 'danger'
   const date = staleSince ? formatDateTime(staleSince, { locale: i18n.language || 'en' }) : ''

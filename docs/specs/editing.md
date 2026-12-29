@@ -444,6 +444,11 @@ That copy holds the document's text, including edits not saved yet, on the perso
 - when they discard old offline edits at the 14-day prompt;
 - when they clear the site's data in the browser.
 
+Some browsers do not keep the copy: their profile is broken, the disk is full, or a policy refuses it. The document opens all the same
+(after 10 seconds at most, when the browser does not answer at all), and what is typed is sent as always. Offline, the status line then says
+"Offline. This browser cannot keep your changes, so leave this page open until you are back.", and the browser asks before the page is
+left with edits that were not sent.
+
 What stood unsent in other fields of the page, such as a comment or an open point, waits in the tab for the same person when the
 sign-in ends by itself: see [what a person sees](../cloud/sign-in.md#expiry).
 

@@ -17892,6 +17892,7 @@
   "specs.editor.status.noAccess": "You no longer have access",
   "specs.editor.status.off": "Editing is turned off for now, so this document is read-only.",
   "specs.editor.status.offline": "Offline. Your changes are kept on this device and sent when you are back.",
+  "specs.editor.status.offlineNotKept": "Offline. This browser cannot keep your changes, so leave this page open until you are back.",
   "specs.editor.status.offlineStale": "You have changes from {{date}} that were never sent.",
   "specs.editor.status.readOnly": "Read only",
   "specs.editor.status.saved": "Saved",
