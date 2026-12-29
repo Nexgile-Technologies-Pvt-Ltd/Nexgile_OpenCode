@@ -1,8 +1,9 @@
 /** The same files are signed once more, with the report of newer tests (#2097, docs/agents/studio-releases.md#sign-the-same-files-again). Run by `bun run test:platform studio/releases/__tests__/sign-again`. */
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { unpackPackage, verifyRelease } from '@nexgile/agent-spec/release'
 import { checkReport } from '@nexgile/agent-spec/test-report'
-import { StudioRelease, type StudioFileInput } from '@nexgile/platform-client'
+import { StudioRelease, StudioReleaseStatement, StudioSigning, type StudioFileInput } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { FlagService } from '../../../flags/flags.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
@@ -277,4 +278,31 @@ describe('at the same moment', () => {
     expect(signed.map(({ status }) => status).toSorted()).toEqual([200, 409])
     expect(await states(id)).toEqual(['1.0.0 published', '1.0.0 replaced'])
   })
+})
+
+test('with a key that stays with the customer: Studio gives out the new statement, and the signature of the one before does not fit it', async () => {
+  const { id, first } = await released()
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+  const pem = publicKey.export({ type: 'spki', format: 'pem' }) as string
+  const set = await r.signing(A.owner, 'POST', '/key', { heldBy: 'customer', name: 'Safe of Acme', publicKey: pem, instead: (await r.key()).key!.id })
+  expect(set.status).toBe(200)
+  const keyId = StudioSigning.parse(set.body).key!.id
+  const sealed = async (release: string) => sign(null, Buffer.from(StudioReleaseStatement.parse((await r.call(A.owner, 'GET', id, `/releases/${release}/statement`)).body).toSign, 'base64'), privateKey).toString('base64')
+  const again = async (before: string) => {
+    const release = await made(asks(id, before, (await testsAgain(id)).id))
+    await r.approve(id, release.id)
+    return release.id
+  }
+  const put = (release: string, signature: string) => r.call(A.owner, 'POST', id, `/releases/${release}/sign`, { keyId, signature })
+  const second = await again(first.id)
+  const signature = await sealed(second)
+  expect((await put(second, signature)).body).toMatchObject({ state: 'published', againOf: first.id, published: { key: 'Safe of Acme' } })
+  expect(await verifyRelease(await r.file(id, second), { keys: [{ name: 'Safe', public_key: pem, state: 'active' }] })).toMatchObject({ ok: true })
+
+  A = { ...A, owner: await r.fresh(A.owner), admin: await r.fresh(A.admin) }
+  const third = await again(second)
+  expect(await r.conflict(put(third, signature))).toMatchObject({ reason: 'signature', message: expect.stringContaining('does not fit') })
+  expect(await states(id)).toEqual(['1.0.0 approved', '1.0.0 published', '1.0.0 replaced'])
+  expect((await put(third, await sealed(third))).status).toBe(200)
+  expect(await states(id)).toEqual(['1.0.0 published', '1.0.0 replaced', '1.0.0 replaced'])
 })
