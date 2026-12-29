@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
+import { holds } from './support/waits.ts'
 
 const theme = (page: Page) => page.evaluate(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'))
 const device = (page: Page, colorScheme: 'light' | 'dark') => page.emulateMedia({ colorScheme })
@@ -15,12 +16,20 @@ test('a page follows the device at once, and keeps to what a person chose', asyn
   expect(await theme(page)).toBe('light')
   const ink = () => page.evaluate(() => getComputedStyle(document.body).color)
   const light = await ink()
+  // The names of the products fade when the pointer comes. When the page turns dark nothing does: it would be half light for a moment
+  await page.evaluate(() => document.addEventListener('transitionrun', ({ target, propertyName }) => { document.documentElement.dataset.faded = `${propertyName} of ${(target as Element).outerHTML.slice(0, 200)}` }, true))
+  const faded = () => page.evaluate(() => document.documentElement.dataset.faded)
 
   await device(page, 'dark')
   await expect.poll(() => theme(page)).toBe('dark')
   expect(await ink()).not.toBe(light)
+  await holds(faded, undefined, 300, 'a part of the page that fades')
   await device(page, 'light')
   await expect.poll(() => theme(page)).toBe('light')
+  expect(await ink()).toBe(light)
+  await holds(faded, undefined, 300, 'a part of the page that fades')
+  await page.locator('[data-product-link]:not([aria-current])').first().hover()
+  await expect.poll(faded).toContain('data-product-link')
 
   for (const mode of ['light', 'dark'] as const) {
     await page.evaluate((chosen) => localStorage.setItem('craft-theme', JSON.stringify({ mode: chosen })), mode)

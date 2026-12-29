@@ -211,14 +211,24 @@ test('the releases with older ones, what was unfolded in a request, a comparison
     await expect(form).not.toHaveAttribute('open')
   })
   await test.step('a comparison: from a sentence to its line in the code, and back', async () => {
-    // High enough that the views stay in the window: in a lower one the way to them moves the page, and with it the place
     await page.setViewportSize({ width: 1000, height: 640 })
     await page.goto(`${projectPath(org, project)}/versions?to=3`)
     await expect(page.locator('[data-sentence]').first()).toBeVisible()
     await goDownTo(page, 'page', '[data-sentence] >> nth=8')
     // What is not in the window has only about its height, so the numbers of pixels say little here
     const sentence = page.locator('[data-sentence]').nth(8)
-    const place = async () => Math.round((await sentence.boundingBox())?.y ?? -1)
+    /** Where it stands once it stays there: what has come into the window gets its true height when it is drawn, and moves what is below it. */
+    const place = () => sentence.evaluate(async (one) => {
+      const top = () => Math.round(one.getBoundingClientRect().top)
+      for (let [at, same] = [top(), 0]; ; ) {
+        await new Promise(requestAnimationFrame)
+        same = top() === at ? same + 1 : 0
+        at = top()
+        if (same === 10) return at
+      }
+    })
+    // The way to the views moves the page where they are not all in the window, and with it the place: by 3 pixels with the letters of GitHub's machines
+    await page.locator('[data-project-view="code"]').hover()
     await expect(sentence).toBeInViewport()
     const before = await place()
     await goTo(page, 'code')

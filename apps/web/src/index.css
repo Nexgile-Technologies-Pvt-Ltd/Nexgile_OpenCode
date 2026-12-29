@@ -87,6 +87,11 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* For the moment in which the page turns light or dark (`shell/theme.ts`) */
+.theme-turns, .theme-turns *, .theme-turns ::before, .theme-turns ::after {
+  transition: none !important;
+}
+
 /* Apply across web pages, workspaces and portalled dialogs. Keep control-specific
  * cursors (such as wait and grab) in the utility layer. */
 @layer base {
