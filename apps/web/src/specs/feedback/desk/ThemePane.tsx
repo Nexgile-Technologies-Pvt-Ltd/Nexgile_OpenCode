@@ -48,9 +48,22 @@ import { WhatPeopleSaid } from './WhatPeopleSaid'
 /** What people said: a few to begin with, so that the rest of the theme stays near, then many at a time. */
 const FIRST_REPORTS = 8
 const MORE_REPORTS = 50
+/** So many of them stand in the window that starts a run. */
+const NAMED_REPORTS = 2
 /** While the agent looks into it, or emails are on their way, the theme is read again; after this many times somebody has to ask. */
 const LOOKING_MS = 4_000
 const LOOKING_READS = 75
+
+/** What the run is about, in the words of those who wrote: the window names the work item only by its key (QAL-1). */
+export function RunLead({ title, said }: { title: string; said: readonly string[] }) {
+  const { t } = useTranslation()
+  return (
+    <span className="flex min-w-0 flex-col gap-1" data-run-lead={Math.min(said.length, NAMED_REPORTS)}>
+      <strong className="font-semibold">{title}</strong>
+      {said.slice(0, NAMED_REPORTS).map((words, at) => <span key={at} className="line-clamp-2" dir="auto">{t('specs.feedback.desk.said.quote', { words })}</span>)}
+    </span>
+  )
+}
 
 export interface ThemePaneProps {
   org: CurrentOrg
@@ -405,6 +418,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
           projectId={project.id}
           model={dialog.item.model}
           about={runWords(dialog.item)}
+          lead={<RunLead title={dialog.item.title} said={reports.items.filter((report) => report.source !== 'alarm').flatMap((report) => report.words.slice(0, 1))} />}
           assumptions={dialog.item.assumptions}
           oddities={dialog.item.oddities}
           onClose={() => setDialog(null)}

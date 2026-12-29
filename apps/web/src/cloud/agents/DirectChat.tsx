@@ -11,6 +11,7 @@ import { Notice } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
@@ -20,7 +21,7 @@ import { CHAT_START_TIMEOUT_MS, ChatProblem } from './chat-start'
 import { defaultSettings, keepLimit } from './chat-settings'
 import { openChatWorkspace } from './chat-workspace'
 import { isPersonalWorkspace } from './personal-workspace'
-import { workspaceWith, type ChatRepository } from './repository-search'
+import { workspaceWith } from './repository-search'
 import { executeInChat } from './first-message'
 import { workspacesStoreFor } from './workspaces-store'
 import { CodePicker } from './CodePicker'
@@ -28,20 +29,22 @@ import { ChatSetForYou } from './ChatSetForYou'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { DirectChatHeader } from './DirectChatHeader'
 import type { Props } from './DirectChatMenu'
+import type ConnectHere from './ConnectHere'
 import './home-chat.css'
 
 const suggestions = pickNewChatSuggestions([])
 
 export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
-  const { active, pending, error, draft, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
+  const { active, pending, error, draft, repository, lost, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
   const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const [repository, setRepository] = useState<ChatRepository | null>(null)
   const [settings, setSettings] = useState(defaultSettings)
   const [panel, setPanel] = useState<'repository' | 'model' | 'mode' | null>(null)
   const [models, setModels] = useState<CoworkModels>()
   const [fileError, setFileError] = useState('')
+  const [connecting, setConnecting] = useState<{ Form: typeof ConnectHere; from: HTMLButtonElement; at: number } | null>(null)
+  const [connected, setConnected] = useState(0)
   const input = useRef<RichTextInputHandle>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -68,10 +71,9 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         if (chosen && !result.models.includes(chosen)) book.chooseModel()
       }).catch(() => { /* A failed metadata lookup must not block the default chat. */ })
     return () => controller.abort()
-  }, [orgId, book, invalidModel])
+  }, [orgId, book, invalidModel, connected])
 
   useEffect(() => {
-    setRepository(null)
     setPanel(null)
     setFileError('')
   }, [selection])
@@ -95,7 +97,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   // Home can request the picker, but choosing a repository alone never starts a runner.
   useEffect(() => {
     if (!draft.pickRepository || busy) return
-    setRepository(draft.repository ?? null)
+    book.chooseRepository(draft.repository ?? null)
     setPanel('repository')
     book.edit({ text: draft.text, files: draft.files })
   }, [book, draft, busy])
@@ -149,6 +151,20 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   useEffect(() => {
     if (!busy && error?.key === ANSWERS_IN_WORKSPACE && draft.text.trim() && mayAnswerInWorkspace(owner)) sentFromHome.current(draft)
   }, [busy, error, draft, owner])
+
+  // The first model of the organisation is connected over the chat. Where that form does not load, the settings have it, and the way back
+  const connectHere = (from: HTMLButtonElement) => {
+    import('./ConnectHere').then(
+      ({ default: Form }) => setConnecting({ Form, from, at: Date.now() }),
+      () => navigateShell(settingsPath(slug, 'ai', '#connect')),
+    )
+  }
+  const onConnected = useCallback(() => {
+    setConnected(count => count + 1)
+    // What the last try said is not true any more, and the button that opened the form is gone
+    book.edit(book.snapshot().draft)
+    requestAnimationFrame(() => book.focus?.())
+  }, [book])
 
   const toggle = (key: NonNullable<typeof panel>) => setPanel(panel === key ? null : key)
   const repositoryName = repository?.fullName ?? t('cloud.cowork.direct.workspace')
@@ -239,7 +255,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           </div>
           {panel === 'repository' ? <>
             <div className="chat-where" data-chat-code="">
-              <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={setRepository} mayConnect={mayConnect} />
+              <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
               <ChatSetForYou orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
                 if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
                 setSettings(next)
@@ -256,17 +272,24 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
                 className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
                 onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
               {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
-              {mayConnect && <a href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</a>}
+              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
             </div>}
         </section>}
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
         {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
-        {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} {...missing} />}
+        {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />}
+        {connecting && <connecting.Form key={connecting.at} orgId={orgId} slug={slug} from={connecting.from} onConnected={onConnected} />}
+        {lost.length > 0 && !busy && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm" data-chat-lost="">
+          <p role="status">{t('specs.start.documents.lost', { count: lost.length, names: lost.join(', ') })}</p>
+          <button type="button" onClick={() => book.letGo()} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.withoutLost')}</button>
+        </div>}
         {fileError && <p role="alert" className="chat-files-problem mb-2 text-label-sm text-destructive">{fileError}</p>}
         {error && !error.silent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm">
           <p role="alert">{t(error.key, error.values)}</p>
           {error.usageLink && <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a>}
-          {invalidModel && mayConnect && <a href={settingsPath(slug, 'ai')} className="text-accent underline">{t('cloud.start.noModel.connect')}</a>}
+          {invalidModel && mayConnect && (missing?.isFirst
+            ? <button type="button" onClick={event => connectHere(event.currentTarget)} className="px-2 font-medium text-accent underline" data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
+            : <ShellLink href={settingsPath(slug, 'ai')} className="text-accent underline">{t(error.key === 'cloud.cowork.direct.credentials' ? 'cloud.cowork.direct.settingsAI' : 'cloud.start.noModel.connect')}</ShellLink>)}
           {error.key === ANSWERS_IN_WORKSPACE ? <button type="button" onClick={() => run(draft)} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.workspaceStart')}</button>
             : draft.text.trim() && !invalidModel && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
         </div>}
@@ -277,7 +300,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         </button>)}
         {repository && !busy && <div className="mb-1 flex items-center gap-1 px-2 text-label-sm text-secondary">
           <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>
-          <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.clearRepo')} onClick={() => setRepository(null)}><X /></button>
+          <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.clearRepo')} onClick={() => book.chooseRepository(null)}><X /></button>
         </div>}
         <FreeFormInput unstyled inputRef={input} inputValue={busy ? '' : draft.text} onInputChange={edit}
           currentModel={model ?? ''} onModelChange={id => book.chooseModel(id)} isEmptySession={!thread}

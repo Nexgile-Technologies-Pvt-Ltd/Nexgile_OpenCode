@@ -12,21 +12,21 @@ describe('the message', () => {
   test('something was broken: what they told us, that it is fixed, since when and in which version', () => {
     expect(liveDraft(about())).toEqual({
       subject: 'Fixed: “The basket is empty after a reload”',
-      words: 'You told us about this: The basket is empty after a reload.\n\nIt is fixed since 12 January, with version 4.12. Thank you for telling us.',
+      words: 'You told us about this: The basket is empty after a reload.\n\nIt has been fixed since 12 January, with version 4.12. Thank you for telling us.',
     });
   });
 
   test('something was missing: it is there', () => {
     expect(liveDraft(about({ kind: 'wish', title: 'Pay with a voucher.', version: null }))).toEqual({
       subject: 'It is there: “Pay with a voucher”',
-      words: 'You asked us for this: Pay with a voucher.\n\nIt is there since 12 January. Thank you for telling us.',
+      words: 'You asked us for this: Pay with a voucher.\n\nIt has been there since 12 January. Thank you for telling us.',
     });
   });
 
   test('not known which of the two: words that are right for both', () => {
     expect(liveDraft(about({ kind: null, title: 'Prices change on the last page' }))).toEqual({
       subject: 'Solved: “Prices change on the last page”',
-      words: 'You wrote to us about this: Prices change on the last page.\n\nIt is solved since 12 January, with version 4.12. Thank you for telling us.',
+      words: 'You wrote to us about this: Prices change on the last page.\n\nIt has been solved since 12 January, with version 4.12. Thank you for telling us.',
     });
   });
 
@@ -98,7 +98,7 @@ describe('a web address', () => {
   ])('is found: %s', (text) => expect(hasWebAddress(text)).toBe(true));
 
   test.each([
-    'It is fixed since 12 January, with version 4.12.',
+    'It has been fixed since 12 January, with version 4.12.',
     'It is fixed.It works again.',
     'Upload of report.pdf and basket.js works, e.g. on a phone.',
     'Press Ctrl+S, then 50% of the price is shown (v4.12.1-rc.2).',

@@ -187,7 +187,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       await expect(adds).toContainText(en('web.notifications.email.feedback.live.stop'))
       // the draft names what people said, and nothing of the team's own work
       await expect(field(page, 'words')).toHaveValue(/The basket is empty/)
-      await expect(field(page, 'words')).toHaveValue(/It is fixed since/)
+      await expect(field(page, 'words')).toHaveValue(/It has been fixed since/)
       for (const name of ['subject', 'words'] as const) expect(await field(page, name).inputValue()).not.toMatch(/4711|30 days|LIV-/)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath('live.png') })

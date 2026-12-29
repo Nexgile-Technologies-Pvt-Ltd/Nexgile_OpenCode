@@ -20,7 +20,7 @@ const noop = () => {}
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
 const now = (o: Partial<NonNullable<ThemeLiveState['now']>> = {}): NonNullable<ThemeLiveState['now']> => ({ id: uuid('11fe', 1), since: SINCE, source: 'release', version: '4.12', by: null, ...o })
-const DRAFT = { subject: 'Fixed: The basket is empty', words: 'You told us about this: The basket is empty.\n\nIt is fixed since 12 January.' }
+const DRAFT = { subject: 'Fixed: The basket is empty', words: 'You told us about this: The basket is empty.\n\nIt has been fixed since 12 January.' }
 const tell = (o: Partial<ThemeTell> = {}): ThemeTell => ({ emails: 4, members: 2, people: [], more: 0, silent: 0, tickets: [], draft: DRAFT, goesOutAt: null, ...o })
 const told = (o: Partial<ThemeTold> = {}): ThemeTold => ({ at: '2027-01-14T10:00:00.000Z', by: { userId: uuid('0501', 1), name: 'Mia Member' }, byItself: false, emails: 4, members: 2, waiting: 0, retrying: 0, failed: 0, again: 0, message: DRAFT, ...o })
 const box = (live: Partial<ThemeLiveState>, o: Partial<LiveBoxProps> = {}, more: Partial<ThemeDetail> = {}) =>
@@ -34,7 +34,7 @@ describe('a theme that is live', () => {
     expect(text).toContain('All of its work is done and in a release.')
     expect(text).toContain('Tell the 6 people who wrote')
     expect(markup).toContain('value="Fixed: The basket is empty"')
-    expect(text).toContain('It is fixed since 12 January.')
+    expect(text).toContain('It has been fixed since 12 January.')
     expect(text).toContain('Send to 6 people')
     expect(text).toContain('4 by email, 2 in Nexgile')
     expect(text).toContain('3 people hear nothing: they left no address, or did not agree that you write back.')

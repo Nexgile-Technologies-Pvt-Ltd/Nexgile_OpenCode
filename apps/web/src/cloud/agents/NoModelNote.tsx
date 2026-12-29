@@ -13,6 +13,8 @@ import { settingsPath } from '../../settings/registry'
 export interface MissingModel {
   /** An owner or administrator who can connect one; null when the person is the only one. */
   helper: string | null
+  /** The organisation has none at all: the first one can be connected right here, and nothing of what others set is changed by it. */
+  isFirst: boolean
 }
 
 /** What the last read said: a start is drawn by several pages in turn, and the note stays between them. */
@@ -36,7 +38,7 @@ export function useMissingModel(orgId: string, isFirstChat: boolean, isForNobody
     platform.call('orgs.home.get', { params: { orgId } }).then(
       ({ facts }) => {
         if (isGone) return
-        last = { orgId, missing: isForNobody || facts.aiModel === 'none' ? { helper: facts.helper } : null }
+        last = { orgId, missing: isForNobody || facts.aiModel === 'none' ? { helper: facts.helper, isFirst: facts.aiModel === 'none' } : null }
         setRead(last)
       },
       () => {},
@@ -49,7 +51,7 @@ export function useMissingModel(orgId: string, isFirstChat: boolean, isForNobody
 }
 
 /** `onConnect`: the page connects one itself, so nobody leaves it for the settings. */
-export function NoModelNote({ orgSlug, helper, mayConnect, onConnect, isBusy = false, children }: MissingModel & {
+export function NoModelNote({ orgSlug, helper, mayConnect, onConnect, isBusy = false, children }: Omit<MissingModel, 'isFirst'> & {
   orgSlug: string
   mayConnect: boolean
   onConnect?: ((from: HTMLButtonElement) => void) | undefined

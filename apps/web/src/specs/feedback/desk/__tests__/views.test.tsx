@@ -14,6 +14,7 @@ import { HowOften } from '../HowOften'
 import { isBeingBuilt, THEMES_SHOWN } from '../model'
 import { moveChoices, MoveNotice, type Movable, type Moves } from '../moves'
 import { HistoryList, historyOf } from '../ThemeHistory'
+import { RunLead } from '../ThemePane'
 import { WhatNext, type WhatNextProps } from '../WhatNext'
 import { WhatPeopleSaid } from '../WhatPeopleSaid'
 import { detail, given, ITEM, report, verdict } from './fixtures'
@@ -309,6 +310,13 @@ describe('the list at the left', () => {
     expect(markup).not.toContain('type="checkbox"')
     expect(markup).not.toContain('<button')
   })
+})
+
+test('the window that starts a run names the work item and quotes two of those who wrote, as text (QAL-1)', () => {
+  const markup = render(<RunLead title="The basket shows <b>two</b>" said={['The lamp is there <i>twice</i>.', 'I had one pair of socks.', 'A third one.']} />)
+  expect(textOf(markup)).toBe('The basket shows <b>two</b> “The lamp is there <i>twice</i>.” “I had one pair of socks.”')
+  expect(markup).toContain('data-run-lead="2"')
+  expect(textOf(render(<RunLead title="Alone" said={[]} />))).toBe('Alone')
 })
 
 describe('moving, and the history', () => {

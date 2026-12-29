@@ -651,6 +651,33 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await expect(atCaret).toContainText('The introduction is empty')
   await expect(atCaret).not.toContainText('ANALYZE_')
 
+  // the reason stands right below the words that were pressed too, where the person looks; what is under it can still be pressed, and
+  // it goes with the next key, with another place and with words that are chosen (QAL-1)
+  const card = page.locator('[data-check-card]')
+  const title = editorContent(page).locator('h1 .spec-check')
+  await title.click()
+  await expect(card).toContainText('The introduction is empty')
+  const [line, says] = [(await underlined.first().boundingBox())!, (await card.boundingBox())!]
+  expect(says.y - (line.y + line.height)).toBeLessThan(24)
+  expect(says.y).toBeGreaterThan(line.y)
+  await page.screenshot({ path: test.info().outputPath('why-underlined.png') })
+  await page.mouse.click(says.x + 20, says.y + says.height / 2)
+  await expect(card).toHaveCount(0)
+  await title.click()
+  await expect(card).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(card).toHaveCount(0)
+  await expect(atCaret).toContainText('The introduction is empty')
+  await title.dblclick()
+  await expect(card).toHaveCount(0)
+  await title.click()
+  await expect(card).toBeVisible()
+  // on a phone it stays inside the page
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect.poll(async () => { const box = await card.boundingBox(); return box ? box.x >= 0 && box.x + box.width <= 390 : true }).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await title.click()
+
   // the line goes with the first press on another place, and the text stays under the pointer: at the end of the page as well,
   // where a page that got shorter moved down by a line, and the second press of a double click marked another word (QAL-1)
   const size = page.viewportSize()!

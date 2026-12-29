@@ -54,7 +54,7 @@ of the panel beside a document. The shortcut and the button put the focus in the
   with your account; they are never part of the organisation's export. The one exception is a copy you choose to
   share on a work item ([Sharing a chat on a work item](#sharing-a-chat-on-a-work-item)); nothing is ever shared
   without you.
-- Type the question and press **Ask** (or Ctrl+Enter, Cmd+Enter on a Mac). The answer appears as the agent writes it.
+- Type the question and press Enter or **Ask**. Shift+Enter starts a new line. The answer appears as the agent writes it.
   **Cancel** stops it within seconds; the text written so far stays. **Delete chat** asks first, then removes the chat
   and its answers.
 - **The first question of a project** makes the agent's workspace and copies the project's repositories into it. When
@@ -73,7 +73,7 @@ of the panel beside a document. The shortcut and the button put the focus in the
 Long answers (a review of a whole spec, reverse engineering) take minutes. While one is written, the question box stays
 open (AGT-9), and its button becomes two:
 
-- **Queue** (the default: Ctrl+Enter, Cmd+Enter on a Mac) keeps your message until the answer ends, then
+- **Queue** (the default: Enter) keeps your message until the answer ends, then
   asks it as a question of its own. It may carry items, files and a skill, like any question. It shows at the end of
   the chat, greyed with a dashed border, with **Waiting for the answer** and **Remove**.
 - **Steer** sends your text into the answer being written: the agent reads it before its next step and goes on from

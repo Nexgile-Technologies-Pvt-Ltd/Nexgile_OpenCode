@@ -175,9 +175,9 @@ describe('a title from the words', () => {
     ['\n\n  First line  \nsecond', 'First line'],
     ['a\tb   c', 'a b c'],
     ['\u202Eevil', 'evil'],
-    [`${'word '.repeat(40)}`, `${'word '.repeat(20).trim()}…`],
-    ['x'.repeat(150), `${'x'.repeat(100)}…`],
-    ['🎉'.repeat(101), `${'🎉'.repeat(100)}…`],
+    [`${'word '.repeat(40)}`, `${'word '.repeat(32).trim()}…`],
+    ['x'.repeat(200), `${'x'.repeat(160)}…`],
+    ['🎉'.repeat(161), `${'🎉'.repeat(160)}…`],
   ])('%p', (text, title) => expect(titleOfWords(text)).toBe(title))
 })
 

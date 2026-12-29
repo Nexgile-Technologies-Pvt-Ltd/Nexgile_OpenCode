@@ -180,7 +180,7 @@ async function raw(ctx: APIRequestContext): Promise<{ post(url: string, data: un
 const errorCode = async (r: APIResponse) => ((await r.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code
 
 test.describe('Ask the agent’s question box (AGT-4.3)', () => {
-  test('@ finds a document and its heading, a work item, a knowledge file, feedback, a theme and a member; chips go with the question and open their items', async ({ browser, specsTeam, scriptedModel }) => {
+  test('@ finds a document and its heading, a work item, a knowledge file, feedback, a theme and a member; chips go with the question and open their items', async ({ browser, browserName, specsTeam, scriptedModel }) => {
     test.setTimeout(240_000)
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
@@ -245,9 +245,23 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await expect(theme).toHaveCount(0)
     await expectNoSeriousViolations(page)
 
-    await question(page).fill('Draft requirements from these')
-    await question(page).press('ControlOrMeta+Enter')
-    await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText('Draft requirements from these')
+    // Enter sends, as on the project's Home; Shift+Enter begins a line, and the Enter that takes a word of an input method sends nothing (QAL-1)
+    await question(page).fill('Draft requirements')
+    await question(page).press('End')
+    await question(page).press('Shift+Enter')
+    await question(page).pressSequentially('from these')
+    // only Chromium can be told to compose a word
+    if (browserName === 'chromium') {
+      const system = await page.context().newCDPSession(page)
+      await system.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 })
+      await system.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+      await system.send('Input.insertText', { text: '確認' })
+      await expect(question(page)).toHaveValue('Draft requirements\nfrom these確認')
+    }
+    await expect(chips(page).locator('[data-chat-ref]')).toHaveCount(5)
+    await question(page).press('Enter')
+    await expect(question(page)).toHaveValue('')
+    await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText(/Draft requirements\s+from these/)
     await expect(chips(page)).toHaveCount(0)
     const [asked] = await questionsOf(team, ANA, f.target.project.id)
     expect(asked!.references?.map((r) => r.kind)).toEqual(['workItem', 'document', 'feedbackItem', 'knowledgeFile', 'member'])

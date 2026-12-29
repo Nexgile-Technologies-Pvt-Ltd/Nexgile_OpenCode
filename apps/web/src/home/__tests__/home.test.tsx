@@ -222,7 +222,7 @@ describe('the setup list', () => {
     // a limit in dollars stops nothing while the model has no price, and the step does not say that it does
     const noPrice = { taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: true }
     for (const policySaved of [false, true]) {
-      expect(said({ limits: { policySaved, ...noPrice } }, 'limits')).toEqual(['Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.', 'Enter the price'])
+      expect(said({ limits: { policySaved, ...noPrice } }, 'limits')).toEqual(['No price for the AI model yet, so no limit in dollars.', 'Enter the price'])
       // and has no tick beside such words (QAL-1)
       expect(steps({ limits: { policySaved, ...noPrice } }).at(-1)!.done).toBe(false)
     }

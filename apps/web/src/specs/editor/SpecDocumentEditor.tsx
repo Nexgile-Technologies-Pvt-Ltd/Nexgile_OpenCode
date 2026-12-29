@@ -74,6 +74,7 @@ import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
 import { installSuggestionMarks } from '../suggestions/marks-view'
+import { CheckCard } from '../checks/CheckCard'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { AiBehaviorHost } from '../ai/AiBehaviorHost'
@@ -1115,6 +1116,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}
       {isInFrame && <SlashMenu ctx={ctx} area={area} enabled={editable} />}
+      <CheckCard editor={editor} area={area} />
     </div>
   )
 }

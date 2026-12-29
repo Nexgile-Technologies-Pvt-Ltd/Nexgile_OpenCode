@@ -30,7 +30,7 @@ import { LoadingScreen } from './LoadingScreen'
 import { wordsOfGone } from './kept-typing'
 import NotFoundPage from './NotFoundPage'
 import { navigateShell, useShellHash, useShellPath } from './router'
-import { sessionStore, useSession, type SessionStore } from './session'
+import { sessionStore, useSession, type Membership, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
 import { SpaceWording } from './space-wording'
 import { SuspendedPage } from './SuspendedPage'
@@ -138,6 +138,19 @@ function useLeftOrg(slug: string, org: CurrentOrg | null): string | undefined {
 
 type Switch = { orgId: string; round: number; status: 'switching' | 'done' } | { orgId: string; round: number; status: 'failed'; error: unknown }
 
+const currentOrgOf = (org: Membership): CurrentOrg => ({ orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, auditor: org.auditor === true, personal: org.personal === true })
+
+/** The organisation for a part of its settings that opens in a chat of Cowork: that page is drawn by the shared app, outside `OrgRoute`. Nothing for anybody else. */
+export function WithinOrg({ slug, children }: { slug: string; children: ReactNode }) {
+  const org = useSession().session?.memberships.find(m => m.slug === slug)
+  if (!org) return null
+  return (
+    <CurrentOrgContext.Provider value={currentOrgOf(org)}>
+      <SpaceWording personal={org.personal === true}>{children}</SpaceWording>
+    </CurrentOrgContext.Provider>
+  )
+}
+
 export function OrgRoute({ slug, children, store = sessionStore }: { slug: string; children: ReactNode; store?: SessionStore }) {
   const { session } = useSession(store)
   const org = session?.memberships.find(m => m.slug === slug)
@@ -179,7 +192,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   // One value per organisation and role (the session's array is new after every refresh)
   const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}\n${org.studioApprover === true}\n${org.auditor === true}` : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
-  const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, auditor: org.auditor === true, personal: org.personal === true } : null), [orgKey])
+  const value = useMemo<CurrentOrg | null>(() => (org ? currentOrgOf(org) : null), [orgKey])
 
   const left = useLeftOrg(slug, value)
   if (!org || !value) {
