@@ -36,6 +36,8 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   /** The code of its error. */
   error?: string
   tag?: string
+  /** Its record has an event of one of these types, and was not deleted yet. */
+  events?: readonly string[]
   /** The one that its use counts for. Null: it has none. */
   costCentre?: string | null
   /** As in `searchRuns`. */
@@ -69,7 +71,7 @@ function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStar
 export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
-  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases } = finder
+  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases, events, from } = finder
   const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined || model === ANY_MODEL ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
   return part`true
     ${name === undefined ? nothing : part`and f.package = ${name}`}
@@ -87,6 +89,8 @@ export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
     ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} and record_deleted_by is null)`}
     ${onlyCases ? part`and f.workflow not like 'chat:%' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
     ${tag === undefined ? nothing : part`and f.run_id in (select run_id from run_tags where area_id = ${tx.area} and tag = ${tag})`}
+    ${events === undefined ? nothing : part`and exists (select 1 from run_events e where e.area_id = ${tx.area} and e.run_id = f.run_id and e.type = any(string_to_array(${events.join(',')}, ','))
+      ${from === undefined ? nothing : part`and e.at >= ${from}`})`}
     ${text === undefined ? nothing : part`and (f.case_id in (select id from cases where area_id = ${tx.area} and search_key ^@ lower(${text})) or f.run_id in (
       select id from runs where area_id = ${tx.area} and search_subject ^@ lower(${text})
       union all select run_id from action_attempts where area_id = ${tx.area} and receipt = ${text}
@@ -161,7 +165,7 @@ export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' |
       select (select array_agg(edge::timestamptz order by edge::timestamptz) from jsonb_array_elements_text(${JSON.stringify(edges)}::text::jsonb) edge) as edges,
         string_to_array(${STEPS_OF_TIMES.map(({ from }) => from).join(',')}, ',')::bigint[] as froms, string_to_array(${[1, ...STEPS_OF_TIMES.map(({ step }) => step)].join(',')}, ',')::bigint[] as steps
     ), seen as (
-      select width_bucket(f.at, (select edges from known)) as place, f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) as is_bad, f.cost_usd, ${thatFit(tx, finder)} as fits,
+      select width_bucket(f.at, (select edges from known)) as place, f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) as is_bad, f.cost_usd, ${thatFit(tx, { ...finder, from: edges[0]! })} as fits,
         case when ${isTimed} then f.worked_ms end as ms, (select steps from known)[width_bucket(f.worked_ms, (select froms from known)) + 1] as step
       from run_facts f where ${mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })}
     ), groups as (

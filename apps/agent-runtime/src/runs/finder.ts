@@ -2,6 +2,7 @@
  * The filter of the runs (OBS-1, #2047): its fields as they stand in an address, the times that they mean in the area, and the bars of the
  * charts. The list, the numbers above it and a view that somebody keeps all read it here, so they never mean different runs.
  */
+import { PROOFS, PROOFS_OF_RUNS } from '@nexgile/agent-spec/content-rules'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { type AreaTx, LONGEST_TAG, oldestRunAt, type RunFinder } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -67,12 +68,14 @@ export const FINDER = {
   tag: Tag.optional(),
   /** The id of a cost centre that the use of the run counts for, or `-`: it has none. */
   costCentre: Tag.optional(),
+  /** What stands in its record: a text in which something was found, what a person approved or answered, what a rule decided, a stop, or a fault. */
+  proof: z.enum(PROOFS_OF_RUNS).optional(),
 } as const
 const Finder = z.object(FINDER)
 export type FinderQuery = z.output<typeof Finder>
 
 /** The fields that the list did not have before. */
-export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre'] as const).some((field) => query[field] !== undefined)
+export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre', 'proof'] as const).some((field) => query[field] !== undefined)
 
 const isDay = (text: string): boolean => text.length === 10
 const dayStart = (day: string, timeZone: string): Date => {
@@ -97,11 +100,11 @@ export function timesOf({ last, from, to }: Pick<FinderQuery, 'last' | 'from' | 
 }
 
 /** The runs that a filter asks for, of those that the caller may see. */
-export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
+export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, proof }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
   // of a tag they would learn that somebody has put it on their run
   const isHidden = tag !== undefined && !seesAllRuns(caller, area)
   return {
-    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, ...runsOf(caller, area),
+    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, events: proof && PROOFS[proof], ...runsOf(caller, area),
   }
 }
 

@@ -119,6 +119,35 @@ test('each count and each number is of the runs that the person may see, also be
   await third.close()
 })
 
+test('by what stands in the record: Studio leads here from a proof, and an area that cannot find runs so says it', async ({ bench, context }) => {
+  await filled(bench, 'vista', 200)
+  const caseKey = `FOUND-${Date.now()}`
+  const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
+    { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
+    { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
+    { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' },
+  ] })
+  const page = await open(bench, context, 'vista', ['auditor'], '?proof=texts')
+  await expect(chip(page, 'In its record')).toHaveValue('texts')
+  await expect(chip(page, 'Time')).toHaveValue('')
+  await expect(rows(page).filter({ hasText: caseKey })).toHaveCount(1)
+  await expectAccessible(page)
+  await rows(page).filter({ hasText: caseKey }).getByRole('link').first().click()
+  await expect(page).toHaveURL(`${bench.address}/areas/vista/runs/${id}`)
+  await expect(main(page)).toContainText('The check of the content hid 1 email address.')
+  await page.goBack()
+  await chip(page, 'In its record').selectOption({ label: 'A stop' })
+  await expect.poll(() => asked(page)).toEqual({ proof: 'stops' })
+  await expect(main(page).getByText('No run fits', { exact: true })).toBeVisible()
+  await page.getByLabel('Language').selectOption('de')
+  await expect(chip(page, 'Im Protokoll').locator('option:checked')).toHaveText('Ein Stopp')
+
+  await bench.signInAs(context, 'Olga', { finance: ['auditor'] })
+  await page.goto(`${bench.address}/areas/finance/runs?proof=texts`)
+  await expect(main(page)).toContainText('Dieser Bereich kann das nicht, deshalb stehen hier alle Läufe.')
+  await expectAccessible(page)
+})
+
 test('two people change a view at the same moment: the second one is told, and the view stays as the first one made it', async ({ bench, context }) => {
   const page = await open(bench, context, 'plain', ['operator'], '?state=done')
   await main(page).getByRole('button', { name: 'Save this view' }).click()

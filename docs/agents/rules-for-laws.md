@@ -68,6 +68,9 @@ numbers with the time of the first and of the last one. **No text of a run, no n
   the same words. It does not say that nothing happened.
 - **"The Runtime keeps it back":** its administrator has the word `proofs` in [`studio.keepsBack`](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back). Studio forgets what
   was told before.
+- **From a proof to its cases:** with [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides) in the settings of a Runtime, the proof is a
+  link to the runs behind it in the Console of that Runtime, for whoever has a role there that sees them, such as an auditor. That area needs the part
+  [`runs`](console.md), which finds runs by **In its record**. Studio itself has none of them. What belongs to no run, such as roles, releases and lists, leads nowhere.
 - The numbers are no evidence by themselves. An auditor who wants the events takes the [signed copy of the record](record.md) from the Runtime, and checks it without
   Nexgile.
 
@@ -81,7 +84,7 @@ from a draft, and says:
 - the set, its edition, the day of the law that it was written after, and who has looked through it;
 - for each rule its place in the law, its state with the reason, **since when it holds** (the version, its day and who approved it), and each line that it adds to the content rules;
 - each question with the answer, the words, and who gave it when;
-- what the record of each area holds for it, or why nobody can say;
+- what the record of each area holds for it, or why nobody can say, and where its runs stand in the Console when Studio may know the address;
 - the last versions of the rules: who wrote, who asked and why, who approved with which words, and the digest of the signed file.
 
 "Since" is found by going back through up to 200 signed versions. When a rule was not kept in one of them, it begins again after that one. The words of a

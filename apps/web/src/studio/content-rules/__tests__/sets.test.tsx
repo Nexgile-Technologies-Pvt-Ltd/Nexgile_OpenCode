@@ -25,7 +25,7 @@ const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch: fakeFe
 const at = '2026-12-28T10:00:00.000Z'
 const OLIVIA = { id: IDS.acme, name: 'Olivia Owner' }
 const on = (rules: WrittenRules, ...ids: Array<(typeof LAW_SET_IDS)[number]>) => ids.reduce((all, id) => switchedOn(all, findLawSet(id)), rules) as Rules
-const area = (name: string, more: object = {}) => ({ runtime: { id: IDS.user, name: 'Kiel' }, area: name, number: 8, why: null, proofs: { at, keepsDays: 365, deletedRuns: 0, list: { number: 12, digest: 'a'.repeat(64), at }, events: [{ type: 'content.checked', count: 1_204, first: '2026-11-03T08:00:00.000Z', last: at }] }, ...more })
+const area = (name: string, more: object = {}) => ({ runtime: { id: IDS.user, name: 'Kiel', console: null }, area: name, number: 8, why: null, proofs: { at, keepsDays: 365, deletedRuns: 0, list: { number: 12, digest: 'a'.repeat(64), at }, events: [{ type: 'content.checked', count: 1_204, first: '2026-11-03T08:00:00.000Z', last: at }] }, ...more })
 const seenAs = (of: object): SetsSeen => {
   const seen = StudioRuleSetsSeen.parse({ people: [OLIVIA], areas: [], projects: [], ...of })
   return { seen, outside: seenOutside(seen), error: null, again: () => {} }
@@ -127,6 +127,18 @@ describe('the page of a set', () => {
     expect(cells('minimise')).toEqual(['1,204, from Nov 3, 2026 to Dec 28, 2026', 'Deleted after its time', 'The Runtime keeps it back'])
     expect(rule(shown, 'ends')).toContain('data-set-why="for_ever"')
     expect(plain(rule(shown, 'ends'))).toContain('Kiel, claims')
+  })
+  test('from a proof to its cases: in the Console of the Runtime, when Studio may know where it is', () => {
+    const console = { id: IDS.user, name: 'Kiel', console: 'https://agents.kiel.example.com/console/' }
+    const told = (events: string[]) => ({ runtime: console, proofs: { ...area('x').proofs, events: events.map((type) => ({ type, count: 3, first: at, last: at })) } })
+    const links = (rules: string, areas: object[]) => [...rule(setPage(rules === 'record' ? 'hipaa' : 'gdpr', on({}, 'gdpr', 'hipaa'), seenAs({ areas })), rules).matchAll(/href="([^"]*)" target="_blank" rel="noopener noreferrer"[^>]*data-set-cases="([a-z]+)"/g)].map(([, to, kind]) => [kind, to])
+    const at_ = 'https://agents.kiel.example.com/console/areas'
+    expect(links('minimise', [area('finance', told(['content.checked'])), area('old claims', told(['content.checked'])), area('sales', told([])), area('hidden')])).toEqual([['texts', `${at_}/finance/runs?proof=texts`], ['texts', `${at_}/old%20claims/runs?proof=texts`]])
+    expect(links('automated', [area('finance', told(['approval.said', 'rule.decided']))])).toEqual([['approvals', `${at_}/finance/runs?proof=approvals`], ['decisions', `${at_}/finance/runs?proof=decisions`]])
+    // a list over the whole record and what belongs to no run lead nowhere
+    expect([links('ends', [area('finance', told([]))]), links('erase', [area('finance', told(['case.forgotten']))])]).toEqual([[], []])
+    expect(plain(rule(setPage('gdpr', on({}, 'gdpr'), seenAs({ areas: [area('finance', told(['content.checked']))] })), 'minimise'))).toContain('You need a role there to see it.')
+    expect(plain(rule(setPage('gdpr', on({}, 'gdpr'), seenAs({ areas: [area('finance')] })), 'minimise'))).not.toContain('You need a role there to see it.')
   })
   test('many areas: the first ten, and a button for the others', () => {
     const shown = setPage('gdpr', on({}, 'gdpr'), seenAs({ areas: Array.from({ length: 40 }, (_, i) => area(`area-${i}`)) }))

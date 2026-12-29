@@ -81,13 +81,13 @@ describe('the filter', () => {
   })
 
   test('says what is not right in it', () => {
-    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169' }
+    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169', proof: 'roles' }
     for (const [field, value] of Object.entries(wrong)) expect([field, z.object(FINDER).safeParse({ [field]: value }).error?.issues.map(({ path }) => path[0])]).toEqual([field, [field]])
   })
 
   test('that could be asked before is told from one that needs the counted facts', () => {
     expect(['search', 'state', 'package', 'workflow', 'endedWithinHours'].map((field) => asksMore(read({ [field]: { state: 'done', endedWithinHours: '3' }[field] ?? 'x' })))).toEqual([false, false, false, false, false])
-    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
+    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't', proof: 'texts' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
   })
 
   test('of a view holds only fields that there are, and never what people have typed to find a case', () => {

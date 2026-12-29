@@ -59094,11 +59094,18 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "console": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
-                              "name"
+                              "name",
+                              "console"
                             ],
                             "additionalProperties": false
                           },
@@ -59313,7 +59320,8 @@
                     {
                       "runtime": {
                         "id": "01a2b3c4-7a10-75c7-81cf-f05c71cff000",
-                        "name": "Finance, test machine"
+                        "name": "Finance, test machine",
+                        "console": "refund"
                       },
                       "area": "finance",
                       "number": 3,

@@ -126261,6 +126261,22 @@
             }
           },
           {
+            "name": "proof",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "texts",
+                "approvals",
+                "answers",
+                "decisions",
+                "stops",
+                "faults"
+              ]
+            }
+          },
+          {
             "name": "own",
             "in": "query",
             "required": false,
@@ -128828,6 +128844,22 @@
             }
           },
           {
+            "name": "proof",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "texts",
+                "approvals",
+                "answers",
+                "decisions",
+                "stops",
+                "faults"
+              ]
+            }
+          },
+          {
             "name": "per",
             "in": "query",
             "required": false,
@@ -129358,6 +129390,22 @@
               "minLength": 1,
               "maxLength": 50,
               "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "proof",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "texts",
+                "approvals",
+                "answers",
+                "decisions",
+                "stops",
+                "faults"
+              ]
             }
           }
         ],

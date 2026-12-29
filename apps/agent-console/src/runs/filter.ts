@@ -9,7 +9,7 @@ type Asked = NonNullable<CallInput<'runs.list'>['query']>
 /** Of a package, so another package has none of them. */
 export const IN_PACKAGE = ['package', 'workflow', 'agent', 'tool'] as const
 const TIMES = ['last', 'from', 'to'] as const
-const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'costCentre', 'tag'] as const
+const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'costCentre', 'tag'] as const
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours'] as const
 export type Field = (typeof FIELDS)[number]
 export type Filter = Readonly<Partial<Record<Field, string>>>
@@ -21,6 +21,8 @@ export const BAD = 'failed,overdue'
 export const ANY_MODEL = '*'
 /** In place of a cost centre: the run has none. */
 export const NO_CENTRE = '-'
+/** What stands in the record of a run. */
+export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
 export const ENDED = ['24', '168'] as const
 /** What somebody sees who has not asked for anything yet. */
 const USUAL: Filter = { last: '7d' }
@@ -32,6 +34,7 @@ const isRead: Partial<Record<Field, (value: string) => boolean>> = {
   last: (value) => isOne(LAST, value),
   state: (value) => value.split(',').every((one) => isOne(STATES, one)),
   endedWithinHours: (value) => isOne(ENDED, value),
+  proof: (value) => isOne(PROOFS, value),
 }
 
 /**

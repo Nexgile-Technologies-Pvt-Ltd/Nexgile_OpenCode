@@ -28,10 +28,12 @@ const work = (tool: string, model: string, usd: string): Array<RunEvent | [Actor
   { type: 'action.asked', v: 1, requestKey: `decide/${tool}`, step: 'decide', tool: { kind: 'read', id: tool }, agentId: 'clerk', forPerson: null, input: {}, undoes: null },
   { type: 'action.done', v: 1, requestKey: `decide/${tool}`, receipt: 'r', output: {}, allowedBy: [], saw: null },
 ]
-async function made(options: { caseKey: string; at?: Date; by?: { kind: StarterKind; id: string }; tool?: string; model?: string; usd?: string; tookMs?: number; end?: 'failed'; forPerson?: string; parentRunId?: string; release?: { id: string; package: string }; area?: string }): Promise<string> {
+/** Something was found in a text of the run. */
+const FOUND: RunEvent = { type: 'content.checked', v: 1, step: 'decide', requestKey: null, place: 'to_model', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false }
+async function made(options: { caseKey: string; found?: boolean; at?: Date; by?: { kind: StarterKind; id: string }; tool?: string; model?: string; usd?: string; tookMs?: number; end?: 'failed'; forPerson?: string; parentRunId?: string; release?: { id: string; package: string }; area?: string }): Promise<string> {
   const { by = { kind: 'person', id: who.operator.id }, usd = '0.10', area = 'finance' } = options
   const events = refundEvents(by, who.approver.id)
-  const id = await recordedRun(program, { ...options, startedBy: by, events: [...events.slice(0, 2), ...work(options.tool ?? 'get-invoice', options.model ?? 'large', usd), ...events.slice(2)], at: options.at ?? now })
+  const id = await recordedRun(program, { ...options, startedBy: by, events: [...events.slice(0, 2), ...work(options.tool ?? 'get-invoice', options.model ?? 'large', usd), ...(options.found ? [FOUND] : []), ...events.slice(2)], at: options.at ?? now })
   if (options.forPerson) await program.runtime.store.inArea(area, (tx) => addStart(tx, { runId: id, triggerId: 'form', forPerson: options.forPerson!, accessKey: null, content: null, at: now, waits: false }))
   await t.owner`update run_facts set worked_ms = ${options.tookMs ?? 1_000} where run_id = ${id}`
   return id
@@ -48,11 +50,11 @@ beforeAll(async () => {
   await program.runtime.store.inArea('finance', (tx) => activateRelease(tx, { releaseId: release, instead: null, by: 'test', reason: 'For a test', at: now }))
   await program.runtime.store.inArea('finance', (tx) => putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at: now }))
   run.old = await made({ caseKey: 'INV-9', at: new Date(now.getTime() - 40 * DAY_MS), model: 'small' })
-  run.failed = await made({ caseKey: 'INV-2', end: 'failed', tookMs: 400, model: 'small', at: new Date(now.getTime() - 3 * DAY_MS) })
+  run.failed = await made({ caseKey: 'INV-2', found: true, end: 'failed', tookMs: 400, model: 'small', at: new Date(now.getTime() - 3 * DAY_MS) })
   run.byKey = await made({ caseKey: 'LET-1', by: { kind: 'api', id: key.id }, tookMs: 5_000, tool: 'get-order' })
   run.ofEmployee = await made({ caseKey: 'INV-3', by: { kind: 'event', id: 'form' }, forPerson: who.employee.id, tookMs: 2_000, usd: '0.50' })
   run.inner = await made({ caseKey: 'INV-4', by: { kind: 'workflow', id: run.ofEmployee }, parentRunId: run.ofEmployee, tookMs: 3_000 })
-  run.slow = await made({ caseKey: 'INV-1', tookMs: 14_237, release: { id: release, package: 'refund' }, tool: 'get-refund' })
+  run.slow = await made({ caseKey: 'INV-1', found: true, tookMs: 14_237, release: { id: release, package: 'refund' }, tool: 'get-refund' })
   run.elsewhere = await made({ caseKey: 'INV-1', area: 'sales', by: { kind: 'person', id: 'x' } })
   // a list does not wait longer than a second for the titles, and the first look into a package can take that long on a busy machine
   await program.runtime.releases.inUse('finance')
@@ -79,6 +81,10 @@ describe('a filter', () => {
     // no run of an area without cost centres has one
     ['costCentre=-&last=7d', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
     ['costCentre=4711', []],
+    ['proof=texts', ['failed', 'slow']],
+    ['proof=texts&last=24h', ['slow']],
+    ['proof=decisions&last=7d', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
+    ['proof=stops', []],
     ['tool=get-order', ['byKey']],
     ['agent=clerk&last=7d', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
     ['agent=nobody', []],

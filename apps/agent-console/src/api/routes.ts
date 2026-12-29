@@ -15920,6 +15920,7 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
+      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
       own?: "cases"
       before?: string
       limit?: number
@@ -16251,6 +16252,7 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
+      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
       per?: "hour" | "day" | "week" | "month"
     }
     body: undefined
@@ -16307,6 +16309,7 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
+      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
     }
     body: undefined
     answer: {

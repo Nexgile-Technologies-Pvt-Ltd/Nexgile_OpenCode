@@ -36,7 +36,7 @@ export async function areasSeen(tx: OrgTx, now: number): Promise<StudioRuleSetAr
     return areas.filter(({ isTest }) => !isTest).map(({ id }) => {
       const proofs = told.get(`${row.id} ${id}`)
       return {
-        runtime: { id: row.id, name: row.name }, area: id, number: contentRules?.holds?.number ?? null, proofs: proofs ? proofsJson(proofs) : null,
+        runtime: { id: row.id, name: row.name, console: back.get(row.id)?.console ?? null }, area: id, number: contentRules?.holds?.number ?? null, proofs: proofs ? proofsJson(proofs) : null,
         why: proofs ? null : back.get(row.id)?.keepsBack?.has('proofs') ? 'kept_back' : 'not_told',
       }
     })

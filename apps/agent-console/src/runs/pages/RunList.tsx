@@ -85,6 +85,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
           </select>
         </ListField>
       </ListForm>
+      {asked.has('proof') && <Notice>{t('runs.list.noProof')}</Notice>}
       <KnownPart known={known}>
         {state === FAILED && runs.length > 0 && maySee({ needs: 'runs.retry_steps' }, area.roles) && (
           <p className="mb-4 text-label">

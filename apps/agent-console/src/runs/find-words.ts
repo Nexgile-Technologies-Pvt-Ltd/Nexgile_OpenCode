@@ -63,6 +63,7 @@ export function fieldWords(texts: Texts, field: Exclude<Field, 'last' | 'from' |
     case 'longerThanMs': return t('runs.find.longer', { time: lengthIn(language, Number(value)) })
     case 'dearerThanUsd': return t('runs.find.dearer', { amount: amountIn(language, value) })
     case 'error': return errorWords(texts, value)
+    case 'proof': return t(`runs.find.proof.${value}` as TextKey)
     case 'costCentre': return centreWords(texts, choices?.costCentres?.find(({ id }) => id === value) ?? { id: value, title: null })
     case 'endedWithinHours': return t(value === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week')
     case 'search': case 'tag': return visible(value)
