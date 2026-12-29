@@ -359,7 +359,7 @@ test.describe('the work items by phase', () => {
     await page.locator('[data-view-look="table"]').click()
     await expect(list(page)).toHaveCount(0)
     await expect(page.locator('[data-view-select]')).toHaveText(en('specs.views.builtIns.all'))
-    expect(await keysOf()).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-4', 'SHOP-5', 'SHOP-6', 'SHOP-7', 'SHOP-8', 'SHOP-9', 'SHOP-10'])
+    await expect.poll(keysOf).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-4', 'SHOP-5', 'SHOP-6', 'SHOP-7', 'SHOP-8', 'SHOP-9', 'SHOP-10'])
     await page.locator('[data-view-look="list"]').click()
     await expect(list(page)).toHaveAttribute('data-work-list', 'phase')
     await expect(page.locator('[data-view-select]')).toHaveText(en('specs.views.builtIns.phase'))
