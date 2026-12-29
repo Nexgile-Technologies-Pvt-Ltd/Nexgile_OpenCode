@@ -713,7 +713,8 @@ export interface InboxQuestion {
 
 /**
  * What waits for a person, the next deadline first. It reads the open rows of the person's roles alone, however many are closed: about 12 ms
- * with 5,000 open ones (`people/__tests__/many.integration.ts`).
+ * with 5,000 open ones (`people/__tests__/many.integration.ts`). Those with the same deadline stand in the order in which this program compares two
+ * ids, because it puts the two lists together: in a Danish database "aa" comes after "z", and the next page would leave one out.
  */
 export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntry[]> {
   const sql = sqlOf(tx)
@@ -738,9 +739,9 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
-      and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
+      and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`a.run_id`)}
-    order by until, id limit ${limit}`
+    order by until, id collate "C" limit ${limit}`
   const questions = q.kinds !== undefined && !q.kinds.includes('question') ? [] : await sql<InboxEntry>`
     select 'question' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes"
@@ -749,9 +750,9 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)
         or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
-      and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
+      and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`q.run_id`)}
-    order by until, id limit ${limit}`
+    order by until, id collate "C" limit ${limit}`
   return [...approvals, ...questions].sort((a, b) => a.until.getTime() - b.until.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit)
 }
 

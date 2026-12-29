@@ -3,8 +3,9 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { testAdminUrl } from '@nexgile/db/src/testing.ts'
-import { migrateStore, StoreError, usedBy, withSameLetters } from '../index.ts'
+import { addApproval, addQuestion, FolderObjects, type InboxEntry, listInbox, migrateStore, openStore, putArea, StoreError, usedBy, withSameLetters } from '../index.ts'
 import { lettersProblem } from '../letters.ts'
+import { addTestRun } from '../testing/index.ts'
 
 const WRONG = {
   'a machine without a language': { letters: `encoding 'SQL_ASCII' locale_provider libc locale 'C'`, why: 'Its character set is SQL_ASCII, not UTF8.' },
@@ -79,5 +80,37 @@ test('a database for tests gets the letters of the one beside it, and not those 
     const other = await databaseWith((await withSameLetters(beside)).replace('template template0 ', ''))
     await beside.close()
     expect(await lettersOf(other.url)).toEqual(await lettersOf(url))
+  }
+})
+
+test('at a server in Copenhagen "aa" comes after "z", and a page of what waits for a person still goes on where the one before ended', async () => {
+  const { url } = await databaseWith(`encoding 'UTF8' locale 'C' locale_provider icu icu_locale 'da-DK'`)
+  await migrate(url)
+  const store = await openStore({ url, objects: new FolderObjects('/tmp'), allowOwner: true })
+  try {
+    const at = new Date('2026-12-02T10:00:00Z')
+    const deadlineAt = new Date('2026-12-04T17:00:00Z')
+    await store.asAdministrator((tx) => putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Copenhagen', at }))
+    const runId = await addTestRun(store, 'finance')
+    // as they are written: the time stands at the beginning
+    const ids = ['01a2c41f-06a9', '01a2c41f-06aa', '01a2c41f-06b0']
+    await store.inArea('finance', async (tx) => {
+      const same = { runId, title: 'Is it paid?', standIn: null, askedAt: at, remindAt: deadlineAt, deadlineAt, remindStandInAt: null, endsAt: deadlineAt, lastStep: null, standInAskedAt: null, request: { inline: {} }, role: 'lead' }
+      for (const [index, id] of ids.entries()) {
+        if (index % 2 === 0) await addQuestion(tx, { ...same, id, requestKey: id, toPeople: null, about: null })
+        else await addApproval(tx, { ...same, id, requestKey: id, digest: id, rule: 'any', effect: 'final', amount: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
+      }
+      const seen: string[] = []
+      for (let after: InboxEntry | undefined; ;) {
+        const [next] = await listInbox(tx, { personId: 'ada', who: ['lead'], limit: 1, ...(after && { after }) })
+        if (!next) break
+        seen.push(next.id)
+        after = next
+      }
+      expect(seen).toEqual(ids)
+      expect((await listInbox(tx, { personId: 'ada', who: ['lead'] })).map(({ id }) => id)).toEqual(ids)
+    })
+  } finally {
+    await store.close()
   }
 })
