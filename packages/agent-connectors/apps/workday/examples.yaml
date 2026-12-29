@@ -12,7 +12,6 @@ fields_of:
     - { name: Hire_Date, title: Hire Date, type: text, isFixed: true }
     - { name: FTE, title: FTE, type: text, isFixed: true }
     - { name: Is_Manager, title: Is Manager, type: text, isFixed: true }
-    - { name: Positions_group, title: Positions group, type: text, isFixed: true }
     - { name: Skills, title: Skills, type: text, isFixed: true }
     - { name: Cost_Center, title: Cost Center, type: text, isFixed: true }
 choices:

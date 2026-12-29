@@ -875,6 +875,44 @@ It follows these documents, read on 2026-12-29: [shopify.dev/docs/api/admin-grap
 | `POST /_dev/shopify/may` | { "person": "eddie", "scopes": ["read_orders"] }: what the token of this person may do: read_orders, write_orders, read_all_orders, read_customers, read_products, read_inventory, write_inventory, read_locations |
 | `POST /_dev/shopify/revoke` | { "person": "adam" }: the token of this person is taken back |
 
+### Workday: people, units, absences, business processes and reports of one tenant, and its sign-in
+
+`workday`, at `/wd2-impl-services1.workday.com`, `/impl.workday.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or that nobody gave | 401 with the code S19 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| A functional area that the program does not have, such as what somebody earns | 403 with the code S22 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| Somebody or something that is not there, and the work of an integration system user | 404 with the code S21 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| A page of more than 100, or a day that is none | 400 with the code S25 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| Time off on a day that is taken already | 400 with the code A1008 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| More days than are left | 400 with the code A1011 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| A kind that the person cannot have, or a leave | 400 with the code A1026 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| Something that the company warns of, unless the header wd-warning-action says updateonwarning | 400 with the warning | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| Cancelling what is finished, or rescinding what is not | 400 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| A change that took too long: it is made, and the answer is a failure | 504 with the code S38 | [community.workday.com](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html) |
+| A signed statement for another audience, that ended, or for somebody who is not there | 400 invalid_grant | [doc.workday.com](https://doc.workday.com/admin-guide/en-us/authentication-and-security/authentication/api-clients/dan1370797831010.html) |
+
+It does not play: who may see which person: here everybody sees all of them, and the absences only of themselves and of those whom they lead; steps of approval that a company adds: here the manager approves, and nobody else; corrections of a request, delegation, and times of a day; reports in another form than JSON.
+
+It follows these documents, read on 2026-12-29: [community.workday.com/sites/default/files/file-hosting/restapi/index.html](https://community.workday.com/sites/default/files/file-hosting/restapi/index.html), [doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370797813643.html](https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370797813643.html), [doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370796320263.html](https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370796320263.html), [doc.workday.com/admin-guide/en-us/authentication-and-security/authentication/api-clients/dan1370797831010.html](https://doc.workday.com/admin-guide/en-us/authentication-and-security/authentication/api-clients/dan1370797831010.html).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/workday/decide` | { "request": "<number, or a person>", "answer": "approve" \| "deny" \| "send_back" }: whoever leads the person answers in Workday |
+| `POST /_dev/workday/enter` | { "person": "mia", "kind"?: "vacation", "from": "2027-04-05", "to"?: "2027-04-09" }: somebody enters time off in Workday itself, and it is approved |
+| `POST /_dev/workday/hire` | { "name": "Nina Neu", "unit"?: "repairs" }: somebody new begins. The business process is finished at once |
+| `POST /_dev/workday/areas` | { "areas": ["Staffing"] }: with which functional areas the program is registered: Staffing, Organizations and Roles, Time Off and Leave, System |
+| `POST /_dev/workday/processes` | { "more": 130 }: how many kinds of business process the company has beside the ones that happen here |
+| `POST /_dev/workday/late` | { "times": 1 }: so many changes are made and answered with "S38, timed out after the update" |
+| `POST /_dev/workday/long_report` | { "rows": 5000 }: the report Headcount_by_Unit has so many rows |
+| `POST /_dev/workday/vacation` | { "person": "mia", "days": 5 }: how many days of vacation the person has in the year |
+| `POST /_dev/workday/comment` | { "request": "<number>", "text": "…" }: somebody writes a comment to a request |
+| `POST /_dev/workday/certificate` | nothing: an administrator registers the program with a certificate, and the answer has its private key |
+| `POST /_dev/workday/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/workday/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/workday/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.

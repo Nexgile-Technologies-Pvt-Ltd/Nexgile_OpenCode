@@ -351,6 +351,7 @@ export const StartDescriptionSchema = z
     /** What somebody can choose: only this project. */
     input: ObjectDataSchema,
     output: ObjectDataSchema.describe('What the workflow gets.'),
+    personal: PersonalSchema.optional(),
     codes: CodesSchema.optional(),
     fields: FieldsSchema.optional(),
     choices: ChosenSchema.optional(),
@@ -386,6 +387,7 @@ export const StartDescriptionSchema = z
       referencesAre(renew, start.input, [], ['event', 'renew', 'request'], ctx)
       if (filesSentBy(renew).length > 0) ctx.addIssue({ code: 'custom', path: ['event', 'renew', 'request', 'as'], message: 'A question sends no file.' })
     }
+    for (const path of Object.keys(start.personal ?? {})) if (!textsAt(start.output, path.split('.'))) ctx.addIssue({ code: 'custom', path: ['personal', path], message: 'No text of the output is called so.' })
     const { properties: names, required = [] } = start.output
     const inId = [...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
     for (const name of [start.ask.time, ...inId, ...Object.values(start.only ?? {})]) if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })

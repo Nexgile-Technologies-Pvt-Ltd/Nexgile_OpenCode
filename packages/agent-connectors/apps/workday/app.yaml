@@ -460,6 +460,7 @@ starts:
         process: { type: string, title: "Only this business process: its name or its number", maxLength: 200 }
         person: { type: string, title: "Only about the person with this number", maxLength: 32 }
     output: { type: object, properties: { <<: *process, startedAt: { type: string, title: Begun at, format: date-time } }, required: [request, state, startedAt] }
+    personal: &in_request { personName: name, startedByName: name }
     choices: { process: process }
     only: { person: person }
     ask: { every: 5m, code: started-requests, id: "{request}", time: startedAt, answer: { list: requests } }
@@ -477,6 +478,7 @@ starts:
     right: System
     input: *which
     output: { type: object, properties: { <<: *process, finishedAt: { type: string, title: Finished at, format: date-time } }, required: [request, state, finishedAt] }
+    personal: *in_request
     choices: { process: process }
     only: { person: person }
     ask: { every: 5m, code: finished-requests, id: "{request}/{finishedAt}", time: finishedAt, answer: { list: requests } }

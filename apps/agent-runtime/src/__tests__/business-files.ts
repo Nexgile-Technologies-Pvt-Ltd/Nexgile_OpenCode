@@ -4,13 +4,15 @@ import { entryFromApp } from '@nexgile/agent-spec/apps'
 import { DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
+import { DEV_WORKDAY, workdayPerson } from '../../../../infra/dev/fake-apps/workday.ts'
 import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
 
 interface BusinessSystem {
   app: string
   settings: object
-  key: string
-  /** The action, and what it gets for an order with this title. */
+  /** Its secret, or how the made-up services give one. */
+  key: string | ((apps: FakeApps) => Promise<string>)
+  /** The action, and what it gets for an order with this title, which has a day of its own. */
   makes: [action: string, input: Record<string, unknown>]
   /** The read that shows it, what it gets, and when it is there. */
   seen: [read: string, input: Record<string, unknown>, isThere: string]
@@ -41,10 +43,20 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     seen: ['find-refunds', { order: ORDER }, 'len(where(${output}, "note", "==", ${input.title})) > 0'],
     count: ({ orders }, title) => orders.flatMap(({ refunds }: any) => refunds).filter(({ note }: any) => note.startsWith(title)).length,
   },
+  workday: {
+    // each order is another day of the same person, and nothing runs out
+    app: 'workday', settings: { sign_in: { certificate: { client_id: DEV_WORKDAY.clientId, user: DEV_WORKDAY.account } }, fields: { host: DEV_WORKDAY.host, pages: DEV_WORKDAY.pages, tenant: DEV_WORKDAY.tenant } },
+    key: async (apps) => ((await apps.do('workday', 'certificate')) as { private_key: string }).private_key,
+    makes: ['ask-absence', { person: workdayPerson('mia'), type: 'Sick', from: '${input.day}', to: '${input.day}', comment: '${input.title}' }],
+    seen: ['find-absences', { person: workdayPerson('mia'), from: '${input.day}', to: '${input.day}' }, 'len(${output}) > 0'],
+    count: ({ entries }, title) => entries.filter((one: any) => one.comment === title).length,
+  },
 }
 export const BUSINESS_NAMES = Object.keys(BUSINESS)
 
-const INPUT = { type: 'object', properties: { title: TEXT }, required: ['title'] }
+const INPUT = { type: 'object', properties: { title: TEXT, day: { type: 'string', format: 'date' } }, required: ['title', 'day'] }
+/** What an order brings: its title and a day from Monday to Friday that no other order of this system has. `at` counts them. */
+export const orderOf = (title: string, at: number): { title: string; day: string } => ({ title, day: new Date(Date.UTC(2028, 0, 3 + 7 * Math.floor(at / 5) + (at % 5))).toISOString().slice(0, 10) })
 function filesOf(name: string): Record<string, string> {
   const { app, makes: [action, given], seen: [read, by, isThere] } = BUSINESS[name]!
   const made = (id: string, does: string, values: object, more: object) => {
@@ -56,7 +68,7 @@ function filesOf(name: string): Record<string, string> {
     ...made(`make-in-${name}`, action, given, { key: ['${input.title}'], check: { read: `seen-in-${name}`, expect: isThere, ...CHECKED }, ...FINAL, ...FREE }),
     [`workflows/${name}.yaml`]: file({
       id: name, title: `Work in ${name}`, time_zone: 'Europe/Berlin', case: { key: '${input.title}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: INPUT,
-      steps: [{ id: 'make', title: 'Make it', kind: 'action', action: `make-in-${name}`, with: { title: '${input.title}' }, retry: { attempts: 5, wait: '1s' }, on_failure: 'stop' }], deadline: '1d',
+      steps: [{ id: 'make', title: 'Make it', kind: 'action', action: `make-in-${name}`, with: { title: '${input.title}', day: '${input.day}' }, retry: { attempts: 5, wait: '1s' }, on_failure: 'stop' }], deadline: '1d',
     }),
   }
 }
@@ -66,5 +78,6 @@ export const BUSINESS_FILES: Record<string, string> = {
   'policies/business.cedar': 'permit (principal is Workflow, action, resource);\n',
   ...Object.assign({}, ...BUSINESS_NAMES.map(filesOf)),
 }
-export const businessSystems = (): Record<string, { settings: object; key: string }> => Object.fromEntries(Object.entries(BUSINESS).map(([name, { app, settings, key }]) => [name, { settings: { app, ...settings }, key }]))
+export const businessSystems = async (apps: FakeApps): Promise<Record<string, { settings: object; key: string }>> =>
+  Object.fromEntries(await Promise.all(Object.entries(BUSINESS).map(async ([name, { app, settings, key }]) => [name, { settings: { app, ...settings }, key: typeof key === 'string' ? key : await key(apps) }])))
 export const countIn = (apps: FakeApps, name: string, title: string): number => BUSINESS[name]!.count(apps.state(name as never), title)

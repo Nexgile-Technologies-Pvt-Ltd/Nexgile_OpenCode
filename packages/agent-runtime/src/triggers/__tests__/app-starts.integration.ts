@@ -1,5 +1,6 @@
 /** What happens in a ready connection starts runs (CNX-3): each thing once, and nothing is lost, whatever stops in the middle. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { AppEntry, AskForStart } from '../../contracts/index.ts'
 import { setStopIn, liftStopIn } from '../../stops/index.ts'
 import { deleteOldTriggerEvents, listAppStarts, listRuns, putConnection } from '../../store/index.ts'
@@ -102,6 +103,22 @@ describe('what is new', () => {
     expect(run!.startedBy).toEqual({ kind: 'event', id: TRIGGER })
     expect((await row()).problem).toBeNull()
     expect(await troubles()).toEqual([])
+  })
+
+  test('hides what the system calls a name, wherever the package has put it, and takes it for the key of no case', async () => {
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, name: 'hide' } } }
+    await area.activate(waits({ input: '{ order: "${output.title}", note: "Absence of ${output.text}, asked for by ${output.text}. Aprilia is no person." }' }))
+    await round()
+    const happens = (title: string, person: string) => (system.happens(title, { output: { text: person } }).personal = [{ value: person, is: 'name' }])
+    happens('A-1', 'April')
+    await later(5 * MINUTE)
+    await area.program.keeper.idle()
+    expect(area.program.given[0]!.input.note).toMatch(/^Absence of \[person 1 [a-z]{5}\], asked for by \[person 1 [a-z]{5}\]\. Aprilia is no person\.$/)
+    expect(area.program.given[0]!.content).toMatchObject({ found: [{ kind: 'name', rule: 'hide', count: 2, paths: ['/note'] }] })
+    happens('Leave of April', 'April')
+    await later(5 * MINUTE)
+    expect(await orders()).toEqual(['A-1'])
+    expect(await troubles()).toEqual(['start.refused 1'])
   })
 
   test('is asked for as often as the catalogue says, and by one program at a time', async () => {

@@ -160,8 +160,10 @@ export class TestArea {
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
+    // a service that knows no name by itself: an area that hides names needs one
+    const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map(() => []), whyNot: async () => null, close: async () => {} }
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf, meanings })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
@@ -169,7 +171,7 @@ export class TestArea {
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting), answerTo: async (_area, _connection, { question = null }) => question })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     const secretsOf = (_: string, trigger: string) => this.secrets.get(trigger) ?? []
-    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf), secretsOf, mostOf: () => this.mostOfAnEvent })
+    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
     const addresses = new AddressDesk({ store, clock, releases, door, content, keys, hasSecretInFile: (_, trigger) => secretsOf(_, trigger).length > 0 })
     return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }), door, addresses })
   }

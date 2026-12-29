@@ -28,6 +28,7 @@ import {
   type ContentRule,
   type ContentShape,
   type PersonalFields,
+  type PersonalWord,
   type CheckFinding,
   HARM_LEVELS,
   type HarmFinding,
@@ -207,6 +208,19 @@ function wholeAs(kind: ContentShape, text: string): ContentHit[] {
   return value === '' ? [] : [{ kind, start, end: start + value.length, value }]
 }
 
+/** These words, wherever they stand in the text as words of their own. */
+function placesOf(words: readonly PersonalWord[], text: string): ContentHit[] {
+  const isPart = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character)
+  return words.flatMap(({ value, is }) => {
+    const hits: ContentHit[] = []
+    for (let start = value === '' ? -1 : text.indexOf(value); start !== -1; start = text.indexOf(value, start + value.length)) {
+      const end = start + value.length
+      if (!isPart(text[start - 1]) && !isPart(text[end])) hits.push({ kind: is, start, end, value })
+    }
+    return hits
+  })
+}
+
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
 const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null
 
@@ -325,6 +339,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: !hides && (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
+    const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const readable = new Readable(policy.readable)
     const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
@@ -366,6 +381,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
           looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, wholeAs(is, looked.text)), asked)
           delete looked.toRead
         }
+        if (saidWords.length > 0 && !isKey) looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, placesOf(saidWords, looked.text)), asked)
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(id, looked)
       }
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)

@@ -64,6 +64,7 @@ export {
   type HarmRule,
   type OrderMark,
   type PersonalFields,
+  type PersonalWord,
   type RevealedValue,
 } from './content.ts'
 export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'

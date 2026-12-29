@@ -1,6 +1,6 @@
 /** What a system says of the fields of its answer (`personal`): the value alone does not always show that it is a name or a date of birth (CNX-9). */
 import { describe, expect, test } from 'bun:test'
-import type { ContentPlace, ContentRule, ContentShape, Json, PersonalFields } from '../../contracts/index.ts'
+import type { ContentPlace, ContentRule, ContentShape, Json, PersonalFields, PersonalWord } from '../../contracts/index.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../index.ts'
 
 const WHERE = { areaId: 'people', caseId: 'c1' }
@@ -58,5 +58,29 @@ describe('fields that say something about a person', () => {
   test('texts in a list are each looked at', async () => {
     const { value } = await comes({ name: 'hide' }, { names: ['April May', 'Rose Hall'] }, { names: 'name' })
     expect(value as Json).toEqual({ names: ['[person 1 kfzqt]', '[person 2 kfzqt]'] })
+  })
+})
+
+describe('words that say something about a person, when nobody knows any more in which field they stand', () => {
+  const starts = (rules: Partial<Record<ContentShape, ContentRule>>, value: Json, personalWords?: PersonalWord[]) => checksWith({ input: rules }).check({ ...WHERE, place: 'input', value, ...(personalWords && { personalWords }) })
+  const APRIL: PersonalWord[] = [{ value: 'April', is: 'name' }, { value: '1990-04-01', is: 'birth_date' }]
+  const INPUT = { note: 'April (1990-04-01) asks for vacation in the aprilia works. April!', who: 'April', April: 'x', at: '21990-04-012' }
+
+  test('are found wherever they stand, as words of their own, and not in the names of fields', async () => {
+    const { value, found } = await starts({ name: 'hide', birth_date: 'hide' }, INPUT, APRIL)
+    expect(value as Json).toEqual({ note: '[person 1 kfzqt] ([birthdate 1 kfzqt]) asks for vacation in the aprilia works. [person 1 kfzqt]!', who: '[person 1 kfzqt]', April: 'x', at: '21990-04-012' })
+    expect(found).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'name', count: 3 }), expect.objectContaining({ kind: 'birth_date', count: 1 })]))
+  })
+
+  test('follow the rule of the area for their kind, and without them nobody would have known', async () => {
+    expect(await starts({ name: 'let_through', birth_date: 'let_through' }, INPUT, APRIL)).toMatchObject({ value: INPUT, found: [] })
+    expect((await starts({ name: 'refuse' }, INPUT, APRIL)).verdict).toBe('refuse')
+    expect(await starts({ name: 'hide' }, { who: 'April' })).toMatchObject({ value: { who: 'April' }, found: [] })
+    expect(await starts({ name: 'hide' }, { who: 'April' }, [{ value: '', is: 'name' }])).toMatchObject({ value: { who: 'April' }, found: [] })
+  })
+
+  test('stand beside what is found by itself, and the longer one counts', async () => {
+    const { value } = await starts({ name: 'hide', email: 'hide' }, { note: 'Write to april@acme.test or April May' }, [{ value: 'April', is: 'name' }, { value: 'April May', is: 'name' }])
+    expect(value as Json).toEqual({ note: 'Write to [email 1 kfzqt] or [person 1 kfzqt]' })
   })
 })

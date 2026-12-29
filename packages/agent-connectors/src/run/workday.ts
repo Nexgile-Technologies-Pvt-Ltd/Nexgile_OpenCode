@@ -344,7 +344,8 @@ const absenceAsked: AppFunction = async (parts) => {
   const type = meant(await typesFor(parts, person, days.from), String(input.type), 'kinds of absence of this person')
   const entries = await entriesOf(parts, person, days)
   const events = await eventsOf(parts, { worker: person, initiatedOnOrAfter: dayBefore(since), ...(!isProgram && { initiator: [await me()] }) })
-  const begun = events.map(requestFrom).filter(({ startedAt }) => startedAt !== null && Date.parse(String(startedAt)) >= since)
+  // a program does not ask who it is. That the person has asked for it there is all that it can tell apart
+  const begun = events.map(requestFrom).filter(({ startedAt, startedBy }) => startedAt !== null && Date.parse(String(startedAt)) >= since && !(isProgram && startedBy === person))
   const isThere = entries.some((row) => named(row.timeOffType).id === type.id)
   if (begun.length === 0) {
     if (isThere && isTooEarly(parts, CLOCKS_MS)) throw new BadInput('Workday shows the days, and not yet the request that they belong to.')
@@ -451,7 +452,9 @@ const readReport: AppFunction = async (parts) => {
 export const FIELDS: FieldReader = {
   async of(kind, parts) {
     const { value } = await parts.ask({ method: 'GET', at: REPORTS, path: '/{owner}/{report}', query: { format: 'json' } }, { ...reportIn(kind) })
-    const names = [...new Set(columnsIn(value).flatMap((row) => Object.keys(row)))]
+    const rows = columnsIn(value)
+    // one with rows of its own is none that somebody could take
+    const names = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((name) => rows.every((row) => cell(row[name] ?? null) !== undefined))
     return { kind, title: reportIn(kind).report.replaceAll('_', ' '), fields: names.map((key) => ({ name: fieldNameOf(key), ...(fieldNameOf(key) !== key && { key }), title: key.replaceAll('_', ' '), type: 'text', isFixed: true })) }
   },
 }

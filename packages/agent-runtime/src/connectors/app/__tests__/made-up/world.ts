@@ -15,6 +15,8 @@ type Service = Parameters<FakeApps['state']>[0]
 export interface World {
   app: string
   service: Service
+  /** How a person signs in, where the system has no key. The secret is the access that this leads to. */
+  signIn?: JsonObject
   /** The secret of a person. */
   secretOf(person: string): string
   /** Who asks when a test names nobody. */
@@ -27,7 +29,7 @@ export interface World {
   only?: Record<string, Record<string, string[]>>
 }
 
-export function madeUpWorld({ app: id, service, secretOf, person, fields, changesSay, only }: World) {
+export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields, changesSay, only }: World) {
   const app = APPS[id]!
   let apps: FakeApps
   let time = START
@@ -35,7 +37,7 @@ export function madeUpWorld({ app: id, service, secretOf, person, fields, change
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
   const connect = (sign_in: JsonObject | 'key', secret: string, who = person): void => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }) }, secret }) }))
-  const as = (who: string) => connect('key', secretOf(who), who)
+  const as = (who: string) => connect(signIn ?? 'key', secretOf(who), who)
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
   beforeEach(() => {
@@ -109,5 +111,7 @@ export function madeUpWorld({ app: id, service, secretOf, person, fields, change
     state: () => apps.state(service) as any,
     /** From now on the connection signs in as a program of the company. */
     asProgram: (client_id: string, secret: string) => connect({ program: { client_id } }, secret),
+    /** The same with a certificate, as one account. */
+    withCertificate: (client_id: string, user: string, key: string) => connect({ certificate: { client_id, user } }, key),
   }
 }
