@@ -128,7 +128,8 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   const { policy } = await clientOf(team).call('ai.policy.get', { params: { orgId: team.orgId } })
   expect(policy.defaultConnectionSlug).toBe(items[0]!.slug)
   const ready = await clientOf(team).call('specs.agentJobs.readiness', { params: { orgId: team.orgId, projectId: target.project.id } })
-  expect(ready).toEqual({ ready: true, reason: null, canFix: true, connection: { name: 'Team model', lastError: null } })
+  // nobody entered what the custom server costs, so the pages show no estimate
+  expect(ready).toEqual({ ready: true, reason: null, canFix: true, connection: { name: 'Team model', lastError: null }, withoutPrice: true })
 
   // Draft with agent now opens its box (GRN-6.2), and its button starts a job
   await runDocumentAction(owner, 'agent.draft')
