@@ -73,8 +73,12 @@ export async function storeProgress(env: { encryptForOrg: EncryptForOrg }, tx: O
     await tx.named('studio.tries.heard')`update studio_try_said set heard_at = ${at}, problem_encrypted = ${why} where org_id = ${tx.orgId} and try_id = ${tryId} and number = ${number} and heard_at is null`
   }
   await tx.named('studio.tries.told')`
-    update studio_tries set changes = ${changes}, stored_bytes = ${storedBytes}, is_cut = ${isCut}, cost_usd = ${progress.costUsd}::numeric where org_id = ${tx.orgId} and id = ${tryId}`
+    update studio_tries set changes = ${changes}, stored_bytes = ${storedBytes}, is_cut = ${isCut}, cost_usd = ${progress.costUsd}::numeric,
+      examples = array(select distinct unnest(examples || ${textArray(examplesIn(progress))}::text[]) order by 1) where org_id = ${tx.orgId} and id = ${tryId}`
 }
+
+/** The examples of right answers that were followed, for how often each is used (DAT-6). */
+const examplesIn = ({ steps }: Pick<TryProgress, 'steps'>): string[] => [...new Set(steps.flatMap(({ tools }) => tools.flatMap(({ query }) => query?.example ?? [])))]
 
 /** How the run ended, from the answer to the order. Not set when no run came of it, or when the answer has another form than ours. */
 export async function endTry(tx: OrgTx, tryId: string, answer: StudioLinkAnswer): Promise<void> {

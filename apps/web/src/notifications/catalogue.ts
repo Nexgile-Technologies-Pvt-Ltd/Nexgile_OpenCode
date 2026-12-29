@@ -31,11 +31,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), and the week of all Runtimes only where their page is (OBS-5). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends') && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly'))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends') && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -279,6 +279,9 @@ const studioLockDetail = (what: 'asked' | 'ended', payload: Record<string, unkno
   return key ? { key, values: { actorName: personName(payload.actorName, somebody) } } : null
 }
 
+/** DAT-6: what was not right with an answer. */
+const NOT_RIGHT_KEYS: ReadonlyMap<string, string> = new Map([['number', 'web.notifications.inbox.notRight.number'], ['time', 'web.notifications.inbox.notRight.time'], ['rows', 'web.notifications.inbox.notRight.rows']])
+
 /** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
 const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
 
@@ -357,6 +360,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.lock.asked': (payload, words) => studioLockDetail('asked', payload, words),
   'studio.lock.ended': (payload, words) => studioLockDetail('ended', payload, words),
   'studio.note.named': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.noteNamed', values: { actorName: personName(actorName, somebody) } }),
+  'studio.answer.not_right': ({ actorName, what, entryTitle }, { somebody }) => {
+    const key = NOT_RIGHT_KEYS.get(String(what))
+    return key && typeof entryTitle === 'string' ? { key, values: { actorName: personName(actorName, somebody), entry: entryTitle } } : null
+  },
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'studio.rules.waits': (payload, words) => studioRulesDetail('waits', payload, words),

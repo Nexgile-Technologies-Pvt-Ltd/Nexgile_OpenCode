@@ -110,6 +110,7 @@ export const LATE = [
   'usage',
   'work',
   'written',
+  'wrong',
 ] as const
 export type LateTexts = (typeof LATE)[number]
 

@@ -314,6 +314,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }
     case 'studio.note.named':
       return { projectId: crypto.randomUUID(), noteId: 'note-1', name: 'Refunds', actorName: 'A development editor' }
+    case 'studio.answer.not_right':
+      return { projectId: crypto.randomUUID(), name: 'Sales', actorName: 'A development editor', what: 'time', kind: 'number', entryId: 'turnover', entryTitle: 'Turnover' }
     case 'studio.access.let_in':
       return { projectId: crypto.randomUUID(), name: 'Payroll', actorName: 'A development owner', may: 'look' }
     default:

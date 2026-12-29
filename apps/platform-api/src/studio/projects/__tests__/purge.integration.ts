@@ -123,6 +123,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_improvements (org_id, id, project_id, area, group_id, ways, usd, about_encrypted) select org_id, id, project_id, 'finance', id, 3, 1, 'x' from studio_runtime_orders where project_id = ${id} limit ${n('studio_improvements')}`
   await s`insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_at)
     select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
+  await s`insert into studio_answer_marks (org_id, id, project_id, tool_hash, is_right, about, said_encrypted, version, at)
+    select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), true, '{}', 'x', 1, ${at} from generate_series(1, ${n('studio_answer_marks')}::int) i`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 

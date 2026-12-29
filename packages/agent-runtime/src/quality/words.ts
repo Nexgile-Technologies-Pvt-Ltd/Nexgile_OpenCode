@@ -1,7 +1,8 @@
 /** What people think of a run, and what judges and people have written about it (QUA-2), for whoever may read it. */
 import type { Clock } from '../contracts/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { getRun, isRunDeleted, type JudgedRunRow, listMarks, type MarkRow, putMark, type ScoreRow, type Store } from '../store/index.ts'
+import { forgetNotRight, getRun, holdEntryStates, isRunDeleted, type JudgedRunRow, listMarks, type MarkRow, putMark, type ScoreRow, type Store, type WrongAnswer } from '../store/index.ts'
+import { askedIn, type Releases, tellNotRight } from './not-right.ts'
 import { closeWords, openWords } from './reasons.ts'
 
 export interface WordsOptions {
@@ -18,15 +19,24 @@ export const LONGEST_WHY = 2_000
 
 /**
  * A person says whether a run was good, with one line why, or takes it back (`mark` null). Another mark of the same person takes the place of
- * the first one. False: there is no such run, or it goes on. Who may see the run is asked before.
+ * the first one. `wrong`: what was wrong about an answer out of tables; whoever answers for the meaning of its numbers and tables hears of it.
+ * False: there is no such run, or it goes on. Who may see the run is asked before.
  */
-export async function markRun({ store, keys, clock }: WordsOptions, areaId: string, { runId, personId, mark }: { runId: string; personId: string; mark: { isGood: boolean; why?: string | undefined } | null }): Promise<boolean> {
+export async function markRun({ store, keys, clock, releases }: WordsOptions & { releases: Releases }, areaId: string, { runId, personId, mark }: { runId: string; personId: string; mark: { isGood: boolean; wrong?: WrongAnswer | undefined; why?: string | undefined } | null }): Promise<boolean> {
+  const wrong = (mark?.isGood === false && mark.wrong) || null
+  const entries = wrong === null ? [] : await askedIn(store, releases, areaId, runId)
   return store.inArea(areaId, async (tx) => {
     const run = await getRun(tx, runId)
     if (!run || run.isTest) return false
     // what is written about a run whose data is deleted, nobody would delete any more
     const why = mark?.why?.trim() && !(await isRunDeleted(tx, runId)) ? await closeWords(store.objects, { areaId, runId }, { person: personId }, await readCaseKey(keys, tx, { areaId, caseId: run.caseId }), mark.why.trim()) : null
-    return putMark(tx, { runId, personId, mark: mark && { isGood: mark.isGood, why }, at: clock.now() })
+    const at = clock.now()
+    // two people who say it at the same moment write one email between them
+    if (entries.length > 0) await holdEntryStates(tx)
+    if (!(await putMark(tx, { runId, personId, mark: mark && { isGood: mark.isGood, wrong, why }, at }))) return false
+    if (wrong === null) await forgetNotRight(tx, runId, personId)
+    else await tellNotRight(tx, { runId, personId, wrong, entries, at })
+    return true
   }, 'quality.mark')
 }
 

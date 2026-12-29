@@ -95,6 +95,7 @@ const BODIES: Record<string, unknown> = {
   'studio.judges.use': { name: 'tone', on: true, base: 1 },
   'studio.judges.measure': { version: 1, runtimeId: NONE, area: 'finance' },
   'studio.systems.ask': { do: 'kinds', runtimeId: NONE, area: 'finance', connection: 'crm' },
+  'studio.answers.mark': { right: false, step: 'answer', read: 'x', what: 'number' },
   'studio.tables.ask': { do: 'list', runtimeId: NONE, area: 'finance', connection: 'warehouse' },
   'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },
@@ -108,6 +109,7 @@ const BODIES: Record<string, unknown> = {
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
   'studio.versions.compare': '?to=1',
+  'studio.answers.unmark': '?read=x',
   'studio.map.history': `?before=${NONE}`,
   'studio.assistant.addDocument': '?name=a.txt',
   'studio.documents.read': '?name=a.txt',

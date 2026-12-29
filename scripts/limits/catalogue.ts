@@ -193,6 +193,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_ANSWER_LIMITS,
   STUDIO_ASSISTANT_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
@@ -590,6 +591,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.packages.*', 'FLW-5'],
   ['studio.systems.*', 'CNX-8'],
   ['studio.tables.*', 'DAT-4'],
+  ['studio.answers.*', 'DAT-6'],
+  ['studio.examples.*', 'DAT-6'],
   ['studio.tours.*', 'LIB-5'],
   ['studio.map.*', 'ONT-6'],
   ['studio.pipeline.*', 'OPN-1'],
@@ -1991,6 +1994,8 @@ function tryRows(): Limit[] {
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
   const p = STUDIO_TRY_PIN_LIMITS
   const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
+  const a = STUDIO_ANSWER_LIMITS
+  const ofAnswers = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'DAT-6' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
     row('Tries in the list', 'project', num(l.list), 'the newest ones are there, and the page says that there are more'),
@@ -2004,6 +2009,10 @@ function tryRows(): Limit[] {
     { ...row('Days without a try that had it, after which a pinned answer goes', 'pin', num(p.days), 'it is deleted'), owner: 'FLW-10' },
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
+    ofAnswers('What somebody writes about an answer that was not right', 'answer', `${num(a.words)} characters`, '400 `validation_failed`'),
+    ofAnswers('The question of an example of a right answer', 'example', `${num(a.question)} characters`, '400 `validation_failed`'),
+    ofAnswers('People who are told of one answer that was not right, when nobody answers for its number or table', 'answer', num(a.told), 'the others who may approve in the project read it at the entry'),
+    ofAnswers('Days for which it is kept what people said about answers, and of an answer that was not right and that nobody has looked at', 'answer', `${num(a.days)} and ${num(a.openDays)}`, 'it is deleted'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),
     { ...row('Tries in the test Runtime of ours', 'organisation', num(o.perDay), '422 `limit_reached` (`details.limit`: `studio_test_runtime_day`)'), window: '24 hours' },
     row('How long a try in the test Runtime of ours may take', 'try', duration(o.minutes * 60), 'it is stopped'),

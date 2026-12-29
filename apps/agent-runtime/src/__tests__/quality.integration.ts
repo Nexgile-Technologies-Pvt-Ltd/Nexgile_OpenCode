@@ -377,7 +377,7 @@ describe('what people think', () => {
 
     // their words are for those who may read the case, and for whoever wrote them
     const seen = async (caller: TestCaller, run = rude) => (await get(caller, `/runs/${run}/quality`)).marks
-    expect(await seen(people.audra)).toEqual([{ by: { id: people.olga.id, name: 'Olga' }, good: false, why: 'Nobody speaks like this.', at: expect.any(String), isMine: false }])
+    expect(await seen(people.audra)).toEqual([{ by: { id: people.olga.id, name: 'Olga' }, good: false, wrong: null, why: 'Nobody speaks like this.', at: expect.any(String), isMine: false }])
     expect(await seen(people.bo)).toMatchObject([{ why: null, isMine: false }])
     expect(await seen(people.olga)).toMatchObject([{ why: 'Nobody speaks like this.', isMine: true }])
     await mark(people.bo, rude, { good: true, why: 'Short and true' })

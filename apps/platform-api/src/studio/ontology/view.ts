@@ -78,7 +78,7 @@ export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }
 }
 
 /** The tables and numbers that a query names, and the links between these tables. */
-async function entriesNamedIn(tx: OrgTx, projectId: string, query: string): Promise<MapEntry[]> {
+export async function entriesNamedIn(tx: OrgTx, projectId: string, query: string): Promise<MapEntry[]> {
   const ids = [...namedIn(query)].map((name) => name.replaceAll('_', '-'))
   const named = (await readEntries(tx, projectId, ids.flatMap((id) => [{ kind: 'object', id }, { kind: 'number', id }] as const))).filter(({ removed }) => !removed)
   // a number is worked out over the rows of a table that the query does not have to name
@@ -188,6 +188,12 @@ function sourceJson(source: Source, row: MapRow, closed: ReadonlySet<string>): S
 
 /** The entries that this one names, such as the object of a link, with their state. An entry that is not there has none. */
 async function namedBy(tx: OrgTx, projectId: string, { kind, content }: MapEntry): Promise<StudioMapEntry['names']> {
+  // the query of an example names them, each under its name with _ in the place of -
+  if (kind === 'example') {
+    const ids = typeof content.query === 'string' ? [...namedIn(content.query)].map((name) => name.replaceAll('_', '-')) : []
+    const named = await readEntries(tx, projectId, ids.flatMap((id) => [{ kind: 'object', id }, { kind: 'number', id }] as const))
+    return named.map((row) => ({ kind: row.entry.kind, id: row.entry.content.id, title: titleOf(row.entry), state: stateOf(row) }))
+  }
   const keys = new Map<string, StudioMapKey>()
   for (const [field, to] of REFERENCES[kind]) {
     const id = fieldOf(content, field)

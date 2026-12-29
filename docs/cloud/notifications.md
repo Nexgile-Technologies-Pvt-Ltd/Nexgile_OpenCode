@@ -72,6 +72,7 @@ an agent said or a credential.
 | `studio.access.let_in` | agents | ORG-1 | everybody who manages the project of Studio, up to 50, but not the person who did it | on | on | An Owner or Admin gave themselves access to a project that was shut to them ([members of a project](../agents/project-members.md)). |
 | `studio.lock.asked` | agents | ORG-4 | the person who locked it; when they cannot unlock any more, everybody who can, up to 50 | on | on | Somebody asks to unlock a project of Studio, a folder or a file ([locks](../agents/project-locks.md)). Once for each person and lock. |
 | `studio.note.named` | agents | FLW-8 | whoever the note or the answer names, up to 50, when they can see the project, but not the person who wrote it | on | on | A note on the picture of a workflow names them for the first time ([notes](../agents/notes.md)). Its words are not in the notice. Several within ten minutes come as one email. |
+| `studio.answer.not_right` | agents | DAT-6 | whoever answers for the meaning of the number or the table in the business map, or where that is nobody, those who may approve entries in the project, but not the person who said it | on | on | Somebody tried an agent in Studio and says that its answer was not right ([was that right?](../agents/questions.md#was-that-right)). Neither the question nor what the person wrote is in the notice. Several within ten minutes come as one email. |
 | `studio.lock.ended` | agents | ORG-4 | everybody who asked for it, and the person who locked it, but not the person who did it | on | on | Somebody unlocked it. |
 | `specs.drift.differences_waiting` | specs | DFT-1, DFT-5 | the person who looks after a difference between code and documents or was asked about it, whoever is asked too when nobody answers, and the project's Owners and Admins when nobody looks after it | on | on | At most one for each person and day of an organisation, with the number of all that waits for them, also in their other projects ([who is asked](../specs/drift-checks.md#who-is-asked)). |
 | `specs.drift.person_left` | specs | DFT-5 | the project's Owners and Admins | on | on | Somebody who looked after differences or pages left the project or may not decide any more: how many there were. Once for each person who left. |
@@ -248,7 +249,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 ### Digests
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
-`specs.suggestion.decided`, `specs.suggestion.proposed`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.suggestion.decided`, `specs.suggestion.proposed`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, then "and N more", and a link

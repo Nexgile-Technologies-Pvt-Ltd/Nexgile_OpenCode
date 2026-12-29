@@ -4643,6 +4643,25 @@ function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unk
   }
 }
 
+/** DAT-6: a fixture of a route about an answer in a conversation of A that was not right, or about the examples of right answers in its project. */
+function studioAnswerFixture(request: { of: 'project' | 'chat' | 'try' | 'mark'; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { input, ids } = await studioTryFixture({ isChat: true }).setup!(ctx)
+      const { projectId, chatId } = input.params as { projectId: string; chatId: string }
+      const id = Bun.randomUUIDv7()
+      const said = { step: 'answer', read: 'secret-read', question: 'a secret question', query: 'SELECT secret_number FROM secret_table', words: 'secret words about it' }
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-answer-mark', id }, JSON.stringify(said))))
+      await ctx.world.t.admin`
+        insert into studio_answer_marks (org_id, id, project_id, try_id, tool_hash, person_id, is_right, what, about, said_encrypted, version, at)
+        values (${A(ctx)}, ${id}, ${projectId}, ${chatId}, sha256('secret-read'::bytea), ${ctx.members.A.editor.userId}, false, 'number', '{number/secret-number}', ${sealed}, 1, now())`
+      const parts: Record<typeof request.of, Record<string, string>> = { project: {}, chat: { chatId }, try: { tryId: chatId }, mark: { markId: id } }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId, ...parts[request.of] }, ...(request.query && { query: request.query }), ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...ids, id, 'secret-number', 'secret_table', 'a secret question', 'secret words about it'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** QUA-4: a fixture of a route about a round of simulated users with an agent of a project of A, and about its one conversation, or one that asks for a new round. */
 function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown } = {}): IsolationFixture {
   return {
@@ -7692,6 +7711,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.rounds.start': studioRoundFixture({ of: 'project', body: { version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance', users: ['ready:impatient'], wishes: ['refund'], turns: 1, usd: '1.00' } }),
   'studio.rounds.stop': studioRoundFixture(),
   'studio.rounds.talk': studioRoundFixture({ of: 'talk' }),
+  // DAT-6: whether an answer was right, and the examples of right ones
+  'studio.answers.ofChat': studioAnswerFixture({ of: 'chat' }),
+  'studio.answers.mark': studioAnswerFixture({ of: 'try', body: { right: false, step: 'answer', read: 'secret-read', what: 'time', words: 'Said by B' } }),
+  'studio.answers.unmark': studioAnswerFixture({ of: 'try', query: { read: 'secret-read' } }),
+  'studio.answers.notRight': studioAnswerFixture({ of: 'project' }),
+  'studio.answers.done': studioAnswerFixture({ of: 'mark' }),
+  'studio.examples.list': studioAnswerFixture({ of: 'project', query: { search: 'secret' } }),
   'studio.tries.look': studioTryFixture(),
   'studio.tries.chats': studioTryFixture({ ofProject: true, isChat: true }),
   'studio.tries.chat': studioTryFixture({ isChat: true }),

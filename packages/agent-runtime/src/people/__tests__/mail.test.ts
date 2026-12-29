@@ -95,6 +95,20 @@ describe('the words', () => {
     expect(mail(['ends']).text.split('\n').slice(0, 3)).toEqual(['The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.', '1 document', link])
   })
 
+  test('an answer that was not right: what was wrong about each number and table, and nothing of the case', () => {
+    const answers = [{ title: 'Turnover', entry: 'number/turnover', times: { number: 1, time: 2, rows: 0 } }, { title: 'Order', entry: 'object/order', times: { number: 0, time: 0, rows: 1 } }]
+    const { subject, text } = mailText({ area, lines: [line({ about: 'map', kind: 'not_right', until: null, link: sourcesLink('https://agents.example.com/', 'finance'), answers })], hasMore: false, inbox })
+    expect(subject).toBe('Finance: an answer was not right')
+    expect(text.split('\n').slice(0, 6)).toEqual([
+      'Somebody said that an answer with these entries of the business map was not right. Look at what was wrong about it, and have the meaning of the entry changed if it is not what people mean.',
+      '',
+      '- "Turnover" (number/turnover): the number (once), the time (2 times)',
+      '- "Order" (object/order): the rows (once)',
+      '',
+      'https://agents.example.com/areas/finance/sources',
+    ])
+  })
+
   test('entries of the business map: what is not used comes first, then what is used until a day, each with those who use it', () => {
     const entry = (n: number, more: Partial<NonNullable<Line['entries']>[0]> = {}): NonNullable<Line['entries']>[0] => ({
       title: `Entry ${n}`, entry: `rule/r${n}`, kind: 'document', state: 'stopped', until: null, changes: [{ effect: 'broken', code: 'gone', place: 'x', text: `Sentence ${n} is gone.` }], usedBy: { workflows: [], agents: [] }, ...more,

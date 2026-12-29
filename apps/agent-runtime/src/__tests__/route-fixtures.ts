@@ -30,6 +30,7 @@ import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
+import { wrongAnswer } from './wrong-answer.ts'
 
 export interface RouteFixture {
   /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. `own`: everybody who is signed in, for what is theirs. */
@@ -887,6 +888,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'sources.get_changes': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedSource(program) }) },
   // the owner of the entry is a role that the caller has
   'sources.confirm': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedSource(program, { owner: roles[0] ?? 'finance-lead' })}/confirm`, body: CONFIRMED }) },
+  'sources.list_not_right': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/answers-not-right') },
+  'sources.end_not_right': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await wrongAnswer(program, { owner: roles[0] })}/seen`, body: { upTo: new Date(program.runtime.clock.now().getTime() + 1000).toISOString() } }) },
   'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one

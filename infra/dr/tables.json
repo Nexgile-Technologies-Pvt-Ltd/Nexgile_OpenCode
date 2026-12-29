@@ -1329,6 +1329,9 @@
   "storage_usage": {
     "optional": true
   },
+  "studio_answer_marks": {
+    "optional": true
+  },
   "studio_access_settings": {
     "optional": true
   },

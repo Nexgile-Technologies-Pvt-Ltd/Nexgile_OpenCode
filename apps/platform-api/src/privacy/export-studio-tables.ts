@@ -176,9 +176,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins', 'examples'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins, examples
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -188,6 +188,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, try_id, number, said_by, said_at, heard_at
       from studio_try_said where org_id = ${tx.orgId} and (${id(after, 'try_id')}::uuid is null or (try_id, number) > (${id(after, 'try_id')}::uuid, ${id(after, 'number')}::int))
       order by try_id, number limit ${limit}`,
+  },
+  // DAT-6: who said whether an answer was right. The question, the query and the words are encrypted, and are in no export
+  studio_answer_marks: {
+    columns: ['org_id', 'id', 'project_id', 'try_id', 'person_id', 'is_right', 'what', 'about', 'example', 'version', 'at', 'done_at', 'done_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_answer_marks')<Row>`
+      select org_id, id, project_id, try_id, person_id, is_right, what, about, example, version, at, done_at, done_by
+      from studio_answer_marks where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
   },
   // FLW-10: who pinned an answer of a try, and when. The answer is encrypted, and is in no export, as that of the try
   studio_try_pins: {

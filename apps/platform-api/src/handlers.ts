@@ -106,6 +106,7 @@ import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
+import { studioAnswersHandlers } from './studio/answers/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
 import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
@@ -235,6 +236,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioPackagesHandlers(deps),
       ...studioSystemsHandlers(deps),
       ...studioTablesHandlers(deps),
+      ...studioAnswersHandlers(deps),
       ...studioTextHandlers(deps),
       ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),

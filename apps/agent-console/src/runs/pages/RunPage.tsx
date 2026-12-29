@@ -55,7 +55,7 @@ const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import(
 const AGENTS = { path: 'runs/agents', load: async () => (await import('./AgentsView.tsx')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await import('./EventsView.tsx')).EventsView }
 /** Only in an area where work is judged. */
-const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality')).RunQuality }
+const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'wrong')).RunQuality }
 /** Drawn only for whoever asks for it. */
 const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.story')).RunPicture }
 const EVERY_MS = 3000

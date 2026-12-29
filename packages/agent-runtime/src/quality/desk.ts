@@ -65,11 +65,11 @@ export class QualityDesk {
   private readonly tooDear = new Map<string, number>()
 
   /** What people think of a run, and what is written about one: `markRun`, `marksWithWords` and `reasonsOf` take it. It is there also where nothing is judged. */
-  readonly words: WordsOptions
+  readonly words: WordsOptions & Pick<QualityDeskOptions, 'releases'>
 
   constructor(private readonly options: QualityDeskOptions) {
-    const { store, keys, clock } = options
-    this.words = { store, keys, clock }
+    const { store, keys, clock, releases } = options
+    this.words = { store, keys, clock, releases }
   }
 
   /** The agents of an area whose work is judged, each once. */

@@ -18,6 +18,7 @@ import { LoadingRows } from '../../../shell/LoadingState'
 import { FOCUS, LINK, Problem, Reading, SaidHere } from '../../changes/parts'
 import { asSent, isGiven, type GivenFile } from '../../given/given'
 import type { FileDesk } from '../../given/kept-files'
+import { useGap } from '../../gaps'
 import type { StudioClient } from '../../home-store'
 import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
@@ -25,7 +26,7 @@ import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
 import { toldByPackage } from '../../edit/texts-known'
 import { useNameInTitle } from '../../project/title'
-import { useKept } from '../../tests/use-kept'
+import { useKept, useKeptFresh } from '../../tests/use-kept'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
 import { roleWords } from '../../words'
 import { Refused } from '../parts'
@@ -38,10 +39,14 @@ import { ChatStore, type ChatSnapshot } from './chat-store'
 import { modelWords } from './chat-words'
 import { Column } from './Column'
 import { Composer } from './Composer'
+import { ASIDE_CARD, EXAMPLES_SHOWN, ExamplesCard } from './ExamplesCard'
 import { MakeChatTest } from './MakeChatTest'
+import { MarkDeskContext, useMarks } from './mark-desk'
+import { newestRating } from './rating'
 import { Choice, Compare, TwoWays } from './Setup'
 import { answerIn, isBusy, isOpenTry, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
 import { Instructions, ToldDialog } from './Told'
+import { WasItRight } from './WasItRight'
 
 export interface ChatPageProps {
   client: StudioClient
@@ -128,8 +133,16 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   }, [store])
   const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
   const runtimes = useKept(mayEdit ? askRuntimes : null)
+  const pathOf = useCallback((entry: { kind: string; id: string }) => studioProjectPath(orgSlug, params.projectId, 'map', { entry: `${entry.kind}/${entry.id}` }), [orgSlug, params.projectId])
+  const asksTables = useMemo(() => Object.values(model.objects).some(({ questions }) => questions !== undefined), [model])
+  const isRated = useGap('dat', params.orgId) && asksTables
+  const askExamples = useCallback((signal: AbortSignal) => client.call('studio.examples.list', { params, query: { limit: EXAMPLES_SHOWN } }, { signal }), [client, params])
+  const examples = useKeptFresh(isRated ? askExamples : null)
+  const marks = useMarks(client, params, isNew ? null : chatId, mayEdit, pathOf, examples.again)
   usePeriodicRefresh(() => {
     store?.read()
+    if (isRated) examples.again()
+    if (chat && !isBusy(chat)) marks?.again()
     if (!runtimes.reading) runtimes.again()
   }, REFRESH_MS)
 
@@ -268,9 +281,11 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const inTheWay = isGone ? t('studio.try.chat.agentGone', { agent: agentTitle(chat!.agent) }) : isFull ? t('studio.try.refused.mostMessages', { max: STUDIO_TRY_LIMITS.chatTurns }) : isAway ? t('studio.try.chat.away', { runtime: chat!.runtime.name, area: chat!.area }) : null
   const mayTalk = mayEdit && (isNew ? talker !== null && area !== null : chat !== null)
   const locked = isOnItsWay
+  const rating = marks && models.length === 1 ? newestRating(columns[0]!.turns, model) : null
   const announced = useAnnounced(columns.map(({ title: of, turns }) => ({ title: of, last: turns.at(-1) })))
 
   return (
+    <MarkDeskContext.Provider value={isRated ? marks : null}>
     <div className="flex min-w-0 flex-1 flex-col bg-background text-label min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto min-[70rem]:flex-row min-[70rem]:overflow-hidden" data-keeps-place="page" data-try-view="chat" data-chat={chatId} data-ready={isReady ? '' : undefined}>
       <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:px-8 sm:py-4 min-[70rem]:min-h-0 min-[70rem]:flex-1 min-[70rem]:overflow-y-auto min-[70rem]:px-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -341,6 +356,22 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
       </div>
       {(mayTalk || chat) && (
         <aside aria-label={t('studio.try.chat.beside')} className="flex min-w-0 flex-col gap-5 border-border px-4 py-4 sm:px-8 max-[70rem]:border-t min-[70rem]:w-80 min-[70rem]:shrink-0 min-[70rem]:overflow-y-auto min-[70rem]:border-s min-[70rem]:px-5" data-chat-beside="">
+          {isRated && (
+            <>
+              {(rating || !isNew) && (
+                <section className={ASIDE_CARD} data-chat-part="right">
+                  {rating ? <WasItRight {...rating} look="card" /> : (
+                    <>
+                      <h2 className={PART}>{t('studio.try.right.title')}</h2>
+                      <p className="text-label-sm text-secondary">{t(models.length > 1 ? 'studio.try.right.below' : 'studio.try.right.notYet')}</p>
+                    </>
+                  )}
+                  {marks && marks.marks === null && marks.error !== null && <Problem error={marks.error} onRetry={marks.again} />}
+                </section>
+              )}
+              <ExamplesCard examples={examples} hrefOf={pathOf} allHref={studioProjectPath(orgSlug, params.projectId, 'map', { state: 'all', kind: 'example' })} />
+            </>
+          )}
           <section className="flex min-w-0 flex-col gap-2" data-chat-part="told">
             <h2 className={PART}>{t('studio.try.chat.told.title')}</h2>
             <Instructions key={`${chatId} ${column}`} client={client} params={params} answer={columns[column]!.turns.at(-1)?.answer ?? null} before={before} />
@@ -379,6 +410,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
       {isTold && chat && <ToldDialog client={client} params={params} chat={chat} model={models[column] ?? null} nameOf={nameOf} onClose={() => setTold(false)} />}
       {isTest && chat && <MakeChatTest client={client} params={params} read={read} version={version} chat={chat} model={models[column] ?? null} nameOf={nameOf} title={title ?? ''} onClose={() => setTest(false)} onMade={(path) => { setTest(false); onTestMade(path) }} />}
     </div>
+    </MarkDeskContext.Provider>
   )
 }
 

@@ -2551,6 +2551,26 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'It is still right' }), shows: says(page, 'This entry is right again, or its owner has confirmed it.'), count: async () => (JSON.stringify(await get('source-changes')).includes(id) ? 0 : 1) }
     },
   },
+  'an answer that was not right, and its owner has looked at it': {
+    route: 'sources.end_not_right',
+    hears: /^You have looked at it\. When somebody says it again, it comes back\./,
+    async open(bench, context) {
+      const area = 'figures-five'
+      await bench.tell('figures', { area })
+      const { page, get } = await at(bench, context, area, 'sources', ['finance-lead', 'sales-head'], { first: async (send, get) => {
+        await send('POST', 'conversations', { package: 'figures', agent: 'figures', text: 'How did turnover change by month in 2026, compared with 2025?' })
+        const [{ id }] = (await get('conversations')).conversations
+        const answer = async (): Promise<any> => (await get(`conversations/${id}/messages`)).messages[1]
+        await expect.poll(async () => (await answer()).state).toBe('answered')
+        const { run } = await answer()
+        await expect.poll(async () => (await get(`runs/${run}/quality`)).mayMark).toBe(true)
+        await send('PUT', `runs/${run}/mark`, { good: false, wrong: 'time' })
+      } })
+      const mine = async (): Promise<number> => (await get('answers-not-right')).entries.filter(({ mayEnd }: { mayEnd: boolean }) => mayEnd).length
+      const before = await mine()
+      return { page, button: () => page.getByRole('button', { name: 'I have looked at it' }).first(), shows: () => expect(page.getByRole('button', { name: 'I have looked at it' })).toHaveCount(before - 1), count: async () => before - (await mine()) }
+    },
+  },
   'a changed tool': {
     route: 'tools.confirm_change',
     hears: /^This tool is right again, or its owner has confirmed it\./,

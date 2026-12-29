@@ -71,7 +71,7 @@ export const failureWords = (t: TFunction, { reason }: NonNullable<StudioTryLook
 const REASONS: Readonly<Record<string, string>> = {
   runtime_not_connected: 'studio.try.refused.notConnected', runtime_silent: 'studio.try.refused.silent', runtime_too_old: 'studio.try.failure.tooOld', order_not_taken: 'studio.try.failure.notAllowed',
   area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests', too_many_orders: 'studio.try.refused.tooMany', model_unknown: 'studio.try.refused.modelUnknown',
-  try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
+  try_not_over: 'studio.try.refused.notOver', no_query: 'studio.try.right.refused.noQuery', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
   try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
   chat_not_taken: 'studio.try.refused.noChat', chat_went_on: 'studio.try.refused.chatWentOn', chat_busy: 'studio.try.refused.chatBusy', other_models: 'studio.try.refused.otherModels',
   pin_gone: 'studio.try.pins.refused.gone', pin_too_large: 'studio.try.pins.refused.tooLarge', nothing_to_pin: 'studio.try.pins.refused.nothing', not_pinnable: 'studio.try.pins.refused.notPinnable',

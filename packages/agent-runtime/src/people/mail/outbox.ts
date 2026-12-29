@@ -7,7 +7,7 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -185,7 +185,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -194,6 +194,10 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const [look] = notice.kind === 'no_look' ? await listSourceLooks(tx, { messageId: notice.aboutId }) : []
     if (look) return { until: null, look }
     const names = namesOf(person)
+    if (notice.kind === 'not_right') {
+      const answers = (await listNotRight(tx, { messageId: notice.aboutId, limit: MOST_LINES + 1 })).filter(({ owner }) => names.includes(owner))
+      return answers.length > 0 ? { until: null, answers } : null
+    }
     const entries = (await listFindings(tx, { messageId: notice.aboutId })).filter(({ owner }) => names.includes(owner))
     return entries.length > 0 ? { until: null, entries } : null
   }

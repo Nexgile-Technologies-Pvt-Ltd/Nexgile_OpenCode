@@ -2061,6 +2061,9 @@ The base tables:
   commit that gave the lines of code their words, who wrote it, what they said about it and when, and the words this was looked up for.
 - `0542_invitation_start_document.sql` (QAL-1, [organisations-and-roles.md](organisations-and-roles.md#what-they-see-first)) lets an invitation name a
   document of a project as what the person sees first (`start_kind = 'document'`), beside a spec and an agent. Expand only.
+- `0543_studio_answer_marks.sql` (DAT-6, [../agents/questions.md](../agents/questions.md#was-that-right)) adds `studio_answer_marks`, on the tenant convention with the policy
+  `project_access`: whether an answer of a try was right, who said it, which numbers or tables it is about, and as JSON encrypted with the organisation's key the question, the query and
+  what the person wrote. `studio_tries.examples`: which examples of right answers the answer of a try followed. Expand only: one table, and a column with a default.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

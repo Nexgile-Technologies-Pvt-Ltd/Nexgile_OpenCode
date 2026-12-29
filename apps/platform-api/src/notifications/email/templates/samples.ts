@@ -221,6 +221,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.access.let_in': { projectId: TEST_CASE.projectId, name: 'Payroll', actorName: 'Ada Admin', may: 'look' },
   'studio.lock.asked': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Eddie Editor', part: 'project' },
   'studio.lock.ended': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Olivia Owner', part: 'file' },
+  'studio.answer.not_right': { projectId: TEST_CASE.projectId, name: 'Sales', actorName: 'Eddie Editor', what: 'time', kind: 'number', entryId: 'turnover', entryTitle: 'Turnover' },
   'studio.note.named': { projectId: TEST_CASE.projectId, noteId: 'plant-kiel', name: 'Refunds', actorName: 'Olivia Owner' },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
   'automations.paused': {

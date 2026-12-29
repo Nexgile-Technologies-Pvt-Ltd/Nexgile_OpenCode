@@ -3479,10 +3479,12 @@ export interface ApiRoutes {
           name: string | null
         }
         good: boolean
+        wrong: "number" | "time" | "rows" | null
         why: string | null
         at: string
         isMine: boolean
       }>
+      ofTables: boolean
       mayMark: boolean
       caseTest: {
         id: string
@@ -3491,7 +3493,7 @@ export interface ApiRoutes {
       mayMakeTest: boolean
     }
   }
-  /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. */
+  /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. With `wrong`, whoever answers for the numbers and tables of the answer hears of it. */
   'quality.mark': {
     params: {
       area: string
@@ -3500,6 +3502,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       good: boolean
+      wrong?: "number" | "time" | "rows"
       why?: string
     }
     answer: null
@@ -5174,6 +5177,49 @@ export interface ApiRoutes {
         name: string
       }
       seen: string
+    }
+    answer: null
+  }
+  /** The numbers and tables of the business map with answers that somebody found wrong, as long as their owner has not looked at it: those of the caller first, then the newest, 500 at most. No question and no value stands here. */
+  'sources.list_not_right': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      entries: Array<{
+        package: string
+        entry: {
+          kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
+          id: string
+        }
+        title: string
+        owner: string
+        times: {
+          number: number
+          time: number
+          rows: number
+        }
+        firstAt: string
+        lastAt: string
+        runs: Array<string>
+        mayEnd: boolean
+      }>
+      more: boolean
+    }
+  }
+  /** The owner of the entry has looked at the answers that somebody found wrong. What people say later comes to the list again. The record of the area names the person. */
+  'sources.end_not_right': {
+    params: {
+      area: string
+      package: string
+      kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
+      entry: string
+    }
+    query: undefined
+    body: {
+      upTo: string
     }
     answer: null
   }
@@ -18588,6 +18634,8 @@ studio.install POST ~/studio/releases/{digest}/install operator
 sources.list_changes GET ~/source-changes *
 sources.get_changes GET ~/source-changes/{package}/{kind}/{entry} *
 sources.confirm POST ~/source-changes/{package}/{kind}/{entry}/confirm *
+sources.list_not_right GET ~/answers-not-right *
+sources.end_not_right POST ~/answers-not-right/{package}/{kind}/{entry}/seen *
 pages.list GET ~/pages *
 pages.approve PUT ~/pages *
 pages.withdraw DELETE ~/pages *

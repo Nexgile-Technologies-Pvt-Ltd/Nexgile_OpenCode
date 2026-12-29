@@ -25,7 +25,7 @@ export interface WorkPage {
 }
 
 export const WORK_PAGES: readonly WorkPage[] = [
-  { path: 'chat', title: 'work.chat', load: async () => (await withLateTexts(import('./pages/Chat.tsx'), 'chat', 'sending', 'sentences', 'starts.form', 'work')).Chat },
+  { path: 'chat', title: 'work.chat', load: async () => (await withLateTexts(import('./pages/Chat.tsx'), 'chat', 'sending', 'sentences', 'starts.form', 'work', 'wrong')).Chat },
   { path: 'forms', title: 'work.forms', load: async () => (await withLateTexts(import('./pages/Forms.tsx'), 'sending', 'starts.form', 'starts.refused', 'work')).Forms },
   { path: 'cases', title: 'work.cases', load: async () => (await withLateTexts(import('./pages/Cases.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.outside', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.together', 'inbox.unknown', 'inside', 'runs.story', 'sentences', 'work')).Cases },
   { path: 'about-me', title: 'work.mine', feature: 'memory', load: async () => (await withLateTexts(import('./pages/AboutMe.tsx'), 'documents', 'memories', 'memory', 'work')).AboutMe },

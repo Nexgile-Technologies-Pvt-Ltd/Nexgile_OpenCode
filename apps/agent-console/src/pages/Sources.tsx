@@ -13,6 +13,7 @@ import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
+import { WRONG } from '../ui/WrongChoice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 type Entry = Answer<'sources.get_changes'>
@@ -75,7 +76,91 @@ function SourceList({ area }: { area: string }) {
         </ul>
       )}
       {more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
+      <NotRight area={area} />
     </Page>
+  )
+}
+
+type Wrong = Answer<'sources.list_not_right'>['entries'][number]
+const keyOfWrong = ({ package: name, entry: { kind, id }, owner }: Wrong): string => `${name}/${kind}/${id} ${owner}`
+
+/** What people said about answers out of tables, for whoever answers for the meaning of their numbers (docs/agents/questions.md, "Was that right?"). */
+function NotRight({ area }: { area: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  const known = useAnswer('sources.list_not_right', { params: { area } })
+  const entries = known.data?.entries ?? []
+  useHeard(() => (known.data && entries.length === 0 ? '' : null))
+  const { voice } = useConsole()
+  /** Those that were pressed, and nobody knows what became of it: the next list says it. */
+  const [unsure] = useState(() => new Set<string>())
+  useEffect(() => {
+    if (!known.data) return
+    const still = new Set(known.data.entries.map(keyOfWrong))
+    for (const key of unsure) if (!still.has(key)) voice.say(t('sources.notRight.seen.said'))
+    unsure.clear()
+  }, [known.data, unsure, voice, t])
+  if (known.error) return <div role="alert" className="mt-6 max-w-3xl"><ErrorWords error={known.error} /></div>
+  if (entries.length === 0) return null
+  return (
+    <section aria-labelledby={id} data-not-right className="mt-8 max-w-3xl">
+      <h2 id={id} className="mb-1 text-label-lg font-semibold">{t('sources.notRight')}</h2>
+      <p className="mb-3 max-w-prose text-secondary">{t('sources.notRight.what')}</p>
+      <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+        {entries.map((one) => <OneNotRight key={keyOfWrong(one)} area={area} one={one} at={known.at} refresh={known.refresh} onLost={() => void unsure.add(keyOfWrong(one))} />)}
+      </ul>
+      {known.data?.more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
+    </section>
+  )
+}
+
+function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wrong; at: number | null; refresh(): Promise<void>; onLost(): void }) {
+  const { t, language } = useTexts()
+  const { client, voice } = useConsole()
+  const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
+  const { package: name, entry: { kind, id }, title, owner, times, lastAt, runs, mayEnd } = one
+  const seen = async (): Promise<void> => {
+    if (state === 'sends') return
+    setState('sends')
+    try {
+      await client('sources.end_not_right', { params: { area, package: name, kind, entry: id }, body: { upTo: lastAt } })
+      voice.say(t('sources.notRight.seen.said'))
+      setState('idle')
+    } catch (error) {
+      const failure = failureOf(error)
+      if (failure instanceof Lost) onLost()
+      setState(failure)
+    }
+    await refresh()
+  }
+  return (
+    <li className="px-4 py-3" data-entry={`${kind}/${id}`}>
+      <p className="font-medium break-words">{title}</p>
+      <p className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
+      <p className="my-1">{WRONG.filter((what) => times[what] > 0).map((what) => t('sources.notRight.times', { what: t(`wrong.${what}`), count: times[what] })).join(' · ')}</p>
+      <p className="text-label break-words text-secondary">
+        {t('sources.owner', { owner: ownerName(owner) })} · {t('sources.notRight.last', { at: momentIn(language, Date.parse(lastAt)) })}
+      </p>
+      {runs.length > 0 && (
+        <p className="text-label">
+          {t('sources.notRight.runs')}{' '}
+          {runs.map((run, index) => (
+            <Link key={run} to={areaPath(area, 'runs', run)} className="me-3 underline underline-offset-2">
+              {t('sources.notRight.run', { number: index + 1 })}
+            </Link>
+          ))}
+        </p>
+      )}
+      {mayEnd && (
+        <Button className="mt-2" disabled={state === 'sends'} onClick={() => void seen()}>
+          {t('sources.notRight.seen')}
+        </Button>
+      )}
+      <div role="alert" className="mt-2 empty:hidden">
+        {state instanceof Lost && <NoAnswer text="sources.notRight.unsure" at={at} lost={state} />}
+        {state instanceof ApiError && <ErrorWords error={state} />}
+      </div>
+    </li>
   )
 }
 

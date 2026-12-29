@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -1677,6 +1677,16 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'FLW-8',
     payload: z.strictObject({ projectId: Id, noteId: z.string().max(PACKAGE_LIMITS.id), name: Display, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
+  // DAT-6 (#2008): an answer out of a number or a table was not right: to whoever answers for its meaning, or where nobody does, to those who may approve
+  // it. Never the question or what somebody wrote about it: they are read beside the entry. Batched: whoever tries an agent often says it of several.
+  'studio.answer.not_right': {
+    category: 'agents',
+    owner: 'DAT-6',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), what: z.enum(STUDIO_NOT_RIGHT), kind: z.enum(['number', 'object']), entryId: z.string().max(PACKAGE_LIMITS.id), entryTitle: Display }),
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,

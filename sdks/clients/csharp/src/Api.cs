@@ -68,6 +68,7 @@ internal static class Api
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
         sources.list_changes GET /api/v1/areas/{area}/source-changes
         sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+        sources.list_not_right GET /api/v1/areas/{area}/answers-not-right
         knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}

@@ -29,6 +29,14 @@ test('a note that names somebody: the picture with this note open, and an id tha
   expect(to({ projectId: '../../../account', noteId: 'plant-kiel' })).toBe('/o/acme-dev/studio')
 })
 
+test('an answer that was not right: the number or the table in the business map (DAT-6)', () => {
+  const to = (payload: object) => linkFor({ type: 'studio.answer.not_right', payload: { name: 'Sales', actorName: 'Ada', what: 'time', entryTitle: 'Turnover', ...payload } } as unknown as InboxItem, ORG)
+  expect(to({ projectId: PROJECT, kind: 'number', entryId: 'turnover' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/map?entry=number%2Fturnover`)
+  expect(to({ projectId: PROJECT, kind: 'object', entryId: 'a&step=b#c' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/map?entry=object%2Fa%26step%3Db%23c`)
+  expect(to({ projectId: PROJECT })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/map`)
+  expect(to({ projectId: '../../../account', kind: 'number', entryId: 'turnover' })).toBe('/o/acme-dev/studio')
+})
+
 describe('a release', () => {
   test('its own page, for both kinds of notices', () => {
     for (const type of ['studio.release.waits', 'studio.release.decided']) {

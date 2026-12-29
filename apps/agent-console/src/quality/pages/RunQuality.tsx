@@ -14,6 +14,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn } from '../words.ts'
 
 const LONGEST_WHY = 2_000
@@ -56,18 +57,19 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
             ))}
             {others.length > 0 && (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
-                {others.map(({ by, good, why, at }) => (
+                {others.map(({ by, good, wrong, why, at }) => (
                   <li key={by.id} className="flex items-start gap-2 px-4 py-2.5">
                     <Icon name="thumb" className={`mt-0.5 ${good ? '' : 'rotate-180'}`} />
                     <span className="min-w-0">
                       <span className="font-medium">{t(good ? 'quality.mark.good.by' : 'quality.mark.bad.by', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span> <span className="text-secondary">{times.moment(at)}</span>
+                      {wrong !== null && <span className="block">{t('wrong.was', { what: t(`wrong.${wrong}`) })}</span>}
                       {why !== null && <bdi className="block wrap-anywhere">{visible(why)}</bdi>}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-            {data.mayMark && <OwnMark area={area.id} run={run} mine={data.marks.find(({ isMine }) => isMine) ?? null} at={known.at} hasLine={!isDeleted} refresh={refresh} />}
+            {data.mayMark && <OwnMark area={area.id} run={run} ofTables={data.ofTables} mine={data.marks.find(({ isMine }) => isMine) ?? null} at={known.at} hasLine={!isDeleted} refresh={refresh} />}
             {hasTest && (
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-paper px-4 py-3 text-label">
                 <p className="min-w-0 flex-1 basis-64 text-secondary">{t(data.caseTest === null ? 'caseTests.make.what' : 'caseTests.make.there')}</p>
@@ -118,13 +120,16 @@ function Judged({ one, isAlone }: { one: JudgedRun; isAlone: boolean }) {
 
 interface Mark {
   good: boolean
+  wrong: Wrong | null
   why: string | null
 }
-const isSame = (one: Mark | null, other: Mark | null): boolean => one?.good === other?.good && (one?.why ?? null) === (other?.why ?? null)
+const isSame = (one: Mark | null, other: Mark | null): boolean => one?.good === other?.good && (one?.wrong ?? null) === (other?.wrong ?? null) && (one?.why ?? null) === (other?.why ?? null)
 
 interface OwnMarkProps {
   area: string
   run: string
+  /** The run has asked tables of the business map, so somebody can say what was wrong about its answer. */
+  ofTables: boolean
   mine: Mark | null
   /** When the page heard last what holds. */
   at: number | null
@@ -133,7 +138,7 @@ interface OwnMarkProps {
 }
 
 /** A thumb is sent at once, and the line below it when somebody presses the button beside it. */
-function OwnMark({ area, run, mine, at, hasLine, refresh }: OwnMarkProps) {
+function OwnMark({ area, run, ofTables, mine, at, hasLine, refresh }: OwnMarkProps) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   /** What stands in the line and is not saved. */
@@ -163,7 +168,7 @@ function OwnMark({ area, run, mine, at, hasLine, refresh }: OwnMarkProps) {
     setState({ wanted, said, failure: null })
     const params = { area, run }
     try {
-      await (wanted === null ? client('quality.unmark', { params }) : client('quality.mark', { params, body: { good: wanted.good, ...(wanted.why !== null && { why: wanted.why }) } }))
+      await (wanted === null ? client('quality.unmark', { params }) : client('quality.mark', { params, body: { good: wanted.good, ...(wanted.wrong !== null && { wrong: wanted.wrong }), ...(wanted.why !== null && { why: wanted.why }) } }))
       await refresh()
       done(said)
     } catch (error) {
@@ -172,10 +177,13 @@ function OwnMark({ area, run, mine, at, hasLine, refresh }: OwnMarkProps) {
     }
   }
   // the same thumb once more takes it back. What somebody has written goes with another one
-  const thumb = (good: boolean): Promise<void> => (mine?.good === good ? send(null, t('quality.mark.gone')) : send({ good, why: line }, t(good ? 'quality.mark.good.said' : 'quality.mark.bad.said')))
+  const thumb = (good: boolean): Promise<void> => (mine?.good === good ? send(null, t('quality.mark.gone')) : send({ good, wrong: null, why: line }, t(good ? 'quality.mark.good.said' : 'quality.mark.bad.said')))
   const saveLine = (event: FormEvent): void => {
     event.preventDefault()
-    if (mine !== null && line !== mine.why) void send({ good: mine.good, why: line }, t('quality.mark.why.said'))
+    if (mine !== null && line !== mine.why) void send({ good: mine.good, wrong: mine.wrong, why: line }, t('quality.mark.why.said'))
+  }
+  const name = (wrong: Wrong | null): void => {
+    if (mine !== null) void send({ good: false, wrong, why: line }, t(wrong === null ? 'wrong.gone' : 'wrong.said'))
   }
   return (
     <div className="rounded-lg border bg-paper px-4 py-3">
@@ -190,6 +198,11 @@ function OwnMark({ area, run, mine, at, hasLine, refresh }: OwnMarkProps) {
           </Button>
         ))}
       </div>
+      {mine?.good === false && ofTables && (
+        <div className="mt-3">
+          <WrongChoice value={mine.wrong} onChange={name} isBusy={isSending} />
+        </div>
+      )}
       {mine !== null && hasLine && (
         <form onSubmit={saveLine} className="mt-3 flex flex-wrap items-end gap-2">
           <label className="min-w-0 flex-1 basis-64 text-label">

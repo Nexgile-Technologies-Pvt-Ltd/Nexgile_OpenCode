@@ -3,9 +3,10 @@
  * no button that decides. Whoever reads a mailbox learns nothing about the case, unless a package has words of its own for the email and the
  * area allows the kinds of values that stand in them (`own`).
  *
- * Only an email about the business map names what has changed: an entry, a column, a workflow. They are of the company's systems and of no case.
+ * Only an email about the business map names what has changed, or what an answer rested on: an entry, a column, a workflow. They are of the company's
+ * systems and of no case.
  */
-import type { BaseNeed, FindingRow, NoticeAbout, NoticeKind, PageNeed, SourceLookRow } from '../../store/index.ts'
+import type { BaseNeed, FindingRow, NoticeAbout, NoticeKind, NotRightRow, PageNeed, SourceLookRow } from '../../store/index.ts'
 import { reasonOfFinding, usersOf } from '../../watch/words.ts'
 
 export interface Line {
@@ -18,6 +19,8 @@ export interface Line {
   own?: { subject: string; text: string }
   /** The entries whose source has changed. */
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
+  /** The numbers and tables about which people said that an answer was not right. */
+  answers?: ReadonlyArray<Pick<NotRightRow, 'title' | 'entry' | 'times'>>
   /** What each of the approved documents needs its owner for. */
   pages?: readonly PageNeed[]
   /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. `away`: one of its websites could not be read again and again. */
@@ -58,6 +61,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
   changed: () => CHANGED,
   no_look: () => 'Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.',
+  not_right: () => 'Somebody said that an answer with these entries of the business map was not right. Look at what was wrong about it, and have the meaning of the entry changed if it is not what people mean.',
 }
 
 /** What the subject says about one thing that does not wait for an answer. */
@@ -66,6 +70,7 @@ const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   not_done: thing => `${thing} led to nothing`,
   changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
+  not_right: () => 'an answer was not right',
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
 
@@ -90,6 +95,16 @@ function entriesOf(entries: NonNullable<Line['entries']>, when: Intl.DateTimeFor
   return lines.length > 0 ? [...lines, ''] : []
 }
 
+const WRONG = { number: 'the number', time: 'the time', rows: 'the rows' } as const
+/** `the number, 2 times, the time, once` */
+const timesOf = (times: NotRightRow['times']): string =>
+  (['number', 'time', 'rows'] as const).flatMap((one) => (times[one] === 0 ? [] : [`${WRONG[one]} (${times[one] === 1 ? 'once' : `${times[one]} times`})`])).join(', ')
+function answersOf(answers: NonNullable<Line['answers']>): string[] {
+  if (answers.length === 0) return []
+  const lines = answers.slice(0, MOST_LINES).map(({ title, entry, times }) => `- "${title}" (${entry}): ${timesOf(times)}`)
+  return ['', ...lines, ...(answers.length > MOST_LINES ? ['', 'And more.'] : []), '']
+}
+
 export function mailText(input: { area: { name: string; timeZone: string }; lines: ReadonlyArray<Line>; hasMore: boolean; inbox: string }): { subject: string; text: string } {
   const { area, lines, hasMore, inbox } = input
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
@@ -103,6 +118,7 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
     ...(line.pages ? pagesOf(line.pages) : line.base ? [BASES[line.base]] : [sentence(line)]),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
     ...entriesOf(line.entries ?? [], when),
+    ...answersOf(line.answers ?? []),
   ]
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()

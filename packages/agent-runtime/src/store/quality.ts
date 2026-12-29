@@ -4,6 +4,7 @@
  */
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import type { WrongAnswer } from './not-right.ts'
 import { addStudioScore } from './studio.ts'
 
 export interface AgentOfPackage {
@@ -380,12 +381,14 @@ export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit
 export interface MarkRow {
   personId: string
   isGood: boolean
+  /** What was wrong about an answer out of tables. Null: the person did not say. */
+  wrong: WrongAnswer | null
   why: Uint8Array | null
   at: Date
 }
 
 /** `mark` null: the person takes it back. The numbers of the day of the run follow, for each agent that worked in it. False: there is no such run, or it goes on. */
-export async function putMark(tx: AreaTx, { runId, personId, mark, at }: { runId: string; personId: string; mark: { isGood: boolean; why: Uint8Array | null } | null; at: Date }): Promise<boolean> {
+export async function putMark(tx: AreaTx, { runId, personId, mark, at }: { runId: string; personId: string; mark: { isGood: boolean; wrong?: WrongAnswer | null; why: Uint8Array | null } | null; at: Date }): Promise<boolean> {
   const sql = sqlOf(tx)
   // whoever holds the run counts alone
   const run = one(await sql<{ day: string; package: string; version: string; agents: string }>`
@@ -397,8 +400,8 @@ export async function putMark(tx: AreaTx, { runId, personId, mark, at }: { runId
   if (mark === null) await sql`delete from run_marks where area_id = ${tx.area} and run_id = ${runId} and person_id = ${personId}`
   else {
     await sql`
-      insert into run_marks (area_id, run_id, person_id, is_good, why, at) values (${tx.area}, ${runId}, ${personId}, ${mark.isGood}, ${mark.why}, ${at})
-      on conflict (area_id, run_id, person_id) do update set is_good = excluded.is_good, why = excluded.why, at = excluded.at`
+      insert into run_marks (area_id, run_id, person_id, is_good, wrong, why, at) values (${tx.area}, ${runId}, ${personId}, ${mark.isGood}, ${mark.wrong ?? null}, ${mark.why}, ${at})
+      on conflict (area_id, run_id, person_id) do update set is_good = excluded.is_good, wrong = excluded.wrong, why = excluded.why, at = excluded.at`
   }
   const good = Number(mark?.isGood === true) - Number(before?.isGood === true)
   const bad = Number(mark?.isGood === false) - Number(before?.isGood === false)
@@ -413,7 +416,7 @@ export async function putMark(tx: AreaTx, { runId, personId, mark, at }: { runId
 
 export async function listMarks(tx: AreaTx, runIds: readonly string[]): Promise<Array<MarkRow & { runId: string }>> {
   const rows = all(await sqlOf(tx)<MarkRow & { runId: string }>`
-    select run_id as "runId", person_id as "personId", is_good as "isGood", why, at from run_marks where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by run_id, at, person_id`)
+    select run_id as "runId", person_id as "personId", is_good as "isGood", wrong, why, at from run_marks where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by run_id, at, person_id`)
   return rows.map((row) => ({ ...row, why: row.why && new Uint8Array(row.why) }))
 }
 

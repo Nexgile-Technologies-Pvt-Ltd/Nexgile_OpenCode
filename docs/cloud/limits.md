@@ -1688,6 +1688,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
 | `studio.allRuntimes.csv` (GET /api/v1/orgs/:orgId/studio/all-runtimes/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
 | `studio.allRuntimes.get` (GET /api/v1/orgs/:orgId/studio/all-runtimes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
+| `studio.answers.done` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right/:markId/done) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.mark` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.notRight` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.ofChat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats/:chatId/marks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.unmark` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -1739,6 +1744,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
+| `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -3264,6 +3270,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Days without a try that had it, after which a pinned answer goes | pin | 90 | — | it is deleted | FLW-10 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
+| What somebody writes about an answer that was not right | answer | 1,000 characters | — | 400 `validation_failed` | DAT-6 |
+| The question of an example of a right answer | example | 2,000 characters | — | 400 `validation_failed` | DAT-6 |
+| People who are told of one answer that was not right, when nobody answers for its number or table | answer | 20 | — | the others who may approve in the project read it at the entry | DAT-6 |
+| Days for which it is kept what people said about answers, and of an answer that was not right and that nobody has looked at | answer | 30 and 365 | — | it is deleted | DAT-6 |
 | Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |
 | Tries in the test Runtime of ours | organisation | 40 | 24 hours | 422 `limit_reached` (`details.limit`: `studio_test_runtime_day`) | STU-10 |
 | How long a try in the test Runtime of ours may take | try | 1 hour | — | it is stopped | STU-10 |

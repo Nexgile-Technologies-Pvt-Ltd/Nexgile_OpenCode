@@ -1,7 +1,7 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
  * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
- * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the trial that ends soon (HST-1); and the page over all Runtimes (OBS-5). Imported by
+ * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the trial that ends soon (HST-1); and the page over all Runtimes (OBS-5); and the entry of the business map whose answer was not right (DAT-6). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
@@ -28,6 +28,13 @@ export function studioNoteLink(item: Pick<InboxItem, 'payload'>, org: { slug: st
   return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, 'picture', { note: payloadString(item, 'noteId') }) : studioPath(org.slug)
 }
 
+/** The number or the table in the business map, where the answers stand that were not right. */
+export function studioAnswerLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/map`)
+  const [kind, id] = [payloadString(item, 'kind'), payloadString(item, 'entryId')]
+  return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, route.view, { entry: kind && id ? `${kind}/${id}` : null }) : studioPath(org.slug)
+}
+
 /** The unit. An id that is none leads to the page with all of them. */
 export function studioUnitLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
   const route = matchStudioRoute(`units/${payloadString(item, 'unitId') ?? ''}`)
@@ -41,5 +48,6 @@ registerNotificationLink('studio.access.', studioAccessLink)
 registerNotificationLink('studio.lock.', studioAccessLink)
 registerNotificationLink('studio.note.', studioNoteLink)
 registerNotificationLink('studio.unit.', studioUnitLink)
+registerNotificationLink('studio.answer.', studioAnswerLink)
 registerNotificationLink('studio.trial.', (_, org) => studioTrialPath(org.slug))
 registerNotificationLink('studio.all_runtimes.', (_, org) => studioAllRuntimesPath(org.slug))
