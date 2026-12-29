@@ -187,6 +187,8 @@ test('stop, stops and stops lift', async () => {
   expect(await call(operator, 'stop', 'tool', 'book-refund', '--end', '--reason', 'x')).toMatchObject({ exit: 1, error: 'A tool cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.\n' })
   expect(await call(operator, 'stop', 'run', done, '--reason', 'x')).toEqual({ exit: 1, out: '', error: 'This run is over already.\n' })
   expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'All is well')).toMatchObject({ exit: 0, out: '' })
-  expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'All is well')).toEqual({ exit: 1, out: '', error: 'This stop is over already.\n' })
+  // the same command once more is done already (its answer may have got lost), with another reason it is a lift of its own
+  expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'All is well')).toMatchObject({ exit: 0, out: '' })
+  expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'Once more')).toEqual({ exit: 1, out: '', error: 'This stop is over already.\n' })
   expect((await call(auditor, 'stop', 'area', '--reason', 'x')).exit).toBe(3)
 })

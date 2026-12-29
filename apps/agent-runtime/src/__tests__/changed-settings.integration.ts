@@ -105,19 +105,30 @@ test('the bytes are lost for good: somebody says so on the server, the Runtime s
   program = await start()
   expect(events()).toContain('actions_wait_after_restore')
   otto = await addPerson(program, 'Otto', { sales: ['operator', 'administrator'] })
-  // the package was among them, so these cases cannot go on: that is what the guide says
-  await until('they have ended', async () => Object.values(await states()).every((one) => one === 'failed'))
+  // the package was among them, so these cases stand still, each with what it waits for, and the log says it once for each (docs/agents/restore.md)
+  const still = () => t.lines.filter(({ event }) => event === 'run_has_no_release').map(({ run }) => run)
+  await until('the log says that they stand still', () => still().length === 3)
+  expect(still().sort()).toEqual(Object.values(runs).sort())
+  expect(await states()).toEqual({ person: 'waiting', system: 'running', model: 'running' })
   const ask = () => call(program, otto, 'POST', '/api/v1/areas/sales/workflows/pay/runs', { input: { invoiceId: 'INV-new', amount: '900.00' } })
   expect((await ask()).body.error).toMatchObject({ reason: 'release_unusable' })
   expect(await program.runtime.releases.install({ areaId: 'sales', archive, actor: { kind: 'person', id: otto.id }, from: 'upload' })).toMatchObject({ kind: 'installed', isNew: false })
   expect(readFileSync(join(folder(), file!)).equals(archive)).toBe(true)
+  // with the file they go on by themselves, and the one that waited for its person still does
+  outside.refuses.clear()
+  outside.modelRefuses.clear()
+  const standing = async () => (await t.owner`select run_id from agent_engine.waits where wait_key = '@stands'`).length
+  await until('they go on', async () => (await state('system')) === 'done' && (await standing()) === 0, 40_000)
+  // the third one would act, and after a restore no action leaves the area before an operator has opened it
+  expect(await states()).toEqual({ person: 'waiting', system: 'done', model: 'running' })
+  expect(still()).toHaveLength(3)
   runs.person = (await ask()).body.runId
   await until('a new case waits for its person', async () => (await state('person')) === 'waiting')
   // and from now on this is the store that is missed
   await program.stop()
   rmSync(folder(), { recursive: true })
   expect(await settingsError(start())).toContain('is not the object store of this database')
-})
+}, 120_000)
 
 test('an area with open runs that the settings do not name: the Runtime does not start, says how many there are, and the other program works on', async () => {
   const before = await rows()

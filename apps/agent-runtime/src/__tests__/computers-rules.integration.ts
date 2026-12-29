@@ -173,7 +173,7 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       const orders = desk.portal.orders.length
       const run = await begin([['start: https://portal.example.test/prices', 'start: https://portal.example.test/find'], NO_SIGN_IN], walk(open('/white'), open('/find'), fill('Text', 'valve'), press('Search')))
       const asked = await runs.approval(run, paul)
-      expect(asked).toMatchObject({ title: 'Fetch prices from the portal: "Search"', askedBy: 'content-check' })
+      expect(asked).toMatchObject({ title: 'Fetch prices from the portal: press "Search"', askedBy: 'content-check' })
       expect(await runs.decide(asked.id, paul, 'yes')).toMatchObject({ outcome: 'taken' })
       expect((await runs.ended(run)).state).toBe('done')
       expect(told()[0]).toContain('The page has a text that nobody can see. It was left out.')
