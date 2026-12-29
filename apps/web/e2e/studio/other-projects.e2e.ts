@@ -230,6 +230,8 @@ test('1,000 projects are there within a second, can be searched, and any name is
   await expect(options).toHaveCount(1_001)
   // two of the same title are told apart by their names
   await expect(options.filter({ hasText: /^Twice the same \(credit-3\)$/ })).toHaveCount(1)
+  // a page that is left before this has the step as a change that was not saved, and asks
+  await isSaved(page)
 
   // from the press on the step to the whole list. The start of the application before it is the same for every page
   const times: number[] = []

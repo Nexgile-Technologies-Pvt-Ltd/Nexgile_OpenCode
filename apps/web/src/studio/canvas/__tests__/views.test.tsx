@@ -44,6 +44,7 @@ const bulk = look(fixture('bulk-order'), 'take-order')
 const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
 const offer = look(fixture('parts-offer'), 'offer')
+const newOffer = look(fixture('new-offer'), 'new-offer')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -156,6 +157,19 @@ describe('the picture and the list', () => {
     expect(list).toMatch(/data-step="book".*?<\/button><i data-inside="book">/)
     expect(all(drawPicture(refund, null, [key]), /data-step="([^"]*)"[^>]*data-found="true"/g)).toEqual(['book'])
   })
+  test('the ring of a card goes around both sheets of a kind that has two, so none of it is hidden', () => {
+    const cards = drawPicture(everything).split('<button').filter((card) => card.includes('data-step='))
+    const seen = new Set<string>()
+    for (const card of cards) {
+      const kind = all(card, /data-step-kind="([^"]+)"/g)[0]!
+      const [ring, ...sheets] = all(card, /<path d="([^"]+)"/g)
+      const { outline, behind } = shapeOf(kind as (typeof STEP_KINDS)[number], ...all(card, /viewBox="0 0 ([\d.]+ [\d.]+)"/g)[0]!.split(' ').map(Number) as [number, number])
+      expect(ring, kind).toBe(outline + (behind ?? ''))
+      expect(sheets.slice(0, behind ? 2 : 1), kind).toEqual(behind ? [behind, outline] : [outline])
+      if (behind) seen.add(kind)
+    }
+    expect([...seen].sort()).toEqual(['each', 'improve', 'workflow'])
+  })
   test('a word from another view stands on its step in both, and nothing else changes', () => {
     const { picture } = refund
     const book = picture.steps.find(({ id }) => id === 'book')!
@@ -235,8 +249,33 @@ describe('the words about a step', () => {
       }
     }
     const labels = (id: string) => rowsOf(everything.context, everything.step(id)).map(({ label }) => label)
+    // in no example a field stands there with its name in the files
+    const raw = readdirSync(FIXTURES).flatMap((name) => {
+      const files = fixture(name)
+      return [...files.keys()].filter((path) => path.startsWith('workflows/')).flatMap((path) => {
+        const { picture, context } = look(files, path.slice('workflows/'.length, -'.yaml'.length))
+        return picture.steps.flatMap((step) => rowsOf(context, step).filter(({ label }) => /^[a-z_]+$/.test(label)).map(({ label }) => `${name}: ${step.id}: ${label}`))
+      })
+    })
+    expect(raw).toEqual([])
     expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
     expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
+  })
+  test('a flow of another project: which one, which releases, what it wants and what comes back, in words (FLW-5)', () => {
+    const step = newOffer.picture.steps.find(({ value }) => value.package === 'credit-check')!
+    const rows = (others?: Context['others']) => Object.fromEntries(rowsOf({ ...newOffer.context, others }, step).map(({ label, text }) => [label, text]))
+    const known = rows(() => ({ title: 'Credit check', version: '3.2.0', unit: null }))
+    expect(known).toMatchObject({
+      Project: 'Credit check', Release: ['3.2.0', 'Later releases that keep what this one promises are taken too (“^3.2”).'],
+      'It wants': ['customerId: a text. At least 1 character. At most 40 characters.', expect.stringMatching(/^amount: /)],
+      'What comes back': [expect.stringMatching(/^onAccount: yes or no\./), 'It may change something in a business system, by its own rules and approvals.'],
+    })
+    expect(Object.keys(known).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
+    // Nobody can say what the other project is called: its name in the files. One release alone has no later ones
+    expect(rows()).toMatchObject({ Project: 'credit-check', Release: '^3.2' })
+    const half = (value: object) => Object.fromEntries(rowsOf(newOffer.context, { ...step, value: { ...step.value, ...value } }).map(({ label, text }) => [label, text]))
+    expect(half({ expects: { input: 7 } })).toMatchObject({ 'What comes back': ['Only that it is done.'] })
+    expect(Object.keys(half({ expects: undefined }))).not.toContain('What comes back')
   })
   test('a step with code: that it is sealed on its card, and its file, its shapes and its limits on its side page', () => {
     const late = deliveries.step('days-late')

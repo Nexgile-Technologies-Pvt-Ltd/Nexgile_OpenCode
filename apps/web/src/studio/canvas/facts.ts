@@ -305,6 +305,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (textOf(value.language)) say('language', t('studio.canvas.row.fileLanguage'), formatLanguageName(textOf(value.language)))
   }
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
+  if (isOfOther(step)) otherRows(context, step, say, saying)
   if (isFields(value.retry)) {
     const count = Number(value.retry.attempts) || 1
     const after = count > 1 ? t(value.retry.errors === 'any_error' ? 'studio.canvas.retryAfter.any' : 'studio.canvas.retryAfter.proven') : ''
@@ -327,6 +328,22 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   // For a file with mistakes too: a field without words is shown with its own name
   for (const [field, given] of Object.entries(value)) if (!said.has(field)) rows.push({ label: field, text: plain(context, given) })
   return rows
+}
+
+/** What a flow of another project is, wants and gives back, in the words of the form (`../others/OtherFlow.tsx`). */
+function otherRows({ t, others }: Context, { value }: PictureStep, say: (field: string, label: string, text: string | string[] | null) => void, saying: Speaker): void {
+  const [name, range] = [textOf(value.package), textOf(value.release)]
+  const known = others?.(name, range)
+  const version = known?.version ?? null
+  say('package', t('studio.others.project'), known?.title ?? name)
+  say('release', t('studio.others.release'), version === null || version === range ? range : [version, t('studio.others.release.later', { range })])
+  if (!isFields(value.expects)) return
+  const { input, output, changes } = value.expects
+  if (isFields(input)) say('expects', t('studio.others.wants'), shapeLines(input as Json, saying))
+  say('expects', t('studio.others.gives'), [
+    ...(isFields(output) ? shapeLines(output as Json, saying) : [t('studio.others.gives.nothing')]),
+    ...(changes === true ? [t('studio.others.changes')] : []),
+  ])
 }
 
 /** What a step with a score says beside its first sentence: what it looks at, what counts, how sure it is, and what it may cost. */
