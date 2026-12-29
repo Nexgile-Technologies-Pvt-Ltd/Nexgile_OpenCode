@@ -39,7 +39,7 @@ The Console shows on the first page of the area what is looked for, in which tex
 | `name` | Names of people | By the small model |
 | `address` | Postal addresses, also over several lines | By the small model |
 | `user_name` | The name with which somebody signs in | By the small model, and in fields and columns with such a name |
-| `birth_date` | Dates of birth | A date behind a word such as "born on", in a field or under a head that says so, or in brackets behind a name. "Order of 4 May 1980" is none |
+| `birth_date` | Dates of birth | A date behind a word such as "born on", "Mein Geburtstag ist der" or "DOB", before "geboren", in a field or under a head that says so, or in brackets behind a name. Also `1980-05-04T00:00:00Z`, `19800504` and `04-May-80`. "Order of 4 May 1980" is none |
 | `tax_id` | Tax numbers of DE, AT, FR, IT, PL, GB, IN and US | Shape and check digit |
 | `national_id` | Numbers of identity cards and of social insurance: DE, CH, FR, ES, NL, PL, GB, IE, IN, BE, SE, CN, BR | Shape and check digit |
 | `health_id` | Numbers of health insurance: DE, AT, ES, GB, IE, IN, US, the European card | Shape and check digit |
@@ -165,7 +165,8 @@ person that their name is never read.
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
-- A number of a country that the table does not name, and one without its word.
+- A number of a country that the table does not name, and one without its word: "0431 1234567" alone is not known as a phone number, nor "the year 1980" as a year of birth.
+- An address of an email with a gap before its sign ("ada @acme.test") or without an end ("ada@intranet").
 - The reason that a colleague writes for a stop, a release, a setting or a change of what is remembered, and their note beside a page: it is kept as written, because a stop has to work also while
   nothing can be looked at. A model that hears of a stop gets the reason through the checks like every text, but everybody who may see the stop reads it, so write
   "this customer", not a name.

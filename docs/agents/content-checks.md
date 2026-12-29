@@ -27,12 +27,12 @@ approvals of the gateway hold also when nothing is found here.
 
 | Kind | How | Without a choice of the area |
 | --- | --- | --- |
-| `card` | the prefix and length of a network, and the check digit; with spaces, dashes, over two lines, in one or four cells of a table | hidden |
-| `iban` | the country's length and the check digits; in groups and over two lines | hidden |
+| `card` | the prefix and length of a network, and the check digit; with spaces, dashes, strokes, over two lines, in one or four cells of a table, and right behind a word such as `Visa` | hidden |
+| `iban` | the country's length and the check digits; in groups, with spaces, dashes, dots or strokes between them, and over two lines | hidden |
 | `us_ssn` | `125-17-7153` in the ranges that are given out; without dashes only behind its name | hidden |
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
-| `email` | every address | goes through |
-| `phone` | with its country or in the American form; else only behind a word such as "Tel." | goes through |
+| `email` | every address, also `ada%40acme.test` in a link, `ada (at) acme.test`, `ada at acme dot test` and `ada @ acme.test` | goes through |
+| `phone` | with its country or in the American form; else only where something says it: a word such as "Tel." or "my number is", the head of the column, the name of the field (`workPhone`), or what stands beside the value (`{ "label": "Telefon", "value": … }`) | goes through |
 | names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
 
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the

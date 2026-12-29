@@ -7,6 +7,7 @@ import type { ContentShape } from '../contracts/index.ts'
 import { type Beside, besideIn } from './beside.ts'
 import { dayExists, documentCheckDigit, ipv4Parts } from './check-digits.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
+import { PHONE_FIELD } from './phone-words.ts'
 import { eachMatch, isLong, type Rest } from '@nexgile/agent-spec/orders'
 
 type Found = (kind: ContentShape, start: number, end: number, value: string) => void
@@ -45,8 +46,18 @@ const findMachineReadable = (text: string, out: Found): Rest =>
 
 const MONTH = String.raw`(?:jan(?:uary|uar|vier)?|j[äa]nner|feb(?:ruary|ruar)?|f[ée]vrier|f[ée]vr|mar(?:ch|s|zo|zec|ca)?|m[äa]rz|maart|mrt|apr(?:il|ile)?|avr(?:il)?|may|mai|mei|mayo|maggio|maja|june?|juni|juin|junio|giugno|czerwca|july?|juli|juillet|julio|luglio|lipca|aug(?:ust|ustus)?|ao[ûu]t|agosto|ago|sierpnia|sep(?:t(?:ember|embre|iembre)?)?|settembre|setiembre|wrze[śs]nia|o[ck]t(?:ober|obre|ubre)?|ottobre|pa[źz]dziernika|nov(?:ember|embre|iembre)?|listopada|de[cz](?:ember|embre)?|diciembre|dicembre|d[ée]cembre|grudnia|enero|ene|gennaio|gen|stycznia|febrero|febbraio|lutego|abril|abr|aprile|kwietnia)\.?`
 const DATE = String.raw`(?:(?:18|19|20)\d{2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\d{1,2}|(?:19|20)\d{2} ?年 ?\d{1,2} ?月 ?\d{1,2} ?[日号號]|\d{1,2} ?[./-] ?\d{1,2} ?[./-] ?(?:(?:18|19|20)\d{2}|\d{2})(?!\p{N})|\d{1,2}(?:\.|st|nd|rd|th|er|º)?[ -](?:of |de |di )?${MONTH},?(?:[ -]de[l]?)?[ -](?:18|19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:18|19|20)\d{2})`
-const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdatum|geburtstag|geb[.-]?datum|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|naci[óo](?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
-const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN})(?:["'’*_]{0,3}[\s:=,|(]{0,6}["'’*_]{0,3}\s?|[ ]in [\p{L} .-]{2,40}[ ](?:am|on|le|el) )|\*\s?)(${DATE})(?![\p{LC}\p{N}])`, 'giu')
+const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdat(?:um|\.)?|geburtstag|geb[.-]{0,2}dat(?:um|\.)?|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|nac(?:i[óo]|[íi])(?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
+/** `1980-05-04T00:00:00Z` is a day, too. */
+const DATE_END = String.raw`(?:(?=T\d{2}:?\d{2})|(?![\p{LC}\p{N}]))`
+/** Only right behind the word: `19800504`, `04-May-80`, `05/1980`, `vierten Mai 1980`. */
+const SHORT_DATE = String.raw`(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2}|\d{1,2}(?:\.|st|nd|rd|th)?[ -]${MONTH},?[ -]['’]?\d{2}|(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|\p{L}{2,20}(?:te|ten|st|nd|rd|th) (?:of )?${MONTH},? (?:18|19|20)\d{2}`
+/** `is the`, `ist der`, `wurde ich am Sonntag, dem`, `(TT.MM.JJJJ)` */
+const MEANWHILE = String.raw`(?:[ ,:]{1,2}(?:is|was|ist|war|lautet|est|était|es|è|on|am|im|the|der|den|dem|le|el|il|op|wurden?|bin|ich|er|sie|wir|he|she|i|nr\.?|(?:sun|mon|tues|wednes|thurs|fri|satur)day|(?:sonn|mon|diens|donners|frei|sams)tag|mittwoch|sonnabend|\([tmjday./ -]{4,14}\))(?!\p{L})){0,5}`
+/** `in Kiel on`, `à Lyon le`, and the name before a marriage: `geb. Muster, ` */
+const PLACE_OR_NAME = String.raw`[ ](?:in|a|à|en|te|w|zu) [\p{L} .-]{2,40}[ ](?:am|on|le|el|il|op|dnia) (?:the |dem )?|(?<=(?:geb\.|geborene[rn]?|n[ée]e)) \p{L}[\p{L}-]{1,40}, (?:am )?`
+const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN}|birth(?=["']?\s?[:=])|bday(?:;[a-z=-]{1,20}){0,2})(?:["'’*_]{0,3}${MEANWHILE}["'’*_]{0,3}[\s:=,|(-]{0,6}["'’*_]{0,3}\s?|${PLACE_OR_NAME})|\*\s?)(${DATE}|${SHORT_DATE})${DATE_END}`, 'giu')
+/** In German the word stands behind the day: `Ich wurde am 4. Mai 1980 in Kiel geboren.` */
+const BIRTH_DATE_BEFORE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])(${DATE})(?:,? (?:um [\p{N}:.]{1,5}(?: uhr)?|in [\p{L} .-]{2,40}|zu [\p{L} .-]{2,40})){0,2} geboren(?!\p{L})`, 'giu')
 /** In Chinese the word may stand behind the date too: `1990年5月1日出生`. */
 const BIRTH_DATE_CHINESE = new RegExp(String.raw`(?:(?:出生(?:日期|年月日?|于|於)?|生日|生[于於])[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{LC}\p{N}])|(?<![\p{LC}\p{N}])(${DATE}) ?出生)`, 'giu')
 /** `Priya Young (9 November 1972)`: in brackets behind two words of a name, and too old for the day of a letter or of an order. */
@@ -56,10 +67,12 @@ const LAST_BIRTH_YEAR = 2015
 const BORN_HEAD = new RegExp(String.raw`(?<![\p{L}])(?:${BORN})(?![\p{L}])`, 'giu')
 /** `Date of birth of the applicant: 4 May 1980`, and not `Born in the USA, sold on 4 May 1980`. */
 const BEFORE_BIRTH = /^[^,.;]{0,40}[:=]\s*["'*]{0,3}$|^[\s"'*_:=(-]*$/u
-const ANY_DATE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])${DATE}(?![\p{LC}\p{N}])`, 'giu')
+const ANY_DATE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])${DATE}${DATE_END}`, 'giu')
 
 /** A date that can be, with its day before or behind its month. */
 function isDate(value: string): boolean {
+  // `19800504`, `05/1980` and `vierten Mai 1980` say with their pattern what they are
+  if (/^\d{8}$|^\d{1,2}[./]\d{4}$|^\p{L}{4}/u.test(value)) return true
   const numbers = value.split(/\D+/).filter(Boolean).map(Number)
   if (/\p{L}{3}/u.test(value)) return numbers.some((n) => n >= 1 && n <= 31)
   if (numbers.length !== 3) return false
@@ -71,10 +84,10 @@ function* findBirthDates(text: string, beside: Beside, out: Found): Generator<vo
   const add = (start: number, value: string) => {
     if (isDate(value)) out('birth_date', start, start + value.length, value)
   }
-  const [first, second, third] = [eachMatch(text, BIRTH_DATE, (m) => add(m.index + m[0].length - m[1]!.length, m[1]!)), eachMatch(text, BIRTH_DATE_CHINESE, (m) => add(m.index + (m[1] ? m[0].length - m[1].length : 0), m[1] ?? m[2]!)), eachMatch(text, IN_BRACKETS, (m) => {
+  const [first, second, third, fourth] = [eachMatch(text, BIRTH_DATE, (m) => add(m.index + m[0].length - m[1]!.length, m[1]!)), eachMatch(text, BIRTH_DATE_CHINESE, (m) => add(m.index + (m[1] ? m[0].length - m[1].length : 0), m[1] ?? m[2]!)), eachMatch(text, IN_BRACKETS, (m) => {
     if (Number(/\d{4}/.exec(m[1]!)?.[0] ?? Infinity) <= LAST_BIRTH_YEAR && A_NAME.test(text.slice(Math.max(0, m.index - 120), m.index))) add(m.index + 1, m[1]!)
-  })]
-  yield* both(first, second, third)
+  }), eachMatch(text, BIRTH_DATE_BEFORE, (m) => add(m.index, m[1]!))]
+  yield* both(first, second, third, fourth)
   // under the head of a column, or behind a word a little further away
   if (text.search(BORN_HEAD) === -1) return
   const rest = eachMatch(text, ANY_DATE, (m) => {
@@ -176,14 +189,14 @@ export const MORE_SHAPES = ['tax_id', 'national_id', 'health_id', 'passport', 'd
 export const MORE_PATTERNS: ReadonlyArray<{ kind: ContentShape; pattern: RegExp }> = [
   ...NUMBER_SHAPES.map(({ kind, pattern }) => ({ kind, pattern })),
   { kind: 'passport', pattern: MACHINE_READABLE },
-  ...[BIRTH_DATE, BIRTH_DATE_CHINESE, IN_BRACKETS, ANY_DATE].map((pattern) => ({ kind: 'birth_date' as const, pattern })),
+  ...[BIRTH_DATE, BIRTH_DATE_BEFORE, BIRTH_DATE_CHINESE, IN_BRACKETS, ANY_DATE].map((pattern) => ({ kind: 'birth_date' as const, pattern })),
   ...[IPV4, IPV6].map((pattern) => ({ kind: 'ip_address' as const, pattern })),
   { kind: 'mac_address', pattern: MAC },
   ...[DEGREES, DEGREES_MINUTES, PLUS_CODE, THREE_WORDS, IN_LINK, ONE_DEGREE].map((pattern) => ({ kind: 'location' as const, pattern })),
 ]
 
 /** Whether these words, such as the name of a field, say what a weak shape beside them is. */
-export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, ...NUMBER_SHAPES.map((one) => one.words)].some((one) => words.search(one) !== -1)
+export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, PHONE_FIELD, ...NUMBER_SHAPES.map((one) => one.words)].some((one) => words.search(one) !== -1)
 
 /** What a text holds of `kinds`. Two finds may lie over each other: the caller takes the surer one. */
 export function* findMore(text: string, kinds: ReadonlySet<ContentShape>, out: Found): Generator<void, void> {

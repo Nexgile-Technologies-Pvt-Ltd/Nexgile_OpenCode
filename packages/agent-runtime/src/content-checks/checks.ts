@@ -39,7 +39,7 @@ import {
   type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
-import { FieldWords } from './field-words.ts'
+import { fieldsAt, FieldWords } from './field-words.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
@@ -402,7 +402,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
       for (const [key, item] of Object.entries(node)) {
         yield* lookAt(key, fields, isOurs, true)
-        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined)
+        yield* gather(item, fieldsAt(fieldWords, fields, node, key), depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined)
       }
     }
     await inTurns(gather(value, [], 0, false, request.personal), turns)
@@ -593,7 +593,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
 function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySet<ContentShape>): string | null {
-  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) ? String(node) : null)
+  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) || asked.has('phone') ? String(node) : null)
 }
 
 /** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
