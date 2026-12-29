@@ -22,9 +22,10 @@ import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
-import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
+import { codeKey, codeSays, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
 import { checkedRules, newWordsOf, type CodeCheckStand } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import type { PublishedState } from './compare.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
 import { isOther } from './words.ts'
 
@@ -44,7 +45,7 @@ export interface Parts {
 export interface Collected {
   content: Content
   /** What says whether a rule is another one than in the publication before, besides its words. */
-  states: Map<string, { textKey: string; state: string }>
+  states: Map<string, PublishedState>
   /** Handbook files whose words are in it: whoever may not open one of them gets no file. */
   fileIds: string[]
   /** All of the handbook and of the system's features is open to the person. */
@@ -366,7 +367,9 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       const r = rules[i]!
       const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
       const refuted = r.otherwise.map((o) => [o.right, o.codeWrong])
-      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, r.checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : []), ...(rule.earlier ? [{ codeRead: codeKey(rule.earlier.evidence) }] : []), ...(r.codeToday.length > 0 ? [{ codeToday: r.codeToday.map((c) => [c.why, c.does, c.right, c.work.map((x) => x.key)]) }] : [])])) }]
+      const state = (key: (lines: readonly EvidenceLines[]) => string) =>
+        digest(JSON.stringify([r.state, r.checked, key(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : []), ...(rule.earlier ? [{ codeRead: key(rule.earlier.evidence) }] : []), ...(r.codeToday.length > 0 ? [{ codeToday: r.codeToday.map((c) => [c.why, c.does, c.right, c.work.map((x) => x.key)]) }] : [])]))
+      return [rule.id, { textKey: rule.textKey, state: state(codeKey), anywhere: state(codeSays) }]
     }),
   )
   const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])

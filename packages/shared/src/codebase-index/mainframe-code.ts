@@ -8,7 +8,7 @@
  *   copybooks, assembler and maps by their first lines, which the graph finds by other ways or does not read.
  * - Five endings are other languages' too: `.prc`, `.inc`, `.mac`, `.dds` and `.s` (`languageIn`).
  * - Sources are cards of 80 columns: what stands in the first six and the last eight of them is no code, and none of the
- *   words of a file (`wordColumns`).
+ *   words of a file (`wordColumns`). Lines that are kept as the evidence of a rule are kept without it (`cardCode`).
  *
  * Of assembler only the names are read: the sections, entries, macros and labels.
  *
@@ -204,6 +204,61 @@ const cobolColumns = (line: string, format: CobolFormat): string => {
   if (format === 'free') return line
   const tab = line.slice(0, 7).indexOf('\t')
   return tab >= 0 ? line.slice(tab + 1) : line.slice(6, format === 'fixed' ? CARD_CODE : undefined)
+}
+
+/** The code of a card at the columns it has: those before it empty, those behind it gone. A tab in front of the code stands for the first. */
+function onlyCode(line: string, format: CobolFormat | null): string {
+  const tab = format ? line.slice(0, 7).indexOf('\t') : -1
+  if (tab >= 0) return line.slice(0, tab).replace(/\S/g, ' ') + line.slice(tab)
+  const front = format && /\S/.test(line.slice(0, 6)) ? ' '.repeat(Math.min(6, line.length)) + line.slice(6) : line
+  return front.length <= CARD_CODE || format === 'variable' ? front : front.slice(0, CARD_CODE).trimEnd()
+}
+
+/** How the cards of a file are read; null where whole lines are code. */
+function cardsIn(language: string, lines: readonly string[]): ((line: string) => string) | null {
+  switch (language) {
+    case 'COBOL': {
+      const format = cobolFormat(lines)
+      return format === 'free' ? null : line => onlyCode(line, format)
+    }
+    case 'JCL': {
+      // what a step reads has numbers of its own when the statements around it have them
+      const all = isNumbered(lines.filter(line => line.startsWith('//')))
+      return line => (all || line.startsWith('//') ? onlyCode(line, null) : line)
+    }
+    case 'PL/I':
+    case 'RPG':
+    case 'Assembler':
+    case 'BMS':
+      return isNumbered(lines) ? line => onlyCode(line, null) : null
+    default:
+      return null
+  }
+}
+
+export interface CardCode {
+  /** The lines with their code only, each at the columns it had; the very lines that were given, where whole lines are code. */
+  lines: readonly string[]
+  /** The same of whole lines that were kept of this file, or of an earlier one in its place. */
+  of(kept: string): string
+}
+
+/**
+ * A file without what its cards hold beside the code: their numbers, or a mark of who changed one. An editor of a mainframe
+ * writes all of them anew when somebody adds a line, and the program is the same. Taken twice it is the same again.
+ */
+export function cardCode(relPath: string, lines: readonly string[]): CardCode {
+  const language = languageIn(relPath, lines)
+  const cut = cardsIn(language, lines)
+  return {
+    lines: cut ? lines.map(cut) : lines,
+    of: kept => {
+      const own = kept.split('\n')
+      // the numbers may have been taken off, or put on, since; how COBOL stands in its lines only a whole file says
+      const cuts = [cut, language === 'COBOL' ? null : cardsIn(language, own)].filter(c => c !== null)
+      return cuts.length === 0 ? kept : own.map(line => cuts.reduce((rest, c) => c(rest), line)).join('\n')
+    },
+  }
 }
 
 /** The lines of a file of `language` as its words are taken from them: without the numbers of its cards. */

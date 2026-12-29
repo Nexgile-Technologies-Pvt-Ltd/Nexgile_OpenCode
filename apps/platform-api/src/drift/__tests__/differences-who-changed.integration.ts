@@ -3,9 +3,10 @@
  * the commit is looked for among those of the file, on OPS-01's fake GitHub and PLT-06's fake GitLab with real Git repositories.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { checkNamedCode } from '../differences/check-code.ts'
 import { COMMITS_LOOKED_THROUGH, readWhoChanged } from '../differences/who-changed.ts'
 import { DIFFERENCES_PUSH_JOB } from '../differences/queue.ts'
-import { A, basket, byAutomation, byPullRequest, CODE, code, deps, env, follow, gh, git, GITHUB, headOf, nextTest, one, pushEvent, record, repo, run, scene, startWorld, stopWorld, w, type Files, type Host, type Scene } from './differences-world.ts'
+import { A, basket, byAutomation, byPullRequest, CODE, code, deps, env, follow, gh, git, GITHUB, headOf, list, nextTest, one, pushEvent, record, repo, requirement, run, scene, startWorld, stopWorld, w, type Code, type Files, type Host, type Scene } from './differences-world.ts'
 
 beforeAll(() => startWorld('qal2w'), 90_000)
 afterAll(stopWorld, 60_000)
@@ -64,6 +65,43 @@ for (const host of ['github', 'gitlab'] as const) {
     })
   })
 }
+
+test('the numbers of a mainframe’s cards: nobody’s change, and the difference waits for the same lines', async () => {
+  const s = await scene()
+  const program = (days: number, above = 0) => ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. CLRBASK.', '       PROCEDURE DIVISION.', ...Array<string>(above).fill('      * T4711'), `           IF WS-AGE-DAYS > ${days}`, '              PERFORM DROP-BASKET', '           END-IF.', '']
+  const numbered = (lines: string[]) => lines.map((l, i) => (l === '' ? l : l.padEnd(72) + String((i + 1) * 100).padStart(8, '0'))).join('\n')
+  const file = `${s.dir}/CLRBASK.cbl`
+  const ana = by('github', 'Ana Perez', 'Two weeks', on(1), { [file]: numbered(program(14)) })
+  // what a check read is found with the numbers that it copied, and kept without them
+  const extract = numbered(program(14)).split('\n')[3]!
+  const [read] = await checkNamedCode(env, A, s.projectId, [{ repositoryId: git.github, commit: ana, path: file, line: 4, extract, value: '14 days' }])
+  expect(read).toMatchObject({ is: 'there', code: { lineFrom: 4, code: '           IF WS-AGE-DAYS > 14' } })
+  await record(s, byAutomation(s, { commit: ana }), basket(s, { code: [(read as { code: Code }).code] }))
+  // one that was kept with them, as all were before
+  await record(s, byAutomation(s, { commit: ana }), basket(s, { question: 'How old is a basket that is dropped?', passages: [requirement(s, '2.1', { value: '90 days' })], code: [code(s, { commit: ana, path: file, lineFrom: 4, code: extract, value: '14 days' })] }))
+  await follow()
+  /** The code's side of both: what it says and comes to, its line, and the commit that gave it its words. */
+  const all = async () =>
+    (await list(s)).toSorted((a, b) => a.number - b.number).map((d) => {
+      const { gone, says, value, code: at } = d.places.find((p) => p.kind === 'code')!
+      return [d.state, gone, says?.trim(), value, at!.lineFrom, at!.change?.words ?? null]
+    })
+  const kept = extract.trim()
+  expect(await all()).toEqual([['open', false, 'IF WS-AGE-DAYS > 14', '14 days', 4, 'Two weeks'], ['open', false, kept, '14 days', 4, 'Two weeks']])
+  const before = headOf('github')!
+  by('github', 'Ben Okafor', 'New numbers', on(2), { [file]: numbered(program(14, 2)) })
+  await pushed(s, before)
+  expect(await all()).toEqual([['open', false, 'IF WS-AGE-DAYS > 14', '14 days', 6, 'Two weeks'], ['open', false, kept, '14 days', 6, 'Two weeks']])
+  const next = headOf('github')!
+  by('github', 'Cem Kaya', 'Three weeks', on(3), { [file]: numbered(program(21, 3)) })
+  await pushed(s, next)
+  const changed = ['open', false, 'IF WS-AGE-DAYS > 21', '21 days', 7, 'Three weeks']
+  expect(await all()).toEqual([changed, changed])
+  const last = headOf('github')!
+  by('github', 'Dora Lind', 'No numbers', on(4), { [file]: program(21, 3).join('\n') })
+  await pushed(s, last)
+  expect(await all()).toEqual([changed, changed])
+})
 
 test('taken back to what it was: whoever took it back; and a merge is not the change, the commit of its branch is', async () => {
   const s = await scene()

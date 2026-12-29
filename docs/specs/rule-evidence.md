@@ -162,6 +162,12 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 
 - Spaces, tabs and line breaks never count, so a reformatted file changes nothing. Lines that could stand anywhere
   (`return false`) are not looked for in another place.
+- **The numbers of a mainframe's cards never count either**: columns 1 to 6 and 73 to 80 of COBOL, 73 to 80 of JCL, PL/I, RPG,
+  assembler and BMS where a program is numbered there. An editor writes all of them anew when somebody adds a line. The kept
+  lines are shown without them; an agent or a person may copy a line with its numbers or without. The same holds for the code of
+  a [difference](drift-checks.md#differences), of an [oddity](oddities.md) and of **What changed?**.
+- What was said of a rule holds while its lines only move or are formatted anew: what an agent [found](rule-verdicts.md), what an
+  expert said of it in a [sample](rule-checks.md#how-sure-can-we-be), and what was decided at an [open point](open-points.md).
 - When a later push brings the file back as it was read, such as after a merge that was taken back, all its evidence is right
   again, those short lines too.
 - The changed lines of a file that was split into two are found where they went, piece by piece; what is found nowhere

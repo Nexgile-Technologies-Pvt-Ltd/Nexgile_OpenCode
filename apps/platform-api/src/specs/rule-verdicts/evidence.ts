@@ -25,6 +25,10 @@ export function codeKey(lines: readonly Pick<EvidenceLines, 'repository' | 'path
   return new Bun.CryptoHasher('sha256').update([...new Set(parts)].join('\n')).digest('hex')
 }
 
+/** The same, whatever file they stand in. */
+export const codeSays = (lines: readonly Pick<EvidenceLines, 'path' | 'text' | 'from' | 'to'>[]): string =>
+  JSON.stringify([...new Set(lines.map((l) => (l.text === null ? `${l.path}:${l.from}-${l.to}` : codeSigns(storedLines(l.text)))))].toSorted())
+
 /** The lines that say what the code does: those of a test say only what somebody expects, so they count when there are no others. */
 export function decidingLines<T extends EvidenceLines>(lines: readonly T[]): T[] {
   const code = lines.filter((l) => !l.isTest)
@@ -58,12 +62,13 @@ interface SourceRow {
 
 /**
  * The rules in the text of the project's live features, or of some of them, with the lines of code that are named for the
- * words they have. Lines that a push changed count as they are now; those that are gone, or turned out wrong, show nothing.
+ * words they have. Lines that a push changed count as they are now; those that are gone, or turned out wrong, show nothing. `asKept`: all of them
+ * count as they were when their source was last right, also those that are gone.
  *
  * Rules, sources and lines are put together here and not in one statement: PostgreSQL knows nothing yet of thousands of rows
  * that were just written, takes them for a few, and then goes through all of them for each rule.
  */
-export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<RuleWithCode[]> {
+export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null, asKept = false): Promise<RuleWithCode[]> {
   const documents = await tx.named('specs.rule_verdicts.features')<{ id: string; title: string }>`
     select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null
       and (${documentIds === null} or id = any(${uuidArray([...(documentIds ?? [])])}::uuid[]))`
@@ -78,10 +83,10 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
     where org_id = ${tx.orgId} and document_id = any(${ids}::uuid[]) and kind = 'code' and removed_at is null and activated_at is not null and anchor_gone_at is null
     order by created_at, id`
   const lines = await tx.named('specs.rule_verdicts.lines')<EvidenceLines & { sourceId: string }>`
-    select source_id as "sourceId", repository_id as "repositoryId", repository, coalesce(now_path, path) as path, coalesce(now_line_from, line_from) as "from", coalesce(now_line_to, line_to) as "to",
-      coalesce(now_commit_sha, commit_sha) as commit, coalesce(now_lines, lines) as text, test_state is not null as "isTest"
+    select source_id as "sourceId", repository_id as "repositoryId", repository, ${asKept ? tx.fragment`path, line_from as "from", line_to as "to", commit_sha as commit, lines as text` : tx.fragment`coalesce(now_path, path) as path, coalesce(now_line_from, line_from) as "from", coalesce(now_line_to, line_to) as "to",
+      coalesce(now_commit_sha, commit_sha) as commit, coalesce(now_lines, lines) as text`}, test_state is not null as "isTest"
     from requirement_source_code
-    where org_id = ${tx.orgId} and source_id = any(${uuidArray(sources.map((s) => s.id))}::uuid[]) and state not in ('gone', 'wrong') and test_state is distinct from 'off'`
+    where org_id = ${tx.orgId} and source_id = any(${uuidArray(sources.map((s) => s.id))}::uuid[]) and state <> 'wrong' and (${asKept} or state <> 'gone') and test_state is distinct from 'off'`
   const linesOf = Map.groupBy(lines, (l) => l.sourceId)
   const at = (documentId: string, anchor: string | null) => `${documentId} ${anchor}`
   const sourcesOf = Map.groupBy(sources, (s) => at(s.documentId, s.anchor))

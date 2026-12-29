@@ -87,7 +87,7 @@ number 4 of 12 December: 14 new and 3 with other words." **Show them** lists tho
 - **New**: the rule was not in the files before.
 - **Other words**: its text has changed.
 - **Another state**: the text is the same, but somebody confirmed it or called it wrong since, or its lines of code, its passage of the handbook or a difference
-  changed.
+  changed. Lines that only moved into another file or folder are no change, though each file names the place where they stand now.
 - **Gone**: it is not in the text any more, or no longer part of this choice.
 
 **The files are kept for 30 days.** After that the list still says what was published, and a new publishing gives the files again. The list holds the newest 100.

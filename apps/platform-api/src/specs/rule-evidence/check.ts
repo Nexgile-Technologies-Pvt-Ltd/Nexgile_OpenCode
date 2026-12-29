@@ -44,7 +44,7 @@ import type { SpecsEventContext } from '../activity.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { HiddenFromAgent } from '../design-docs/agent-ignore.ts'
-import { codeFileText } from './file-text.ts'
+import { codeFileLines, codeFileText } from './file-text.ts'
 import { atMost } from '../at-most.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
@@ -150,8 +150,11 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
   })
 }
 
-/** `inWords`: its rules in words, worked out when it is first asked. `export`: it is one of a platform. */
-type FileRead = { lines: string[]; sha: string | null; export: boolean; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
+/**
+ * `lines` are kept and compared (`codeFileLines`), `written` are those of the file itself: they differ in a mainframe's program. `inWords`: its
+ * rules in words, worked out when it is first asked. `export`: it is one of a platform.
+ */
+type FileRead = { lines: string[]; written: string[]; sha: string | null; export: boolean; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
 
 /** The files one call names, each read once, and nothing after the time is up. */
 class CodeFiles {
@@ -259,7 +262,7 @@ class CodeFiles {
     const text = codeFileText(path, got.value.bytes, repo.codePage)
     if (text === null) return { refused: { problem: 'no_text' } }
     let words: RulesText | null | undefined
-    return { lines: codeLinesOf(text), sha: got.value.sha, export: exportLanguageOf(text) !== undefined, inWords: () => (words ??= rulesInWords(path, text)) }
+    return { lines: codeFileLines(path, text), written: codeLinesOf(text), sha: got.value.sha, export: exportLanguageOf(text) !== undefined, inWords: () => (words ??= rulesInWords(path, text)) }
   }
 }
 
@@ -280,9 +283,18 @@ function maskedMatch(lines: readonly string[], range: CodeRange, quote: string):
   return text.ok && codeSigns(redactSecretsInText(text.text)).includes(codeSigns(quote)) ? text.text : null
 }
 
-/** `checkCode`, where the quote may also be a line of the file in words (in-words.ts) that comes from the lines named. */
-export function checkQuote(file: { lines: readonly string[]; inWords: () => RulesText | null }, range: CodeRange, quote: string | null): CodeCheck {
-  const asWritten = checkCode(file.lines, range, quote)
+/** `checkCode`; the quote may have the numbers of a mainframe's cards, which the lines that are kept have not (`written`: the file's own). */
+function checkLines(file: { lines: readonly string[]; written?: readonly string[] }, range: CodeRange, quote: string | null): CodeCheck {
+  const kept = checkCode(file.lines, range, quote)
+  if (kept.ok || quote === null || !file.written) return kept
+  const whole = checkCode(file.written, range, quote)
+  if (whole.ok) return checkCode(file.lines, range, null)
+  return kept.problem === 'quote_not_found' ? whole : kept
+}
+
+/** Whether lines of a file hold a quote, which may also be a line of the file in words (in-words.ts) that comes from the lines named. */
+export function checkQuote(file: { lines: readonly string[]; written?: readonly string[]; inWords: () => RulesText | null }, range: CodeRange, quote: string | null): CodeCheck {
+  const asWritten = checkLines(file, range, quote)
   if (asWritten.ok || quote === null || (asWritten.problem !== 'quote_not_found' && asWritten.problem !== 'lines_outside')) return asWritten
   const rules = file.inWords()
   const places = rules ? placesInWords(rules, quote) : []

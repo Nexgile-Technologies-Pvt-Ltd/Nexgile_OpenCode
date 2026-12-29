@@ -32,13 +32,16 @@ export interface RuleOfPoint {
   wordingStatus: string | null
 }
 
+/** Lines of code by what they say, wherever they stand. */
+export const saysKey = (text: string): string => sha256Hex(codeSigns(text))
+
 /** What each piece of code says now, as a decision about its rule is compared with it. */
 export function evidenceKeys(code: readonly RequirementSourceCode[]): string[] {
   const keys = code.map((c) => {
     if (c.state === 'gone') return sha256Hex(`gone\n${c.repository}\n${c.path}\n${codeSigns(c.text ?? '')}`)
-    const says = codeSigns(c.now?.text ?? c.text ?? '')
+    const says = c.now?.text ?? c.text ?? ''
     // lines that nobody has read yet are known by their place
-    return sha256Hex(says || `${c.repository}\n${c.path}\n${c.lineFrom}-${c.lineTo}`)
+    return codeSigns(says) ? saysKey(says) : sha256Hex(`${c.repository}\n${c.path}\n${c.lineFrom}-${c.lineTo}`)
   })
   return [...new Set(keys)].sort().slice(0, EVIDENCE_KEYS_MAX)
 }

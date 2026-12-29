@@ -15,7 +15,6 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { FORK_LIMITS, type ForkError, type ForkFiles } from '@nexgile/platform-client'
 import { isWorthDocumenting } from '@nexgile/shared/codebase-index/worth-documenting'
-import { codeLinesOf } from '@nexgile/spec-model/code-evidence'
 import type { FeatureRule } from '@nexgile/spec-model/feature-rules'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -30,7 +29,7 @@ import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost } from '../at-most.ts'
 import { CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
-import { codeFileText } from '../rule-evidence/file-text.ts'
+import { codeFileLines, codeFileText } from '../rule-evidence/file-text.ts'
 import { compareItems, type ReadBefore, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
 import { said, type ForkEvents } from './events.ts'
 import { counterpartsOf, itemsOf, joined, likeness, namesakes, pairFiles, type CodeRules, type FeaturePlaces, type ForkFile, type TwoSides } from './files.ts'
@@ -95,7 +94,7 @@ async function on<T>(side: 'base' | 'fork', work: Promise<T>): Promise<T> {
 async function linesAt(side: 'base' | 'fork', { host, ref, commit, repo }: SideAt, path: string): Promise<string[] | null> {
   const file = await on(side, host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES))
   const text = file?.bytes ? codeFileText(path, file.bytes, repo.codePage) : null
-  return text === null ? null : codeLinesOf(text)
+  return text === null ? null : codeFileLines(path, text)
 }
 
 /** Reads files of both repositories, each at its commit. */

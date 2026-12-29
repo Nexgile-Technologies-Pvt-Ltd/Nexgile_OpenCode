@@ -17,8 +17,9 @@
  * answer is tried again. Log: `specs.oddities.followed` with counts and a short commit, never a path.
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { cardCode } from '@nexgile/shared/codebase-index/mainframe-code'
 import { redactSecretsInText, REDACTED_VALUE } from '@nexgile/shared/utils/redaction'
-import { codeLinesOf, codeText, type CodeRange } from '@nexgile/spec-model/code-evidence'
+import { codeText, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
@@ -30,7 +31,7 @@ import type { DeputiesAt } from '../deputies/store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost } from '../at-most.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from '../rule-evidence/check.ts'
-import { codeFileText } from '../rule-evidence/file-text.ts'
+import { codeFileLines, codeFileText } from '../rule-evidence/file-text.ts'
 import { fileChange, fits, followCode, isTelling, newPlace } from '../rule-evidence/follow.ts'
 import { storedLines } from '../rule-evidence/rows.ts'
 import { notifyLookAgain } from './notify.ts'
@@ -154,7 +155,7 @@ class Files {
         const got = await this.host.readFileAt(this.ref, commit, path, CODE_FILE_MAX_BYTES)
         if (!got) return null
         const text = got.bytes && codeFileText(path, got.bytes, this.codePage)
-        return text === null ? 'exists' : codeLinesOf(text)
+        return text === null ? 'exists' : codeFileLines(path, text)
       })
       this.read.set(key, file)
     }
@@ -179,9 +180,11 @@ async function placeAt(files: Files, p: Place, changes: readonly ComparedFileCha
   const read = (lines: readonly string[], range: CodeRange) => storedLines(redactSecretsInText(codeText(lines, range)))
   const before = after === null || base === null ? null : linesIn(await files.at(base, p.path))
   const change = after && fileChange(like(words, before), like(words, after)!)
+  // a place that was read with the numbers of a mainframe's cards still has them
+  const said = (lines: readonly string[]) => cardCode(p.path, lines).of(words)
   let found: Now = { is: 'gone' }
   if (change) {
-    const now = followCode(change, words, at)
+    const now = followCode(change, said(before ?? after), at)
     if (now.state === 'here') return { is: 'here', path, range: now.range, text: words }
     // what somebody wrote where lines had been taken away is not those lines
     if (now.state === 'changed' && p.goneAt === null) found = { is: 'changed', path, range: now.range, text: read(after, now.range) }
@@ -192,7 +195,7 @@ async function placeAt(files: Files, p: Place, changes: readonly ComparedFileCha
     const there = linesIn(await files.at(head, f.path))
     if (!there) continue
     const was = f.status === 'added' || base === null ? null : linesIn(await files.at(base, f.previousPath ?? f.path))
-    const range = newPlace(fileChange(like(words, was), like(words, there)!), words)
+    const range = newPlace(fileChange(like(words, was), like(words, there)!), said(before ?? there))
     if (range && fits(range)) return { is: 'here', path: f.path, range, text: words }
   }
   return found

@@ -19,7 +19,7 @@ import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { GitFileAt, GitHostClient, RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { atMost } from '../../specs/at-most.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeRepository } from '../../specs/rule-evidence/check.ts'
-import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
+import { codeFileLines, codeFileText } from '../../specs/rule-evidence/file-text.ts'
 import type { DifferencesEnv } from './env.ts'
 import type { FoundCode } from './record.ts'
 
@@ -75,7 +75,8 @@ export async function before<T>(until: number, work: Promise<T>): Promise<T> {
   }
 }
 
-type Read = { lines: string[] } | { problem: CodeProblem } | 'silent'
+/** `written`: the lines as the file has them, with the numbers of a mainframe's cards, which `lines` are without. */
+type Read = { lines: string[]; written: string[] } | { problem: CodeProblem } | 'silent'
 
 /** Checks each piece, an answer for each in their order. */
 export async function checkNamedCode(env: DifferencesEnv, orgId: string, projectId: string, named: readonly NamedCode[], opts: { byAgent?: boolean; withinMs?: number } = {}): Promise<CheckedCode[]> {
@@ -128,7 +129,7 @@ export async function checkNamedCode(env: DifferencesEnv, orgId: string, project
     }
     if (!got.value.bytes) return { problem: 'file_too_large' }
     const text = codeFileText(path, got.value.bytes, repo.codePage)
-    return text === null ? { problem: 'no_text' } : { lines: codeLinesOf(text) }
+    return text === null ? { problem: 'no_text' } : { lines: codeFileLines(path, text), written: codeLinesOf(text) }
   }
 
   const one = async (n: NamedCode): Promise<CheckedCode> => {
@@ -143,7 +144,7 @@ export async function checkNamedCode(env: DifferencesEnv, orgId: string, project
     const file = await read(repo, n.commit, path)
     if (file === 'silent') return short ? refused('extract_too_short') : { is: 'unread', code: { ...code, lineFrom: Math.max(1, n.line), code: extract, unread: true } }
     if ('problem' in file) return refused(file.problem)
-    const at = extractIn(file.lines, extract, n.line)
+    const at = extractIn(file.lines, extract, n.line) ?? extractIn(file.written, extract, n.line)
     if (!at) return refused('extract_not_found')
     // a sign that stands everywhere proves nothing
     if (short) return refused('extract_too_short')

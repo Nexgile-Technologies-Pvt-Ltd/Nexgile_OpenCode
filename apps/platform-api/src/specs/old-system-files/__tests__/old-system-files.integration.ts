@@ -859,6 +859,14 @@ describe('the same content twice', () => {
     // the ones before keep what they said; and what a rule was is kept for the newest only
     expect((await get(s, first.id)).check).toBe(first.check)
     expect(((await w.t.admin`select number from old_system_publications where system_id = ${s.system} and snapshot is not null order by number`) as Array<{ number: number }>).map((r) => r.number)).toEqual([2, 3])
+    // code that only went into another folder is no news of any rule, and every file names where it stands now
+    w.clock.now += 60_000
+    await w.t.admin`update requirement_source_code set path = 'batch/' || path where project_id = ${s.projectId}`
+    const third = await published(s, { forms: ['json'] })
+    expect(third.changes).toEqual({ since: second.createdAt, new: 0, words: 0, state: 0, gone: 0 })
+    expect(third.check).not.toBe(second.check)
+    await w.t.admin`update requirement_source_code set lines = lines || E'\\n           GOBACK.' where project_id = ${s.projectId} and path = (select min(path) from requirement_source_code where project_id = ${s.projectId})`
+    expect((await published(s, { forms: ['json'] })).changes!.state).toBeGreaterThan(0)
   })
 })
 

@@ -160,7 +160,7 @@ describe('lines that came back, or came to another file', () => {
 
   test('what a diff added, with the lines beside it', () => {
     const patch = ['@@ -1,2 +1,5 @@', " import { log } from './log'", '+export const limit = 500', '+', ' export function refund() {', '+  check(limit)', '@@ -20,3 +23,3 @@ class A {', ' {', '-  old()', '+  const days = 14', ' }', '\\ No newline at end of file'].join('\n')
-    const find = addedPlaces(patch)
+    const find = addedPlaces(patch, 'src/a.ts')
     expect(find('export const limit = 500')).toEqual([{ from: 2, to: 2 }])
     expect(find('const days=14')).toEqual([{ from: 24, to: 24 }])
     expect(find('export function refund() {\n check(limit)')).toEqual([{ from: 4, to: 5 }])
@@ -168,5 +168,14 @@ describe('lines that came back, or came to another file', () => {
     expect(find("import { log } from './log'")).toEqual([])
     expect(find('old()')).toEqual([])
     expect(find('class A {')).toEqual([])
+  })
+
+  test('what a diff added to a program of a mainframe, without the numbers of its cards', () => {
+    const card = (line: string, n: number) => line.padEnd(72) + String(n).padStart(8, '0')
+    const check = ['           IF WS-DAYS > 14', '              MOVE 5 TO WS-FEE']
+    const patch = ['@@ -4,1 +4,3 @@', ` ${card('           MOVE 0 TO WS-FEE.', 400)}`, ...check.map((l, i) => `+${card(l, 500 + i * 100)}`)].join('\n')
+    expect(addedPlaces(patch, 'cobol/DUEFEE.cbl')(check.join('\n'))).toEqual([{ from: 5, to: 6 }])
+    // the diff of a free program may not show that it is one
+    expect(addedPlaces(['@@ -4,0 +4,2 @@', '+if days > 14', '+move 5 to fee'].join('\n'), 'cobol/free.cbl')('if days > 14\nmove 5 to fee')).toEqual([{ from: 4, to: 5 }])
   })
 })

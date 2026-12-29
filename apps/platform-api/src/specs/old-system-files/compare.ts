@@ -19,11 +19,22 @@ export function ordered(value: unknown): string {
 
 export const checkOf = (content: Content): string => sha256(ordered(content))
 
-/** What a rule was when it was published: its words, and everything else that is said of it, each as a few signs of a number: `[id, words, state]`. */
-export type StoredSnapshot = ReadonlyArray<readonly [string, string, string]>
+/**
+ * What a rule was when it was published: its words, and everything else that is said of it, each as a few signs of a number: `[id, words,
+ * state, state wherever its code stands]`. The last one is missing in those from before 29 December 2026.
+ */
+export type StoredSnapshot = ReadonlyArray<readonly [id: string, words: string, state: string, anywhere?: string]>
+
+/** `anywhere`: the same as `state`, but for the files that the lines of code stand in. */
+export interface PublishedState {
+  textKey: string
+  state: string
+  anywhere: string
+}
 
 const SIGNS = 16
-export const snapshotOf = (states: ReadonlyMap<string, { textKey: string; state: string }>): StoredSnapshot => [...states].map(([id, s]) => [id, s.textKey.slice(0, SIGNS), s.state.slice(0, SIGNS)] as const)
+export const snapshotOf = (states: ReadonlyMap<string, PublishedState>): StoredSnapshot =>
+  [...states].map(([id, s]) => [id, s.textKey.slice(0, SIGNS), s.state.slice(0, SIGNS), s.anywhere.slice(0, SIGNS)] as const)
 
 export interface RuleChange {
   id: string
@@ -32,14 +43,15 @@ export interface RuleChange {
 
 /** The rules that are different, in the order of the new publication and then those that are gone. */
 export function changesSince(before: StoredSnapshot, now: StoredSnapshot): RuleChange[] {
-  const was = new Map(before.map(([id, words, state]) => [id, { words, state }]))
+  const was = new Map(before.map(([id, words, state, anywhere]) => [id, { words, state, anywhere }]))
   const is = new Set(now.map(([id]) => id))
   return [
-    ...now.flatMap(([id, words, state]): RuleChange[] => {
+    ...now.flatMap(([id, words, state, anywhere]): RuleChange[] => {
       const old = was.get(id)
       if (!old) return [{ id, change: 'new' }]
       if (old.words !== words) return [{ id, change: 'words' }]
-      return old.state !== state ? [{ id, change: 'state' }] : []
+      // code that only moved into another file is the same code
+      return old.state === state || (anywhere !== undefined && old.anywhere === anywhere) ? [] : [{ id, change: 'state' }]
     }),
     ...before.flatMap(([id]): RuleChange[] => (is.has(id) ? [] : [{ id, change: 'gone' }])),
   ]

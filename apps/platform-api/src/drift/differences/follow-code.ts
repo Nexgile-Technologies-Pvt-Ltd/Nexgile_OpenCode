@@ -32,7 +32,7 @@ import type { DifferencesEnv } from './env.ts'
 import { outcome } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell, DIFFERENCES_PUSH_JOB, PUSH_ATTEMPTS } from './queue.ts'
 import { changed, endDifference, openAgain, SYSTEM } from './states.ts'
-import { isShownOtherwise, lockRows, placesOf, type PlaceRow } from './store.ts'
+import { isShownOtherwise, lockRows, placesOf, textArray, type PlaceRow } from './store.ts'
 import { readWhoChanged } from './who-changed.ts'
 
 export const DIFFERENCES_PUSH_SUBSCRIBER = 'drift.differences.pushes'
@@ -199,7 +199,7 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
     isNews ||= next.says !== p.says || (next.goneAt === null) !== (p.goneAt === null)
     isOther ||= isShownOtherwise(p, next)
     await tx.named('drift.differences.follow_code')`
-      update drift_difference_places set commit_sha = ${next.commit}, path = ${next.path}, line_from = ${next.lineFrom}, line_to = ${next.lineTo}, says = ${next.says}, value = ${next.value}, since = ${next.since},
+      update drift_difference_places set commit_sha = ${next.commit}, path = ${next.path}, line_from = ${next.lineFrom}, line_to = ${next.lineTo}, shapes = ${textArray(tx, next.shapes)}, says = ${next.says}, value = ${next.value}, since = ${next.since},
         by_user_id = ${next.byUserId}, by_name = ${next.byName}, changed_at = ${next.changedAt}, gone_at = ${next.goneAt}
       where org_id = ${tx.orgId} and difference_id = ${id} and position = ${p.position}`
   }

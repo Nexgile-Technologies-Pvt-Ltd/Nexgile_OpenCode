@@ -78,7 +78,8 @@ When somebody types into the document while new words wait, the text there wins:
   they will cost about; nothing is spent before somebody starts it.
 
 **Nothing is paid for twice.** A rule is read again only when its words changed, or when the lines it rests on say something else.
-Lines that only moved are the same lines. A run that was stopped leaves nothing half done: what an agent at work answers still counts,
+Lines that only moved are the same lines, also in a file with another name or in another folder, and so are lines that a formatter
+broke otherwise. A run that was stopped leaves nothing half done: what an agent at work answers still counts,
 and the next run goes on with the rules that are left, and with the words that were written already.
 
 A rule is **left out**, and the run says why, when no line of code is named for it, when the person who started the run may not open its

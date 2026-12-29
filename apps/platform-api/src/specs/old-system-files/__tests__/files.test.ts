@@ -385,7 +385,7 @@ test('the same content gives the same bytes, in every form, and another time onl
 })
 
 describe('what is different from the publication before', () => {
-  const states = (rows: Array<[string, string, string]>) => snapshotOf(new Map(rows.map(([id, textKey, state]) => [id, { textKey, state }])))
+  const states = (rows: Array<[id: string, textKey: string, state: string, anywhere?: string]>) => snapshotOf(new Map(rows.map(([id, textKey, state, anywhere = state]) => [id, { textKey, state, anywhere }])))
 
   test('new, other words, another state, gone; the words count before the state', () => {
     const before = states([['a', 'one', 'read'], ['b', 'two', 'read'], ['c', 'three', 'read'], ['d', 'four', 'read'], ['e', 'five', 'read']])
@@ -394,6 +394,15 @@ describe('what is different from the publication before', () => {
     expect(changes).toEqual([{ id: 'n', change: 'new' }, { id: 'a', change: 'words' }, { id: 'b', change: 'state' }, { id: 'c', change: 'gone' }, { id: 'd', change: 'gone' }])
     expect(countChanges(changes)).toEqual({ new: 1, words: 1, state: 1, gone: 2 })
     expect(changesSince(now, now)).toEqual([])
+  })
+
+  test('code that moved into another file is the same code; a publication from before that was known has its files only', () => {
+    const before = states([['a', 'one', 'read in a.cbl', 'read'], ['b', 'two', 'read in a.cbl', 'read']])
+    const now = states([['a', 'one', 'read in b.cbl', 'read'], ['b', 'two', 'confirmed in b.cbl', 'confirmed']])
+    expect(changesSince(before, now)).toEqual([{ id: 'b', change: 'state' }])
+    const old = before.map(([id, words, state]) => [id, words, state] as const)
+    expect(changesSince(old, before)).toEqual([])
+    expect(changesSince(old, now)).toEqual([{ id: 'a', change: 'state' }, { id: 'b', change: 'state' }])
   })
 })
 

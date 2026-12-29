@@ -1014,7 +1014,9 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
   `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
   lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
-  do not undo each other.
+  do not undo each other. Files are read without the numbers of a mainframe's cards (`codeFileLines` in `file-text.ts`, `cardCode` in
+  `packages/shared/src/codebase-index/mainframe-code.ts`), here and wherever lines are kept or compared. What was said of rules whose lines only
+  moved goes along (`rule-verdicts/moved.ts`).
 - **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
   `coverage.ts` counts a document's linked files with evidence.
 - **Logs** say counts and ids (`specs.rule_evidence.checked`, `specs.rule_evidence.followed`), never a path or a line. Kill switch
@@ -1309,7 +1311,8 @@ stop a run of the kind `check`, too.
 - **The work** (`work.ts`) is called by each look at a run (`recovery/work.ts`) and starts agent jobs of the kinds `check_rules` and
   `rewrite_rules` (`kind.ts`): the rules and their code are in the prompt, no tools, no checkout. They count in the run's budget and in the
   day of the long runs, not in the day of the agent jobs.
-- **Nothing is read twice:** a rule is known by its words and by a digest of what its lines say (`evidence.ts`). `marks.ts` tells the
+- **Nothing is read twice:** a rule is known by its words and by a digest of its files and what its lines say (`evidence.ts`). A push that
+  only moves the lines moves the digest too, also that of a graded rule and of a decided point (`moved.ts`). `marks.ts` tells the
   documents and the pages what was said last.
 - Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
   `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
