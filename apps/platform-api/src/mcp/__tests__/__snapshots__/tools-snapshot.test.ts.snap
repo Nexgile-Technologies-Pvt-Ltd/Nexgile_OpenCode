@@ -3227,6 +3227,55 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "items": {
                     "additionalProperties": false,
                     "properties": {
+                      "earlier": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "from": {
+                                  "type": "integer",
+                                },
+                                "path": {
+                                  "type": "string",
+                                },
+                                "repository": {
+                                  "type": "string",
+                                },
+                                "to": {
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "repository",
+                                "path",
+                                "from",
+                                "to",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 3,
+                            "type": "array",
+                          },
+                          "words": {
+                            "anyOf": [
+                              {
+                                "maxLength": 600,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                        },
+                        "required": [
+                          "words",
+                          "code",
+                        ],
+                        "type": "object",
+                      },
                       "reason": {
                         "maxLength": 1000,
                         "type": "string",
@@ -18135,6 +18184,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         },
                         "maxItems": 3,
                         "type": "array",
+                      },
+                      "codeOfEarlierWords": {
+                        "const": true,
+                        "type": "boolean",
                       },
                       "id": {
                         "anyOf": [

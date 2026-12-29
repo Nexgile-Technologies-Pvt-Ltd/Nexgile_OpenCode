@@ -13,7 +13,7 @@ import { AGENT_CHAT_LIMITS, RULE_TEST_LIMITS, type AgentChatProposedTestCase, ty
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { casesMissing, ruleLimits, rulesNumber, type CaseOfRule } from '@nexgile/spec-model/rule-limits'
 import { syncFeatureRules } from '../specs/feature-rules.ts'
-import { evidenceOf } from '../specs/open-points/behaviour-rows.ts'
+import { evidenceOf, isAheadOfCode } from '../specs/open-points/behaviour-rows.ts'
 import { pickRule } from '../specs/open-points/behaviour.ts'
 import { checkableRules, rulesOfNow } from '../specs/rule-certainty.ts'
 import { ACCEPTED_LINKS } from './rule-rows.ts'
@@ -123,17 +123,23 @@ export async function neededOf(tx: OrgTx, feature: { id: string; rules: readonly
   return {
     rules: feature.rules.length,
     left: needed.length,
-    list: shown.map((n) => ({
-      id: n.rule.ref,
-      text: cut(n.rule.text, RULE_TEST_LIMITS.neededRuleChars),
-      cases: n.cases,
-      limits: n.limits,
-      code: (code.get(n.rule.id) ?? []).slice(0, RULE_TEST_LIMITS.neededCode).map((c) => {
-        // where the lines stand now, when a push moved them
-        const at = c.now ?? c
-        return { repository: c.repository, path: at.path, from: at.lineFrom, to: at.lineTo }
-      }),
-    })),
+    list: shown.map((n) => {
+      const all = code.get(n.rule.id) ?? []
+      // the lines of the words of now, when there are any; else those of the words before, said to be that
+      const reworded = isAheadOfCode(all)
+      return {
+        id: n.rule.ref,
+        text: cut(n.rule.text, RULE_TEST_LIMITS.neededRuleChars),
+        cases: n.cases,
+        limits: n.limits,
+        code: (reworded ? all : all.filter((c) => !c.earlier)).slice(0, RULE_TEST_LIMITS.neededCode).map((c) => {
+          // where the lines stand now, when a push moved them
+          const at = c.now ?? c
+          return { repository: c.repository, path: at.path, from: at.lineFrom, to: at.lineTo }
+        }),
+        ...(reworded ? { codeOfEarlierWords: true as const } : {}),
+      }
+    }),
   }
 }
 
@@ -143,7 +149,7 @@ export function neededList(title: string, needed: Needed): string {
   if (needed.left === 0) return `Every rule of "${title}" has a test case, and every limit one below, at and above it.`
   const lines = needed.list.map((n) => {
     const code = n.code.map((c) => `${c.repository}: ${c.path}:${c.from}${c.to === c.from ? '' : `-${c.to}`}`).join(', ')
-    return `- ${n.id ? `**${n.id}** ` : ''}${n.text}\n  ${n.cases === 0 ? 'No case yet' : `${n.cases} ${n.cases === 1 ? 'case' : 'cases'}`}${n.limits.length > 0 ? `; still needed: ${sidesText(n.limits)}` : ''}${code ? `. Code: ${code}` : ''}`
+    return `- ${n.id ? `**${n.id}** ` : ''}${n.text}\n  ${n.cases === 0 ? 'No case yet' : `${n.cases} ${n.cases === 1 ? 'case' : 'cases'}`}${n.limits.length > 0 ? `; still needed: ${sidesText(n.limits)}` : ''}${code ? `. ${n.codeOfEarlierWords ? 'Reworded since its code was read, so read these lines before you say what the code does' : 'Code'}: ${code}` : ''}`
   })
   const more = needed.left > needed.list.length ? `\n${needed.left - needed.list.length} more: ask again once cases for these are proposed.` : ''
   return `Rules of "${title}" that still need cases (${needed.left} of ${needed.rules}):\n${lines.join('\n')}${more}`

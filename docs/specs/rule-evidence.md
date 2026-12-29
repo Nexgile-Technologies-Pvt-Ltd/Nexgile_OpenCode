@@ -349,6 +349,8 @@ code was read, so that every page can say both:
   lines, a card on the page of the changed rule names each place ([alerts](checks.md#alerts-beside-a-page)), and the design has a line that says so.
   "14 days", "14-day" and "two weeks" are the same value. A place that says 14 of something else is not named.
 - **In the [evidence](connections.md#save-it-as-evidence)** and in [the published files](publish-old-system.md) the rule is not without evidence: they say what the code was read for.
+- **To an agent** ([`read_spec_document`](mcp.md#read_spec_document), and the list of rules that need test cases): the rule has code, these are the lines,
+  and it said the other words when they were read. So it reads them, and does not say that the rule has no code.
 
 It ends when lines of code are named for the new words, for example because an agent built the change.
 

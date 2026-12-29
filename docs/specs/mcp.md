@@ -273,7 +273,9 @@ later pages, and while the kill switch `specs.rule_states` is off.
 feature document how far its rules can be relied on: `counts` (`read`, `concluded`, `observed`, `confirmed`,
 `withoutEvidence`), and `rules`, at most 200, those that were not read in the code: `ref` or the first `words`, the
 `state`, and for a concluded one the `reason` (for an `observed` one, what was seen on a screen of a program whose source
-is lost, DBR-10); `total` counts them all. `testsOnly` (DBR-7) names the rules that rest on lines of tests alone. Absent while nobody said anything of the feature's rules, and while
+is lost, DBR-10); `total` counts them all. `testsOnly` (DBR-7) names the rules that rest on lines of tests alone.
+A rule that was reworded since its code was read has code: `earlier` gives the `words` it had then and up to three places of the `code`, for the
+first 60 such rules. The text says to read those lines before saying what the code does. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
 
 `changedSources` (TRC-2, [sources.md](sources.md#sources-to-check)) says on the first page which places of the document
@@ -1382,7 +1384,8 @@ organisation's `specs.tests` is off).
 
 With `feature` (RUL-8, [tests.md](tests.md#cases-for-the-rules-of-a-feature)) the first page has `needed`: how many `rules` the
 feature has, how many still lack a case (`left`), and a `list` of up to 40 of them, each with its `id`, its `text`, its number of
-`cases`, the `limits` with their `missing` sides (`below`, `at`, `above`) and up to three places in the `code` that say it. In a
+`cases`, the `limits` with their `missing` sides (`below`, `at`, `above`) and up to three places in the `code` that say it
+(`codeOfEarlierWords`: they were read for what the rule said before, so whether they say this too is not known). In a
 turn of Ask the agent the proposals that wait in the chat count as cases.
 
 ### `get_test_case`
@@ -2928,6 +2931,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1955):** `read_spec_document` says of a rule that was reworded since its code was read which lines those are and what the rule said
+  then (`ruleCertainty.rules[].earlier`), and `list_test_cases` says it of the lines it names (`needed.list[].codeOfEarlierWords`). Before, such a
+  rule stood among those "without evidence", and an agent said that it has no code.
 - **2026-12 (#1955):** a result of `search_specs` that is of a spec has `specTitle`, what people call the spec, beside its `specSlug`.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of

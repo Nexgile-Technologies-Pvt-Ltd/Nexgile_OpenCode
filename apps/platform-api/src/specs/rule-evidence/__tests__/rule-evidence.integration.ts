@@ -27,6 +27,7 @@ import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { loadSkillFixture, repositoryFileText } from '../../../../test/skill-harness/fixtures.ts'
 import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/skill-harness/reverse-engineering.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -838,6 +839,50 @@ describe('RUL-2: read, concluded, confirmed', () => {
     // somebody finds the lines of the concluded one: it is read from now on
     expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ ...PAID, lineTo: 6 }, 'REQ-BIL-002'))).status).toBe(201)
     expect((await states(documentId)).map((s) => s[1])).toEqual(['read', 'read', 'without_evidence'])
+  })
+
+  test('an agent hears of a reworded rule that it has code, which lines and what it said then; a rule nobody named code for stays one without', async () => {
+    const projectId = await aProject()
+    const documentId = await threeRules(projectId)
+    expect(await states(documentId)).toHaveLength(3)
+    const NEW = 'Refunds over 700 need approval.'
+    await change(documentId, LIMITS, NEW)
+    expect((await states(documentId)).map((s) => s[1])).toEqual(['without_evidence', 'concluded', 'without_evidence'])
+    const turn = await aTurn(projectId)
+    const read = await tool(turn, 'read_spec_document', { document: documentId })
+    const at = { repository: ALPHA, path: LIMIT.path, from: LIMIT.lineFrom, to: LIMIT.lineTo }
+    const [reworded, , bare] = read.structuredContent.ruleCertainty.rules
+    expect([reworded, bare]).toEqual([{ ref: 'REQ-BIL-001', state: 'without_evidence', earlier: { words: LIMITS, code: [at] } }, { ref: 'REQ-BIL-003', state: 'without_evidence' }])
+    expect(said(read)).toContain('Without evidence, so nobody has said where it comes from: REQ-BIL-003.')
+    expect(said(read)).toContain(`- REQ-BIL-001: ${at.repository}: ${at.path}:${at.from}-${at.to}, read when the rule said "${LIMITS}"`)
+    expect(said(read)).toContain('never call them rules without code')
+    // the list of the rules that need test cases says the same of the same lines
+    const cases = await tool(turn, 'list_test_cases', { project: projectId, feature: documentId })
+    expect(cases.structuredContent.needed.list[0]).toMatchObject({ id: 'REQ-BIL-001', text: NEW, code: [at], codeOfEarlierWords: true })
+    expect(said(cases)).toContain(`Reworded since its code was read, so read these lines before you say what the code does: ${at.repository}: ${at.path}:${at.from}-${at.to}`)
+
+    // concluded for the new words, with the same lines still there: both are said
+    const res = await tool(turn, 'suggest_spec_change', { document: documentId, kind: 'replace', quote: { exact: NEW }, text: 'Refunds over 600 need approval.', note: 'n', states: [{ rule: 'REQ-BIL-001', state: 'concluded', reason: WHY }] })
+    expect((await accept(res.structuredContent.suggestion.id)).status).toBe(200)
+    const concluded = await tool(turn, 'read_spec_document', { document: documentId })
+    expect(concluded.structuredContent.ruleCertainty.rules[0]).toMatchObject({ ref: 'REQ-BIL-001', state: 'concluded', reason: WHY, earlier: { words: LIMITS, code: [at] } })
+
+    // who has the document only, and no role on its project, gets neither the note nor the document from a tool
+    expect((await w.call(P.owner, 'PUT', `${org()}/documents/${documentId}/shares/${P.guest.userId}`, { role: 'viewer' })).status).toBeLessThan(300)
+    const theirs = await issueTestGrant({ db: w.t.db, userId: P.guest.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const guest = await tool({ ...turn, token: theirs.accessToken }, 'read_spec_document', { document: documentId })
+    expect(refusal(guest).code).toBe('not_found')
+    expect(JSON.stringify(guest)).not.toContain(LIMIT.path)
+    // with lines of code off, that there are some, and not which
+    const without = (await tool(turn, 'read_spec_document', { document: documentId }, off)).structuredContent.ruleCertainty.rules[0]
+    expect(without.earlier).toEqual({ words: LIMITS, code: [] })
+
+    // read again for the words of now: nothing is left to say
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody())).status).toBe(201)
+    const again = await tool(turn, 'read_spec_document', { document: documentId })
+    expect(again.structuredContent.ruleCertainty.rules.map((r: { ref: string }) => r.ref)).toEqual(['REQ-BIL-002', 'REQ-BIL-003'])
+    const after = (await tool(turn, 'list_test_cases', { project: projectId, feature: documentId })).structuredContent.needed.list[0]
+    expect([after.code, after.codeOfEarlierWords]).toEqual([[at], undefined])
   })
 
   test('lines nobody has compared yet read nothing, and lines a push changed leave the rule read, with a mark', async () => {
