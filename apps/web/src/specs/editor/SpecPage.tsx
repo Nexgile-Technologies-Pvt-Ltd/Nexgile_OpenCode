@@ -217,13 +217,17 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     }
     try {
       const value = quiet ? await read() : await aheadOr(client, 'document', documentId, read)
-      if (mine === documentRound.current) setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
+      if (mine !== documentRound.current) return
+      hold.stay('document')
+      setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== documentRound.current) return
       if (quiet && specsProblem(error).retryable) return
-      setDoc(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
+      // the text stays while it holds words that nobody else has; another document may be open by then
+      if (specsProblem(error).gone) hold.leave('document', () => mine === documentRound.current && setDoc({ status: 'notFound' }))
+      else setDoc({ status: 'error', error })
     }
-  }, [client, documentId, org.orgId])
+  }, [client, documentId, hold, org.orgId])
 
   // The document's details once per document: its text is live (SPC-02), and a lock arrives on the socket too
   useEffect(() => {
