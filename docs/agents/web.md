@@ -24,7 +24,9 @@ It is off at first. `features: [web]` in the area switches it on ([new parts](ru
 
 Without `search`, nothing is searched, and pages can still be opened by their address. Then the connection has no secret.
 
-**2. Write the connection** into the settings of an area ([runtime.md](runtime.md#settings)), under the name that packages use, or add it on the page **Connections**:
+All four were tried with made-up services that answer and refuse as the documents of their makers say, and not with a real account yet.
+
+**2. Write the connection** into the settings of an area ([runtime.md](runtime.md#settings)), under the name that packages use, or add it in the Console: **Connections**, **Ready connections**, **Web search**. The card says afterwards whether the web is connected, and leads to its settings:
 
 ```yaml
 areas:
@@ -86,6 +88,8 @@ call: { page: "${input.address}", about: "${input.question}", limit: 5 }
 ```
 
 The whole files, with their input and output, are in the example [`opening-hours`](../../packages/agent-spec/fixtures/v1/opening-hours). In a package written in TypeScript or Python, `call.search`, `call.page` and `call.browse` write the same.
+
+**In Studio** it is a switch in the page of an agent, below its tools: **Search the web** brings the connection, both reads and their policy as one change, and **Open a page in a browser** the third read. A connection to the web and reads that the project has already are used again. **Sites** beside the switch opens the list `sites` of the connection, which holds for every agent of the project. The reads are drafts at first, and their owner approves them on the business map, as every other read. Switched off, the agent has the reads no more, and they stay in the project for others.
 
 **The policies of the package** decide who may read, as for every other tool ([policies.md](policies.md)). A read of the web is only `use: explain`: the [checks](checks.md) refuse one for a decision.
 

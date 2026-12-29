@@ -13,10 +13,12 @@ import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
 import { WriteFilesRow } from './WriteFilesRow'
+import { WebRows } from './WebRow'
+import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
 import { SourcesRow } from './SourcesRow'
-import { valueIn } from './things'
+import { titleOfThing, valueIn } from './things'
 import type { Editing } from './use-editing'
 
 /** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. */
@@ -49,6 +51,8 @@ const LIMITS = ['seconds', 'memory_mb'] as const
 const ENOUGH = ['least', 'below'] as const
 /** The switch of the row says it. */
 const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence'
+const SITES = ['sites'] as const
+const isNotSites = (at: StepPath): boolean => at.length === 3 && at[2] !== 'sites'
 const NO_TITLES: ReadonlyMap<string, string> = new Map()
 const kindIn = (value: FormField['value']): unknown => (typeof value === 'object' && value !== null ? (value as { kind?: unknown }).kind : undefined)
 /** The form of a step that writes a file. */
@@ -92,7 +96,10 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const starts = part === 'workflows' && path.length > 0 && isStarting(field) ? (field.value as { agent?: Json; sources?: Json }) : undefined
   const ofAgent = typeof starts?.agent === 'string' ? (lookAt(files, filePath('agents', starts.agent))?.value as { sources?: Json } | null | undefined)?.sources : undefined
   const sources = (agent ?? starts)?.sources
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files' || at[0] === 'sources')) || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
+  /** Places in the list of the tools for which a switch stands. */
+  const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files' || at[0] === 'sources')) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
@@ -103,6 +110,16 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     <WriteFilesRow value={writes} disabled={isLocked} problem={problems.get('write_files') ?? null} onSet={(value) => void onSet(['write_files'], value, t('studio.edit.writes'))}>
       <ThingForm editing={editing} file={file} path={WRITE_FILES} title={t('studio.edit.writes')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={WRITTEN} />
     </WriteFilesRow>
+  )
+  const webRows = () => web && (
+    <WebRows editing={editing} file={file} title={title} now={web} onOpen={(read) => onOpen('reads', read)}>
+      {(connection) => (
+        <ThingForm
+          editing={editing} file={filePath('connections')} path={['connections', connection]} title={titleOfThing(files, { part: 'connections', id: connection })} opened={SITES} isHidden={isNotSites}
+          onOpen={onOpen} onNew={onNew} onRenamed={onRenamed}
+        />
+      )}
+    </WebRows>
   )
   const sourcesAt = [...path, 'sources']
   // Also what is only a warning: nothing else beside the switch says that it has nothing to do here
@@ -119,7 +136,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (starts) return place === 'agent' && sourcesRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}{!knowsTexts && sourcesRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
   const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))

@@ -66,6 +66,8 @@ import { longTalk, manyTalks } from './many-talks.ts'
 import { CUSTOMER_AREAS, CustomersDesk } from './customers-desk.ts'
 import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
 import { askedParts, AskedRunsDesk, askedSettings, type AskedTrouble, PLAIN_QUESTION_AREAS } from './asked-runs-desk.ts'
+import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
+import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../../../../infra/dev/fake-web/searches.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { CITED_AREAS, SourcesDesk } from './sources-desk.ts'
@@ -471,7 +473,7 @@ const agentsIn = (area: string): string => {
   return area === MANY_AGENTS ? Array.from({ length: 1000 }, (_, at) => one(`agent-${at + 1}`, `https://agent-${at + 1}.example.com/.well-known/agent-card.json`)).join('') : ''
 }
 // and those of the page for all connections (#2009): for one test each, one with a thousand of every kind, and one whose settings file names one of every kind
-const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry']
+const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight']
 BOOKING_AREAS.push(...CONNECTION_AREAS)
 const [MANY_CONNECTIONS, CONNECTIONS_OF_FILE] = ['mintage', 'bellfoundry']
 const everyKindIn = (area: string): string => {
@@ -506,7 +508,7 @@ BOOKING_AREAS.push(...CITED_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -571,6 +573,7 @@ const service = await startFakeSignIn({
 const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({}) })
 /** The systems in which the actions of a run change something. */
 const business = await startFakeBusiness({ port: 0, tlsPort: 0 })
+const madeUpWeb = await startFakeWeb()
 const yard = business.openWorld({ yardly: { deliveries: DELIVERIES } }).urls.yardly!
 /** The service that prints files of Word: a page for every so many lines, without LibreOffice. */
 const OFFICE_KEY = 'a-key-of-the-service-for-the-bench-0001'
@@ -703,6 +706,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
+      web: { url: `${madeUpWeb.url}${SEARCH_AT.brave}`, key: SEARCH_KEYS.brave },
       // where a client asks for the account of a person
       signIn: { authorize_url: `${business.url}/a`, token_url: `${business.url}/t` },
     }
@@ -1920,6 +1924,7 @@ await quality.stop()
 await apps.stop()
 await mcp.close()
 await business.stop()
+await madeUpWeb.close()
 await boxes.stop()
 await scanner.close()
 await office.stop()

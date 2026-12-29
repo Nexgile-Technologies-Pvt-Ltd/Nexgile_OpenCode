@@ -68,6 +68,8 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
       const ofService = settingsOfSecret(connection.settings as unknown as CompanyIndexSettings, text)
       if (ofService) await checkHttp(connection.name, ofService.http, ofService.text, now)
     }
+    // the key of the search, which goes into a header
+    else if (connection.kind === 'web') usableSecret(text, connection.name)
     // what a function gets is a matter between it and its system
     else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsOnTheWay(connection) as unknown as HttpSettings, text, now)
     return { ok: true, certificate }
