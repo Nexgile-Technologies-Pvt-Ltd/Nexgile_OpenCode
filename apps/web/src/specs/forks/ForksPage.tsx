@@ -64,7 +64,7 @@ export function ForksView({ data, isUnpriced = false, place, busy, onEdit, onSta
   const isFirst = forks.every((f) => f.compared === null)
   const toRead = startable(data).length > 0
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-forks={forks.length}>
+    <div className="flex min-w-0 flex-col gap-6" data-forks={forks.length} data-wide="">
       <section className={`${SPECS_PANEL} min-w-0`} aria-label={t('specs.forks.list')}>
         <div className="flex min-w-0 flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between">
           <p className="min-w-0 text-label wrap-anywhere" data-forks-of={base.fullName}>{t('specs.forks.baseIs')} <span className="font-semibold">{base.fullName}</span></p>

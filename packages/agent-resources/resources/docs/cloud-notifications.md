@@ -49,6 +49,10 @@ switch.
 - **Browser notifications**: **Turn on browser notifications** lets this browser show a notification while Cloud is
   open in a tab you are not looking at. Your browser asks you first.
 
+- **Pause notifications for** 1 or 4 hours, at the foot of the bell's menu, is for a meeting in which others see your
+  screen: nothing pops up in this browser, and the bell is crossed out. New notifications still arrive in the inbox, and
+  emails are sent as always. **Resume** ends it earlier.
+
 ## Unsubscribing from emails
 
 Every email that can be turned off has links at its foot: one for that kind of email, one for all emails. The page asks

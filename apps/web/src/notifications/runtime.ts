@@ -24,6 +24,7 @@ import { alertOf, alertSubject, isSaidOn, showBrowserNotification, type Alert, t
 import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
+import { pausedUntil } from './paused'
 // SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
 import '../specs/notification-links'
 // #1580: and those of Studio
@@ -179,6 +180,7 @@ export function startNotifications(): void {
     if (event.kind === 'me') void sessionStore.refresh()
     alertOf(event, {
       isLeader: () => notificationCenter.isLeader(),
+      isPaused: () => pausedUntil(sessionStore.snapshot().session?.user.id) !== null,
       isVisible: () => document.visibilityState === 'visible',
       browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn(),
       shownInApp: type => {

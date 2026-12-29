@@ -12,6 +12,7 @@
  * - What a workspace's project says while that project is on the screen in front of the person alerts nobody, as on the
  *   desktop: the item is marked read instead. The same for a feedback theme that is live or came back, while its page is on
  *   the screen: the page says it at that moment, with what to do.
+ * - While the person has paused them in this browser (`paused.ts`) nothing pops up, and the item stays unread in the inbox.
  * - The inbox never asks for permission; the Notifications tab's button does, from the click.
  *
  * Breadcrumb `notifications_alert_shown` with the kind and type only, never a title.
@@ -31,6 +32,8 @@ export interface Alert {
 
 export interface AlertDeps {
   isLeader(): boolean
+  /** The person paused the notifications in this browser. */
+  isPaused(): boolean
   isVisible(): boolean
   /** WEB-02's switch is on and the browser granted permission. */
   browserNotificationsAllowed(): boolean
@@ -96,6 +99,7 @@ export function alertOf(event: CenterEvent, deps: AlertDeps): AlertKind {
     deps.markRead(event.item)
     return null
   }
+  if (deps.isPaused()) return null
   const kind = alertKindFor(event, deps)
   if (kind === null || event.kind !== 'notification') return null
   const alert: Alert = { item: event.item, ...deps.describe(event.item) }

@@ -300,7 +300,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
         />
       }
     >
-      <div className="flex min-w-0 flex-col gap-4" data-test-data-set={set?.state ?? ''}>
+      <div className="flex min-w-0 flex-col gap-4" data-test-data-set={set?.state ?? ''} data-wide="">
         <TestsNav orgSlug={org.slug} projectKey={project.key} current="data" />
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.data.loading')} />}
         {problem && <SpecsProblemNotice problem={problem} onRetry={() => void reload(false)} />}

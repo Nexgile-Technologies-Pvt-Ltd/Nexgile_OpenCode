@@ -17,6 +17,7 @@ function deps(overrides: Partial<AlertDeps> = {}) {
   const read: string[] = []
   const d: AlertDeps = {
     isLeader: () => true,
+    isPaused: () => false,
     isVisible: () => true,
     browserNotificationsAllowed: () => true,
     shownInApp: type => type !== 'invitation.received',
@@ -90,6 +91,18 @@ describe('alertOf', () => {
     const hidden = deps({ isVisible: () => false })
     expect(alertOf(fresh(), hidden.d)).toBe('browser')
     expect([hidden.shown.length, hidden.toasts.length]).toEqual([1, 0])
+  })
+
+  test('while they are paused nothing pops up, with the tab in front or hidden, and the item stays unread', () => {
+    for (const isVisible of [true, false]) {
+      const at = deps({ isPaused: () => true, isVisible: () => isVisible })
+      expect(alertOf(fresh(), at.d)).toBeNull()
+      expect([at.toasts, at.shown, at.crumbs, at.read]).toEqual([[], [], [], []])
+    }
+    // what stands on the screen is read all the same
+    const seen = deps({ isPaused: () => true, isOnScreen: () => true })
+    alertOf(fresh(), seen.d)
+    expect(seen.read).toHaveLength(1)
   })
 
   test("what a project says while it is on the screen alerts nobody and is read, in any tab; another project's still alerts", () => {

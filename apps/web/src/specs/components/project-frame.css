@@ -7,6 +7,12 @@
   min-width: 0;
 }
 
+/* On a very wide screen, such as one in a meeting room, the end of a row stays near its beginning, and a field is not two metres wide.
+   What has many columns takes all the room (`data-wide`). In a layer below the utilities, so that a `max-w-…` of the page's own holds. */
+@layer components {
+  [data-project-page]:not(.project-page-whole) > :where(:not(.specs-project-header, [data-wide])) { max-width: 112rem; }
+}
+
 /* The band under the application's header, on the Specs tint, from edge to edge of the page (`SPECS_PAGE`).
    Its container follows the space left by the Specs drawer, including when it is resized. */
 .specs-project-header {

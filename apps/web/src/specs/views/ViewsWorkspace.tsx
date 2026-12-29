@@ -826,7 +826,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const changedMany = selectedIds.length === 0 || bulkDone?.isPart ? bulkDone : null
 
   return (
-    <section {...(isQuiet ? { 'aria-label': title, className: 'flex min-w-0 flex-col gap-2' } : { 'aria-labelledby': `${id}-heading`, className: `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6` })} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
+    <section {...(isQuiet ? { 'aria-label': title, className: 'flex min-w-0 flex-col gap-2' } : { 'aria-labelledby': `${id}-heading`, className: `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6` })} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind} data-wide={asList ? undefined : ''}>
       {isQuiet && props.bar?.slot && createPortal(
         <WorkBar
           org={org}

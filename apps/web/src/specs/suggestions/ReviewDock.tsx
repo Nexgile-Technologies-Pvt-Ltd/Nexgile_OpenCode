@@ -300,6 +300,21 @@ const NO_IDS: ReadonlySet<string> = new Set()
 /** So long a press is not taken for a change that came under the person's hand because the one before it went. */
 const JUMPED_MS = 600
 
+/** Whether the person has scrolled, pressed or typed something in the text since it is open. */
+function useIsReading(editor: Editor | null): boolean {
+  const [readIn, setReadIn] = useState<Editor | null>(null)
+  const isReading = editor !== null && readIn === editor
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || isReading) return
+    const text = editor.view.dom.closest('[data-frame-part="text"]') ?? editor.view.dom
+    const begins = () => setReadIn(editor)
+    const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+    for (const event of events) text.addEventListener(event, begins, { passive: true })
+    return () => events.forEach((event) => text.removeEventListener(event, begins))
+  }, [editor, isReading])
+  return isReading
+}
+
 /** So long after a press a second one makes it a double click. */
 const SECOND_PRESS_MS = 350
 
@@ -412,6 +427,10 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const hasMarks = useRef(false)
   hasMarks.current ||= marks.size > 0
   const isCounted = editor !== null && isRead && (hasMarks.current || records.list().length === 0)
+  // Who has begun to read keeps the change that is shown when somebody adds one above it, also when they have not gone to one yet.
+  // Before that the bar begins with the first, in whichever order the agent writes them.
+  const isReading = useIsReading(editor)
+  if (isReading && current === null && isCounted && shown && positions.has(shown.id)) setCurrent({ id: shown.id, from: positions.get(shown.id)! })
   const beforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
   beforePaint(() => {
     if (isCounted) setOpenChanges(documentId, waiting.map((r) => openChangeOf(records.get(r.id) ?? r)))

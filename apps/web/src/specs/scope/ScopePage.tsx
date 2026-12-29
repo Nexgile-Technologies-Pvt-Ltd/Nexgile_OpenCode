@@ -389,7 +389,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
         ],
       }}
     >
-      <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`} data-scope="">
+      <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`} data-scope="" data-wide="">
         <h2 id={`${id}-title`} className="sr-only">{t('specs.scope.title')}</h2>
         {picker && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
