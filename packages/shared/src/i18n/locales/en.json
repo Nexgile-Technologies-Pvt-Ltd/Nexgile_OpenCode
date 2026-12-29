@@ -55418,7 +55418,7 @@
   "web.settings.secrets.savedSecrets": "Saved secrets",
   "web.settings.secrets.saving": "Saving…",
   "web.settings.secrets.share": "Give to every workspace in this organisation",
-  "web.settings.secrets.shareHint": "When this is off, no workspace gets the secret.",
+  "web.settings.secrets.shareHint": "When this is off, no workspace gets the secret. The agent in Specs and the assistant in Studio never get it.",
   "web.settings.secrets.share_personalSpace": "Give to every workspace in your personal space",
   "web.settings.secrets.title": "Secrets",
   "web.settings.secrets.usageTitle": "How workspaces use secrets",

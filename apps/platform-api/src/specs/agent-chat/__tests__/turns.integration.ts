@@ -58,6 +58,7 @@ import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CO
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
@@ -1887,14 +1888,17 @@ describe('a runner that fails', () => {
     expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the drop' })
   })
 
-  test('a runner that stopped because the month\'s runner time is used: the answer says so, not "try again in a few minutes"', async () => {
+  test('a runner that stopped because the month\'s runner time is used: the answer says so, not "try again in a few minutes", to a guest of the project too', async () => {
     script = (t) => t.push({ kind: 'delta', text: 'Before the stop' })
+    const guest = await w.signIn(`turn-guest-${Date.now().toString(36)}@client.test`)
+    const { grantId } = await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    await w.t.admin`insert into org_guest_settings (org_id, enabled, ai_enabled, ai_answers, updated_at) values (${A}, true, true, 9, now()) on conflict (org_id) do update set ai_enabled = true, ai_answers = 9`
     const stop = (reason: string | null) => w.t.admin`update workspaces set desired_state = ${reason ? 'stopped' : 'running'}, desired_reason = ${reason} where org_id = ${A}`
     try {
-      for (const code of ['plan_limit', 'runner_time_limit'] as const) {
-        const s = await sent(P.editor, await newChat(P.editor), 'Then the workspace stops.')
+      for (const [code, who] of [['plan_limit', P.editor], ['plan_limit', guest], ['runner_time_limit', P.editor], ['runner_time_limit', guest]] as const) {
+        const s = await sent(who, await newChat(who), 'Then the workspace stops.')
         await until(() => message(s.messageId), (m) => m.text === 'Before the stop', 5000, 'the first text')
-        if (code === 'runner_time_limit') await w.t.admin`insert into quota_notices (org_id, limit_key, period_start, threshold, sent_at, grace_notice_at) values (${A}, 'runner.seconds.monthly', current_date, 100, now(), now())`
+        if (code === 'runner_time_limit' && who !== guest) await w.t.admin`insert into quota_notices (org_id, limit_key, period_start, threshold, sent_at, grace_notice_at) values (${A}, 'runner.seconds.monthly', current_date, 100, now(), now())`
         await stop('quota')
         runner.end('specs:agentChatEvent')
         expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: code, text: 'Before the stop' })
@@ -1902,6 +1906,8 @@ describe('a runner that fails', () => {
       }
     } finally {
       await w.t.admin`delete from quota_notices where org_id = ${A}`
+      await w.t.admin`delete from org_guest_settings where org_id = ${A}`
+      await w.t.admin`delete from org_guest_grants where id = ${grantId}`
       await stop(null)
     }
   })

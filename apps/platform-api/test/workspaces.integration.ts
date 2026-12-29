@@ -10,7 +10,7 @@
  * time the test chose. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { createDb, type Db } from '@nexgile/db'
+import { asReader, createDb, type Db } from '@nexgile/db'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { decide } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
@@ -29,6 +29,7 @@ import { workspaceRecord } from '../src/modules/runners/control.ts'
 import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
+import { guestRows } from './helpers/guests.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -1155,6 +1156,36 @@ describe('project agent workspaces (SAG-01)', () => {
     // A deleted one does not count: the next call makes a new one.
     const fresh = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [] })
     expect(fresh.id).not.toBe(ws.id)
+  })
+
+  test("SGN-10: a guest's questions to the project's agent find the one workspace that the first of them made, and it runs", async () => {
+    const owner = ctx.members.A.editor
+    const specProjectId = Bun.randomUUIDv7()
+    await w.t.admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility, created_by) values (${specProjectId}, ${A()}, 'AGG', 'Agent for guests', 'private', ${owner.userId})`
+      await tx`insert into spec_project_members (project_id, org_id, user_id, role) values (${specProjectId}, ${A()}, ${owner.userId}, 'owner')`
+    })
+    const guest = await guestRows(w.t.admin, { orgId: A(), projectId: specProjectId, by: owner.userId, email: uniqueEmail('guest'), role: 'editor', now: w.clock.now })
+    const input = { orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [], accessKey: 'a'.repeat(64) }
+    const driven = runnerServices(cfg, fake, { inProcess: true })
+    // as a turn of the agent runs: for the guest, who sees no workspace of the organisation
+    const asked = <T>(fn: () => Promise<T>) => asReader({ userId: guest.userId, areas: true }, fn)
+    const visible = () => w.t.db.withOrg(A(), (tx) => getWorkspace(tx, first.id), { name: 'test.workspace' })
+    const first = await asked(() => driven.createAgentWorkspace(input))
+    expect(await asked(visible)).toBeNull()
+    expect((await asked(() => driven.createAgentWorkspace(input))).id).toBe(first.id)
+    expect((await asked(() => driven.setAgentWorkspaceRepositories(A(), first.id, [])))).toEqual({ added: [], removed: [] })
+    expect((await w.t.admin`select count(*)::int as n from workspaces where spec_project_id = ${specProjectId}`)[0].n).toBe(1)
+    // the machine that runs is the one of the workspace; one that stopped starts again
+    const running = await asked(() => driven.ensureRunning(A(), first.id, 'platform_call'))
+    expect(await asked(() => driven.runningEndpoint(A(), first.id))).toEqual(running)
+    await w.t.db.withOrg(A(), async (tx) => driven.requestStop(tx, (await getWorkspace(tx, first.id))!, 'api_stop'), { name: 'test.stop' })
+    await driven.idle()
+    await settle(first.id)
+    expect((await row(first.id)).state).toBe('stopped')
+    expect(await asked(() => driven.wake(A(), first.id, 'platform_call'))).toBe('woken')
+    expect((await asked(() => driven.ensureRunning(A(), first.id, 'platform_call'))).runnerInstanceId).not.toBe(running.runnerInstanceId)
+    await driven.idle()
   })
 
   test("a project agent's workspace that gave up starts again with a platform call a minute later: nobody could press Start", async () => {

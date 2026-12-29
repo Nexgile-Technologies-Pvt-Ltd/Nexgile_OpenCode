@@ -26,7 +26,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { asPlatform, createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig, RunnersConfig } from '../../config.ts'
@@ -163,6 +163,13 @@ export interface RunnerServices {
   /** Stops listening for `workspace_state` notifications (shutdown). */
   close(): Promise<void>
 }
+
+/**
+ * What finds, makes, starts or changes a workspace in transactions of its own. That is work of the platform, whoever it is done
+ * for: a guest of a project sees no workspace of the organisation (the policy `guest_limit`). Asked as the guest, each of their
+ * questions to the project's agent made another workspace with a machine, which nobody found again.
+ */
+const PLATFORM_WORK = ['kick', 'ensureRunning', 'wake', 'runningEndpoint', 'createAgentWorkspace', 'transferAgentWorkspace', 'createStudioWorkspace', 'setAgentWorkspaceRepositories', 'renewAgentNetwork', 'retireAccessWorkspaces'] as const satisfies readonly (keyof RunnerServices)[]
 
 /**
  * How often `ensureRunning` reads the workspace while it waits. It also wakes early on the workspace's
@@ -514,6 +521,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     requestStop: (tx, ws, reason) => services.requestStop(tx, ws, reason),
     kick: (orgId, workspaceId) => services.kick(orgId, workspaceId),
     capacityRejected: options.metrics.capacityRejected,
+  }
+  for (const name of PLATFORM_WORK) {
+    const run = services[name] as (...args: unknown[]) => unknown
+    Object.assign(services, { [name]: (...args: unknown[]) => asPlatform(() => run.apply(services, args)) })
   }
   return services
 }

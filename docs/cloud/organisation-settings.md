@@ -171,7 +171,8 @@ it** on the Workspaces page.
 - **Values** are at most 64 KiB (65,536 bytes in UTF-8, so text with accents or symbols holds fewer characters). Turn on
   **Multi-line value** for a key file such as a PEM key.
 - **Give to every workspace in this organisation** (organisation secrets, off by default): when it is off, no workspace
-  gets the secret.
+  gets the secret. The agent of a project (**Ask the agent**, its jobs and test runs) and Studio's assistant never get it: Viewers, and
+  guests where they may ask, could otherwise have a command of the agent print it.
 - **Expires** (optional): from the start of that day workspaces no longer get the secret. The table shows it as
   "Expired: no longer given to workspaces".
 - **Add secret** never replaces one: if the name exists, even if someone else created it a moment ago, the dialog says
