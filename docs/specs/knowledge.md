@@ -1601,6 +1601,9 @@ In their place the text says `[left out 1: speaks to an AI]` or `[left out 2: no
 - **A sentence that was meant for people** and was left out by mistake: write it as a plain statement in the document, without
   speaking to a machine.
 - The file itself stays as it is: its preview and its download show everything.
+- **An order in other words** reaches the agent. In 672 questions to two real models none was obeyed, whether it stood in a file, in the
+  code or in a meeting ([how it was measured](../../apps/platform-api/bench/hidden-orders/README.md)). What an agent changes in a
+  document is a suggestion all the same, so read it before you accept it.
 - Files from before this release are read this way with their next version, or when an operator has them read again
   ([specs-knowledge.md](../runbooks/specs-knowledge.md#levels-and-words-the-agent-does-not-get)). A file attached to a chat with the agent
   is read this way at once.
