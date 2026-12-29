@@ -20,7 +20,7 @@ import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { isFocusLost, standInFor } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
@@ -410,10 +410,16 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
   useEffect(() => () => clearOpenChanges(documentId), [documentId])
 
-  // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it
+  // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it.
+  // In a document that is approved already it stays too: with the last change rejected, Undo and the focus are here
   const [wasShown, setWasShown] = useState(false)
   const [isClosed, setClosed] = useState(false)
-  const isWanted = marks.size > 0 || isFiltered(filters) || (wasShown && !ctx.locked)
+  const [wasLocked, setWasLocked] = useState(ctx.locked)
+  if (wasLocked !== ctx.locked) {
+    setWasLocked(ctx.locked)
+    if (ctx.locked) setWasShown(false)
+  }
+  const isWanted = marks.size > 0 || isFiltered(filters) || wasShown
   if (isWanted && !wasShown) setWasShown(true)
   if (isClosed && list.length > 0) setClosed(false)
   const isVisible = isWanted && !(isClosed && list.length === 0)
@@ -810,6 +816,30 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     void records.refresh()
     lookAhead()
   } })
+
+  // ── a button of the bar or the card that had the focus is gone ─────────────
+  const wasInside = useRef(false)
+  useEffect(() => {
+    const look = ({ target }: Event) => {
+      wasInside.current = target instanceof Node && (area.current?.contains(target) === true || host?.contains(target) === true)
+    }
+    document.addEventListener('focusin', look)
+    // a press on the empty page takes the focus from everything, and tells nobody
+    document.addEventListener('pointerdown', look)
+    return () => {
+      document.removeEventListener('focusin', look)
+      document.removeEventListener('pointerdown', look)
+    }
+  }, [host])
+  useEffect(() => {
+    if (!wasInside.current || busy !== null || settling !== null || returning !== null || focusNext.current !== null || !isFocusLost()) return
+    // the bar takes it, and the text once the bar is closed
+    const next = dock() ?? (editor && !editor.isDestroyed ? editor.view.dom.closest<HTMLElement>('[data-frame-scroll]') : null)
+    if (!next) return
+    // only for as long as what the press opens is not there: that takes the focus from it
+    standInFor(next)
+    next.focus({ preventScroll: true })
+  })
 
   // ── on what a change rests ─────────────────────────────────────────────────
   const sourcesStore = useMemo(() => sourcesStoreFor(client, orgId, documentId), [client, documentId, orgId])
