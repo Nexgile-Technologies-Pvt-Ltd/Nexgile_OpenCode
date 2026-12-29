@@ -13,6 +13,7 @@ import { MemoryEngine, type RunEnd } from './memory-engine.ts'
 import { MemoryGateway } from './memory-gateway.ts'
 import { MemoryJournal } from './memory-journal.ts'
 import { MemoryQuestions } from './memory-people.ts'
+import { MemoryPlanTalk } from './memory-plan-talk.ts'
 import { MemoryRecord } from './memory-record.ts'
 import { MemoryRules } from './memory-rules.ts'
 import { MemoryCaseFiles } from './memory-files.ts'
@@ -38,6 +39,8 @@ export interface MemoryWorkflowsOptions {
   files?: MemoryCaseFiles['all']
   /** Files whose rows a step takes, written as CSV. */
   tables?: MemoryCaseFiles['tables']
+  /** People can say something to an agent that plans its work: `workflows.talk`. Left out: nobody can, and the clock does not go on for it. */
+  hearsPeople?: boolean
   /** Before a release is read, for one that cannot be read at the moment. */
   onOpen?: () => void
 }
@@ -64,6 +67,7 @@ export class MemoryWorkflows {
   readonly memory = new MadeUpAgentMemory()
   readonly kept = new MadeUpKeptValues((runId) => this.repeated(runId))
   readonly files: MemoryCaseFiles
+  readonly talk = new MemoryPlanTalk(this.record)
   readonly writtenFiles = new MemoryWrittenFiles()
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
@@ -121,6 +125,7 @@ export class MemoryWorkflows {
       },
       engine: { signal: input => this.engine.signal(input) },
       clock: this.clock,
+      ...(options.hearsPeople && { plans: this.talk }),
     }
     const { boxes } = options
     if (boxes) {

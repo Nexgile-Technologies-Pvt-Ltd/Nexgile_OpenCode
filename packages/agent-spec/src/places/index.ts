@@ -31,6 +31,8 @@ import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { PLAN_FORM } from '../plans/look.ts'
+import { outputOfPlan } from '../plans/output.ts'
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
@@ -301,6 +303,12 @@ class WorkflowPlaces {
           this.places.push({ form: 'value', path: [...path, 'score', 'with'], value: step.score.with ?? {}, types: { ...types, output: agent ? typeOfData(agent.output) : UNKNOWN }, ...(into && { into }) })
         }
         this.outputs.set(step.id, surely(agent ? typeOfData(outputOfImprove(step, agent)) : UNKNOWN))
+        return
+      }
+      case 'plan': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfPlan(agent)) : UNKNOWN))
         return
       }
       case 'workflow': {
@@ -713,7 +721,7 @@ function answersOfTest(test: PackageTest, known: Known): Filled[] {
   if (alone) forms.set('rule', [alone])
   for (const workflow of workflowsOf(known.workflows ?? {}, test.workflow ?? '').values()) {
     walkSteps(workflow, (step) => {
-      const form = step.kind === 'ask' ? formShape(step.form) : step.kind === 'rule' ? decidedByPerson(own(known.rules, step.rule)) : undefined
+      const form = step.kind === 'ask' ? formShape(step.form) : step.kind === 'rule' ? decidedByPerson(own(known.rules, step.rule)) : step.kind === 'plan' && step.approval ? formShape(PLAN_FORM) : undefined
       if (form) forms.set(step.id, [...(forms.get(step.id) ?? []), form])
     })
   }

@@ -69,6 +69,7 @@ export const LATE = [
   'paper',
   'part',
   'picture',
+  'plans',
   'problems.about',
   'problems.together',
   'programs',

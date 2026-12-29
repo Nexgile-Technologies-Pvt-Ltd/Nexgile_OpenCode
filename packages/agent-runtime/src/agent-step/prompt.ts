@@ -9,7 +9,7 @@ import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
-import type { Draft } from './types.ts'
+import type { Draft, StepPart } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -83,6 +83,7 @@ export interface PromptParts {
   /** What lies in the folder of its programs, marked as data. */
   folder?: string | null
   draft?: Draft
+  part?: StepPart
 }
 
 const DATA_RULE =
@@ -148,6 +149,7 @@ export function buildInstructions(parts: PromptParts): string {
   }
   sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}`)
   if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
+  if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
   else sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
@@ -159,6 +161,7 @@ export function buildFirstMessage(parts: PromptParts): string {
   for (const document of parts.documents) blocks.push(markAsData(document.source, document.text))
   if (parts.folder) blocks.push(parts.folder)
   if (parts.draft) blocks.push(draftWords(parts.draft))
+  if (parts.part) blocks.push(...parts.part.data.map(({ name, text }) => markAsData(name, text)), parts.part.last)
   return blocks.join('\n\n')
 }
 

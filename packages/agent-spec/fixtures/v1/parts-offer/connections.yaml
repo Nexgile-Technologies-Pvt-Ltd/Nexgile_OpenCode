@@ -1,0 +1,5 @@
+connections:
+  stock:
+    kind: http
+    title: The system of the warehouse, with parts, prices and stock
+    access: itself

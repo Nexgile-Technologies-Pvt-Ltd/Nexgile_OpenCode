@@ -89,6 +89,7 @@ test.skipIf(!uv).each([
   // files in folders and beside records
   ['contract-changes', 'tests/packages/contract_changes.py'],
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
+  ['parts-offer', 'tests/packages/parts_offer.py'],
   ['opening-hours', 'tests/packages/opening_hours.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],

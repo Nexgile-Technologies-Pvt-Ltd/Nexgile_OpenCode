@@ -28,7 +28,9 @@ export const EFFECTS: Record<string, TextKey> = {
   no_answer: 'runs.again.no_answer',
   no_event: 'runs.again.no_event',
   not_answered: 'runs.again.not_answered',
+  nothing_done: 'runs.again.nothing_done',
   outdated: 'runs.again.outdated',
+  plan_refused: 'runs.again.no_answer',
   rule_not_in_use: 'runs.again.outdated',
 }
 
@@ -63,6 +65,7 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
   }
   const hasArrived = (): boolean => run.lastEventAt !== lastBefore.current
   const effect = nameIn(EFFECTS, run.error?.code ?? '')
+  const kind = nameIn(run.names.steps, placeOf(step).id)?.kind ?? ''
   return (
     <ReasonDialog
       label={t('runs.again')}
@@ -81,7 +84,8 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
     >
       <div className="space-y-1 text-label">
         <p>{t('runs.again.effect')}</p>
-        {['agent', 'improve'].includes(nameIn(run.names.steps, placeOf(step).id)?.kind ?? '') && <p>{t('runs.again.agent')}</p>}
+        {['agent', 'improve'].includes(kind) && <p>{t('runs.again.agent')}</p>}
+        {kind === 'plan' && <p>{t('runs.again.plan')}</p>}
         {effect && <p>{t(effect)}</p>}
         {effect === 'runs.again.action_unknown' && (
           <p>
