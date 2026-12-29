@@ -2,6 +2,7 @@
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { fileMailer, InboxClockwork, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
+import { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
@@ -19,6 +20,8 @@ export interface Outside {
 export interface Inbox {
   approvals: PostgresApprovals
   questions: PostgresQuestions
+  /** What a person says to a plan that goes on, and the worker that they stop. */
+  plans: PlanDesk
   outside: Outside
   /** The one of this program, which the part opens and closes. Null: the settings name no mail server. */
   mailer: Pick<Mailer, 'send'> | null
@@ -39,7 +42,7 @@ export function createInbox(base: { settings: Settings; store: Store; record: Re
   const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail))
   const shared: Inbox['mailer'] = settings.mail && { send: (mail) => open()!.send(mail) }
   const desk = new OutsideDesk(deps, { questions, approvals, mailer: shared })
-  return { approvals, questions, outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }
+  return { approvals, questions, plans: new PlanDesk(deps), outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }
 }
 
 function inboxPart(deps: PeopleDeps & { clock: Clock }, open: () => Mailer | null, { address }: Settings, log: Log): Part {

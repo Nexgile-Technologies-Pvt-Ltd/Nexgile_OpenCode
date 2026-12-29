@@ -52,6 +52,12 @@ test('the steps with a score stand apart, with what a score means', () => {
   for (const words of ['**`kind: classify`**', '**`kind: rank`**', '**`kind: improve`**', '| `good_from` |', '| `set_right.cases` |', 'What comes first?']) expect([words, scores.includes(words), steps.includes(words)]).toEqual([words, true, false])
 })
 
+test('a step that plans its own work stands apart, with its limits and an example', () => {
+  const [steps, plans] = [formatHelp('steps'), formatHelp('plans')]
+  for (const words of ['**`kind: plan`**', '| `goal` |', '| `worker.max_model_calls` |', '| `approval.to` |', '  rounds: 3', '## What a plan can never do']) expect([words, plans.includes(words), steps.includes(words)]).toEqual([words, true, false])
+  expect(plans.length).toBeLessThan(12_000)
+})
+
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
   const xml = formatHelp('xml')
   for (const words of ['<Text>${input.text}</Text>', 'key_sent_as: { field: MessageID }', '`type: array`, also when there is only one', 'decimal_sign: ","', 'Windows-1252']) expect([words, xml.includes(words)]).toEqual([words, true])
@@ -71,6 +77,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md', 'docs/agents/other-packages.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/plans.md', 'docs/agents/xml.md', 'docs/agents/other-packages.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

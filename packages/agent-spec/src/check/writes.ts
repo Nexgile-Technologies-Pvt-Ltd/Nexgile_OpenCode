@@ -3,7 +3,7 @@
  * docs/agents/checks.md explains each of them.
  */
 import type { PlaceCheck, Place } from '../places/index.ts'
-import { filePath, finishedBefore, listsInside, ownWorkflowOf, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, finishedBefore, listsInside, ownWorkflowOf, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type PlanStep, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { eachList } from './order.ts'
@@ -61,9 +61,21 @@ export class Writes {
         }
       }
     }
+    if (step.kind === 'plan') {
+      for (const id of this.actionsOfWorkers(step)) {
+        const action = this.known.action(id)
+        if (action) inside.push({ action: id, object: action.object, agent: step.agent })
+      }
+    }
     const started = ownWorkflowOf(step)
     if (started !== null) inside.push(...this.changesOfWorkflow(started))
     return inside
+  }
+
+  /** What the workers of a plan may do: the actions of their agent, or those of them that the step names. */
+  private actionsOfWorkers({ agent: id, tools }: PlanStep): string[] {
+    const agent = this.known.agent(id)
+    return agent ? this.known.actionsOf(agent).filter((action) => tools?.includes(`action:${action}`) ?? true) : []
   }
 
   private changesOfWorkflow(id: string): readonly Change[] {
@@ -231,8 +243,8 @@ export class Writes {
     }
 
     const one = (step: Step, path: StepPath, before: Pending): Pending => {
-      const acts = (ids: readonly string[], agent?: string): Pending => {
-        let pending = before
+      const acts = (ids: readonly string[], agent?: string, from = before): Pending => {
+        let pending = from
         const added = new Set<FinalStep>()
         for (const id of ids) {
           const action = this.known.action(id)
@@ -252,6 +264,8 @@ export class Writes {
           const agent = this.known.agent(step.agent)
           return skipped(agent ? join(this.known.teamOf(agent).map((member) => acts(this.known.actionsOf(member), member.id))) : before)
         }
+        // its workers do them. Whoever has to say yes to the plan decides whether to go on after what was done before
+        case 'plan': return skipped(acts(this.actionsOfWorkers(step), step.agent, step.approval === undefined ? before : NOTHING))
         case 'ask': return skipped(isAnswered(step) ? NOTHING : before)
         case 'choose': {
           const ways = step.branches.map((branch, index) => walk(branch.steps, [...path, 'branches', index, 'steps'], before))
