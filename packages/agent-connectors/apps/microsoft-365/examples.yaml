@@ -9,6 +9,300 @@ account:
     userPrincipalName: member@acme.test
   name: member@acme.test
   id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+fields_of:
+  kind: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+  asks:
+    - request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        query: {$select: "id,displayName,webUrl,list"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+        displayName: Approvals
+        id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+        list: {contentTypesEnabled: false, hidden: false, template: genericList}
+    - request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+      answer: &a1
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#columns
+        value:
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Title
+            enforceUniqueValues: false
+            hidden: false
+            id: 55206cef-97d8-4ee5-a60a-68ba71a7ca67
+            indexed: false
+            name: Title
+            readOnly: false
+            required: true
+            text: {allowMultipleLines: false, appendChangesToExistingText: false, linesForEditing: 0, maxLength: 255}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Invoice
+            enforceUniqueValues: false
+            hidden: false
+            id: 13f7f995-bff1-401f-a7f0-0c42c72d75bd
+            indexed: true
+            name: Invoice
+            readOnly: false
+            required: false
+            text: {allowMultipleLines: false, appendChangesToExistingText: false, linesForEditing: 0, maxLength: 255}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Amount
+            enforceUniqueValues: false
+            hidden: false
+            id: 9f91e5e2-33c9-4d82-a6cb-298e6c766efb
+            indexed: false
+            name: Amount
+            readOnly: false
+            required: false
+            number: {decimalPlaces: automatic, displayAs: number}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Status
+            enforceUniqueValues: false
+            hidden: false
+            id: dd1939b8-5d6e-45d8-ae8c-e7d1e2acc0f9
+            indexed: false
+            name: Status
+            readOnly: false
+            required: false
+            choice: {allowTextEntry: false, choices: [Open, Approved, Rejected], displayAs: dropDownMenu}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Due
+            enforceUniqueValues: false
+            hidden: false
+            id: cddb355a-c497-4c43-a120-9d19f96d6c2c
+            indexed: false
+            name: Due
+            readOnly: false
+            required: false
+            dateTime: {displayAs: default, format: dateOnly}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Paid
+            enforceUniqueValues: false
+            hidden: false
+            id: 362ecfa7-7999-43ee-ab43-1033f2aeef27
+            indexed: false
+            name: Paid
+            readOnly: false
+            required: false
+            boolean: {}
+          - columnGroup: _Hidden
+            description: ""
+            displayName: Content Type
+            enforceUniqueValues: false
+            hidden: false
+            id: 58c0f7fe-6b06-4fa8-a350-e4bb0c2e50d8
+            indexed: false
+            name: ContentType
+            readOnly: false
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Modified
+            enforceUniqueValues: false
+            hidden: false
+            id: 103889e1-c2c7-4cf1-a7af-5b3b655a1ead
+            indexed: false
+            name: Modified
+            readOnly: true
+            required: false
+            dateTime: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Created
+            enforceUniqueValues: false
+            hidden: false
+            id: fe79db94-e052-4cd4-adef-6add293d1bf7
+            indexed: false
+            name: Created
+            readOnly: true
+            required: false
+            dateTime: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Created By
+            enforceUniqueValues: false
+            hidden: false
+            id: 129d6083-73c9-4059-ae20-a022b4404e43
+            indexed: false
+            name: Author
+            readOnly: true
+            required: false
+            personOrGroup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Modified By
+            enforceUniqueValues: false
+            hidden: false
+            id: 3cc7844a-11a3-4ce5-a409-66aef18defe8
+            indexed: false
+            name: Editor
+            readOnly: true
+            required: false
+            personOrGroup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Version
+            enforceUniqueValues: false
+            hidden: false
+            id: b837dc11-eab9-4ea7-a3d3-2ee2a1f9740d
+            indexed: false
+            name: _UIVersionString
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Attachments
+            enforceUniqueValues: false
+            hidden: false
+            id: 56194eff-767b-4016-ae87-28e8fc587763
+            indexed: false
+            name: Attachments
+            readOnly: false
+            required: false
+            boolean: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Edit
+            enforceUniqueValues: false
+            hidden: false
+            id: 3cd20788-1ddd-4136-a5da-9195be9add30
+            indexed: false
+            name: Edit
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Title
+            enforceUniqueValues: false
+            hidden: false
+            id: 84464614-0d95-46aa-af1a-23df4d04ad90
+            indexed: false
+            name: LinkTitleNoMenu
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Title
+            enforceUniqueValues: false
+            hidden: false
+            id: 17a9ff0b-5bee-4117-a926-5b94501037dc
+            indexed: false
+            name: LinkTitle
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Type
+            enforceUniqueValues: false
+            hidden: false
+            id: 21d1773e-94d5-48de-aac3-83b7f3923159
+            indexed: false
+            name: DocIcon
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Item Child Count
+            enforceUniqueValues: false
+            hidden: false
+            id: 51970534-9b70-4d83-a03c-179a3fac6ce7
+            indexed: false
+            name: ItemChildCount
+            readOnly: true
+            required: false
+            lookup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Folder Child Count
+            enforceUniqueValues: false
+            hidden: false
+            id: 1a4b0697-2626-4058-a327-70e8a36fda3d
+            indexed: false
+            name: FolderChildCount
+            readOnly: true
+            required: false
+            lookup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Label setting
+            enforceUniqueValues: false
+            hidden: false
+            id: 59b1bfe8-3feb-479c-a60e-107677773711
+            indexed: false
+            name: _ComplianceFlags
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: Retention label
+            enforceUniqueValues: false
+            hidden: false
+            id: 81f1fa61-15f4-462f-a9fa-43aa25b60823
+            indexed: false
+            name: _ComplianceTag
+            readOnly: true
+            required: false
+            text: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: App Created By
+            enforceUniqueValues: false
+            hidden: false
+            id: 3a33879f-a67b-46fb-abde-cb01274f24bd
+            indexed: false
+            name: AppAuthor
+            readOnly: true
+            required: false
+            lookup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: App Modified By
+            enforceUniqueValues: false
+            hidden: false
+            id: 3d9cc767-c62e-4fe5-a802-4e5b5054eedc
+            indexed: false
+            name: AppEditor
+            readOnly: true
+            required: false
+            lookup: {}
+          - columnGroup: Custom Columns
+            description: ""
+            displayName: ID
+            enforceUniqueValues: false
+            hidden: false
+            id: 74765e01-8b80-49b3-ab0c-12d7326e3ec7
+            indexed: false
+            name: ID
+            readOnly: true
+            required: false
+            number: {}
+  gives:
+    - {name: Title, title: Title, isNeeded: true, type: text, most: 255}
+    - {name: Invoice, title: Invoice, type: text, most: 255}
+    - {name: Amount, title: Amount, type: decimal}
+    - name: Status
+      title: Status
+      type: choice
+      choices: [{value: Open, title: Open}, {value: Approved, title: Approved}, {value: Rejected, title: Rejected}]
+    - {name: Due, title: Due, type: date}
+    - {name: Paid, title: Paid, type: boolean}
+  names: {at: "fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba"}
 actions:
   find-mails:
     - input: {words: invoice, from: otto@northwind.test, isUnread: true, since: 2027-03-22T08:00:00Z}
@@ -3260,6 +3554,518 @@ actions:
             query: {$select: "values,numberFormat"}
           answer: {"@odata.type": "#microsoft.graph.workbookRange", numberFormat: [[General, General, General]], values: [["4712", "", ""]]}
       output: {rows: 1, table: Payments, sheet: Sheet1}
+  find-lists:
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists
+            query: {$select: "id,displayName,description,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists
+            value:
+              - description: ""
+                displayName: Documents
+                id: 6672e28a-ad61-4007-a352-c28b9c321841
+                list: {contentTypesEnabled: false, hidden: false, template: documentLibrary}
+              - description: ""
+                displayName: Contracts
+                id: a43f1adc-113d-4253-ae5b-af2f63f39552
+                list: {contentTypesEnabled: false, hidden: false, template: documentLibrary}
+              - description: ""
+                displayName: Approvals
+                id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+                list: {contentTypesEnabled: false, hidden: false, template: genericList}
+      output:
+        - list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+          name: Approvals
+          about: null
+          site: Finance
+          link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists
+            query: {$select: "id,displayName,description,webUrl,list"}
+          answer: {value: []}
+      output: []
+  find-list-items:
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        conditions: [{field: Status, is: same, value: Open}, {field: Amount, is: more, value: "1000"}]
+      own:
+        Amount: {type: string, format: decimal, sent_as: number, nullable: true}
+        Status: {type: string, nullable: true}
+        Due: {type: string, format: date, nullable: true}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items
+        query: {$expand: "fields($select=Title,Amount,Status,Due)", $filter: fields/Status eq 'Open' and fields/Amount gt 1000, $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items
+        value:
+          - "@odata.etag": '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"'
+            createdDateTime: 2027-03-22T09:00:01Z
+            eTag: '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"'
+            id: "1"
+            lastModifiedDateTime: 2027-03-22T09:00:01Z
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000
+            createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+            lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+            parentReference:
+              id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            contentType: {id: "0x0100", name: Item}
+            fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('1')/fields/$entity
+            fields: {"@odata.etag": '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"', Title: Northwind, Amount: 1250.5, Status: Open, Due: 2027-03-30T22:00:00Z}
+      output:
+        - item: "1"
+          title: Northwind
+          link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000
+          madeAt: 2027-03-22T09:00:01Z
+          madeBy: admin@acme.test
+          changedAt: 2027-03-22T09:00:01Z
+          changedBy: admin@acme.test
+          more: {Amount: "1250.5", Status: Open, Due: 2027-03-31}
+    - input:
+        list: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/AllItems.aspx
+        conditions: [{field: Due, is: at_most, value: 2027-01-31}]
+      own: {}
+      before:
+        - request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+          answer:
+            id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            displayName: Finance
+            webUrl: https://fabrikam.sharepoint.com/sites/finance
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists
+            value:
+              - displayName: Documents
+                id: 6672e28a-ad61-4007-a352-c28b9c321841
+                list: {contentTypesEnabled: false, hidden: false, template: documentLibrary}
+              - displayName: Contracts
+                id: a43f1adc-113d-4253-ae5b-af2f63f39552
+                list: {contentTypesEnabled: false, hidden: false, template: documentLibrary}
+              - displayName: Approvals
+                id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+                list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items
+        query: {$expand: fields($select=Title), $filter: fields/Due lt '2027-01-31T11:00:00Z', $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items
+        value: []
+      output: []
+  read-list-item:
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        item: "1"
+      own:
+        Amount: {type: string, format: decimal, sent_as: number, nullable: true}
+        Status: {type: string, nullable: true}
+        Due: {type: string, format: date, nullable: true}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/1
+        query: {$expand: "fields($select=Title,Amount,Status,Due)"}
+      answer:
+        "@odata.etag": '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"'
+        createdDateTime: 2027-03-22T09:00:01Z
+        eTag: '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"'
+        id: "1"
+        lastModifiedDateTime: 2027-03-22T09:00:01Z
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        parentReference:
+          id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        contentType: {id: "0x0100", name: Item}
+        fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('1')/fields/$entity
+        fields: {"@odata.etag": '"53e61354-e41e-4942-ac80-0f9f128ad90f,1"', Title: Northwind, Amount: 1250.5, Status: Open, Due: 2027-03-30T22:00:00Z}
+      output:
+        item: "1"
+        title: Northwind
+        link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000
+        madeAt: 2027-03-22T09:00:01Z
+        madeBy: admin@acme.test
+        changedAt: 2027-03-22T09:00:01Z
+        changedBy: admin@acme.test
+        more: {Amount: "1250.5", Status: Open, Due: 2027-03-31}
+  make-list-item:
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        more: {Title: Contoso, Amount: "310.00", Status: Open, Due: 2027-04-15}
+      own:
+        Amount: {type: string, format: decimal, sent_as: number, nullable: true}
+        Status: {type: string, nullable: true}
+        Due: {type: string, format: date, nullable: true}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/delta
+        query: {token: latest}
+      answer:
+        value: []
+        "@odata.deltaLink": https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/delta?token=2
+      then:
+        - request:
+            method: POST
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items
+            body: {fields: {Title: Contoso, Amount: 310, Status: Open, Due: 2027-04-15T10:00:00Z}}
+          status: 201
+          answer:
+            "@odata.etag": '"22d64e6e-5035-4e56-a207-e34252a71693,1"'
+            createdDateTime: 2027-03-22T09:04:09Z
+            eTag: '"22d64e6e-5035-4e56-a207-e34252a71693,1"'
+            id: "3"
+            lastModifiedDateTime: 2027-03-22T09:04:09Z
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/3_.000
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            parentReference:
+              id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            contentType: {id: "0x0100", name: Item}
+            fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('3')/fields/$entity
+            fields:
+              "@odata.etag": '"22d64e6e-5035-4e56-a207-e34252a71693,1"'
+              id: "3"
+              Title: Contoso
+              Amount: 310
+              Status: Open
+              Due: 2027-04-15T10:00:00Z
+              AuthorLookupId: "13"
+              EditorLookupId: "13"
+              ContentType: Item
+              Modified: 2027-03-22T09:04:09Z
+              Created: 2027-03-22T09:04:09Z
+              _UIVersionString: "1.0"
+              Attachments: false
+              LinkTitle: Contoso
+      written: {since: "2"}
+      output:
+        item: "3"
+        title: Contoso
+        link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/3_.000
+        madeAt: 2027-03-22T09:04:09Z
+        madeBy: member@acme.test
+        changedAt: 2027-03-22T09:04:09Z
+        changedBy: member@acme.test
+        more: {Amount: "310", Status: Open, Due: 2027-04-15}
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        more: {Title: Fourth Coffee, Amount: "310.00", Status: Open, Due: 2027-04-15}
+      own: {}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      known: {since: "3"}
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/delta
+        query: {token: "3", $expand: fields}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(listItem)
+        value:
+          - "@odata.etag": '"77073288-4769-44e2-a454-0f98608fa558,1"'
+            createdDateTime: 2027-03-22T09:04:09Z
+            eTag: '"77073288-4769-44e2-a454-0f98608fa558,1"'
+            id: "4"
+            lastModifiedDateTime: 2027-03-22T09:04:09Z
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/4_.000
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            parentReference:
+              id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            contentType: {id: "0x0100", name: Item}
+            fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('4')/fields/$entity
+            fields:
+              "@odata.etag": '"77073288-4769-44e2-a454-0f98608fa558,1"'
+              id: "4"
+              Title: Fourth Coffee
+              Amount: 310
+              Status: Open
+              Due: 2027-04-15T10:00:00Z
+              AuthorLookupId: "13"
+              EditorLookupId: "13"
+              ContentType: Item
+              Modified: 2027-03-22T09:04:09Z
+              Created: 2027-03-22T09:04:09Z
+              _UIVersionString: "1.0"
+              Attachments: false
+              LinkTitle: Fourth Coffee
+        "@odata.deltaLink": https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/delta?%24expand=fields&token=4
+      takes: [410]
+      output:
+        item: "4"
+        title: Fourth Coffee
+        link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/4_.000
+        madeAt: 2027-03-22T09:04:09Z
+        madeBy: member@acme.test
+        changedAt: 2027-03-22T09:04:09Z
+        changedBy: member@acme.test
+        more: {}
+  change-list-item:
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        item: "1"
+        more: {Status: Approved}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/1
+        query: {$expand: "fields($select=Title,Status)"}
+      answer:
+        "@odata.etag": ${run.version}
+        createdDateTime: 2027-03-22T09:00:01Z
+        eTag: ${run.version}
+        id: "1"
+        lastModifiedDateTime: 2027-03-22T09:00:01Z
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        parentReference:
+          id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        contentType: {id: "0x0100", name: Item}
+        fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('1')/fields/$entity
+        fields: {"@odata.etag": "${run.version}", Title: Northwind, Status: Open}
+      then:
+        - request:
+            method: PATCH
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/1/fields
+            body: {Status: Approved}
+          answer:
+            "@odata.etag": '"53e61354-e41e-4942-ac80-0f9f128ad90f,2"'
+            id: "1"
+            Title: Northwind
+            Invoice: "4711"
+            Amount: 1250.5
+            Status: Approved
+            Due: 2027-03-30T22:00:00Z
+            AuthorLookupId: "11"
+            EditorLookupId: "13"
+            ContentType: Item
+            Modified: 2027-03-22T09:06:13Z
+            Created: 2027-03-22T09:00:01Z
+            _UIVersionString: "2.0"
+            Attachments: false
+            LinkTitle: Northwind
+          repeats: true
+      written: {version: "${run.version}"}
+      output: {item: "1", title: Northwind, link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000}
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        item: "2"
+        more: {Status: Rejected, Amount: null}
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      known: {version: "${run.version}"}
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/2
+        query: {$expand: "fields($select=Title,Amount,Status)"}
+      answer:
+        "@odata.etag": '"057ee5a4-0e40-4eb4-aee9-1b0a362e96f2,2"'
+        createdDateTime: 2027-03-22T09:00:01Z
+        eTag: '"057ee5a4-0e40-4eb4-aee9-1b0a362e96f2,2"'
+        id: "2"
+        lastModifiedDateTime: 2027-03-22T09:06:13Z
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/2_.000
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        parentReference:
+          id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        contentType: {id: "0x0100", name: Item}
+        fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('2')/fields/$entity
+        fields: {"@odata.etag": '"057ee5a4-0e40-4eb4-aee9-1b0a362e96f2,2"', Title: Tailspin, Status: Rejected}
+      output: {item: "2", title: Tailspin, link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/2_.000}
+  delete-list-item:
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        item: "3"
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/3
+        query: {$expand: fields($select=Title)}
+      answer:
+        "@odata.etag": ${run.version}
+        createdDateTime: 2027-03-22T09:04:09Z
+        eTag: ${run.version}
+        id: "3"
+        lastModifiedDateTime: 2027-03-22T09:04:09Z
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/3_.000
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        parentReference:
+          id: 1a52689d-61fc-4a58-a3f7-0109367bebec
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        contentType: {id: "0x0100", name: Item}
+        fields@odata.context: https://graph.microsoft.com/v1.0/$metadata#sites('fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1')/lists('25cf1af4-f1f7-4144-aed1-4aa6cfd6feba')/items('3')/fields/$entity
+        fields: {"@odata.etag": "${run.version}", Title: Contoso}
+      then:
+        - request:
+            method: DELETE
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/3
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {version: "${run.version}"}
+      output: {}
+    - input:
+        list: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+        item: "4"
+      before:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            query: {$select: "id,displayName,webUrl,list"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#lists/$entity
+            displayName: Approvals
+            id: 25cf1af4-f1f7-4144-aed1-4aa6cfd6feba
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals
+            list: {contentTypesEnabled: false, hidden: false, template: genericList}
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/columns
+          answer: *a1
+      known: {version: "${run.version}"}
+      request:
+        method: GET
+        path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/lists/25cf1af4-f1f7-4144-aed1-4aa6cfd6feba/items/4
+        query: {$expand: fields($select=Title)}
+      status: 404
+      answer:
+        error:
+          code: itemNotFound
+          message: The specified item was not found
+          innerError: {date: 2027-03-22T09:09:19, request-id: ae5cf2b2-49e4-418d-b3c8-b1f54f487456, client-request-id: ae5cf2b2-49e4-418d-b3c8-b1f54f487456}
+      takes: [404]
+      output: {}
 tasks:
   - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
   - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
@@ -3331,3 +4137,15 @@ tasks:
   - {language: de, text: Welche Spalten hat die Tabelle in der Excel-Datei?, finds: list-tables}
   - {language: de, text: Sieh den Preis in der Excel-Liste nach, finds: read-rows}
   - {language: de, text: Trag die Zahlung in die Excel-Liste ein, finds: add-rows}
+  - {language: en, text: Which lists does the site of the finance team have?, finds: find-lists}
+  - {language: en, text: Which approvals are still open in the SharePoint list?, finds: find-list-items}
+  - {language: en, text: Show me this entry of the SharePoint list, finds: read-list-item}
+  - {language: en, text: Put a new entry into the SharePoint list, finds: make-list-item}
+  - {language: en, text: Set the status of the entry in the list to approved, finds: change-list-item}
+  - {language: en, text: Take the entry out of the SharePoint list again, finds: delete-list-item}
+  - {language: de, text: Welche Listen hat die Website der Buchhaltung?, finds: find-lists}
+  - {language: de, text: Welche Einträge der SharePoint-Liste sind noch offen?, finds: find-list-items}
+  - {language: de, text: Zeig mir diesen Eintrag der SharePoint-Liste, finds: read-list-item}
+  - {language: de, text: Trag den Lieferanten in die SharePoint-Liste ein, finds: make-list-item}
+  - {language: de, text: Setz den Status des Eintrags in der Liste auf genehmigt, finds: change-list-item}
+  - {language: de, text: Nimm den Eintrag wieder aus der SharePoint-Liste, finds: delete-list-item}

@@ -122,7 +122,7 @@ interface Prepared {
   needs: readonly string[]
 }
 /** What a call can need: an action, a start, or the question which fields there are. */
-type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input'>>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only'>>
 /** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
@@ -461,9 +461,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const needs = rightsFor(one, input)
     if (!isProgram(way)) return needs
     const names = needs.map((right) => ofProgram(app, right))
-    if (!names.includes(null)) return names as string[]
+    if (!names.includes(null) && !one.person_only) return names as string[]
     // one of its fields can lead to where a program may go
-    const other = Object.entries(one.right_with ?? {}).find(([field, right]) => !Object.hasOwn(input, field) && rightsOf({ right }).every((name) => ofProgram(app, name) !== null))
+    const other = one.person_only ? undefined : Object.entries(one.right_with ?? {}).find(([field, right]) => !Object.hasOwn(input, field) && rightsOf({ right }).every((name) => ofProgram(app, name) !== null))
     const title = other && (one.input?.properties[other[0]]?.title ?? other[0])
     throw new CallFailure('not_sent', 'person_needed', `${app.name} lets only a person do this, and the connection "${connection}" signs in as a program.${title === undefined ? '' : ` It works with a value for "${title}".`} It also works with a connection that has the account of a person or of the area.`)
   }

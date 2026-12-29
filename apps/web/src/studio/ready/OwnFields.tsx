@@ -140,7 +140,7 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
       {by !== null && <KindOfRecord system={system} title={action.input.properties[by]?.title} kinds={kinds} kind={choice.kind} disabled={isGoing} onKind={setKind} />}
       {place && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {by !== null && kinds === null && <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('kinds')} data-own-look="kinds">{t('studio.ready.own.kinds')}</SecondaryButton>}
+          {by !== null && kinds === null && !own.byName && <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('kinds')} data-own-look="kinds">{t('studio.ready.own.kinds')}</SecondaryButton>}
           <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('fields')} data-own-look="fields">{t(read ? 'studio.ready.own.readAgain' : 'studio.ready.own.read')}</SecondaryButton>
         </div>
       )}

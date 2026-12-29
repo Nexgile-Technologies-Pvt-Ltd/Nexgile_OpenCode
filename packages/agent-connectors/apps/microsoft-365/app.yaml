@@ -80,6 +80,11 @@ account:
   name: userPrincipalName
   id: id
   of_program: itself
+# every list of SharePoint has columns of its own
+fields_of:
+  docs: https://learn.microsoft.com/en-us/graph/api/list-list-columns
+  right: Sites.Selected
+  by_name: true
 acts_for:
   field: mailbox
   title: { en: Mailboxes, de: Postfächer }
@@ -1046,3 +1051,155 @@ actions:
     output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
     bounds: *bound_library
     code: add-rows
+
+  # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
+  find-lists:
+    version: "1"
+    title: { en: List the lists of a site, de: Die Listen einer Website auflisten }
+    about:
+      en: "Lists such as open approvals or suppliers, without the libraries with files. Whoever looks after the site has to say yes to this connection first."
+      de: "Listen wie offene Freigaben oder Lieferanten, ohne die Bibliotheken mit Dateien. Wer die Website betreut, muss dieser Verbindung vorher zustimmen."
+    words:
+      en: [sharepoint list, microsoft lists, lists of a team, which lists are there]
+      de: [SharePoint-Liste, Microsoft Lists, Listen eines Teams, welche Listen gibt es]
+    docs: https://learn.microsoft.com/en-us/graph/api/list-list
+    changes: false
+    right: Sites.Selected
+    input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          list: { type: string, title: Number of the list }
+          name: { type: string, title: Name }
+          about: { type: string, title: What it is for, nullable: true }
+          site: { type: string, title: Name of the site }
+          link: { type: string, format: uri, title: Link to the list, nullable: true }
+        required: [list, name, site]
+    code: find-lists
+    answer: { list: lists }
+
+  find-list-items:
+    version: "1"
+    title: { en: Find entries of a list, de: Einträge einer Liste finden }
+    about:
+      en: "All conditions have to hold. In a list with more than 5,000 entries, SharePoint may want an index for the column that is asked for."
+      de: "Alle Bedingungen müssen gelten. In einer Liste mit mehr als 5.000 Einträgen kann SharePoint für die gefragte Spalte einen Index verlangen."
+    words:
+      en: [search a sharepoint list, rows of a list, look something up in a list, open entries]
+      de: [SharePoint-Liste durchsuchen, Zeilen einer Liste, in einer Liste nachsehen, offene Einträge]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-list
+    changes: false
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        list: &list { type: string, title: 'Address of the list, such as https://acme.sharepoint.com/sites/finance/Lists/Approvals, or its number from "find-lists"', maxLength: 400 }
+        conditions:
+          type: array
+          title: Conditions
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              field: { type: string, title: "Name of the field in SharePoint, such as Status", maxLength: 64 }
+              is: { type: string, title: How, enum: [same, other, begins_with, more, less, at_least, at_most] }
+              value: { type: string, title: "Value: a text, a choice, a number such as 12.50, a day, a time with its zone, true or false", minLength: 1, maxLength: 1000 }
+            required: [field, is, value]
+        changedSince: { type: string, title: Changed since, format: date-time }
+      required: [list]
+    output:
+      type: array
+      items: &list_item
+        type: object
+        properties:
+          item: { type: string, title: Number of the entry }
+          title: { type: string, title: Title, nullable: true }
+          link: { type: string, format: uri, title: Link to the entry, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at }
+          madeBy: { type: string, title: Made by, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at }
+          changedBy: { type: string, title: Changed by, nullable: true }
+          more: { type: object, title: Its fields, properties: {} }
+        required: [item, madeAt, changedAt]
+    own_fields: &list_own { of: { field: list }, output: more, at: own }
+    code: find-list-items
+    answer: { list: items }
+
+  read-list-item:
+    version: "1"
+    title: { en: Read an entry of a list, de: Einen Eintrag einer Liste lesen }
+    words:
+      en: [look up an entry in a sharepoint list, details of an entry, one row of a list]
+      de: [Eintrag einer SharePoint-Liste nachsehen, Einzelheiten eines Eintrags, eine Zeile einer Liste]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-get
+    changes: false
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    input: { type: object, properties: { list: *list, item: &list_entry { type: string, title: Number of the entry, maxLength: 12 } }, required: [list, item] }
+    output: *list_item
+    own_fields: *list_own
+    code: read-list-item
+    answer: { version: version }
+
+  make-list-item:
+    version: "1"
+    title: { en: Add an entry to a list, de: Einen Eintrag zu einer Liste hinzufügen }
+    words:
+      en: [new entry in a sharepoint list, add a row to a list, record in a list]
+      de: [neuer Eintrag in einer SharePoint-Liste, Zeile zu einer Liste hinzufügen, in eine Liste eintragen]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-create
+    changes: true
+    undo: delete-list-item
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, more: { type: object, title: Fields, properties: {} } }, required: [list, more] }
+    output: *list_item
+    bounds: &bound_list { list: { of: values } }
+    own_fields: { of: { field: list }, input: more, output: more, at: own, is_new: true }
+    code: make-list-item
+
+  change-list-item:
+    version: "1"
+    title: { en: Change an entry of a list, de: Einen Eintrag einer Liste ändern }
+    about: { en: "Fields that are left out stay as they are.", de: "Felder, die fehlen, bleiben, wie sie sind." }
+    words:
+      en: [update a sharepoint list, set the status in a list, tick off an entry]
+      de: [SharePoint-Liste ändern, Status in einer Liste setzen, Eintrag bearbeiten]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    holds_version: true
+    input: { type: object, properties: { list: *list, item: *list_entry, more: { type: object, title: Fields, properties: {} } }, required: [list, item, more] }
+    output:
+      type: object
+      properties:
+        item: { type: string, title: Number of the entry }
+        title: { type: string, title: Title, nullable: true }
+        link: { type: string, format: uri, title: Link to the entry, nullable: true }
+      required: [item]
+    bounds: *bound_list
+    own_fields: { of: { field: list }, input: more }
+    code: change-list-item
+
+  delete-list-item:
+    version: "1"
+    title: { en: Delete an entry of a list, de: Einen Eintrag einer Liste löschen }
+    words:
+      en: [remove a row from a sharepoint list, take an entry out of a list]
+      de: [Zeile aus einer SharePoint-Liste entfernen, Eintrag aus einer Liste nehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-delete
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    record: "list/{list}/{item}"
+    holds_version: true
+    input: { type: object, properties: { list: *list, item: *list_entry }, required: [list, item] }
+    output: *nothing
+    bounds: *bound_list
+    code: delete-list-item

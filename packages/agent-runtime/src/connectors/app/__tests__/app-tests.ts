@@ -606,14 +606,14 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         expect(seen.filter(({ body }) => !body?.includes('grant_type=client_credentials')).length).toBe(example.asks.length)
         for (const { name } of example.gives) expect(fieldNameOf(name as string)).toBe(name as string)
       })
-      test.concurrent('the kinds are those of the description, or those that the system names', async () => {
+      test.concurrent('the kinds are those of the description, or those that the system names. Where only an address leads to one, there are none', async () => {
         const { connector, seen } = connected(answering(example.kinds?.asks ?? []))
-        const { kinds } = app.fields_of!
-        expect(await readKinds(connector)).toEqual({ ok: true, found: kinds ? Object.entries(kinds).map(([kind, { en }]) => ({ kind, title: en })) : example.kinds!.gives })
-        if (kinds) expect(seen.length).toBe(0)
+        const { kinds, by_name: byName } = app.fields_of!
+        expect(await readKinds(connector)).toEqual({ ok: true, found: kinds ? Object.entries(kinds).map(([kind, { en }]) => ({ kind, title: en })) : byName ? [] : example.kinds!.gives })
+        if (kinds || byName) expect(seen.length).toBe(0)
       })
       test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
-        for (const ask of [read, ...(app.fields_of!.kinds ? [] : [readKinds])]) {
+        for (const ask of [read, ...(app.fields_of!.kinds || app.fields_of!.by_name ? [] : [readKinds])]) {
           for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect(await ask(connected(() => ({ status: Number(status) })).connector)).toMatchObject({ ok: false, code })
           for (const body of ['<html>', '{}', 'null', '7', '[]']) expect(await ask(connected(() => ({ body })).connector)).toMatchObject({ ok: false })
         }

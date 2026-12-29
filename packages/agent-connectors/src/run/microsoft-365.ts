@@ -2,7 +2,11 @@
 import { RUN as calendar } from './microsoft/calendar.ts'
 import { RUN as excel } from './microsoft/excel.ts'
 import { RUN as files } from './microsoft/files.ts'
+import { RUN as lists } from './microsoft/lists.ts'
 import { RUN as mail } from './microsoft/mail.ts'
 import type { AppFunction } from './index.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...calendar, ...files, ...excel }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...calendar, ...files, ...excel, ...lists }
+
+/** Every list of SharePoint has columns of its own. */
+export { FIELDS } from './microsoft/lists.ts'
