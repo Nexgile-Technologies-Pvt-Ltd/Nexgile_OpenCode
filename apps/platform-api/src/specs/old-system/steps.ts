@@ -197,6 +197,8 @@ export function compareStep({ isOn, plan }: CompareFacts): OldSystemStepOf<'comp
     case 'stopped':
       return step('needs_you', 'stopped')
     case 'done':
+      // rules that are newer than the comparison: what an agent can do comes before what people decide
+      if ((plan.rules?.left ?? 0) > 0) return step('needs_you', 'rules_left')
       return plan.kinds.some((k) => k.open > 0) ? step('needs_you', 'differences_to_decide') : step('done')
   }
 }
@@ -305,7 +307,7 @@ export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check:
     if (rules && rules.left > 0) return { step: 'check', action: 'plan', id: null, mayStartItself: !isStopped }
   }
   if (on.compare && compare.numbers!.planId !== null && write.numbers!.rules > 0) {
-    const isNew = compare.state === 'not_begun'
+    const isNew = compare.state === 'not_begun' || compare.reason === 'rules_left'
     if (isNew || (compare.state === 'needs_you' && AGAIN.has(compare.reason))) return { step: 'compare', action: 'start', id: compare.numbers!.planId, mayStartItself: isNew || compare.reason === 'budget' }
   }
   return null

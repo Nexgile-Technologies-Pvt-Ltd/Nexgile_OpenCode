@@ -120,7 +120,7 @@ function numberOf(step: OldSystemStep): number {
   if (step.step === 'sort') return step.numbers?.person ?? 0
   if (step.step === 'write') return (step.reason === 'areas_failed' ? step.numbers?.areas.failed : step.reason === 'texts_to_accept' ? step.numbers?.toAccept : step.numbers?.toReview) ?? 0
   if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
-  if (step.step === 'compare') return countsOf(step.numbers?.kinds ?? [], null).open
+  if (step.step === 'compare') return step.reason === 'rules_left' ? (step.numbers?.rules?.left ?? 0) : countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
 /** The one person who can go on with this step, when that is somebody else: the documents of a run are created by whom it worked for. */
@@ -134,7 +134,7 @@ export function reasonWords(step: OldSystemStep, userId?: string): Words | null 
   if (step.reason === null) return null
   const count = numberOf(step)
   const name = whoseTurn(step, userId)?.name
-  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
+  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: step.step === 'compare' && step.reason === 'rules_left' ? 'specs.oldSystem.reason.rulesToCompare' : REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
 }
 
 export interface Card {

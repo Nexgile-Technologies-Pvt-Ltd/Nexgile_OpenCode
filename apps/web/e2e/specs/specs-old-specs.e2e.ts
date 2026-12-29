@@ -357,6 +357,14 @@ interface Insurer {
   handbook: string
   folderId: string
 }
+/** Rules as a feature document, each with its lines of code. */
+async function writeFeature(team: SpecsTeam, params: { orgId: string; projectId: string }, name: string, title: string, rules: ReadonlyArray<Pick<HandbookRule, 'ref' | 'text' | 'code'>>): Promise<string> {
+  const owner = clientOf(team)
+  const { id } = await owner.call('specs.projectDocs.create', { params, body: { kind: 'feature', name, title } })
+  await seedDocument(team, id, [`# ${title}`, '', '## Requirements', '', ...rules.map((r) => `- ${r.ref}: ${r.text}`), ''].join('\n'))
+  for (const r of rules) await owner.call('specs.sources.create', { params: { orgId: team.orgId, documentId: id }, body: { anchor: r.ref, target: { kind: 'code', ...r.code } } }, { idempotencyKey: randomUUID() })
+  return id
+}
 /** The made-up life insurer: its code, the rules of its documents with their lines, and its old handbook from 2009. */
 async function insurer(team: SpecsTeam, fakeGithub: FakeGithubHelpers, subjects: readonly Subject[]): Promise<Insurer> {
   await setNewScreens(team, true)
@@ -371,9 +379,7 @@ async function insurer(team: SpecsTeam, fakeGithub: FakeGithubHelpers, subjects:
   const rules: Insurer['rules'] = []
   for (const subject of subjects) {
     const mine = rulesOf(subject)
-    const { id } = await owner.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: subject, title: titleOf(subject) } })
-    await seedDocument(team, id, ['# ' + titleOf(subject), '', '## Requirements', '', ...mine.map((r) => `- ${r.ref}: ${r.text}`), ''].join('\n'))
-    for (const r of mine) await owner.call('specs.sources.create', { params: { orgId: team.orgId, documentId: id }, body: { anchor: r.ref, target: { kind: 'code', ...r.code } } }, { idempotencyKey: randomUUID() })
+    const id = await writeFeature(team, params, subject, titleOf(subject), mine)
     documents.set(subject, id)
     rules.push(...mine.map((r) => ({ ...r, documentId: id })))
   }
@@ -552,6 +558,19 @@ test.describe('with runner containers', () => {
       await editor.setViewportSize({ width, height: 800 })
       await fits(editor, `${width} px`)
     }
+    await editor.setViewportSize({ width: 1280, height: 900 })
+
+    // a rule that somebody writes after the comparison: the old system says that nobody looked for it, and goes on for it alone
+    await writeFeature(team, params, 'reminders', 'Reminders', [{ ref: 'REQ-REM-001', text: 'WHEN a premium is late THE SYSTEM SHALL send a reminder on paper.', code: rules[0]!.code }])
+    await openShown(editor, team, system, totals(editor, all - 5, 1, 4))
+    const newer = en('specs.oldSystem.reason.rulesToCompare_one', { number: 1 })
+    await expect(compare).toContainText(newer)
+    await expect(editor.locator('[data-old-step="compare"]')).toHaveAttribute('data-state', 'needs_you')
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await button(editor, 'start').click()
+    await button(editor, 'save').click()
+    await expect(totals(editor, all - 4, 1, 4)).toBeVisible({ timeout: 240_000 })
+    await expect(compare).not.toContainText(newer)
   })
 
   test('OLD-4: a handbook for named people, a stranger, slow and refused answers, two presses, what is no decision, the switches; what is decided does not come back', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {

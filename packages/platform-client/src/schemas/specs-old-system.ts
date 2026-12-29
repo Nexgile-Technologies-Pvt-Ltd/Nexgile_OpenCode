@@ -62,7 +62,7 @@ export const OLD_SYSTEM_REASONS = [
   'areas_failed',
   /** Write: there are rules, and no recovery run wrote them. */
   'without_run',
-  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3); features that no second look has read. */
+  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3), or, in Compare, not looked for in the handbook (OLD-4); features that no second look has read. */
   'rules_to_decide',
   'rules_left',
   'features_left',
@@ -202,8 +202,8 @@ export const OldSystemCompare = step('compare', {
   name: z.string().max(400).nullable(),
   files: Count,
   compared: Count,
-  /** The rules of the code that are looked for in the handbook (OLD-4): all, and those whose answer is there. Null while that is switched off. */
-  rules: z.strictObject({ all: Count, looked: Count }).nullable(),
+  /** The rules of the code that are looked for in the handbook (OLD-4): all, those whose answer is there, and those that nobody looked for yet. Null while that is switched off. */
+  rules: z.strictObject({ all: Count, looked: Count, left: Count.default(0) }).nullable(),
   /** Where the two differ, by kind; empty without a comparison. As `specs.oldSpecs.differences` counts them. */
   kinds: z.union([OldSpecKindCounts, z.array(z.never()).length(0)]),
   /** Rules of the code that the handbook has too. */

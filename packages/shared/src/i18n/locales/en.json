@@ -24517,6 +24517,8 @@
   "specs.oldSystem.reason.repositoryFailed_other": "{{number}} repositories could not be read.",
   "specs.oldSystem.reason.rulesLeft_one": "{{number}} rule was not checked yet, as it is now and with its code of now.",
   "specs.oldSystem.reason.rulesLeft_other": "{{number}} rules were not checked yet, as they are now and with their code of now.",
+  "specs.oldSystem.reason.rulesToCompare_one": "{{number}} rule was not looked for in the handbook yet.",
+  "specs.oldSystem.reason.rulesToCompare_other": "{{number}} rules were not looked for in the handbook yet.",
   "specs.oldSystem.reason.rulesToDecide_one": "{{number}} rule waits for somebody to say what is right.",
   "specs.oldSystem.reason.rulesToDecide_other": "{{number}} rules wait for somebody to say what is right.",
   "specs.oldSystem.reason.stopped": "Somebody stopped it. What was done stays, and it can go on.",

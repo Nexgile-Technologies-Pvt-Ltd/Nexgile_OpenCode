@@ -479,7 +479,7 @@ describe('one page with the seven steps', () => {
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
     const found = OldSpecDifferences.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/differences`)).body)
-    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0 }, kinds: found.kinds, same: found.same })
+    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0, left: 0 }, kinds: found.kinds, same: found.same })
     expect(numbers(now, 'compare')).toMatchObject({ files: 3, same: 0 })
     expect(found.kinds.filter((k) => k.open + k.asked + k.decided > 0)).toEqual([{ kind: 'value', open: 6, asked: 0, decided: 0 }, { kind: 'only_handbook', open: 1, asked: 0, decided: 0 }])
 

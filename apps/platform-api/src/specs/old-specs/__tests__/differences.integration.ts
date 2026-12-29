@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
+import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
@@ -28,11 +28,13 @@ import { syncFeatureRules } from '../../feature-rules.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { insertRepositories as insertSortRepositories, insertSort, writeFiles as writeSortFiles, writePieces } from '../../code-sorts/store.ts'
 import { findRulesKind } from '../rules-kind.ts'
+import { sweepOldSystems, WRITING_MS } from '../../old-system/go-on.ts'
+import { OLD_SYSTEM_GO_ON_JOB } from '../../old-system/queue.ts'
 import { projectResults } from '../../results/service.ts'
 import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
 import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, refOf, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
-import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
+import { A, add, answered, app, B, change, deps, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
 
 setDefaultTimeout(180_000)
 useOldSpecsWorld()
@@ -230,8 +232,38 @@ describe('the numbers', () => {
     // somebody says that it is of the business
     await w.t.admin`update code_sort_pieces set kind = 'mixed' where sort_id = ${sort.id}`
     expect(await read(s, p.id, P.editor)).toMatchObject({ state: 'done', rules: { all: 10, looked: 9, failed: 0 }, estimate: { runs: 1, files: 0, rules: 1 }, allowed: ['start', 'delete'] })
-    await started(s, p.id)
-    await settle()
+
+    // the page of the old system says that a rule is newer than the comparison, and offers to go on; it does so by itself where somebody allowed it
+    const systems = `${org()}/spec-projects/${s.projectId}/old-system`
+    const made = await app.call(P.editor, 'POST', systems, { name: 'Policies', repositoryIds: [s.connectionId] })
+    expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+    expect((await app.call(P.editor, 'PATCH', `${systems}/${made.body.system.id}`, { handbookId: p.id })).status).toBe(200)
+    const compareNow = async () => {
+      const { steps, next } = OldSystemView.parse((await app.call(P.editor, 'GET', systems)).body).system!
+      const { state, reason, numbers } = steps.find((x) => x.step === 'compare') as OldSystemStepOf<'compare'>
+      return { is: `${state} ${reason}`, rules: numbers!.rules, next: next && `${next.step} ${next.action}${next.startsItself ? ' by itself' : ''}`, estimate: next?.money?.estimate?.highUsd ?? null }
+    }
+    // the steps before it are not what this is about
+    for (const flag of ['specs.code_sorts', 'specs.recovery_runs', 'specs.rule_verdicts']) on[flag] = false
+    try {
+      expect(await compareNow()).toEqual({ is: 'needs_you rules_left', rules: { all: 10, looked: 9, left: 1 }, next: 'compare start', estimate: expect.any(Number) })
+      expect((await app.call(P.owner, 'PATCH', `${systems}/${made.body.system.id}`, { auto: { budgetUsd: 5 } })).status).toBe(200)
+      expect(await compareNow()).toMatchObject({ next: 'compare start by itself' })
+      // nothing announced the rule, so the look at all systems is what starts it
+      await w.t.admin`delete from jobs where kind = ${OLD_SYSTEM_GO_ON_JOB}`
+      w.clock.now += WRITING_MS + 1_000
+      await sweepOldSystems(deps)
+      expect(await compareNow()).toMatchObject({ is: 'going null', next: null })
+      await settle()
+      // it is over, and what is left is for people; another look starts nothing
+      expect(await compareNow()).toMatchObject({ is: 'needs_you differences_to_decide', rules: { all: 10, looked: 10, left: 0 }, next: null })
+      const { runs } = await read(s, p.id)
+      await sweepOldSystems(deps)
+      await settle()
+      expect((await read(s, p.id)).runs).toBe(runs)
+    } finally {
+      for (const flag of ['specs.code_sorts', 'specs.recovery_runs', 'specs.rule_verdicts']) delete on[flag]
+    }
     expect(asks(from).at(-1)).toEqual([RULES.log])
     expect(await bars(s, p.id)).toMatchObject({ only_code: '3 0 0' })
   })

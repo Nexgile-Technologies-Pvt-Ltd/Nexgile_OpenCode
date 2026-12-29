@@ -59,6 +59,12 @@ describe('what is next', () => {
   const show = (over: Partial<OldSystem>, props: Partial<Parameters<typeof NextStep>[0]> = {}) => render(<NextStep system={system(over)} mayStart mayBudget={false} acceptHref={null} onGo={nothing} onShow={nothing} onAuto={nothing} {...props} />)
   const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, ...over })
   const begun = steps(step('sort', 'not_begun', { businessShare: null }))
+  test('goes on with the handbook for rules that are newer than the comparison, and says how many', () => {
+    const newer = steps(step('compare', 'needs_you', { rules: { all: 5_120, looked: 4_999, left: 121 } }, 'rules_left'))
+    const html = show({ next: next({ step: 'compare', id: uid(80) }), steps: newer })
+    expect(textOf(html)).toStartWith('Question: Next: compare with the handbook 121 rules were not looked for in the handbook yet. It costs about $0.11 to $1.07.')
+    expect(html.match(/<button/g)).toHaveLength(1)
+  })
   test('is one step with its cost and one button', () => {
     const html = show({ next: next(), steps: begun })
     expect(textOf(html)).toBe('Question: Next: sort the code Two agents say of each piece of code whether it is about the business or only technical. It costs about $0.11 to $1.07. Sort the code')

@@ -87,7 +87,8 @@ When one step ends, the page offers the next one, with what it will cost. **No s
 who manages the project presses **Go on by itself…** and says what all steps together may cost. Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
-  their text, the check of the rules that no run checked yet, and the comparison with the handbook.
+  their text, the check of the rules that no run checked yet, and the comparison with the handbook. A comparison that is done goes on when there are rules
+  that nobody looked for in the handbook yet: those that were written, or got new words, after it.
 - Together they never cost more than that amount, counted from that moment. Each gets what is left. A recovery run gets less by what one
   more area may cost, because it may finish the area it is at when its budget is spent.
 - They work as the person who allowed it, and only while that person still manages the project.

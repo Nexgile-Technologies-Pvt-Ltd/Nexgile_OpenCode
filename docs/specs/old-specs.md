@@ -48,7 +48,8 @@ anything yet, is looked for in the old files, 30 rules in a run: a file **says t
 
 A rule that gets other words is looked for again when the comparison goes on; until then nothing is decided about its difference. The
 comparison comes to it only when lines of code are named for the new words. When there are none, the difference says so: somebody says
-at the rule's sources that the code does what it says now (**Still right**, [rule-evidence.md](rule-evidence.md)), and **Continue** is there. A difference about a
+at the rule's sources that the code does what it says now (**Still right**, [rule-evidence.md](rule-evidence.md)), and **Continue** is there. So it is for rules that were written after the
+comparison. The page of its [old system](old-systems.md) says how many they are and offers to go on. A difference about a
 rule that was taken away says that too; its open point can still be decided.
 
 A rule is looked for again when its words change, or when a file changes. After a run that failed the next one takes ten rules, then
