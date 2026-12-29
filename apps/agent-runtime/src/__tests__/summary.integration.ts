@@ -154,7 +154,7 @@ describe('the summary', () => {
     const { body: file } = await tom.ask('GET', `/conversations/${first.conversation}/export`)
     expect(file.summary).toMatchObject({ number: 2, by: 'person', text: '- We speak only about the lamp (message 1)' })
     expect(Object.keys(file)).not.toContain('deleted')
-    expect((await tom.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)).body).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n- We speak only about the lamp (message 1)')
+    expect((await tom.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)).body).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n> - We speak only about the lamp (message 1)')
   })
 
   test('is read by others only where the settings name their role, without what the area hides, and each look stands in the record', async () => {

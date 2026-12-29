@@ -210,6 +210,17 @@ For `keep` after the last message, or for the `recordDays` of the area when they
 - When nothing is left of a conversation, neither a message nor a summary, it is deleted.
 - An answer that has read a file that is deleted now cannot be tried again.
 
+## What a person takes along
+
+The Console saves a conversation as a file to read (Markdown) or as JSON. The file to read says what the page says, in every program that opens it:
+
+- Each message is a quotation below its heading. So nothing in a message looks like another message, and an open block of code ends with its message.
+- What the person typed is shown as they typed it: `<name>`, a `#` at the beginning of a line, each line apart.
+- An answer keeps its bold words, lists, tables and code. A picture, a tag, and a link with other words in front of its address stand there as text. The page shows no pictures of an answer either: whoever opens one tells a foreign server that they do.
+- The sources have the same numbers as in the answer.
+
+What an area [keeps about a person](memory.md) is saved the same way.
+
 ## Find a conversation again
 
 `GET /conversations?search=never came` gives the conversations of the person in which all of these words stand, in any order: in the title, in what they wrote, in an answer, or in the name of a file. Small and capital letters and accents do not count, so `muller` finds "Müller". Each answer has an `excerpt` with some words around the place, or null when the title has them all.
@@ -237,7 +248,7 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | `POST /conversations/<id>/again` | The last answer has failed: try again |
 | `POST /conversations/<id>/end` | It takes no message any more, and can still be read |
 | `DELETE /conversations/<id>` | Deletes it |
-| `GET /conversations/<id>/export?format=markdown&language=de` | The whole of it as a file, as `json` or `markdown`, in `en` or `de` |
+| `GET /conversations/<id>/export?format=markdown&language=de` | The whole of it as a file, as `json` or `markdown`, in `en` or `de`. In Markdown, each message is a quotation below its heading. Pictures, tags and links with other words stand there [as they were written](#what-a-person-takes-along) |
 | `GET /all-conversations` | For operators and auditors: which there are |
 | `GET /all-conversations/<id>/messages` | For the roles in `textsFor`: the text |
 | `GET /all-conversations/<id>/summary` | For the same roles: the summary |

@@ -1,5 +1,6 @@
 /** What is kept about somebody, as a file to read that they take along. */
 import type { ExportLanguage } from '../conversations/index.ts'
+import { inLine, quoted as quotedText } from '../conversations/words-of-others.ts'
 
 export interface OwnFileEntry {
   package: string
@@ -63,9 +64,9 @@ const WORDS: Record<ExportLanguage, Words> = {
 export function ownAsMarkdown(entries: readonly OwnFileEntry[], proposals: readonly OwnFileProposal[], { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
   const words = WORDS[language]
   const format = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone, dateStyle: 'long', timeStyle: 'short' })
-  const origin = ({ at, case: key, by }: Pick<OwnFileEntry, 'at' | 'case' | 'by'>): string => words.written(format.format(at), by ? words.byPerson(oneLine(by.name ?? by.id)) : key === null ? words.byAgent : words.fromCase(oneLine(key)))
+  const origin = ({ at, case: key, by }: Pick<OwnFileEntry, 'at' | 'case' | 'by'>): string => words.written(format.format(at), by ? words.byPerson(inLine(by.name ?? by.id)) : key === null ? words.byAgent : words.fromCase(inLine(key)))
   const blocks = [`# ${words.title}`, entries.length === 0 ? words.none : words.count(entries.length)]
-  for (const [heading, group] of Map.groupBy(entries, (entry) => `${words.agent(entry.agent, entry.package)}\n${words.about(entry.about.field, entry.about.value === null ? words.hidden : oneLine(entry.about.value))}`)) {
+  for (const [heading, group] of Map.groupBy(entries, (entry) => `${words.agent(inLine(entry.agent), entry.package)}\n${words.about(entry.about.field, entry.about.value === null ? words.hidden : inLine(entry.about.value))}`)) {
     const [agent = '', about = ''] = heading.split('\n')
     blocks.push(`## ${agent}`, about)
     for (const { text, until, isHeld, older, ...of } of group) {
@@ -76,10 +77,9 @@ export function ownAsMarkdown(entries: readonly OwnFileEntry[], proposals: reado
   if (proposals.length > 0) {
     blocks.push(`## ${words.waiting}`)
     for (const { text, sentence, agent, package: pack, case: key, at, expiresAt } of proposals)
-      blocks.push(quoted(text), [words.found(format.format(at), key === null ? words.byAgent : words.fromCase(oneLine(key))), `${words.agent(agent, pack)}.`, words.until(format.format(expiresAt))].join(' '), `${words.says}:`, quoted(sentence))
+      blocks.push(quoted(text), [words.found(format.format(at), key === null ? words.byAgent : words.fromCase(inLine(key))), `${words.agent(inLine(agent), pack)}.`, words.until(format.format(expiresAt))].join(' '), `${words.says}:`, quoted(sentence))
   }
   return `${blocks.join('\n\n')}\n`
 }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
-const quoted = (text: string): string => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`.trimEnd()).join('\n')
+const quoted = (text: string): string => quotedText(text, { isTyped: true })

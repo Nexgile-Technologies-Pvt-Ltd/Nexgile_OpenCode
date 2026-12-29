@@ -3,6 +3,7 @@ import { signOf } from '../agent-step/index.ts'
 import { unsourcedIn, withWords } from '../claims/index.ts'
 import type { ApprovalRowState, QuestionRowState } from '../store/index.ts'
 import type { MessagePart, MessageView, WholeConversation } from './types.ts'
+import { inLine, inLink, quoted } from './words-of-others.ts'
 
 export const EXPORT_LANGUAGES = ['en', 'de'] as const
 export type ExportLanguage = (typeof EXPORT_LANGUAGES)[number]
@@ -54,20 +55,20 @@ const WORDS: Record<ExportLanguage, Words> = {
   },
 }
 
-/** The signs of sources become `[2]`, with a list below the answer. `timeZone`: of the area. */
+/** Each message is a quotation below its heading. The signs of sources become `[2]`, with a list below the answer. `timeZone`: of the area. */
 export function conversationAsMarkdown({ conversation, deleted, messages, summary }: WholeConversation, { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
   const words = WORDS[language]
   const format = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone, dateStyle: 'long', timeStyle: 'short' })
-  const blocks = [`# ${oneLine(conversation.title ?? words.noTitle)}`, `${words.with(oneLine(conversation.agentTitle), conversation.release.version)} ${words.begun(format.format(conversation.createdAt))}`]
-  if (summary) blocks.push(`## ${words.summary(summary.upTo)}`, summary.isReadable ? [summary.text, ...summary.values.map(({ turn, values }) => `- ${values.map(oneLine).join(', ')} (${turn})`)].filter((part) => part !== '').join('\n') : words.noText)
+  const blocks = [`# ${inLine(conversation.title ?? words.noTitle)}`, `${words.with(inLine(conversation.agentTitle), conversation.release.version)} ${words.begun(format.format(conversation.createdAt))}`]
+  if (summary) blocks.push(`## ${words.summary(summary.upTo)}`, summary.isReadable ? [...(summary.text === '' ? [] : [quoted(summary.text)]), summary.values.map(({ turn, values }) => `- ${values.map(inLine).join(', ')} (${turn})`).join('\n')].filter((part) => part !== '').join('\n\n') : words.noText)
   if (deleted > 0) blocks.push(words.deleted(deleted))
   const later = Map.groupBy(messages.flatMap((message) => piecesBehind(message, words.noSource)), ({ after }) => after)
   for (const message of messages) {
     const sources = partsOf(message, 'source')
-    const heading = (at: Date): string => `## ${message.role === 'person' ? words.you : oneLine(conversation.agentTitle)}, ${format.format(at)}`
+    const heading = (at: Date): string => `## ${message.role === 'person' ? words.you : inLine(conversation.agentTitle)}, ${format.format(at)}`
     const textOf = (text: string, among: typeof sources): string => among.reduce((all, { number }) => all.replaceAll(signOf(number), `[${number}]`), text)
     const listOf = (among: typeof sources): string[] => {
-      const lines = among.map(({ number, title, document }) => `${number}. ${document ? `${link(title, document.address)}, ${words.version} ${oneLine(document.version)}` : oneLine(title)}`)
+      const lines = among.map(({ number, title, document }) => `- [${number}] ${document ? `${link(title, document.address)}, ${words.version} ${inLine(document.version)}` : inLine(title)}`)
       return lines.length === 0 ? [] : [`${words.sources}:\n\n${lines.join('\n')}`]
     }
     const asked = message.role === 'agent' ? [...partsOf(message, 'approval'), ...partsOf(message, 'question')] : []
@@ -75,27 +76,27 @@ export function conversationAsMarkdown({ conversation, deleted, messages, summar
     blocks.push(heading((isSplit && asked[0]?.at) || message.at))
     if (message.role === 'agent') {
       if (message.isNewer) blocks.push(words.newer(message.release.version))
-      for (const { title, tool, state } of partsOf(message, 'tool')) if (tool.kind === 'action' && state === 'done') blocks.push(`${words.done}: ${oneLine(title)}`)
+      for (const { title, tool, state } of partsOf(message, 'tool')) if (tool.kind === 'action' && state === 'done') blocks.push(`${words.done}: ${inLine(title)}`)
       for (const one of asked) {
         const [what, title, state, people] =
           one.kind === 'approval' ? [words.approval, one.title ?? one.action, words.decided[one.state], one.decisions.map(({ person }) => person)] : [words.question, one.title, words.answered[one.state], one.answeredBy === null ? [] : [one.answeredBy]]
-        blocks.push(`${what}${title === null ? '' : `: ${oneLine(title)}`} (${[state, ...(people.length > 0 ? [words.by(people.map(oneLine).join(', '))] : [])].join(' ')})`)
+        blocks.push(`${what}${title === null ? '' : `: ${inLine(title)}`} (${[state, ...(people.length > 0 ? [words.by(people.map(inLine).join(', '))] : [])].join(' ')})`)
       }
       if (message.state !== 'answered') blocks.push(words.state[message.state])
     }
     if (!message.isReadable) blocks.push(words.noText)
     if (partsOf(message, 'text').length > 0) {
       const first = isSplit ? pieceOf(message, words.noSource, 0, message.later[0]!.from).trim() : pieceOf(message, words.noSource)
-      if (first !== '' || !isSplit) blocks.push(textOf(first, sources))
+      if (first !== '') blocks.push(quoted(textOf(first, sources), { isTyped: message.role === 'person' }))
     }
-    for (const { messages: others } of partsOf(message, 'before')) blocks.push([`${words.before}:`, ...others.map(({ by, at, text }) => `> ${oneLine(by)}, ${format.format(new Date(at))}: ${oneLine(text)}`)].join('\n\n'))
+    for (const { messages: others } of partsOf(message, 'before')) blocks.push([`${words.before}:`, ...others.map(({ by, at, text }) => `> ${inLine(by)}, ${format.format(new Date(at))}: ${inLine(text)}`)].join('\n\n'))
     const files = partsOf(message, 'file')
-    if (files.length > 0) blocks.push(files.map(({ name, isDrawn }) => `${isDrawn ? words.picture : words.file}: ${oneLine(name)}`).join('\n\n'))
+    if (files.length > 0) blocks.push(files.map(({ name, isDrawn }) => `${isDrawn ? words.picture : words.file}: ${inLine(name)}`).join('\n\n'))
     if (!isSplit) blocks.push(...listOf(sources))
     if (message.role === 'person') continue
     for (const piece of later.get(message.turn) ?? []) {
       const behind = partsOf(piece.message, 'source')
-      blocks.push(heading(piece.message.at), words.goesOn(piece.message.turn), textOf(piece.text, behind), ...(piece.isLast ? listOf(behind) : []))
+      blocks.push(heading(piece.message.at), words.goesOn(piece.message.turn), quoted(textOf(piece.text, behind)), ...(piece.isLast ? listOf(behind) : []))
     }
   }
   return `${blocks.join('\n\n')}\n`
@@ -116,6 +117,5 @@ function pieceOf(message: MessageView, noSource: string, from = 0, to?: number):
 }
 
 const partsOf = <K extends MessagePart['kind']>({ parts }: MessageView, kind: K): Array<Extract<MessagePart, { kind: K }>> => parts.filter((part): part is Extract<MessagePart, { kind: K }> => part.kind === kind)
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 /** Only an address of the web becomes a link. */
-const link = (title: string, address: string): string => (/^https?:\/\/[^\s()<>]+$/.test(address) ? `[${oneLine(title).replace(/[[\]\\]/g, '\\$&')}](${address})` : oneLine(title))
+const link = (title: string, address: string): string => (/^https?:\/\/[^\s()<>]+$/.test(address) ? `[${inLink(title)}](${address})` : inLine(title))

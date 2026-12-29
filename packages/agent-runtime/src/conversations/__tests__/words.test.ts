@@ -69,7 +69,7 @@ describe('the file', () => {
 
   test('names the sources of an answer below it, with the version that was read', () => {
     expect(file([said('It does not connect.'), answered([{ kind: 'text', text: 'Restart it [source 1].' }, { kind: 'source', number: 1, title: 'VPN [new]', tool: 'read:find', receipt: 'o', document }])])).toBe(
-      '# VPN\n\nConversation with IT Help, version 1.2.0. Begun on 28 December 2026 at 14:05.\n\n## You, 28 December 2026 at 14:05\n\nIt does not connect.\n\n## IT Help, 28 December 2026 at 14:05\n\nRestart it [1].\n\nSources:\n\n1. [VPN \\[new\\]](https://docs.acme.test/vpn), version 7\n',
+      '# VPN\n\nConversation with IT Help, version 1.2.0. Begun on 28 December 2026 at 14:05.\n\n## You, 28 December 2026 at 14:05\n\n> It does not connect.\n\n## IT Help, 28 December 2026 at 14:05\n\n> Restart it [1].\n\nSources:\n\n- [1] [VPN \\[new\\]](https://docs.acme.test/vpn), version 7\n',
     )
   })
 
@@ -84,7 +84,7 @@ describe('the file', () => {
     const text = file([answered([{ kind: 'text', text: 'So [source 1].' }, { kind: 'source', number: 1, title: 'a\n# b', tool: 'read:find', receipt: 'o', document: { ...document, address: 'javascript:alert(1)' } }])], 'en', { ...conversation, title: 'One\n# Two' })
     expect(text).not.toContain('javascript')
     expect(text).toMatch(/^# One # Two\n/)
-    expect(text).toContain('1. a # b, version 7')
+    expect(text).toContain('- [1] a # b, version 7')
   })
 
   test('says what nobody can read any more, and what waits for a person', () => {
@@ -109,8 +109,8 @@ describe('the file', () => {
     ]
     const lines = file(messages).split('\n\n').filter((line) => !line.startsWith('#') && !line.startsWith('Conversation'))
     expect(lines).toEqual([
-      'Pay it back', 'Approval: Book a refund (agreed by Mia)', 'I ask first.', 'And when?', 'On Monday.', expect.stringContaining('from message 1'), 'It is booked [1].',
-      'Thanks', 'You are welcome.', expect.stringContaining('from message 1'), 'The mail is sent.', 'Sources:', '1. Rules\n',
+      '> Pay it back', 'Approval: Book a refund (agreed by Mia)', '> I ask first.', '> And when?', '> On Monday.', expect.stringContaining('from message 1'), '> It is booked [1].',
+      '> Thanks', '> You are welcome.', expect.stringContaining('from message 1'), '> The mail is sent.', 'Sources:', '- [1] Rules\n',
     ])
   })
 })

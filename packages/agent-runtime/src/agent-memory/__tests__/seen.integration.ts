@@ -219,7 +219,7 @@ describe('what somebody does with what is kept about them', () => {
     const entries = (await ownWith().all('finance', mia)).map((one) => ({ ...one, about: { field: one.about!.field, value: one.about!.is === 'plain' ? one.about!.value : null }, case: one.caseKey, by: one.person === null ? null : { id: one.person, name: 'Mia' }, older: one.older.map((old) => ({ ...old, case: old.caseKey, by: null })) }))
     const [en, de] = (['en', 'de'] as const).map((language) => ownAsMarkdown(entries, [], { language, timeZone: 'Europe/Berlin' }))
     for (const text of [en!, de!]) {
-      for (const said of ['> Wants <b>mail</b>.', '> Wants paper.', '> # Not a heading', '> > not a quote', '> Sits in Kiel.', value, 'helper (refunds)', 'other (refunds)']) expect(text).toContain(said)
+      for (const said of ['> Wants \\<b>mail\\</b>.', '> Wants paper.', '> \\# Not a heading', '> > not a quote', '> Sits in Kiel.', value, 'helper (refunds)', 'other (refunds)']) expect(text).toContain(said)
       expect(text.split('\n').filter((line) => line.startsWith('#'))).toHaveLength(3)
     }
     expect(en).toContain('Written on 4 January 2027 at 10:00 by Mia.')

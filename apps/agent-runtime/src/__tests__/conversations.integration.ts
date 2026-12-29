@@ -165,7 +165,7 @@ describe('a conversation', () => {
     expect(json.body).toMatchObject({ format: 'nexgile.conversation/v1', conversation: { title: 'The lamp', state: 'ended' }, messages: [{ role: 'person', parts: [{ text: 'Is INV-1 paid?' }] }, { role: 'agent', parts: [{ text: 'It is **paid**.' }] }] })
     const text = await mia.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)
     expect(text.headers.get('content-type')).toBe('text/markdown; charset=utf-8')
-    expect(text.body).toMatch(/^# The lamp\n\nGespräch mit Refunds, Version 1\.0\.\d+\. Begonnen am [^\n]+\.\n\n## Sie, [^\n]+\n\nIs INV-1 paid\?\n\n## Refunds, [^\n]+\n\nIt is \*\*paid\*\*\.\n$/)
+    expect(text.body).toMatch(/^# The lamp\n\nGespräch mit Refunds, Version 1\.0\.\d+\. Begonnen am [^\n]+\.\n\n## Sie, [^\n]+\n\n> Is INV-1 paid\?\n\n## Refunds, [^\n]+\n\n> It is \*\*paid\*\*\.\n$/)
   })
 })
 

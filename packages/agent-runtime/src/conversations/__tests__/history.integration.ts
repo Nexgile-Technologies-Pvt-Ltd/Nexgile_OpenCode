@@ -462,7 +462,7 @@ describe('who hears what', () => {
     const last = await talk(['It is about INV-1001', ...some(2, 13)])
     const whole = (await t.talks.whole('finance', MIA.id, last.conversation))!
     expect(whole.summary).toMatchObject({ number: 1, text: '- The invoice INV-1001 is open (message 1)' })
-    expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'UTC' })).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n- The invoice INV-1001 is open (message 1)\n- INV-1001 (1)\n\n## Sie, ')
+    expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'UTC' })).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n> - The invoice INV-1001 is open (message 1)\n\n- INV-1001 (1)\n\n## Sie, ')
   })
 })
 

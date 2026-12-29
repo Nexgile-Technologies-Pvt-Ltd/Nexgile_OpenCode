@@ -647,7 +647,7 @@ describe('the whole of it', () => {
     await t.answer(await t.send(first.conversation, 'And?'))
     const whole = (await t.talks.whole('finance', MIA.id, first.conversation))!
     const lines = conversationAsMarkdown(whole, { language: 'en', timeZone: 'Europe/Berlin' })
-    expect(lines).toMatch(/^# Is A-17 paid\?\n\nConversation with Refunds, version 1\.\d+\.0\. Begun on \d+ \w+ 2027 at \d\d:\d\d\.\n\n## You, .*\n\n# Is A-17 paid\?\n\n## Refunds, .*\n\nIt is \*\*paid\*\* \[1\]\.\n\nSources:\n\n1\. Read an invoice: A-17\n\n## You, .*\n\nAnd\?\n\n## Refunds, .*\n\n\(There is no answer\.\)\n$/)
+    expect(lines).toMatch(/^# Is A-17 paid\?\n\nConversation with Refunds, version 1\.\d+\.0\. Begun on \d+ \w+ 2027 at \d\d:\d\d\.\n\n## You, .*\n\n> \\# Is A-17 paid\?\n\n## Refunds, .*\n\n> It is \*\*paid\*\* \[1\]\.\n\nSources:\n\n- \[1\] Read an invoice: A-17\n\n## You, .*\n\n> And\?\n\n## Refunds, .*\n\n\(There is no answer\.\)\n$/)
     expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'UTC' })).toContain('(Es gibt keine Antwort.)')
   })
 })
