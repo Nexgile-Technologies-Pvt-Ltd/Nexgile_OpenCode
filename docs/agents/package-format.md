@@ -2260,7 +2260,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.kept` |  | list: fields | What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure. |
 | `expect.kept[].name` | yes | text | A name under "kept" of the workflow. |
 | `expect.kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
-| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. "${run.caseId}" is the case of this test. |
 | `expect.kept[].is` |  | any value | The value. null: nothing is kept. |
 | `expect.kept[].has` |  | list: whole number or text | What has to be in the list. |
 | `expect.kept[].has_not` |  | list: whole number or text | What must not be in the list. |

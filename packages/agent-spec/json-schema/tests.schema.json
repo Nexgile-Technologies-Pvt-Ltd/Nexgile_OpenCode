@@ -718,10 +718,10 @@
                     "description": "The workflow that keeps it, when it is one that the tested one starts."
                   },
                   "key": {
+                    "description": "Which one, when each key has a value of its own. \"${run.caseId}\" is the case of this test.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "description": "Which one, when each key has a value of its own."
+                    "maxLength": 200
                   },
                   "is": {
                     "description": "The value. null: nothing is kept."

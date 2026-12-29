@@ -331,6 +331,7 @@ a_sentence_more = testing.package_test(
     expect=testing.expect(
         result="claimed",
         output=["${output.total} == 215.00", lambda c: all_of(none_of(is_missing(c.output.letter)), none_of(is_missing(c.output.table)))],
+        kept=[testing.kept(sentence, "Please close the boxes with tape.", key="${run.caseId}")],
         actions=[testing.happened(send_claim, 1, with_={"order": "O-4711", "total": "215.00"})],
     ),
 )

@@ -37,6 +37,14 @@ describe('several mistakes', () => {
     expect(codes('refund', swap(BOOK, 'when: "decimal(${input.amount}) > 500"', 'when: "decimal(${input.sum}) > 500 and ${input.customer} == \'x\'"'))).toEqual([`unknown_field ${BOOK} approval.when`, `unknown_field ${BOOK} approval.when`])
   })
 
+  test('a key of a test can be the case that it has made, only at its end, and nothing else is worked out', () => {
+    const [file, line] = ['tests/a-sentence-more.yaml', '{ name: sentence, key: "${run.caseId}", is: Please close the boxes with tape. }']
+    expect(codes('supplier-claims')).toEqual([])
+    expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: O-4711'))).toEqual([])
+    expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: "${input.order}"'))).toEqual([`KEPT_DOES_NOT_FIT ${file} expect.kept[0].key`])
+    expect(codes('supplier-claims', swap(file, 'input:\n', `kept:\n  - ${line}\ninput:\n`))).toEqual([`KEPT_DOES_NOT_FIT ${file} kept[0].key`])
+  })
+
   test('a forgotten decision hides nothing else in its file', () => {
     const none = swap(BOOK, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }\napproval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }\n', '')
     expect(codes('refund', none, swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, "'booked'", "'done'"))).toEqual([

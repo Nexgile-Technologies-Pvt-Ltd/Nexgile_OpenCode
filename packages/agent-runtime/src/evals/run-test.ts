@@ -71,7 +71,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     if (facts.levels) result.levels = facts.levels
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
-    const kept = checkKept(test, await room.kept(askedKept(pkg, test)))
+    const kept = checkKept(test, await room.kept(askedKept(pkg, test), result.runId))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures, ...(talked?.failures ?? [])])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects

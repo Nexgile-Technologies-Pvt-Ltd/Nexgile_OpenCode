@@ -11,7 +11,7 @@ import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAskedRuns, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
-import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
@@ -373,9 +373,10 @@ export class ProgramRoom implements Room {
     }
   }
 
-  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd> {
+  async kept(asked: readonly AskedKept[], runId: string): Promise<KeptAtTheEnd> {
     const { runtime, areaId } = this.parts
-    return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, asked)
+    const run = asked.some(({ key }) => key === CASE_OF_TEST) ? await runtime.store.inArea(areaId, (tx) => getRun(tx, runId), 'test.case') : null
+    return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, run ? asked.map((one) => (one.key === CASE_OF_TEST ? { ...one, key: run.caseId } : one)) : asked)
   }
 
   async evidence(runId: string): Promise<Evidence> {

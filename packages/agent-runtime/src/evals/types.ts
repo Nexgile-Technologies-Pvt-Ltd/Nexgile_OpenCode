@@ -164,8 +164,8 @@ export interface Room {
   /** Asks a system through a read of the package, as nobody of the run does. */
   read(read: string, input: JsonObject): Promise<ActionResult>
   facts(runId: string): Promise<RunFacts>
-  /** What the workflows keep for their next runs, and what of it the runs of this case have changed. */
-  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd>
+  /** What the workflows keep for their next runs, and what of it the runs of this case have changed. The key `CASE_OF_TEST` is the case of this run. */
+  kept(asked: readonly AskedKept[], runId: string): Promise<KeptAtTheEnd>
   /** Asked only when somebody judges what an agent wrote. */
   evidence(runId: string): Promise<Evidence>
   /** What the person who wrote the test should know of the systems of this room, such as an answer that nobody recorded. */

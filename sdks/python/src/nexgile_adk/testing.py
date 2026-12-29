@@ -274,6 +274,7 @@ def kept(what: Kept | str, value: Value, *, workflow: Workflow | str | None = No
     """What a workflow keeps, at the start of a test or at its end: ``testing.kept(last_letter, 110)``. ``None``: nothing is kept.
 
     ``key`` says which one, when each key has a value of its own, and ``workflow`` who keeps it, when it is a workflow that the tested one starts.
+    At the end of a test, ``"${run.caseId}"`` is the key of the case that the test has made.
     """
     head, uses = _kept(what, workflow, key)
     return KeptThen({**head, "is": json_of(value)}, uses)

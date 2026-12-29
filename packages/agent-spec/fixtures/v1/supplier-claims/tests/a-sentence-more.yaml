@@ -18,5 +18,7 @@ expect:
   output:
     - ${output.total} == 215.00
     - not is_missing(${output.letter}) and not is_missing(${output.table})
+  kept:
+    - { name: sentence, key: "${run.caseId}", is: Please close the boxes with tape. }
   actions:
     - { action: send-claim, times: 1, with: { order: O-4711, total: "215.00" } }
