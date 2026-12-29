@@ -32,7 +32,6 @@ import { specsProblem } from '../specs-errors'
 import { sharedFileName } from './model'
 // every tab, button and bar of a document
 import '../editor/document-parts'
-import '../summaries/shared-look'
 
 /** `ended`: the share was taken back while the page was open; the heading keeps the document's title. */
 /** How often an open shared document reads what the person may do again. */

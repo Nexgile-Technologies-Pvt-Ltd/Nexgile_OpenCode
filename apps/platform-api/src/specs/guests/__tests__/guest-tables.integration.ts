@@ -29,6 +29,8 @@ const WITHOUT: Record<string, string> = {
   knowledge_labels: 'names and rules of confidentiality labels (SRC-15): a file the guest sees names its labels, and they decide what its agent may read; no route open to a guest lists them',
   knowledge_label_settings: 'the rule for labels nobody decided on, and whether every label of Confluence counts: the same',
   jobs: 'work to do: written in the transaction that asks for it, read by the worker',
+  meeting_arrivals: 'meetings that a member may bring in (KNW-6): the policy `own_rows` shows them to that person alone, whoever else reads',
+  meeting_choices: 'which meetings a member lets come: the same',
   notifications: 'told in the transaction of what happened; the inbox reads the caller\'s own, by user',
   objects: 'stored files by address: read with the attachment or knowledge file that the guest sees',
   org_keys: 'wrapped keys, with which the platform opens what the guest may read; no route answers them',
