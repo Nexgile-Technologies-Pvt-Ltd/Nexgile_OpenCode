@@ -4,6 +4,11 @@
   outline-offset: 3px !important;
   scroll-margin: 8px;
 }
+/* The keyboard is on the place itself, such as a button: the mark takes the line of the focus away, so it is as thick as both and what is between them */
+[data-tour-place]:focus-visible:not([tabindex='-1']) {
+  outline-width: 5px !important;
+  outline-offset: 0 !important;
+}
 /* A table cuts off what is outside of its lines */
 tr[data-tour-place] {
   outline-offset: -2px !important;

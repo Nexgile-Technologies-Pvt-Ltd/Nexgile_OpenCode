@@ -121,6 +121,13 @@ for (const name of NAMES) {
       await at(page, step, i + 1, steps.length)
       await shot(page, `${name}-${i + 1}-${step}`)
       await looksRight(page)
+      // where the place is a link, it is seen that the keyboard is on it, and not only that the tour speaks of it
+      if (step === 'about_me') {
+        await expect(place(page)).toHaveCSS('outline-width', '2px')
+        await page.keyboard.press('F8')
+        await expect(place(page)).toBeFocused()
+        await expect(place(page)).toHaveCSS('outline-width', '5px')
+      }
       await press(page, i === steps.length - 1 ? 'done' : 'next')
     }
     await expect(card(page)).toHaveCount(0)
