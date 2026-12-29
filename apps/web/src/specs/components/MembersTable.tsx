@@ -30,6 +30,7 @@ import { DEPUTIES_FLAG } from '../deputies/model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { HANDOVER_FLAG } from '../handover/model'
 import { PassOnDialog } from '../handover/PassOnDialog'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
@@ -79,6 +80,11 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && manage && !org.personal
   // What a deputy may do follows from their role here, so each change of a role reads the deputies again
   const [roleChanges, setRoleChanges] = useState(0)
+  useChangedSettings(org.orgId, project.id, ['specs.member.', 'specs.handover.'], () => {
+    void memberList.refresh()
+    left.refresh()
+    setRoleChanges(count => count + 1)
+  })
 
   // The organisation's people: their organisation role (the labels) and the type-ahead
   useEffect(() => {

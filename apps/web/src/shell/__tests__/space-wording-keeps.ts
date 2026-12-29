@@ -267,6 +267,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
+  'specs.project.closedToRole.editors': 'team',
+  'specs.project.closedToRole.managers': 'team',
   'specs.project.errors.notOrgMember': 'team',
   'specs.project.form.visibilityOrganisation': 'team',
   'specs.project.form.visibilityOrganisationHint': 'team',

@@ -43,9 +43,9 @@
  * - Publishing (everyone who can see the project; editing with `project.manage`; while `specs.publishing` is on): SRC-17's
  *   `publishing/PublishingSettings.tsx`.
  *
- * The tabs are listed in groups (`settings-groups.ts`). `/settings` alone opens the first tab the person may see. A tab
- * they may not see is WEB-01's not-found page, as for anything else hidden. A refusal (403) reads the project again, so the
- * tabs follow the person's current rights.
+ * The tabs are listed in groups (`settings-groups.ts`). `/settings` alone opens the first tab the person may see. The address
+ * of a tab that a member's role does not open says who opens it (`ClosedToRole.tsx`); for a guest, and for a tab this project has
+ * for nobody, it is WEB-01's not-found page. A refusal (403) reads the project again, so the tabs follow the person's current rights.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -74,6 +74,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { AreasSettings } from '../areas/AreasSettings'
 import { AREAS_FLAG } from '../areas/model'
 import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
+import { ClosedToRole } from '../components/ClosedToRole'
 import { ConnectedRepositories } from '../components/ConnectedRepositories'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
@@ -103,9 +104,10 @@ import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { setHomeNotice } from '../home-notice'
 import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
-import { projectAllows, visibleSettingsTabs } from '../permissions'
+import { projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -207,7 +209,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} projectKey={project.key} /> : <NotFoundPage />
-  if (!allowed.includes(tab)) return <NotFoundPage />
+  const opened = allowed.includes(tab) ? tab : null
+  const openedBy = opened || org.personal ? null : settingsOpenedBy(project, tab)
+  if (!opened && !openedBy) return <NotFoundPage />
   if (isAtConnect) return <ProjectLoading orgSlug={org.slug} projectKey={project.key} />
   // the address of a part that is switched off for now: it is there, and nobody has to ask for access
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
@@ -229,10 +233,11 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
               value={tab}
               onChange={event => {
                 const next = tabs.find(item => item === event.target.value)
-                if (next) navigateShell(projectSettingsPath(org.slug, project.key, next))
+                if (next) navigateShell(projectSettingsPath(org.slug, project.key, next), { byLink: true })
               }}
               data-settings-section=""
             >
+              {!opened && <option value={tab}>{t(SETTINGS_TAB_KEYS[tab])}</option>}
               {groups.map(group => (
                 <optgroup key={group.id} label={t(group.titleKey)}>
                   {group.tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
@@ -268,29 +273,35 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           </div>
         </nav>
         <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 ${newScreens ? 'sm:p-5' : 'sm:p-6'}`}>
-          {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
-          {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
-          {tab === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
-          {tab === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
-          {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'variants' && <VariantsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
-          {tab === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'programmes' && <ProgrammesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'figma' && <FigmaSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'publishing' && <PublishingSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {tab === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {openedBy && (
+            <section className="flex min-w-0 flex-col gap-2">
+              <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>
+              <ClosedToRole org={org} project={project} client={client} opens={openedBy} />
+            </section>
+          )}
+          {opened === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
+          {opened === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
+          {opened === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
+          {opened === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
+          {opened === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'variants' && <VariantsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
+          {opened === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'programmes' && <ProgrammesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'figma' && <FigmaSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'publishing' && <PublishingSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {opened === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>
@@ -313,6 +324,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
 
   const changes = projectChanges(project, values)
   const dirty = Object.keys(changes).length > 0
+  useUnsavedSettings(dirty && !busy)
   const faults: ProjectFault[] = touched ? checkProject(values) : []
   const faultOf = (field: ProjectFault['field']) => faults.find(f => f.field === field)
   const fieldError = (field: ProjectFault['field']) => {

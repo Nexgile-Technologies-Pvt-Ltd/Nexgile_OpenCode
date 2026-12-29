@@ -19,6 +19,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -316,5 +317,6 @@ function InterviewIfOn({ org, project, client, id }: { org: CurrentOrg; project:
 }
 
 export default function InterviewPage({ projectKey, interviewId, client = platform }: { projectKey: string; interviewId: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <InterviewIfOn org={org} project={project} client={client} id={interviewId} /> : <NotFoundPage />)} />
+  const { t } = useTranslation()
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <InterviewIfOn org={org} project={project} client={client} id={interviewId} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.expertInterviews.list.title')} current="features" />)} />
 }

@@ -362,7 +362,7 @@ test('RUL-3: single rules from the Rules tab; who left is listed and their rules
   // a Viewer has no rules, no way to the sender's page, and no button that sends
   await openShown(viewer, team, at(team, '/checks'), viewer.locator('[data-rule-checks-empty="none"]'))
   await expect(viewer.locator('[data-rule-checks-progress-link]')).toHaveCount(0)
-  await openShown(viewer, team, at(team, '/checks/progress'), viewer.getByRole('heading', { name: en('web.shell.notFound.title') }))
+  await openShown(viewer, team, at(team, '/checks/progress'), viewer.locator('[data-closed-to-role="editors"]'))
   await openShown(viewer, team, at(team, '/features/refunds'), viewer.locator('[data-editor-ready="true"]'))
   await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()

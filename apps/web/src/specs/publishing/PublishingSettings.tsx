@@ -20,6 +20,7 @@ import { CardChoice } from '../components/CardChoice'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { connectionsPath, specPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { ATTENTION_KEYS, PUBLISHED_SPECS_KEYS, publishingProblem } from './model'
@@ -130,6 +131,7 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
   const stored = publishing && chosenOf(publishing)
   const chosen = stored && { ...stored, ...draft }
   const changed = stored !== null && chosen !== null && (chosen.target !== stored.target || (chosen.target !== NOWHERE && chosen.specs !== stored.specs))
+  useUnsavedSettings(changed && !saving)
   const change = (next: Partial<Chosen>) => {
     setSaid('')
     setProblem(null)

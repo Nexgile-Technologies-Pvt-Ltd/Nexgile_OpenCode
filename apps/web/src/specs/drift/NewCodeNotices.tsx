@@ -13,8 +13,12 @@ import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { NEW_CODE_NOTICES_ANCHOR, newCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -48,20 +52,20 @@ export function noticesOf(v: Values): { settings: NewCodeSettings; faults: [] } 
 export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: NewCodeSettings; mayChange: boolean; onSave(settings: NewCodeSettings, before: NewCodeSettings): Promise<NewCodeSettings> }) {
   const { t } = useTranslation()
   const id = useId()
-  // what the form was made from: the page may read newer settings while somebody types
-  const [before, setBefore] = useState(settings)
-  const [values, setValues] = useState(() => valuesOf(settings))
+  // what somebody else saves comes into the fields that this person left as they were
+  const { values, setValues, set: put, theirs } = useLiveForm(settings, valuesOf)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
   const set = (change: Partial<Values>) => {
     setSaved(false)
-    setValues(v => ({ ...v, ...change }))
+    put(change)
   }
   const checked = noticesOf(values)
   const dirty = checked.settings === null || JSON.stringify(checked.settings) !== JSON.stringify(settings)
   const disabled = !mayChange || busy
+  useUnsavedSettings(mayChange && dirty && !busy)
   const blocked = busy || !dirty || checked.settings === null
 
   async function save() {
@@ -70,9 +74,8 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
     setBusy(true)
     setProblem(null)
     try {
-      const now = await onSave(checked.settings, before)
+      const now = await onSave(checked.settings, settings)
       // also what somebody else saved meanwhile
-      setBefore(now)
       setValues(valuesOf(now))
       setSaved(true)
     } catch (error) {
@@ -128,6 +131,12 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
           </div>
         )}
       </div>
+      <BothChanged
+        fields={[
+          theirs.files !== undefined && [t('specs.newCode.notices.files'), theirs.files],
+          theirs.days !== undefined && [t('specs.newCode.notices.days'), theirs.days],
+        ]}
+      />
       {mayChange
         ? <div><PrimaryButton type="submit" disabled={blocked} aria-disabled={blocked} data-new-code-notices-save="">{t(busy ? 'specs.newCode.notices.saving' : 'specs.newCode.notices.save')}</PrimaryButton></div>
         : <p className="text-label-sm text-foreground/70" data-new-code-notices-read-only="">{t('specs.newCode.notices.readOnly')}</p>}
@@ -144,6 +153,7 @@ export function NewCodeNotices({ org, project, client, onNotAllowed }: { org: Cu
   const heading = useRef<HTMLHeadingElement>(null)
   const read = useCallback(async (): Promise<Read> => client.call('specs.newCode.list', { params: { orgId: org.orgId, projectId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<Read>(read, org.orgId, null)
+  useChangedSettings(org.orgId, project.id, ['specs.new_code.settings_changed'], () => void reload(true))
   const shown = state.status !== 'ready' || state.value.state !== 'off'
   const settled = state.status !== 'loading'
   useEffect(() => {

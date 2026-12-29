@@ -13,9 +13,9 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import type { OwnInBar } from '../components/FrameBar'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -243,5 +243,6 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
 }
 
 export default function QuestionSetsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Sets key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)} />
+  const { t } = useTranslation()
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Sets key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.title')} current="questionSets" />)} />
 }

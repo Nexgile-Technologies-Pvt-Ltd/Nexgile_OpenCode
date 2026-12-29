@@ -9,6 +9,8 @@
  * - A page whose event stream is refused, because too many are open, finds out by itself.
  * - In the middle of writing the page stays as it is, says that nothing can be saved, and follows when the person says so: a comment on a
  *   work item and one on a test case.
+ * - A page that the role does not open says who opens it and whom to ask, and not that there is no such page. It opens by itself once the
+ *   person has the role.
  * - The project is archived while it is open: the page says what happened, and opens again by itself once it is restored.
  * - The note fits 320 pixels, axe finds nothing serious, and it is worked with the keyboard.
  */
@@ -183,6 +185,65 @@ test('the role goes in the middle of a comment: the words stay to be copied unti
   await become('editor')
   await expect(note(page)).toHaveCount(0)
   await expect(box).toHaveValue('Once more')
+})
+
+test('the address of a page that the role does not open says who opens it; it opens once the person may', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const VERA = 'viewer@acme.test'
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VERA, orgRole: 'editor' }])
+  const { base, client, params } = await shop(team)
+  await addProjectMember(team, params.projectId, VERA, 'viewer')
+  const { page } = team.people[EDDIE]!
+  const closed = (on: Page) => on.locator('[data-closed-to-role]')
+  const missing = (on: Page) => on.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+  const { items: members } = await client.call('specs.members.list', { params, query: { limit: 100 } })
+  const olivia = members.find((one) => one.userId === team.owner.userId)!.displayName!
+  const says = (key: 'managers' | 'editors', role: 'editor' | 'viewer') => `${en(`specs.project.closedToRole.${key}`, { role: en(`specs.members.role.${role}`) })} ${en('specs.project.closedToRole.ask', { names: olivia })}`
+
+  for (const [tab, name] of [
+    ['general', 'specs.project.settings.general'], ['guests', 'specs.guests.title'], ['pull-requests', 'specs.project.settings.pullRequests'],
+    ['design-categories', 'specs.project.settings.designCategories'], ['test-accounts', 'specs.project.settings.testAccounts'],
+  ] as const) {
+    await openShown(page, team, `${base}/settings/${tab}`, closed(page))
+    await expect(closed(page)).toHaveText(says('managers', 'editor'))
+    await expect(page.locator('[data-project-settings]').getByRole('heading', { level: 2, name: en(name) })).toBeVisible()
+    // the menu has the pages that they do open, and not this one
+    await expect(page.locator('[data-settings-tab="members"]')).toBeVisible()
+    await expect(page.locator(`[data-settings-tab="${tab}"], [data-settings-tab][aria-current]`)).toHaveCount(0)
+    await expect(missing(page)).toHaveCount(0)
+  }
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  const choice = page.locator('select[data-settings-section]')
+  await expect(choice.locator('option:checked')).toHaveText(en('specs.project.settings.testAccounts'))
+  await expect(closed(page)).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await choice.selectOption('members')
+  await expect(closed(page)).toHaveCount(0)
+  await expect(page.locator('[data-project-settings="members"]')).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  // made an Admin, they have the page at once; an Editor again, they read why it went
+  const inProject = (role: 'admin' | 'editor') => client.call('specs.members.put', { params: { ...params, userId: userIdOf(team, EDDIE) }, body: { role } })
+  await openShown(page, team, `${base}/settings/general`, closed(page))
+  await inProject('admin')
+  await expect(page.locator('[data-general-settings]')).toBeVisible()
+  await expect(closed(page)).toHaveCount(0)
+  await inProject('editor')
+  await expect(closed(page)).toHaveText(says('managers', 'editor'))
+  await expect(page.locator('[data-general-settings]')).toHaveCount(0)
+  await expect(note(page)).toContainText(nowRole('editor'))
+
+  // what Editors open, for a Viewer: a page of the settings, and pages beside them
+  const vera = team.people[VERA]!.page
+  for (const path of ['/settings/feedback-form', '/question-sets', '/question-sets/new', '/question-sets/answers', '/checks/progress']) {
+    await openShown(vera, team, base + path, closed(vera))
+    await expect(closed(vera)).toHaveText(says('editors', 'viewer'))
+    await expect(missing(vera)).toHaveCount(0)
+  }
+  await expectNoSeriousViolations(vera)
+  // a page that this project has for nobody is still none
+  await openShown(vera, team, `${base}/settings/nothing`, missing(vera))
 })
 
 test('a project that is archived while its page is open says so there, and the page opens again once it is restored', async ({ browser, specsTeam }) => {

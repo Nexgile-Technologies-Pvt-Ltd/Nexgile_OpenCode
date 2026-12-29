@@ -18,9 +18,9 @@ import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -405,11 +405,12 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
 }
 
 export default function CheckProgressPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  const { t } = useTranslation()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (projectAllows(project, 'document.edit') ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)}
+      render={(org, project) => (projectAllows(project, 'document.edit') ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.ruleChecks.overview.title')} current="features" />)}
     />
   )
 }

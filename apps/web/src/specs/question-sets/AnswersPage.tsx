@@ -11,10 +11,10 @@ import { formatDate, formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { useFlag } from '../../shell/flags'
-import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -319,5 +319,6 @@ function Filters({ show, setId, sets, count, all, onShow, onSet }: { show: 'to_s
 }
 
 export default function AnswersPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)} />
+  const { t } = useTranslation()
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.answers.title')} current="questionSets" />)} />
 }

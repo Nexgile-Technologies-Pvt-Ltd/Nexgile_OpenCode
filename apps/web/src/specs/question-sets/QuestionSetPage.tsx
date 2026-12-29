@@ -8,10 +8,10 @@ import { useTranslation } from 'react-i18next'
 import type { QuestionSet, QuestionSetList, SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -133,11 +133,12 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
 }
 
 export default function QuestionSetPage({ projectKey, setId, client = platform }: { projectKey: string; setId: string | null; client?: SpecsClient }) {
+  const { t } = useTranslation()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (projectAllows(project, 'document.edit') ? <Screen key={`${org.orgId}:${project.id}`} org={org} project={project} setId={setId} client={client} /> : <NotFoundPage />)}
+      render={(org, project) => (projectAllows(project, 'document.edit') ? <Screen key={`${org.orgId}:${project.id}`} org={org} project={project} setId={setId} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.title')} current="questionSets" />)}
     />
   )
 }

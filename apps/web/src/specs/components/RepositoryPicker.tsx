@@ -38,6 +38,7 @@ import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
 import { CodeReadCell } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
@@ -137,6 +138,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  useChangedSettings(org.orgId, project.id, ['specs.repository.'], () => void connectedList.refresh())
   const [choices, setChoices] = useState<Choices>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)

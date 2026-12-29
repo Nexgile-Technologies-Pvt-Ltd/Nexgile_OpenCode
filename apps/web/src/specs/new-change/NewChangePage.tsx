@@ -49,7 +49,7 @@ import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
 import { knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { useManagerNames } from '../project-people'
+import { MANAGERS_NAMED, useManagerNames } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { twinOf } from '../start/start-spec'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
@@ -65,7 +65,6 @@ import { useChangeFiles, type ChangeFile } from './use-change-files'
 const FILE_STATE = { reading: 'specs.newChange.files.reading', ready: 'specs.newChange.files.ready', unreadable: 'specs.newChange.files.unreadable', gone: 'specs.newChange.files.gone' } as const
 const STARTER_FLAG = { data_migration: 'specs.data_migration', ai_feature: AI_FEATURES_FLAG } as const
 const PAGE = { kind: 'page', page: 'specs' } as const
-const MANAGERS_NAMED = 3
 const CARD_ACTION = `${SPECS_LINK_ACTION} min-h-9 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`
 
 interface OfProject {

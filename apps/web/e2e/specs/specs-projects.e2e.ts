@@ -392,7 +392,8 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expectRepositoriesToRead(viewer.page)
   await expectNoSeriousViolations(viewer.page)
   await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL', 'general'))
-  await expect(notFoundHeading(viewer.page)).toBeVisible()
+  await expect(viewer.page.locator('[data-closed-to-role="managers"]')).toBeVisible()
+  await expect(viewer.page.locator('[data-general-settings]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer.page)
 })
 
@@ -417,9 +418,10 @@ test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home 
   await addProjectMember(team, project.id, editor.email, 'editor')
   await addProjectMember(team, project.id, projectAdmin.email, 'admin')
 
-  // An Editor: no General tab (the not-found page), and the route answers 403
+  // An Editor: no General tab (its address says who opens it), and the route answers 403
   await editor.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
-  await expect(notFoundHeading(editor.page)).toBeVisible()
+  await expect(editor.page.locator('[data-closed-to-role="managers"]')).toBeVisible()
+  await expect(editor.page.locator('[data-general-settings], [data-archive-project]')).toHaveCount(0)
   await expect(clientOf(team, editor).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: project.id } })).rejects.toMatchObject({ status: 403 })
   // A project Admin (an organisation editor): General, but no Archive section, and 403
   await projectAdmin.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))

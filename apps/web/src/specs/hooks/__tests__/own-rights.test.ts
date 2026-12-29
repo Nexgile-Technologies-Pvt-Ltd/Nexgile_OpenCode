@@ -16,6 +16,7 @@ describe('which event is about the reader', () => {
     expect(concernsReader(of({ verb: 'specs.area_member.changed' }), 'me')).toBe(true)
     expect(concernsReader(of({ objectType: 'project', objectId: 'p1', verb: 'specs.project.updated' }), 'me')).toBe(true)
     expect(concernsReader(of({ objectType: 'parity_plan', objectId: 'x', verb: 'specs.closing.closed' }), 'me')).toBe(true)
+    expect(concernsReader(of({ objectType: 'spec_project', objectId: 'p1', verb: 'specs.security_contacts.changed' }), 'me')).toBe(true)
   })
   test('not the role of somebody else, nor another change', () => {
     expect(concernsReader(of({ objectId: 'you' }), 'me')).toBe(false)

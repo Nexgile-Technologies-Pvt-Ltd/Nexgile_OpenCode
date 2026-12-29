@@ -54,8 +54,10 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RightsNote } from '../components/RightsNote'
 import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
+import { knownStandard, loadStandard } from '../checks/id-style'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useDocumentNames } from '../hooks/useDocumentNames'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
 import { useSpecsNotices } from '../hooks/use-notices'
@@ -376,6 +378,11 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
   const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
   useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())
+  const projectId = state.status === 'ready' ? state.project.id : null
+  // what is inserted and checked in a document goes by the writing standard as it is now, also when a colleague changes it meanwhile
+  useChangedSettings(org.orgId, projectId, ['specs.writing_standard.updated'], () => {
+    if (projectId && knownStandard(projectId)) void loadStandard(org.orgId, projectId, client)
+  })
   // Guests and people with access to part of the project can only open certain pages.
   const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
   const denied = page !== null && pages !== null && !pages.has(page)

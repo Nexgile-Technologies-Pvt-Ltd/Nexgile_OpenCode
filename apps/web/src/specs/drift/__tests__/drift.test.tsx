@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DifferenceChecks, DriftCheck, DriftSettings } from '@nexgile/platform-client'
 import { AfterMergesView } from '../AfterMerges'
-import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
+import { checksWith, DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
 import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
 import { daysOf, NobodyAnswers } from '../NobodyAnswers'
 import { driftSuggestionsPath } from '../../paths'
@@ -412,5 +412,21 @@ describe('the AI provider refuses', () => {
     expect(html.indexOf('data-connection-trouble')).toBeGreaterThan(html.indexOf(`data-drift-check="${first.id}"`))
     expect(html.indexOf('data-connection-trouble')).toBeLessThan(html.indexOf(`data-drift-check="${second.id}"`))
     expect(refusals(await shown([failed('could_not_run:timeout'), check()]))).toBe(0)
+  })
+})
+
+describe('the checks read again', () => {
+  const many = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => check({ id: `c${from + i}` }))
+  const ids = (shown: { checks: readonly DriftCheck[] }) => shown.checks.map((one) => one.id).join()
+  test('older ones that somebody asked for with "Show more" stay below the newest page', () => {
+    const page = { items: many(0, 3), nextCursor: 'first' }
+    expect(checksWith(null, page)).toEqual({ checks: page.items, nextCursor: 'first' })
+    const shown = { checks: many(1, 6), nextCursor: 'second' }
+    const next = checksWith(shown, page)
+    expect(ids(next)).toBe('c0,c1,c2,c3,c4,c5')
+    expect(next.nextCursor).toBe('second')
+    // nothing older was shown, and a page that nothing shown is on any more
+    expect(checksWith({ checks: many(1, 3), nextCursor: 'x' }, page).nextCursor).toBe('first')
+    expect(ids(checksWith({ checks: many(7, 9), nextCursor: 'x' }, page))).toBe('c0,c1,c2')
   })
 })

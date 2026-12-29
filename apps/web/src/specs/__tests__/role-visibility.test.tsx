@@ -8,7 +8,8 @@ import { RoleHelp } from '../components/RoleSelect'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { contentWords, SpecsHomeView } from '../pages/SpecsHomePage'
 import { SpecList } from '../pages/SpecsSection'
-import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
+import { SETTINGS_TABS } from '../paths'
+import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
@@ -44,6 +45,24 @@ describe('project roles', () => {
 
   test('settings tabs: an Editor, Commenter or Viewer sees Members, Repositories (RPO-12; an Editor says who an owner is), Drift checks, Templates, Approvals (SGN-1), Statuses, Terms (DSI-4; an Editor changes them), Security contacts (IMP-10; read-only) and Standards (DSI-2); Feedback form from Editor up; Guests (SGN-2.2), Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual(SETTINGS_TABS_BY_ROLE)
+  })
+
+  test('the address of a tab that is not theirs: whose role opens it, for a member of the project only', () => {
+    const closedTo = (role: SpecsRole, more: object = {}): Record<string, string> => Object.fromEntries(SETTINGS_TABS.flatMap((tab): [string, string][] => {
+      const by = visibleSettingsTabs({ ...rights(role), ...more }).includes(tab) ? null : settingsOpenedBy({ ...rights(role), ...more }, tab)
+      return by ? [[tab, by]] : []
+    }))
+    const MANAGED = { general: 'managers', parts: 'managers', guests: 'managers', 'pull-requests': 'managers', 'design-categories': 'managers', 'test-accounts': 'managers', programmes: 'managers' }
+    expect(closedTo('owner')).toEqual({})
+    expect(closedTo('admin')).toEqual({})
+    expect(closedTo('editor')).toEqual(MANAGED)
+    expect(closedTo('viewer')).toEqual({ ...MANAGED, 'feedback-form': 'editors' })
+    // a programme has no parts and is in no other programme
+    const { parts: _parts, programmes: _programmes, ...ofProgramme } = MANAGED
+    expect(closedTo('editor', { kind: 'programme' })).toEqual(ofProgramme)
+    // who works on a part of the project, and a guest of the organisation, are not told what else there is
+    expect(closedTo('viewer', { guest: true })).toEqual({})
+    expect(closedTo('editor', { areas: [] })).toEqual({})
   })
 
   test('member rows: role controls with members.manage; only an owner touches the owner role', () => {

@@ -17,6 +17,7 @@ import { useCodeReads } from '../code/use-code-reads'
 import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
 import type { CodeRepositoriesState } from '../agent/chat/code-repositories'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { orgGitSettingsPath } from '../paths'
@@ -62,6 +63,7 @@ export function ConnectedRepositories({ org, project, client }: { org: CurrentOr
   const [connected, list] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  useChangedSettings(org.orgId, project.id, ['specs.repository.'], () => void list.refresh())
   // HLP-4: how much of each is read
   const newScreens = useNewScreens()
   const codeRead = useCodeReads(newScreens && !seesLess(project) ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null, connected.items.map(r => r.id).join(' '))

@@ -21,3 +21,6 @@ export function useUnsavedInTab(isDirty: boolean): void {
     return () => window.removeEventListener('beforeunload', ask)
   }, [isDirty])
 }
+
+/** For a tab of the settings with a Save button: who chose something and goes on without Save would think that it is set. */
+export const useUnsavedSettings = (isDirty: boolean): void => useUnsaved(isDirty, 'specs.project.settings.leaving')

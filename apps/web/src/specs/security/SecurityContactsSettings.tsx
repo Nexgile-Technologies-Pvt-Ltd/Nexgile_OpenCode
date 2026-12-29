@@ -14,6 +14,7 @@ import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { saveList } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { findingProblem, type FindingProblem } from './model'
@@ -89,7 +90,8 @@ export function SecurityContactsSettings({ org, project, client, onChanged }: { 
       const value = await client.call('specs.securityContacts.get', { params: { orgId: org.orgId, projectId: project.id } })
       if (mine === reads.current) setContacts({ status: 'ready', value })
     } catch (error) {
-      if (mine === reads.current) setContacts({ status: 'error', error })
+      // what is on the screen stays when only a later read fails
+      if (mine === reads.current) setContacts(now => (now.status === 'ready' ? now : { status: 'error', error }))
     }
   }, [client, org.orgId, project.id])
 
@@ -99,6 +101,7 @@ export function SecurityContactsSettings({ org, project, client, onChanged }: { 
       reads.current += 1
     }
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.security_contacts.changed', 'specs.member.'], () => void load())
 
   const mayChange = contacts.status === 'ready' && contacts.value.mayChange && !org.personal
   useEffect(() => {

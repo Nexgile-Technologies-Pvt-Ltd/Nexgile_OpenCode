@@ -161,6 +161,8 @@ Until the end of 2026 the pages of a project were tabs in one line, and some had
 
 - A place is missing in your menu: your role or your organisation does not have it. **Members** in the project's
   settings says which role you have and who the Owners and Admins are; they can change it.
+- "Only the Owners and Admins of the project can open this page.": somebody sent you the address of a page that your
+  role does not open. The page names whom you can ask, and opens by itself once you have the role.
 - "Page not found" for a project: it does not exist in this organisation, or it is private and you have no role in
   it. Ask one of its Owners to add you. The page opens by itself once they did.
 - Anything else: **Help > Report a problem** ([Get help](./cloud-help.md)).

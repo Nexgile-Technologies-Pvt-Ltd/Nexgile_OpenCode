@@ -38,7 +38,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { useFocusWhenFree } from '../knowledge/useRowForm'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -61,6 +63,15 @@ export const withoutApproval = (answer: TestAccountsFileAnswer): TestAccountsFil
   state: answer.state === 'approved' || answer.state === 'changed' ? 'not_approved' : answer.state,
   approval: null,
 })
+
+/** The file as it was read here, with the approval as it is now: somebody else may have given it or taken it back since. */
+export function withApproval(answer: TestAccountsFileAnswer, approval: TestAccountsFileAnswer['approval']): TestAccountsFileAnswer {
+  if (approval?.digest === answer.approval?.digest) return { ...answer, approval }
+  if (!approval) return withoutApproval(answer)
+  // a file without anything to approve, or no file, stays that
+  const stands = answer.state === 'approved' || answer.state === 'changed' || answer.state === 'not_approved'
+  return { ...answer, state: !stands ? answer.state : approval.digest === answer.file?.digest ? 'approved' : 'changed', approval }
+}
 
 const FIELD_KEYS: Readonly<Record<TestAccountsFileField['field'], string>> = {
   email: 'specs.tests.accounts.field.email',
@@ -202,6 +213,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
     try {
       const answer = await client.call('specs.testAccounts.get', { params: { orgId: org.orgId, projectId: project.id } })
       setAccounts({ status: 'ready', value: answer })
+      setFile((f) => (f.status === 'ready' ? { status: 'ready', value: withApproval(f.value, answer.approval) } : f))
     } catch (error) {
       setAccounts((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
@@ -209,6 +221,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   useEffect(() => {
     void loadAccounts()
   }, [loadAccounts])
+  useChangedSettings(org.orgId, project.id, ['specs.test_accounts.'], () => void loadAccounts())
 
   const readFile = useCallback(async () => {
     if (reading.current) return
@@ -604,6 +617,7 @@ function SecretForm({ name, fixedKey, initialKey = '', focus = null, submitLabel
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestAccountsProblem | null>(null)
   const running = useRef(false)
+  useUnsavedSettings(value !== '' && !busy)
   const valueRef = useRef<HTMLInputElement>(null)
   const keyRef = useRef<HTMLInputElement>(null)
   useEffect(() => {

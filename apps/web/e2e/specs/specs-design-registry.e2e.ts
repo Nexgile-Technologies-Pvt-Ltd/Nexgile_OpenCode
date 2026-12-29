@@ -388,7 +388,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await expect(page.locator('[data-design-category="Integrations & APIs"]')).toContainText(en('specs.designCategories.documents_one', { count: 1 }))
     await page.goto(`${designPage(team)}?view=text`)
     await expect(page.locator('[data-design-category-group="Integrations & APIs"] [data-design-doc="stripe"]')).toBeVisible()
-    // tab one edits it; tab two deletes it meanwhile; tab one's save finds it gone and reads the list again
+    // tab one edits it; tab two deletes it meanwhile: tab one says so and keeps what was typed until it is closed
     await page.goto(settings)
     await page.locator('[data-design-category-edit="Integrations & APIs"]').click()
     const second = await page.context().newPage()
@@ -401,8 +401,11 @@ test('categories with starting text, the decision log in date order; editors, vi
     await expect(second.locator('[data-design-category="Integrations & APIs"]')).toHaveCount(0)
     await second.close()
     await page.locator('[data-design-category-form="edit"] [data-design-category-field="name"]').fill('Integrations again')
-    await page.locator('[data-design-category-form="edit"] [data-design-category-save]').click()
-    await expect(page.locator('[data-design-category-form="edit"]')).toHaveCount(0)
+    await edit.locator('[data-design-category-save]').click()
+    await expect(edit).toContainText(en('specs.designCategories.deletedMeanwhile'))
+    await expect(edit.locator('[data-design-category-field="name"]')).toHaveValue('Integrations again')
+    await edit.getByRole('button', { name: en('specs.project.cancel') }).click()
+    await expect(edit).toHaveCount(0)
     await expect(page.locator('[data-design-category]')).toHaveCount(1)
     await page.goto(`${designPage(team)}?view=text`)
     await expect(page.locator('[data-design-category-group=""] [data-design-doc="stripe"]')).toBeVisible()

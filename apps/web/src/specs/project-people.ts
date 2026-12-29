@@ -101,6 +101,9 @@ async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, pro
   return inOrderOfNames(members)
 }
 
+/** So many of them are named to somebody who has to ask one. */
+export const MANAGERS_NAMED = 3
+
 /** Their names, for somebody who has to ask one of them; none while they are not read. */
 export function useManagerNames(client: SpecsClient, orgId: string, { id: projectId, guest }: OfProject): readonly string[] {
   const [names, setNames] = useState<readonly string[]>([])
