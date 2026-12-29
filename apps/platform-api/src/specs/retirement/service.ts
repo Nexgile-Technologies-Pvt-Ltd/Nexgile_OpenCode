@@ -36,7 +36,7 @@ import { refuseChangedSince } from '../changed-since.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { followDeletedDocuments } from '../demands/link-rows.ts'
 import { deputiesToTell, standsInFor, type DeputiesAt } from '../deputies/store.ts'
-import { arrangeFeatures, firstPlace, liftChildren, liveFeatures } from '../feature-tree.ts'
+import { arrangeFeatures, lastPlace, liftChildren, liveFeatures } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { askForReport } from '../impact/ask.ts'
 import { isPersonal } from '../parity/service.ts'
@@ -322,7 +322,7 @@ export async function bringBack(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const parent = stored?.parentId ? arrangeFeatures(await liveFeatures(tx, doc.projectId)).find((f) => f.id === stored.parentId) : undefined
   const keepsPlace = !stored?.parentId || (parent !== undefined && parent.level < FEATURE_TREE_MAX_DEPTH)
   await tx.named('specs.retirement.bring_back')`update spec_documents set retired_at = null, lock = 'none' where org_id = ${tx.orgId} and id = ${doc.id}`
-  if (!keepsPlace) await tx.named('specs.retirement.to_top')`update spec_documents set parent_id = null, position = ${await firstPlace(tx, doc.projectId)} where org_id = ${tx.orgId} and id = ${doc.id}`
+  if (!keepsPlace) await tx.named('specs.retirement.to_top')`update spec_documents set parent_id = null, position = ${await lastPlace(tx, doc.projectId, doc.id)} where org_id = ${tx.orgId} and id = ${doc.id}`
   await store.writePlan(tx, { ...plan, state: 'brought_back', backBy: actor.userId, backAt: at, backReason: body.reason }, at)
   await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId: doc.id }, false)
   await recordSpecsEvent(tx, ctx, {

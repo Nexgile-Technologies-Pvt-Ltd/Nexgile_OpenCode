@@ -230,6 +230,20 @@ describe('the feature tree', () => {
     expect(keys.every((k) => k.length <= 3)).toBe(true)
   })
 
+  test('a feature that is added after hundreds of others is the last one, and so is the one after it', async () => {
+    const projectId = await aProject()
+    const names = ['a', 'b', 'c', 'd']
+    const made = [] as string[]
+    for (const name of names) made.push((await aFeature(projectId, name)).id)
+    // the keys as 240 features that were added one after the other leave them
+    for (const [i, id] of made.entries()) await w.t.admin`update spec_documents set position = ${'z'.repeat(47) + 'wxyz'[i]!} where id = ${id}`
+    expect(await shape(projectId)).toEqual(['a@1', 'b@1', 'c@1', 'd@1'])
+    await aFeature(projectId, 'e')
+    await aFeature(projectId, 'f')
+    expect(await shape(projectId)).toEqual(['a@1', 'b@1', 'c@1', 'd@1', 'e@1', 'f@1'])
+    expect((await tree(projectId)).every((n) => n.position.length <= 3)).toBe(true)
+  })
+
   test("each person's unread comment threads on a feature and on its specs' documents; the specs under a feature, open ones first", async () => {
     const projectId = await aProject()
     const checkout = await aFeature(projectId, 'checkout', 'Checkout')
