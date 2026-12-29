@@ -85,7 +85,7 @@ async function stopTurnAtTimeLimit(this: SessionManager, managed: ManagedSession
   await this.cancelProcessing(managed.id)
 }
 
-export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false): Promise<void> {
+export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false, options: { ownEnd?: boolean } = {}): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed?.isProcessing) {
     return // Not processing, nothing to cancel
@@ -138,8 +138,9 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   stopDelegationsOf(this, managed.id)
 
   // Track interruption so the next user message gets a context note
-  // telling the LLM the previous response was cut short
-  managed.wasInterrupted = true
+  // telling the LLM the previous response was cut short. Not when the host ended the turn by itself:
+  // after a Questions card the reply is whole, and "do not continue it" is wrong for its answers.
+  if (!options.ownEnd) managed.wasInterrupted = true
 
   // Stop the turn, keeping background agents alive where the backend can (Claude keep-alive);
   // otherwise hard-abort.
