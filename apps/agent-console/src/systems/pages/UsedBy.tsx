@@ -8,7 +8,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Connected, PackageUse } from '../state.ts'
 
-export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone?: string }) {
+export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area: area.id, connection: name } })
   return (

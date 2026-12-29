@@ -117,7 +117,7 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
           ))}
         </ul>
       )}
-      {chosen && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} />}
+      {chosen && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} timeZone={known.data?.timeZone} />}
     </Page>
   )
 }

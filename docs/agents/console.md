@@ -68,7 +68,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
-- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
+- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
 ### Finding runs by everything

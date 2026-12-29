@@ -4671,11 +4671,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "timeZone": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "connections",
-                    "unused"
+                    "unused",
+                    "timeZone"
                   ],
                   "additionalProperties": false
                 }

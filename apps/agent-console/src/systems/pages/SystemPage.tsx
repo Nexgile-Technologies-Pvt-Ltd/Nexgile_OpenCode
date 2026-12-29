@@ -36,6 +36,8 @@ export interface OfSystemProps {
   /** The one that is looked at, or null when there is none. */
   chosen: Connected | null
   known: Shown<unknown>
+  /** Of the area: every time on the page is in it. */
+  timeZone: string | undefined
 }
 
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
@@ -71,7 +73,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
   const connections = connectedIn(known.data?.connections ?? []).filter(({ ready }) => ready.app === app.id)
   const wanted = address.query().get('connection')
   const chosen = connections.find(({ name }) => name === wanted) ?? connections[0] ?? null
-  const of = { area, app, connections, chosen, known }
+  const of = { area, app, connections, chosen, known, timeZone: known.data?.timeZone }
   const isOfOne = tab === '' || tab === 'used-by' || tab === 'changes'
   return (
     <Page
@@ -102,7 +104,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
           </select>
         </label>
       )}
-      {tab === '' ? <Actions {...of} /> : tab === 'accounts' ? <Accounts {...of} /> : tab === 'test' ? <Tests {...of} /> : chosen === null ? <NoConnection area={area.id} app={app} /> : tab === 'used-by' ? <UsedBy key={chosen.name} area={area} connection={chosen} /> : <History key={chosen.name} area={area.id} connection={chosen.name} />}
+      {tab === '' ? <Actions {...of} /> : tab === 'accounts' ? <Accounts {...of} /> : tab === 'test' ? <Tests {...of} /> : chosen === null ? <NoConnection area={area.id} app={app} /> : tab === 'used-by' ? <UsedBy key={chosen.name} area={area} connection={chosen} timeZone={of.timeZone} /> : <History key={chosen.name} area={area.id} connection={chosen.name} timeZone={of.timeZone} />}
     </Page>
   )
 }

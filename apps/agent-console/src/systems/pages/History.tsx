@@ -14,8 +14,8 @@ export function changeWords(t: Texts['t'], { what, by }: Answer<'connections.cha
   return what === 'old_secret_ended' && by === null ? t('connections.history.old_secret_over') : t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })
 }
 
-/** `timeZone`: where the page shows other times in the one of the area. Without it, the one of the person. */
-export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone?: string }) {
+/** `timeZone`: of the area. */
+export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const [before, setBefore] = useState<number | null>(null)
   const known = useAnswer('connections.changes', { params: { area, connection }, query: before === null ? {} : { before } })

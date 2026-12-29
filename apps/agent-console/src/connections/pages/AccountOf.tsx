@@ -43,7 +43,7 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
           </h2>
           {hasAccount ? (
             <>
-              <AccountState area={area.id} app={{ name: ready.system }} connection={listed as Connected} isAdministrator={area.roles.includes('administrator')} known={{ ...known, refresh }} />
+              <AccountState area={area.id} app={{ name: ready.system }} connection={listed as Connected} isAdministrator={area.roles.includes('administrator')} known={{ ...known, refresh }} timeZone={data.timeZone} />
               <p className="text-label">
                 <Link to={systemPath(area.id, ready.app, { connection: name })} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('connect.app.page')}
@@ -51,7 +51,7 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
               </p>
             </>
           ) : (
-            <Own area={area.id} system={about} connection={name} refreshList={refresh} />
+            <Own area={area.id} system={about} connection={name} refreshList={refresh} timeZone={data.timeZone} />
           )}
         </section>
       )}

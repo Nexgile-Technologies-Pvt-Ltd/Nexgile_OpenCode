@@ -537,6 +537,30 @@ test('the page is only where the part is on, and only for whoever may see it', a
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })
 
+test('every time on the pages of a system is one of the area, also in the hour that comes twice, wherever somebody sits', async ({ browser, bench }) => {
+  const context = await browser.newContext({ locale: 'en-GB', timezoneId: 'America/Los_Angeles' })
+  const page = await context.newPage()
+  await asAdministrator(bench, context, 'dyery')
+  const [first, second] = ['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z']
+  await page.route(/\/areas\/dyery\/connections$/, async (route) => {
+    const answer = await route.fetch()
+    const json = await answer.json()
+    const ready = (one: { app: string }) => ({ ...one, usedAt: second, look: { at: first, account: null, problem: null }, account: { state: 'ready', connectedAt: second, agreedBy: { id: 'a', name: 'Adam Admin' } } })
+    await route.fulfill({ json: { ...json, timeZone: 'Europe/Berlin', connections: json.connections.map((one: { name: string; ready?: { app: string } }) => (one.name === 'to-dos' ? { ...one, ready: ready(one.ready!) } : one)) } })
+  })
+  await page.route(/\/connections\/to-dos\/changes/, (route) => route.fulfill({ json: { changes: [{ number: 1, what: 'account_connected', by: { id: 'a', name: 'Adam Admin' }, at: second }], more: false } }))
+  await open(page, bench, 'dyery', '?list=ready')
+  await card(page, 'Todoist').click()
+  await expect(row(page, 'to-dos')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/accounts')
+  await expect(account(page, 'to-dos')).toContainText('Adam Admin connected it on 25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/test')
+  await expect(main(page).getByRole('region', { name: 'to-dos' })).toContainText('25 October 2026 at 02:30 (GMT+2)')
+  await open(page, bench, 'dyery', '/ready/todoist/changes?connection=to-dos')
+  await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await context.close()
+})
+
 test('the Runtime has a fault, and answers again', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'glassworks')
   let isWrong = true

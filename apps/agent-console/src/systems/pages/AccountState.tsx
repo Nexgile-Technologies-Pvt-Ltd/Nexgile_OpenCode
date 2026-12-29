@@ -25,16 +25,18 @@ export interface AccountProps {
   connection: Connected
   isAdministrator: boolean
   known: Shown<unknown>
+  /** Of the area. */
+  timeZone: string | undefined
 }
 /** Whose account it is, whether somebody has agreed, what is missing, and the ways to connect it and to take it back. */
-export function AccountState({ area, app, connection, isAdministrator, known }: AccountProps) {
+export function AccountState({ area, app, connection, isAdministrator, known, timeZone }: AccountProps) {
   const { t, language } = useTexts()
   const { name, ready: { way, account, look, lacks, isMadeUp, actsFor } } = connection
   const state = stateOf(connection)
   // an account has a mailbox of its own, and a program has none
   const hasOwn = way === 'area' || way === 'person'
   const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.account.waits.key'
-  const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
+  const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt), timeZone)
   return (
     <>
       <p className="text-label text-secondary">
@@ -49,7 +51,7 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
       {state === 'waits' && <p className="text-label">{t(waitsFor)} {(way !== 'area' || !isAdministrator) && t(`${waitsFor}.ask`)}</p>}
       {look?.problem && state !== 'waits' && <Notice kind="bad">{problemWords(t, app.name, look.problem.code, look.problem.message)}</Notice>}
       {way === 'area' && isAdministrator && <OfArea area={area} system={app.name} connection={connection} known={known} />}
-      {way === 'person' && <Own area={area} system={app.name} connection={name} refreshList={known.refresh} />}
+      {way === 'person' && <Own area={area} system={app.name} connection={name} refreshList={known.refresh} timeZone={timeZone} />}
       {lacks && <Lacks app={app} connection={name} lacks={lacks} />}
     </>
   )
@@ -102,7 +104,7 @@ function OfArea({ area, system, connection: { name, ready: { account } }, known 
 }
 
 /** Each person sees only what is their own. */
-export function Own({ area, system, connection, refreshList }: { area: string; system: string; connection: string; refreshList(): Promise<void> }) {
+export function Own({ area, system, connection, refreshList, timeZone }: { area: string; system: string; connection: string; refreshList(): Promise<void>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const known = useAnswer('my_connections.list', { params: { area } })
@@ -112,7 +114,7 @@ export function Own({ area, system, connection, refreshList }: { area: string; s
   return (
     <div className="space-y-2 border-t border-subtle pt-3">
       <h3 className="text-label font-semibold">{t('connections.account.own')}</h3>
-      <p className="text-label">{t(`connections.account.own.${own.state}`, own.state === 'ready' ? { at: own.connectedAt === null ? '' : momentIn(language, Date.parse(own.connectedAt)) } : {})}</p>
+      <p className="text-label">{t(`connections.account.own.${own.state}`, own.state === 'ready' ? { at: own.connectedAt === null ? '' : momentIn(language, Date.parse(own.connectedAt), timeZone) } : {})}</p>
       <Ways
         area={area}
         system={system}
