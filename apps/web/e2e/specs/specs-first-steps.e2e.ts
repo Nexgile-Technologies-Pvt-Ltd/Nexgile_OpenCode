@@ -955,6 +955,8 @@ test('beside a document they do not come back by themselves: not when the agent 
   await beside('panel', 'the agent left again')
   await entry(page).click()
   await beside('steps', 'opened a third time')
+  // Escape closes them from within, and the focus is there a moment after they are
+  await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
   await page.keyboard.press('Escape')
   await beside('panel', 'closed: the panel is as it was')
   await expect(comments).toHaveAttribute('aria-selected', 'true')
