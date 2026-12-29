@@ -61,6 +61,67 @@ describe('one trouble', () => {
     expect((await events()).map(({ type, details }) => [type, details.alert])).toEqual([['alert.opened', 'away'], ['alert.over', 'away']])
   })
 
+  test('of a budget is told at once again when nothing is left, also after somebody gave more, and to nobody when it is taken', async () => {
+    const DAY_BUDGET = { for: 'area', per: 'day', money: '1.00', atEnd: 'wait' } as const
+    const used = (usd: string, limit = '1.00'): void => {
+      w.budgets = [{ id: 'area-day', budget: DAY_BUDGET, what: 'money', window: { start: new Date('2026-11-30T23:00:00Z'), end: new Date('2026-12-01T23:00:00Z') }, all: { subject: '', used: usd, limit } as never, each: null }]
+    }
+    const said = (from = 0) => w.receiver.got.slice(from).map(({ body }) => [body.type, body.data.title, (body.data.says as string[])[0]])
+    const AT_END = 'New runs wait until 2026-12-02 at 00:00 (Europe/Berlin), or until an administrator gives more.'
+    // once each: a repeat would hide what is asked here
+    w.rule('budget', { when: { kind: 'budget', percent: 80 }, tell: [hook()], againMinutes: null })
+    await w.secret('budget')
+    used('0.79')
+    await w.goOn(desk, 2 * MINUTE)
+    expect(said()).toEqual([])
+    used('0.84')
+    await w.goOn(desk, 2 * MINUTE)
+    used('0.99')
+    await w.goOn(desk, 2 * MINUTE)
+    expect(said()).toEqual([['alert.open', 'The budget "area-day" is at 84 %', 'When it is used up, new runs wait.']])
+    used('1.07')
+    await w.goOn(desk, 3 * HOUR)
+    expect(said(1)).toEqual([['alert.again', 'The budget "area-day" is used up, at 107 %', AT_END]])
+    expect(w.receiver.got[1]!.body.data.id).toBe(w.receiver.got[0]!.body.data.id)
+    // an administrator gives more. It is not over at 80 % and more, and nobody hears of that
+    used('1.07', '1.30')
+    await w.goOn(desk, 10 * MINUTE)
+    expect(said(2)).toEqual([])
+    used('1.31', '1.30')
+    await w.goOn(desk, 10 * MINUTE)
+    expect(said(2)).toEqual([['alert.again', 'The budget "area-day" is used up, at 100 %', AT_END]])
+    // whoever has taken it knows it
+    used('1.31', '1.40')
+    await w.goOn(desk, 10 * MINUTE)
+    await desk.take('finance', (await openOne()).id, w.person('otto'))
+    used('1.41', '1.40')
+    await w.goOn(desk, 10 * MINUTE)
+    expect(said(3)).toEqual([])
+    used('0.01', '9.00')
+    await w.goOn(desk, 10 * MINUTE)
+    expect(said(3).map(([type]) => type)).toEqual(['alert.over'])
+  })
+
+  test('of a budget that is used up at once is told once, and by a new day in quiet times nobody is woken', async () => {
+    const budget = (usd: string, day: string) => void (w.budgets = [{ id: 'area-day', budget: { for: 'area', per: 'day', money: '1.00', atEnd: 'refuse' }, what: 'money', window: { start: new Date(`${day}T00:00:00Z`), end: new Date(`${day}T23:00:00Z`) }, all: { subject: '', used: usd, limit: '1.00' } as never, each: null }])
+    w.rule('budget', { when: { kind: 'budget', percent: 80 }, tell: [hook()], quiet: { from: '10:00', to: '12:00' } })
+    await w.secret('budget')
+    budget('1.00', '2026-12-01')
+    await w.goOn(desk, 30 * MINUTE)
+    expect(w.receiver.got.map(({ body }) => [body.type, body.data.title])).toEqual([['alert.open', 'The budget "area-day" is used up, at 100 %']])
+    // 09:35 in Berlin: nearly used, told; used up at 10:10, in the quiet time: told after it
+    await w.clean('2026-12-01T08:35:00.000Z')
+    w.rule('budget', { when: { kind: 'budget', percent: 80 }, tell: [hook()], quiet: { from: '10:00', to: '12:00' } })
+    await w.secret('budget')
+    budget('0.90', '2026-12-01')
+    await w.goOn(desk, 35 * MINUTE)
+    budget('1.20', '2026-12-01')
+    await w.goOn(desk, 90 * MINUTE)
+    expect(w.receiver.said).toEqual(['alert.open'])
+    await w.goOn(desk, 30 * MINUTE)
+    expect(w.receiver.got.map(({ body, at }) => [body.type, new Date(at * SECOND).toISOString().slice(11, 13)])).toEqual([['alert.open', '08'], ['alert.again', '11']])
+  })
+
   test('reaches its readers within two minutes of its cause', async () => {
     w.rule('failed', { when: { kind: 'runs_failed', percent: 5 }, tell: [hook(), mail('operator')] })
     await w.secret('failed')

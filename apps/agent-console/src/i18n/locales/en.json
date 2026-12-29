@@ -1200,6 +1200,7 @@
   "alerts.found.action_unknown_other": "Nobody can say whether {{count}} actions happened",
   "alerts.found.approval_waits_one": "{{count}} approval for {{role}} waits",
   "alerts.found.approval_waits_other": "{{count}} approvals for {{role}} wait",
+  "alerts.found.budget.used_up": "The budget {{budget}} is used up, at {{percent}} %",
   "alerts.found.connection_refused": "{{connection}} does not take our sign-in",
   "alerts.found.cost.day": "Models have cost {{amount}} on this day",
   "alerts.found.cost.month": "Models have cost {{amount}} in this month",

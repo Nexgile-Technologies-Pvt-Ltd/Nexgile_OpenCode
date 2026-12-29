@@ -35,6 +35,18 @@ const ENDS: Record<string, (about: Record<string, string>) => string> = {
   },
 }
 
+/** Of this budget nothing is left: what it says about its end holds from now on. */
+export const isUsedUp = ({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>): boolean => about.budget !== undefined && about.several === undefined && Number(found.percent) >= 100
+
+/** What a budget does to new runs, before its end and at its end. */
+function endOf({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone: string): string[] {
+  const does = { wait: 'wait', refuse: 'are refused', warn: null }[String(found.atEnd)]
+  if (about.budget === undefined || about.several !== undefined || does === undefined) return []
+  const ofThem = found.subjects === undefined ? '' : ' of whoever has used up their part'
+  if (!isUsedUp({ about, found })) return [does === null ? 'When it is used up, nothing is held back.' : `When it is used up, new runs${ofThem} ${does}.`]
+  return [does === null ? 'Nothing is held back.' : `New runs${ofThem} ${does} until ${momentOf(new Date(String(found.until)), timeZone)}, or until an administrator gives more.`]
+}
+
 /** What is wrong, in one sentence without its end. Of several together, the first one stands for all. */
 export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'about' | 'found'>, at: Date, timeZone: string): string {
   if (about.several !== undefined) return `${titleOf(when, { about: found.first as Record<string, string>, found }, at, timeZone)}, and ${Number(found.count) - 1} more like this`
@@ -44,7 +56,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'runs_failed': return `${text('percent')} % of the runs${whose(about)} failed within ${lasting(when.withinMinutes * MINUTE)}`
     case 'run_slow': return `${number('runs') === 1 ? 'A run' : many(number('runs'), 'run')} of "${about.package}.${about.workflow}" ${number('runs') === 1 ? 'takes' : 'take'} longer than ${seconds(when.seconds)}`
     case 'cost': return `The models${whose(about)} have cost ${dollars(text('usd'))} ${when.per === 'day' ? 'today' : 'this month'}, which is more than ${dollars(when.usd)}`
-    case 'budget': return `The budget "${about.budget}" is at ${text('percent')} %${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
+    case 'budget': return `The budget "${about.budget}" is ${isUsedUp({ about, found }) && found.subjects === undefined ? `used up, at ${text('percent')} %` : `at ${text('percent')} %`}${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
     case 'score': return `The score${whose(about)} is ${text('score')}, which is under ${when.under}`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
@@ -74,6 +86,10 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
 export interface Said {
   /** Of the words before it: `Over`, or nothing. */
   kind: AlertMessageKind | 'test'
+  /** Told again because it became worse, and not because nobody has taken it. */
+  isWorse?: true
+  /** Of a budget: it says that nothing is left. */
+  isUsedUp?: true
   title: string
   /** What else there is to say, in whole sentences. */
   lines: string[]
@@ -83,13 +99,13 @@ export interface Said {
   alert: string
 }
 
-export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTimeRow, { at, timeZone, area, alert, againMinutes }: { at: Date; timeZone: string; area: Said['area']; alert: string; againMinutes: number | null }): Said {
+export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTimeRow, { at, timeZone, area, alert, againMinutes, isWorse = false }: { at: Date; timeZone: string; area: Said['area']; alert: string; againMinutes: number | null; isWorse?: boolean }): Said {
   const title = titleOf(when, time, at, timeZone)
   const { among } = time.found
   const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ['Since', momentOf(time.since, timeZone)]]
   if (kind !== 'over') {
     const again = againMinutes === null ? 'You hear of it once more when it is over.' : `You hear of it again after ${lasting(againMinutes * MINUTE)}, unless somebody takes it.`
-    return { kind, title, lines: [...(kind === 'again' ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), again], facts, area, alert }
+    return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), again], facts, area, alert }
   }
   const end = time.overAt ?? at
   const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`
@@ -105,16 +121,17 @@ const cut = (text: string, most: number): string => (text.length <= most ? text 
 
 const BEFORE: Record<Said['kind'], string> = { open: '', again: 'Still: ', over: 'Over: ', test: 'Test: ' }
 const NO_CASE = 'This message holds no text of a case.'
+const titled = ({ kind, isWorse, title }: Said): string => `${isWorse ? '' : BEFORE[kind]}${title}`
 /** The line above everything, such as the subject of an email. */
-export const headOf = ({ kind, title, area }: Said): string => `[${area.name}] ${BEFORE[kind]}${title}`
+export const headOf = (said: Said): string => `[${said.area.name}] ${titled(said)}`
 
 export function emailOf(said: Said, link: string): { subject: string; text: string } {
-  const { title, lines, facts, area, alert, kind } = said
+  const { lines, facts, area, alert, kind } = said
   return {
     // one line, however the names in it are written
     subject: cut(headOf(said).replaceAll(/\s+/g, ' '), 200),
     text: [
-      `${BEFORE[kind]}${title}.`, '', ...lines, '', ...[...facts, ['Area', area.name] as const, ['Alert', alert] as const].map(([name, value]) => `${name}: ${value}`), '',
+      `${titled(said)}.`, '', ...lines, '', ...[...facts, ['Area', area.name] as const, ['Alert', alert] as const].map(([name, value]) => `${name}: ${value}`), '',
       `${kind === 'open' || kind === 'again' ? 'Look at it, and take it' : 'Look at it'}: ${link}`, '', NO_CASE,
     ].join('\n'),
   }
@@ -126,7 +143,7 @@ export function emailOf(said: Said, link: string): { subject: string; text: stri
  * and a `TextBlock` would read marks in it: a name could hold a link then.
  */
 export function teamsBodyOf(said: Said, link: string): JsonObject {
-  const { title, lines, facts, area, alert, kind } = said
+  const { lines, facts, area, alert, kind } = said
   const block = (text: string, more: JsonObject = {}): JsonObject => ({ type: 'RichTextBlock', inlines: [{ type: 'TextRun', text, ...more }] })
   const color = kind === 'over' ? 'good' : kind === 'test' ? 'default' : 'attention'
   return {
@@ -137,7 +154,7 @@ export function teamsBodyOf(said: Said, link: string): JsonObject {
       content: {
         $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4', fallbackText: headOf(said),
         body: [
-          block(`${BEFORE[kind]}${title}`, { weight: 'bolder', size: 'medium', color }),
+          block(titled(said), { weight: 'bolder', size: 'medium', color }),
           ...lines.map((line) => block(line)),
           ...[...facts, ['Area', area.name] as const, ['Alert', alert] as const].map(([name, value]) => block(`${name}: ${value}`, { isSubtle: true })),
         ],
@@ -151,12 +168,12 @@ export function teamsBodyOf(said: Said, link: string): JsonObject {
 const slackText = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 /** As an incoming webhook of Slack takes it (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks). `plain_text` shows names as they are. */
 export function slackBodyOf(said: Said, link: string): JsonObject {
-  const { title, lines, facts, area, alert, kind } = said
+  const { lines, facts, area, alert } = said
   const plain = (text: string): JsonObject => ({ type: 'section', text: { type: 'plain_text', text: cut(text, 3000), emoji: false } })
   return {
     text: slackText(headOf(said)),
     blocks: [
-      plain(`${BEFORE[kind]}${title}`),
+      plain(titled(said)),
       ...lines.map(plain),
       { type: 'context', elements: [{ type: 'plain_text', text: cut([...facts, ['Area', area.name] as const, ['Alert', alert] as const].map(([name, value]) => `${name}: ${value}`).join(' · '), 3000), emoji: false }] },
       { type: 'section', text: { type: 'mrkdwn', text: `<${slackText(link)}|Open the alert>` } },

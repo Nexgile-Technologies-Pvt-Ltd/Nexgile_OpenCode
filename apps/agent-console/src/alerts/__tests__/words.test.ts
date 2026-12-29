@@ -69,6 +69,11 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'run_slow', seconds: 30 }, { package: 'refunds', workflow: 'refund' }, { runs: 7, slowestSeconds: 95 }, { titles: { workflow: 'Refund a customer' } }))[0]).toBe('7 runs of Refund a customer take longer than 30 seconds')
   expect(say(told({ kind: 'cost', usd: '50', per: 'day' }, { package: 'refunds', agent: 'clerk' }, { usd: '61.20' }))[0]).toBe('Agent clerk of refunds: Models have cost USD 61.20 on this day')
   expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, { percent: 84, until: '2026-12-28T23:00:00Z' }))[0]).toBe('The budget “area-day” is at 84 %')
+  const USED_UP = { percent: 107, until: '2026-12-28T23:00:00Z', atEnd: 'wait' }
+  expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, USED_UP))).toEqual(['The budget “area-day” is used up, at 107 %', 'Das Budget „area-day“ ist aufgebraucht, zu 107 %'])
+  // of a budget for each person, one of them has nothing left
+  expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'each-day' }, { ...USED_UP, subjects: 1 }))[0]).toBe('The budget “each-day” is at 107 %')
+  expect(foundMore(en, told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, USED_UP), VIENNA, Date.parse('2026-12-28T10:00:00Z')).map(({ name, text }) => [en.t(name), text])[0]).toEqual(['At the end', 'New runs wait'])
   expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3.8, judged: 40 }))).toEqual(['Agent clerk of refunds: the score is 3.8', 'Agent clerk von refunds: Die Wertung ist 3,8'])
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: false }))[0]).toBe('orders-old does not answer')
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: true }))[0]).toBe('orders-old does not take our sign-in')

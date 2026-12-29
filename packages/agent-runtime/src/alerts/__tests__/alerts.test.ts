@@ -103,6 +103,28 @@ describe('the words', () => {
     for (const [when, time, words] of cases) expect(titleOf(when, time, NOW, 'Europe/Berlin')).toBe(words)
   })
 
+  test('of a budget say what happens at its end, and that nothing is left when it is there', () => {
+    const budget = (found: Record<string, unknown>, more: object = {}, kind: 'open' | 'again' = 'open') => sayingOf(kind, { kind: 'budget', percent: 80 }, timeOf({ about: { budget: 'area-day' }, found: { until: '2026-12-01T23:00:00Z', ...found } as never }), { at: NOW, timeZone: 'Europe/Berlin', area: AREA, alert: 'x', againMinutes: 240, ...more })
+    const until = 'until 2026-12-02 at 00:00 (Europe/Berlin), or until an administrator gives more.'
+    expect([budget({ percent: 84, atEnd: 'wait' }), budget({ percent: 84, atEnd: 'refuse' }), budget({ percent: 99, atEnd: 'warn' }), budget({ percent: 84, atEnd: 'wait', subjects: 2 })].map(({ title, lines }) => [title, lines[0]])).toEqual([
+      ['The budget "area-day" is at 84 %', 'When it is used up, new runs wait.'],
+      ['The budget "area-day" is at 84 %', 'When it is used up, new runs are refused.'],
+      ['The budget "area-day" is at 99 %', 'When it is used up, nothing is held back.'],
+      ['The budget "area-day" is at 84 %, for 2 of those who have a part of it', 'When it is used up, new runs of whoever has used up their part wait.'],
+    ])
+    expect([budget({ percent: 100, atEnd: 'wait' }), budget({ percent: 107, atEnd: 'refuse' }), budget({ percent: 100, atEnd: 'warn' }), budget({ percent: 100, atEnd: 'wait', subjects: 1 })].map(({ title, lines }) => [title, lines[0]])).toEqual([
+      ['The budget "area-day" is used up, at 100 %', `New runs wait ${until}`],
+      ['The budget "area-day" is used up, at 107 %', `New runs are refused ${until}`],
+      ['The budget "area-day" is used up, at 100 %', 'Nothing is held back.'],
+      ['The budget "area-day" is at 100 %', `New runs of whoever has used up their part wait ${until}`],
+    ])
+    // told again because nothing is left now, not because nobody has taken it
+    const worse = budget({ percent: 100, atEnd: 'wait' }, { isWorse: true }, 'again')
+    expect([headOf(worse), worse.lines.length, headOf(budget({ percent: 100, atEnd: 'wait' }, {}, 'again'))]).toEqual(['[Finance] The budget "area-day" is used up, at 100 %', 2, '[Finance] Still: The budget "area-day" is used up, at 100 %'])
+    // one that was opened before the Runtime said this
+    expect(budget({ percent: 84 }).lines).toEqual(['You hear of it again after 4 hours, unless somebody takes it.'])
+  })
+
   test('say how long in its two largest parts', () => {
     expect([0, 61_000, 40 * 60_000, 3_600_000, 5_400_000, 2 * 86_400_000 + 300_000, 90_000_000].map(lasting)).toEqual(['1 minute', '1 minute', '40 minutes', '1 hour', '1 hour 30 minutes', '2 days', '1 day 1 hour'])
   })

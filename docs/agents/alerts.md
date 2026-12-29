@@ -70,6 +70,7 @@ A message can come twice, when a program is killed at the moment at which it sen
 
 - **Once for each cause.** The same cause opens an alert once, however often it is found, and however many programs run.
 - **Again.** When nobody takes it, it is told again after `againMinutes`, which is 240. `null` tells it once.
+- **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: new runs wait or are refused, and until when. When somebody gives more and that is used up too, it is told again.
 - **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator.
 - **Over.** When the cause is gone for five minutes, everybody who was told hears that it is over and how long it lasted. A cause that comes back within two hours has to be gone for half an hour the next time, so one that comes and goes is not told every few minutes.
 - **Many at once.** When a network is down, a hundred connections are away. The first five are told one by one, and all others together in one message.

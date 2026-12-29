@@ -1200,6 +1200,7 @@
   "alerts.found.action_unknown_other": "Niemand kann sagen, ob {{count}} Aktionen geschehen sind",
   "alerts.found.approval_waits_one": "{{count}} Genehmigung für {{role}} wartet",
   "alerts.found.approval_waits_other": "{{count}} Genehmigungen für {{role}} warten",
+  "alerts.found.budget.used_up": "Das Budget {{budget}} ist aufgebraucht, zu {{percent}} %",
   "alerts.found.connection_refused": "{{connection}} nimmt unsere Anmeldung nicht an",
   "alerts.found.cost.day": "Modelle haben an diesem Tag {{amount}} gekostet",
   "alerts.found.cost.month": "Modelle haben in diesem Monat {{amount}} gekostet",
