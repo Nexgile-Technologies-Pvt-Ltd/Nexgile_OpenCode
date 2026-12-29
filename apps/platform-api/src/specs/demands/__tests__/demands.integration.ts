@@ -10,10 +10,13 @@ import { Demand, DEMAND_LIMITS, DemandList, DemandLists, DemandPage, DemandSecti
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { chunkMarkdown } from '../../../knowledge/chunker.ts'
+import { piecesOf } from '../../../knowledge/text.ts'
+import { demandSections } from '@nexgile/spec-model/demands'
 import { convertDocx } from '@nexgile/file-readers/docx'
 import { convertXlsx } from '@nexgile/file-readers/xlsx'
 import { replaceChunks } from '../../../knowledge/ingest.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { sha256 } from '../source.ts'
 import { HOSTILE, tenderDemands, tenderExcel, tenderWord } from './tender-file.ts'
 
 setDefaultTimeout(60_000)
@@ -214,6 +217,23 @@ describe('making a list and reading its source', () => {
     expect(await detail()).toMatchObject({ text: null, missed: [] })
     expect((await listOf(at)).files).toMatchObject([{ name: null }])
     expect(await demands(at)).toHaveLength(1)
+  })
+
+  test('a list of one demand a line, longer than the index holds in one piece: each demand has its number, and its second sentence is none of its own', async () => {
+    const projectId = await aProject()
+    const demand = (n: number) => `${n}. The contractor shall deliver part ${n} with its documents. The staff of the town shall be able to work with part ${n} from the first day.`
+    const markdown = `# Demands\n\n${Array.from({ length: 60 }, (_, i) => demand(i + 1)).join('\n')}`
+    const at = await aList(projectId, [await aFile(projectId, markdown)])
+    const places = async () => (await Promise.all((await sectionsOf(at)).map(async (s) => DemandSectionDetail.parse((await w.call(P.viewer, 'GET', `${at.path}/sections/${s.id}`)).body)))).flatMap((d) => d.missed.map((m) => m.number))
+    const all = Array.from({ length: 60 }, (_, i) => String(i + 1))
+    expect(await places()).toEqual(all)
+    // a list that was made while the pieces were not put together knows its sections by that text, and still finds them
+    const before = demandSections(piecesOf(chunkMarkdown(markdown)))
+    const sections = await sectionsOf(at)
+    expect(before.map((s) => sha256(s.text))).toHaveLength(sections.length)
+    for (const [i, s] of sections.entries()) await w.t.admin`update demand_sections set text_hash = ${sha256(before[i]!.text)} where id = ${s.id}`
+    expect((await places()).filter((n) => n !== null)).toEqual(all)
+    expect((await read(at, [sections[0]!.id])).status).toBeLessThan(300)
   })
 
   test('files that are not theirs, have no text, or hold too much are refused before anything is stored', async () => {
