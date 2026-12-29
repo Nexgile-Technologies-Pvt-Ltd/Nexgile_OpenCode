@@ -11,6 +11,7 @@
  * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
  *   sideways, and the bars above the page leave it most of the window.
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
+ * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
  *   refused.
  * - A guest has no **All tools**, and nothing on the screen leads to a place that is not for guests, in the project or outside of it.
@@ -30,6 +31,7 @@ import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { missedByThumb } from './support/thumb.ts'
+import { lostOnPaper } from './support/on-paper.ts'
 
 /** So many pages at a time: a person may have five live connections to a project. */
 const LANES = 4
@@ -188,6 +190,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
       if (look === 'zoomed') return
+      if (look === 'computer') say(first, 'on paper', await lostOnPaper(page))
       await resize(page, first)
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })

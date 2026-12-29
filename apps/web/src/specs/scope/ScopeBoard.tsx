@@ -13,6 +13,7 @@ import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable,
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { usePrinting } from '../../printing'
 import { BoardPointerSensor } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
@@ -98,7 +99,7 @@ function Card({ card, column, props }: { card: ScopeCard; column: ScopeColumnId;
     >
       <CardFace card={card} names={props.names} href={props.hrefOf(card)} />
       {props.editable && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" data-print-hide="">
           <SecondaryButton disabled={isSaving} onClick={() => props.onMoveTo(card)} aria-label={t('specs.scope.card.moveOf', { name: called })} data-scope-move="">{t('specs.scope.card.move')}</SecondaryButton>
           <SecondaryButton disabled={isSaving} onClick={() => props.onChange(card)} aria-label={t('specs.scope.card.changeOf', { name: called })} data-scope-change="">{t('specs.scope.card.change')}</SecondaryButton>
         </div>
@@ -120,7 +121,8 @@ function Line({ children, name }: { children: ReactNode; name: string }) {
 function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumnsProps }) {
   const { t } = useTranslation()
   const drop = useDroppable({ id: `column:${column.id}`, data: { column: column.id }, disabled: !props.editable })
-  const [shown, setShown] = useState(CARDS_SHOWN)
+  const [asked, setShown] = useState(CARDS_SHOWN)
+  const shown = usePrinting() ? Infinity : asked
   const count = column.cards.length + column.apart.length
   const name = t(COLUMN_KEYS[column.id])
   const above = column.cards.slice(0, Math.min(column.above, shown))
@@ -134,7 +136,7 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
       </ul>
     )
   return (
-    <section className="flex w-72 shrink-0 flex-col gap-2" aria-labelledby={`scope-column-${column.id}`} data-scope-column={column.id} data-scope-count={count}>
+    <section className="flex w-72 shrink-0 flex-col gap-2 print:w-[calc((100%-1.5rem)/3)]" aria-labelledby={`scope-column-${column.id}`} data-scope-column={column.id} data-scope-count={count}>
       <header className="flex min-w-0 flex-col px-1">
         <h3 id={`scope-column-${column.id}`} className="text-label-sm font-semibold">
           {name} <span className="font-normal text-foreground/70">{t('specs.scope.column.count', { count })}</span>
@@ -185,7 +187,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
       {/* the region scrolls sideways, so the keyboard has to reach it */}
       <div ref={region} role="region" tabIndex={0} aria-label={t('specs.scope.columns')} className="overflow-x-auto rounded-md pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-columns="">
         {/* every column is as high as the highest: a card is let go anywhere in it, also under the last card of a short one */}
-        <div className="flex w-max items-stretch gap-3">
+        <div className="flex w-max items-stretch gap-3 print:w-auto print:flex-wrap">
           {props.columns.map((column) => <Column key={column.id} column={column} props={props} />)}
         </div>
       </div>

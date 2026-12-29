@@ -22,6 +22,7 @@ import { hasOwnQuery, layoutOf, openSaved, otherLook, viewChanged, viewGroups } 
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
 import { TableStore, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { valueName } from '../BoardView'
+import { RoadmapOnPaper } from '../RoadmapOnPaper'
 import { RoadmapView } from '../RoadmapView'
 import { groupName, TableView } from '../TableView'
 import { initialViewState, refusalWords, ViewsWorkspace } from '../ViewsWorkspace'
@@ -650,6 +651,39 @@ describe('the roadmap of a project with thousands of items', () => {
     const before = roadmap({ items, unscheduled })
     expect(before).toMatch(/<button [^>]*type="button"[^>]*data-roadmap-bar="NEX-1"/)
     expect(before).not.toContain('data-sheet-link')
+  })
+
+  test('on paper it is a list of all items, lane by lane, with the dates that they have', () => {
+    const bar = (one: WorkItemListItem, laneId: string) => ({ item: one, laneId, row: 0, start: one.startDate ?? one.dueDate!, end: one.dueDate ?? one.startDate!, x: 0, y: 0, width: 9 })
+    const lane = (id: string, name: string | null, hasBand = false) => ({ id, value: name && id, name, band: hasBand ? { start: '2026-12-01', end: null } : null, top: 0, rows: 1, height: 9 })
+    const html = render(
+      <RoadmapOnPaper
+        label="Roadmap"
+        range="November to July"
+        lanes="phase"
+        layout={{
+          lanes: [lane('p1', 'First'), lane('p2', 'Second', true), lane('p3', 'Third'), lane('NONE', null)],
+          bars: [
+            bar(item(1, { title: 'Both days', startDate: '2026-12-01', dueDate: '2026-12-05', status: 'in_progress' }), 'p1'),
+            bar(item(2, { title: 'Only due', startDate: null, dueDate: '2026-12-09', status: 'ready' }), 'NONE'),
+            bar(item(3, { title: 'Only begun <b>', startDate: '2026-12-11', dueDate: null, status: 'ready' }), 'NONE'),
+          ],
+        }}
+        dayOf={(date) => `day ${date.slice(-2)}`}
+        datesOf={(id) => (id === 'p2' ? 'December to …' : null)}
+      />,
+    )
+    const cells = [...html.matchAll(/<tr data-roadmap-paper-item="[^"]*">(.*?)<\/tr>/g)].map(([, row]) => [...row!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) => textOf(cell!).trim()))
+    expect(cells).toEqual([
+      ['NEX-1 Both days', 'In progress', 'day 01', 'day 05'],
+      ['NEX-2 Only due', 'Ready', '', 'day 09'],
+      ['NEX-3 Only begun <b>', 'Ready', 'day 11', ''],
+    ])
+    // a phase with dates is named although nothing is in it; one without both is not
+    expect(html).toContain('data-roadmap-paper-lane="p2"')
+    expect(textOf(html)).toMatch(/Second\s*· December to …/)
+    expect(html).not.toContain('data-roadmap-paper-lane="p3"')
+    expect(textOf(html)).toContain('Roadmap: November to July')
   })
 
   test('says when the period has more dated items than it shows', () => {

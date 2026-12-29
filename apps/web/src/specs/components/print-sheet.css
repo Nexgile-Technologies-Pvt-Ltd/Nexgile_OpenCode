@@ -53,6 +53,11 @@
   [data-print-sheet="switch-over"] {
     page: switch-over;
   }
+  /* a list as high as it gets, on the paper that the person chose */
+  [data-print-sheet="index"] {
+    page: auto;
+    font-size: inherit;
+  }
   [data-print-sheet="switch-over"] h1 {
     margin: 0;
     font-size: 13pt;

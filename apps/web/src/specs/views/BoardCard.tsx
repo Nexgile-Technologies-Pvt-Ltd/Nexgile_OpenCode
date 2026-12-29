@@ -119,6 +119,7 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo, 
           aria-label={t('specs.views.board.moveToLabel', { key: item.key })}
           className={`relative self-start rounded-sm px-1 text-caption text-foreground/70 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${saving ? 'opacity-50' : ''}`}
           data-move-to={item.key}
+          data-print-hide=""
         >
           {t('specs.views.board.moveTo')}
         </button>

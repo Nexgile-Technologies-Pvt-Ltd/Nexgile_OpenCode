@@ -25,7 +25,7 @@
     }
 
     & :has(#main) > :not(#main, :has(#main)),
-    & #main :is(nav, aside:has(> nav), [role="toolbar"], [data-agent-drawer], [data-editor-sidebar], [data-print-hide]) {
+    & #main :is(nav:not([data-print-show]), aside:has(> nav), [role="toolbar"], [data-agent-drawer], [data-editor-sidebar], [data-print-hide]) {
       display: none !important;
     }
 
@@ -39,6 +39,28 @@
     /* a bar that stays in the window while one scrolls would stand on every sheet, over the text */
     & #main :is(.sticky, .fixed, [class*=":sticky"]) {
       position: static !important;
+    }
+
+    /* paper has no pointer that shows the rest of a name: what is cut off with a "…" on the screen goes on in the next line */
+    & #main :is(.truncate, [class*="line-clamp-"], [data-row-chip] > *, .work-title, .work-chip, .page-bar-title, .page-bar-fact) {
+      overflow: visible !important;
+      max-width: none !important;
+      text-overflow: clip !important;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+      -webkit-line-clamp: none !important;
+    }
+
+    & #main .page-bar {
+      flex-wrap: wrap;
+      height: auto !important;
+      padding-block: .5rem;
+    }
+
+    /* what says something with its colour alone: a bar, a dot, a switch */
+    & #main :is(:empty, [role="meter"], [role="progressbar"], [role="switch"]) {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
 
     /* the rows of a long list, which are laid over it at their place, follow each other (all are drawn: `printing.ts`) */
@@ -55,8 +77,11 @@
     /* the dark theme's light letters, and its dark areas where the person prints the backgrounds */
     &.dark #main * {
       border-color: #999 !important;
-      background: none !important;
       color: #000 !important;
+    }
+
+    &.dark #main :not(:empty, [role="meter"], [role="progressbar"], [role="switch"]) {
+      background: none !important;
     }
 
     & #main :is(tr, [role="row"], li, h1, h2, h3, h4, img, svg, figure) {
