@@ -66,7 +66,7 @@ export interface DoorHandlerOptions {
 }
 
 export interface DoorHandler {
-  /** Answers one request of this agent. The caller has checked its access key. */
+  /** Answers one request of this agent. The caller has checked its access key. Rejects when the tools of the agent cannot be read, as while the database is away. */
   fetch(request: Request, agent: OutsideAgent): Promise<Response>
 }
 
@@ -105,6 +105,8 @@ export function createDoorHandler(door: OpenDoor, { version, onError, answerWith
       clearTimeout(timer)
     }
   }
+  /** Why the tools of an agent could not be read. The library would say only "Internal server error" of it. */
+  const unread = new WeakMap<object, unknown>()
   const handler = createMcpHandler(
     async ({ authInfo, requestInfo }) => {
       const agent = authInfo?.extra?.agent as OutsideAgent | undefined
@@ -115,7 +117,11 @@ export function createDoorHandler(door: OpenDoor, { version, onError, answerWith
       // the list is made new for each request, and nobody is told when it changes: a client asks again
       const server = new McpServer({ name: 'nexgile-open-door', version }, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS })
       // with a case: the tools as the release of its open run has them, because its calls are checked by that release
-      for (const tool of await door.tools(agent, isRefused ? null : caseId)) {
+      const tools = await door.tools(agent, isRefused ? null : caseId).catch((error: unknown) => {
+        unread.set(authInfo!.extra!, error)
+        throw error
+      })
+      for (const tool of tools) {
         server.registerTool(
           tool.name,
           { title: tool.title, description: caseId === null && tool.needsCase ? `${tool.description} ${SAYS_NEEDS_CASE}` : tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
@@ -157,7 +163,10 @@ export function createDoorHandler(door: OpenDoor, { version, onError, answerWith
   )
   return {
     async fetch(request, agent) {
-      const response = await handler.fetch(request, { authInfo: { token: '', clientId: `${agent.areaId}/${agent.package}/${agent.agentId}`, scopes: [], extra: { agent } } })
+      const extra = { agent }
+      const response = await handler.fetch(request, { authInfo: { token: '', clientId: `${agent.areaId}/${agent.package}/${agent.agentId}`, scopes: [], extra } })
+      // no tool was asked, so nothing happened: the program around the door says it as of everything else that it cannot do now
+      if (unread.has(extra)) throw unread.get(extra)
       // an answer can hold what a business system said: nothing between the Runtime and the agent keeps it
       response.headers.set('cache-control', 'no-store')
       return response

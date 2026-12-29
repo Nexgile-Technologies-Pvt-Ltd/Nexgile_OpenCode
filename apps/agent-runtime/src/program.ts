@@ -40,7 +40,7 @@ import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
 import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, countTables, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, isFull, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
@@ -432,6 +432,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const { values, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
   const objects = new OwnObjects(values)
   await objects.check().catch((err: unknown) => {
+    // a program that does not start shows nothing any more, and everything could be read
+    if (isFull(err)) return log.warn('object_store_is_full', errorWords(err))
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
   const connectionsNow = new ConnectionsNow(settings)

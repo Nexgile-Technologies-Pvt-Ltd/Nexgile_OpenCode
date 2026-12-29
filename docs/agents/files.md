@@ -299,6 +299,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | `office print <file> <pdf>` | Writes a file of Word, Excel or PowerPoint as a PDF, as a [step of a workflow](written-files.md#pdf) gets it |
 
 - **While the service is away,** no work is lost: a run that needs an old file or a PDF waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
+- **While the disk for temporary files is full** where the service runs, the same holds, and the operators read that it is the disk. LibreOffice needs up to ten times the size of a file there, for a moment. No file is called damaged because of it, and none is read without a part that had no room.
 - **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
 - **Without `office` in the settings,** the Runtime takes the LibreOffice of its own machine, where there is one. That is for the machine of a developer: beside the Runtime, a file that takes LibreOffice over finds its secrets.
 

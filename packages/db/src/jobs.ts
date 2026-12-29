@@ -113,8 +113,10 @@ export interface JobQueue {
   /**
    * Retry later with backoff, or `dead` after the last attempt; null when this worker no longer holds the job. With
    * `retryAt` the next attempt waits until then instead (a rate limit's reset time, PLT-05), at most 24 hours ahead.
+   * With `isNotCounted` this attempt was none, because the job itself was not the reason (a full disk): it is tried again
+   * until it is a day old, and from then on its attempts count.
    */
-  fail(id: string, workerId: string, error: unknown, opts?: { retryAt?: Date }): Promise<FailResult | null>
+  fail(id: string, workerId: string, error: unknown, opts?: { retryAt?: Date; isNotCounted?: boolean }): Promise<FailResult | null>
   /** Delete `done` and `dead` jobs that finished before `before`. Returns how many. */
   deleteFinished(before: Date): Promise<number>
   /** Queued and failed (waiting for a retry) jobs by kind. */
@@ -223,16 +225,21 @@ export function createJobQueue(db: Db): JobQueue {
       const retryAt = opts?.retryAt && Number.isFinite(opts.retryAt.getTime()) ? opts.retryAt : null
       const rows = await db.system(
         'jobs.claim',
-        (tx) => tx.sql`
+        (tx) => {
+          const isFree = tx.fragment`(${opts?.isNotCounted ?? false}::boolean and created_at > now() - interval '1 day')`
+          const isLast = tx.fragment`(attempts >= max_attempts and not ${isFree})`
+          return tx.sql`
           update jobs set
-            status = case when attempts >= max_attempts then 'dead' else 'failed' end,
-            run_at = case when attempts >= max_attempts then run_at
+            attempts = attempts - case when ${isFree} then 1 else 0 end,
+            status = case when ${isLast} then 'dead' else 'failed' end,
+            run_at = case when ${isLast} then run_at
                           when ${retryAt}::timestamptz is not null then least(greatest(${retryAt}::timestamptz, now()), now() + interval '24 hours')
                           else now() + make_interval(secs => least(power(2, attempts) * 10, 3600)) end,
-            finished_at = case when attempts >= max_attempts then now() else null end,
+            finished_at = case when ${isLast} then now() else null end,
             last_error = ${text}, locked_by = null, locked_until = null
           where id = ${id} and locked_by = ${workerId} and status = 'running'
-          returning status, attempts, run_at`,
+          returning status, attempts, run_at`
+        },
         { name: 'jobs.fail' },
       )
       const r = rows[0]

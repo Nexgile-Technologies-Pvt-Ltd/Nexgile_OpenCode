@@ -3,7 +3,7 @@
  * a line that breaks costs one piece: the Runtime says how much is there, and the file goes on behind it by itself. What a field does not take is not sent at all.
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
-import { ApiError, type Answer, type CallOptions, type Client } from '../api/client.ts'
+import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
 import type { Connection } from '../state/connection.ts'
 
 /** What a field takes. */
@@ -26,10 +26,12 @@ export interface SentFile {
   /** When somebody changed it last, as the browser says. */
   changedAt: number
   /**
-   * `waits`: others go first. `sends`: it is on its way. `broken`: the line or the session is gone, and it goes on by itself. `looks`: all of it is there, and the
+   * `waits`: others go first. `sends`: it is on its way. `broken`: the line or the session is gone, or the disk is full (`isNoRoom`), and it goes on by itself. `looks`: all of it is there, and the
    * Runtime looks into it. `ready`: a run can begin with it. `refused`: it cannot, and `problem` says why.
    */
   state: 'waits' | 'sends' | 'broken' | 'looks' | 'ready' | 'refused'
+  /** `broken` because the disk of the Runtime is full. */
+  isNoRoom: boolean
   /** So many bytes are there. */
   sent: number
   /** The number for the input of the run. */
@@ -124,7 +126,7 @@ export class FilesOnTheirWay {
   /** Takes a file, and gives its key. What becomes of it is in `get`. */
   add(file: File, limits: FileLimits): string {
     const key = `file ${++this.count}`
-    this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', sent: 0, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
+    this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', isNoRoom: false, sent: 0, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
     // whatever the look into it says, those after it go on
     void this.check(key).finally(() => this.next())
     return key
@@ -257,10 +259,12 @@ export class FilesOnTheirWay {
           continue
         }
         if (problem !== null) return this.end(key, id === null && problem === 'gone' ? 'may_not' : problem, (error as ApiError).requestId)
-        if (error instanceof ApiError && error.status >= 500 && ++mistakes >= MOST_MISTAKES) return this.end(key, 'other', error.requestId)
+        // however long it takes until somebody has made room
+        const isNoRoom = error instanceof ApiError && error.reason === DISK_FULL
+        if (error instanceof ApiError && !isNoRoom && error.status >= 500 && ++mistakes >= MOST_MISTAKES) return this.end(key, 'other', error.requestId)
         isKnown = false
         piece = Math.max(Math.floor(piece / 2), PIECE.least)
-        this.change(key, { state: 'broken' })
+        this.change(key, { state: 'broken', isNoRoom })
         await this.back(key, wait)
         wait = Math.min(wait * 2, LONGEST_WAIT_MS)
         if (!signal.aborted) this.change(key, { state: 'sends' })

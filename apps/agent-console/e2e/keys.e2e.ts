@@ -35,6 +35,26 @@ async function shownKey(page: Page, name: string): Promise<{ box: Locator; key: 
   return { box, key: (await box.locator('code').textContent())! }
 }
 
+test('while the disk of the Runtime is full, the page says so and keeps what was written, and the same press makes the key when there is room', async ({ context, bench }) => {
+  const name = `Night run ${crypto.randomUUID().slice(0, 8)}`
+  const page = await open(bench, context, 'marketing')
+  await bench.tell('fullDisk', { key: name })
+  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
+  await form(page).getByLabel('What is the program called?').fill(name)
+  await settled(page)
+  await form(page).getByRole('radio', { name: 'Operator' }).check()
+  await form(page).getByLabel('Last day').fill(dayAfter(30))
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  await expect(form(page).getByRole('alert')).toContainText('The disk of the Runtime is full, so this could not be done. The people who run it have to make room. After that, do it once more.')
+  // it answers, and everything can be read
+  await expect(page.getByText('The Runtime has not answered since')).toHaveCount(0)
+  await expect(form(page).getByLabel('What is the program called?')).toHaveValue(name)
+  await expectAccessible(page)
+  await bench.tell('fullDisk', { key: name, isRoom: true })
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  await shownKey(page, name)
+})
+
 test('the key of a build server: what is missing is said at its field, the key is shown once, works, and is taken back', async ({ context, bench }) => {
   await allowClipboard(context)
   const page = await open(bench, context, 'marketing')

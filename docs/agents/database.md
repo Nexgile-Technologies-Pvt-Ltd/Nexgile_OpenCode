@@ -302,11 +302,11 @@ Errors of the store have a code. Their text holds no address, no password and no
 
 | Code | Means | What to do |
 | --- | --- | --- |
-| `busy` | No connection was free for 5 seconds, or the server has not enough memory, locks or connections. Nothing was written, and the program tries again by itself | Raise the number of connections, or look for work that holds one too long. The message says which one it is |
+| `busy` | No connection was free for 5 seconds, or the server has not enough memory, locks or connections. Nothing was written, and the program tries again by itself | Raise the number of connections, or look for work that holds one too long. The message says which one it is. When it speaks of `/dev/shm`, a container has too little shared memory for a large question (Docker gives 64 MB): from then on the program asks in a way that needs none, and is slower. Give the container more, such as `--shm-size=1g`, and start the program again |
 | `unreachable` | The database or the object store does not answer, or the disk under it gives errors | The program goes on by itself when it is back |
 | `login_refused`, `certificate_refused` | The server does not take the password or the certificate of the program any more | Runs wait, and requests get 503. [Give every program the new one](change-secrets.md#the-passwords-of-the-database) and start it |
 | `too_slow` | A statement ran longer than 15 seconds and was canceled | |
-| `full` | A disk is full. The transaction left nothing behind | Make room. The step that could not end is still open, and ends then |
+| `full` | A disk is full. The transaction left nothing behind. Everything can still be read, a request that writes gets 503 with the reason `disk_full`, and the Console says so | Make room. Then all goes on by itself: runs, decisions that no run has heard of yet, files on their way, and what was being deleted |
 | `newer_database`, `older_database` | The database and the program do not fit | See "Versions" |
 | `wrong_login` | The program's login may do too much or too little | See "Two logins" |
 | `shared_connections` | The address leads to a pooler that gives each transaction another connection | Take the address of the server itself. See below |

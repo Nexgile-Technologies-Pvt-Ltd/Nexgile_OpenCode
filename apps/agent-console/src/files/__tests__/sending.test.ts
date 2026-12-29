@@ -304,6 +304,18 @@ describe('a file on its way', () => {
     expect(it.waits).toEqual([500, 1000, 2000, 4000])
   })
 
+  test('goes on by itself however long the disk of the Runtime is full, and says that this is why it waits', async () => {
+    const it = runtime()
+    it.before = ({ id }) => (id === 'files.go_on' ? no(503, 'unavailable', 'disk_full') : null)
+    it.files.add(pdf(100), LIMITS)
+    await until(() => it.waits.length >= 12)
+    expect(one(it.files)).toMatchObject({ isNoRoom: true, problem: null })
+    expect(isOnItsWay(one(it.files))).toBe(true)
+    it.before = () => null
+    await ended(it.files)
+    expect(one(it.files)).toMatchObject({ state: 'ready', sent: 100 })
+  })
+
   test('takes smaller pieces when something on the way takes none so large, and gives up when it takes not even the smallest', async () => {
     const it = runtime()
     it.before = ({ size = 0 }) => (size > 100_000 ? no(413, 'too_large_on_the_way') : null)

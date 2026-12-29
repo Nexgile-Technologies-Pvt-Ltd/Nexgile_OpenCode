@@ -1,14 +1,16 @@
 /**
  * Errors the data layer turns PostgreSQL and pool failures into, so the service can answer them the same way
- * everywhere: a busy pool, a cancelled statement or a lost connection is 503 `unavailable`, never a 500.
+ * everywhere: a busy pool, a cancelled statement, a lost connection or a full disk is 503 `unavailable`, never a 500.
  */
 
-/** The database cannot serve this request now (pool exhausted, connection lost, statement timeout). */
+/** `disk_full`: it reads, and writes again when somebody has made room. */
+export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full'
+
+/** The database cannot serve this request now (pool exhausted, connection lost, statement timeout, no room on its disk). */
 export class DbUnavailableError extends Error {
   override readonly name: string = 'DbUnavailableError'
   constructor(
-    /** `pool_timeout`, `statement_timeout` or `connection`. */
-    readonly reason: 'pool_timeout' | 'statement_timeout' | 'connection',
+    readonly reason: DbUnavailableReason,
     message: string,
     /** The query or transaction name (never SQL text). */
     readonly queryName?: string,
@@ -53,7 +55,7 @@ export function isDbUnavailable(err: unknown): err is DbUnavailableError {
   if (err instanceof DbUnavailableError) return true
   if (!(err instanceof Error) || !UNAVAILABLE_NAMES.has(err.name)) return false
   const reason = (err as { reason?: unknown }).reason
-  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection'
+  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection' || reason === 'disk_full'
 }
 
 /** PgBouncer gives everything that it says itself one code, 08P01, also a wrong password. Its words, and the code that PostgreSQL has for the same. */
@@ -70,6 +72,15 @@ export function sqlState(err: unknown): string | undefined {
   const e = err as { errno?: unknown; code?: unknown; message?: unknown }
   const state = [e.errno, e.code].find((one): one is string => typeof one === 'string' && /^[0-9A-Z]{5}$/.test(one))
   return (state === '08P01' && POOLER_WORDS.find(([words]) => words.test(String(e.message)))?.[1]) || state
+}
+
+/**
+ * True when not the disk of the server is full but its shared memory (`/dev/shm`), for which PostgreSQL has the same code. A container of Docker
+ * has 64 MB there, and the helpers of one large question can need more. The name of the piece of memory is the same in every language.
+ */
+export function lacksSharedMemory(err: unknown): boolean {
+  if (err instanceof DbUnavailableError) return lacksSharedMemory(err.cause)
+  return sqlState(err) === '53100' && /\/PostgreSQL\.\d+|pg_dynshmem/.test(String((err as { message?: unknown }).message))
 }
 
 // Bun 1.4 adds ERR_POSTGRES_CONNECTION_REFUSED and ERR_POSTGRES_CONNECTION_FAILED for a connection that never opens
@@ -108,6 +119,8 @@ export const takesNoChanges = (err: unknown): boolean => sqlState(err instanceof
 export function mapDbError(err: unknown, queryName: string): unknown {
   if (err instanceof DbUnavailableError) return err
   if (sqlState(err) === '57014') return new DbStatementTimeoutError(queryName, err)
+  if (lacksSharedMemory(err)) return new DbUnavailableError('connection', 'The database server has too little shared memory (/dev/shm) for this', queryName, { cause: err })
+  if (sqlState(err) === '53100') return new DbUnavailableError('disk_full', 'The disk of the database is full', queryName, { cause: err })
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })
   if (takesNoChanges(err)) return new DbUnavailableError('connection', 'The database takes no changes now', queryName, { cause: err })
   return err

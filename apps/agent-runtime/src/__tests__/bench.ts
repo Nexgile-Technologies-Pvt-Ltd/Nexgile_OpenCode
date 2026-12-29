@@ -921,6 +921,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async endSessions({ id }) {
     await installation.owner`update sign_ins set ended_at = now() where person_id = ${id} and ended_at is null`
   },
+  /** From now on there is no room on the disk of the database for an access key with this name, with the error that PostgreSQL gives then. `isRoom`: there is again. */
+  async fullDisk({ key, isRoom = false }: { key: string; isRoom?: boolean }) {
+    const name = `disk_is_full_${sha256(key).slice(0, 12)}`
+    if (isRoom) return void (await installation.owner.unsafe(`drop function ${name} cascade`))
+    await installation.owner.unsafe(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'could not extend file "base/16384/2619": No space left on device' using errcode = '53100'; end $$`)
+    await installation.owner.unsafe(`create trigger ${name} before insert on access_keys for each row when (new.name = '${key.replaceAll("'", "''")}') execute function ${name}()`)
+  },
   /** `RecordedOptions` of recorded-run.ts: a run with its events. `isOfRefund`: of the example "refund", which decides about a person. */
   async run({ at, isOfRefund, ...options }) {
     const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}

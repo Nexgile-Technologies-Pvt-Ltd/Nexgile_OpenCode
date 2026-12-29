@@ -36,7 +36,8 @@ import { KNOWLEDGE_ATTACHMENTS, packFiles } from './attached-files.ts'
 import { isMessageType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
-import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
+import { officeHadNoRoom } from '@nexgile/file-readers/office-run'
+import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT, NO_ROOM_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
 import { answered, readWhole, resultOf, type OpenFile } from './file-parts.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
@@ -150,7 +151,7 @@ async function main(): Promise<void> {
   } catch (err) {
     // The error's name only: a message can quote the file.
     process.stderr.write(`convert_error: ${err instanceof Error ? err.name : 'unknown'}\n`)
-    process.exitCode = err instanceof FileLocked ? LOCKED_EXITS[err.reason] : err instanceof HideError ? CANNOT_HIDE_EXIT : CONVERT_ERROR_EXIT
+    process.exitCode = officeHadNoRoom() ? NO_ROOM_EXIT : err instanceof FileLocked ? LOCKED_EXITS[err.reason] : err instanceof HideError ? CANNOT_HIDE_EXIT : CONVERT_ERROR_EXIT
   }
 }
 

@@ -1,7 +1,8 @@
 /** The start, the health and the stop of the program, on a real database. */
 import { SQL } from 'bun'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { listAreas, usedBy } from '@nexgile/agent-runtime/store'
@@ -12,7 +13,7 @@ import { main } from '../main.ts'
 import type { Part } from '../parts.ts'
 import { CALL_INSIDE, migrateDatabase } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
-import { addPerson } from './callers.ts'
+import { addPerson, call } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
 
@@ -303,6 +304,32 @@ describe('/health/ready', () => {
     expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200 })
     await program.stop()
     expect(JSON.stringify(t.lines)).not.toContain('hidden-word')
+  }, 60_000)
+
+  test('a full object store takes no program away from the people: one that runs stays ready, one that starts comes up, and what is there can be read', async () => {
+    const first = await t.start()
+    const person = await addPerson(first, 'reader', { finance: ['operator'] })
+    const objects = join(t.folder, 'objects')
+    const real = fs.open
+    const disk = spyOn(fs, 'open').mockImplementation((path, flags, mode) =>
+      String(path).startsWith(objects) && flags === 'wx' ? Promise.reject(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })) : real(path, flags, mode),
+    )
+    try {
+      expect(await readyUntil(first.url, ({ parts }) => parts.objects === 'full')).toMatchObject({ status: 200, ready: true, parts: { database: 'ok', objects: 'full' } })
+      expect(t.lines.findLast((line) => line.event === 'part_is_full')).toMatchObject({ level: 'warn', part: 'objects', objectStore: 'ENOSPC' })
+      await first.stop()
+
+      const from = t.lines.length
+      const second = await t.start()
+      expect(await ready(second.url)).toMatchObject({ status: 200, ready: true, parts: { objects: 'full' } })
+      expect(t.lines.slice(from).find((line) => line.event === 'object_store_is_full')).toMatchObject({ level: 'warn', objectStore: 'ENOSPC' })
+      expect((await call(second, person, 'GET', '/api/v1/areas/finance/runs')).status).toBe(200)
+      disk.mockRestore()
+      expect(await readyUntil(second.url, ({ parts }) => parts.objects === 'ok')).toMatchObject({ status: 200 })
+      await second.stop()
+    } finally {
+      disk.mockRestore()
+    }
   }, 60_000)
 
   test('many who ask at once are one question to the parts', async () => {

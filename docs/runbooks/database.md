@@ -19,7 +19,7 @@ these numbers are the server's own, the same from every instance:
 - **Storage**: the database's size (`db_server_database_size_bytes`) over the storage the server has
   (`db_server_storage_limit_bytes`, from `DATABASE_STORAGE_LIMIT_BYTES`; no limit set, no alert). Above 80% opens a
   ticket, above 90% pages: PostgreSQL stops accepting writes when the disk is full, and every request that writes
-  fails.
+  fails with 503 and a `db_disk_full` line. Reading goes on, and so does everything else once there is room.
 - **Failover**: the server's start time changed (a restart or a failover to the standby) in the last 10 minutes, or an
   instance is connected to a server in recovery (a standby, which cannot write).
 - **Pool waiting** (PLT-02): transactions in one instance have waited for a free connection of its pool for 5 minutes

@@ -1,9 +1,12 @@
 /** Processes that share the memory of one container. What else ends one is tested with the readers of documents and of packages. */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ownProcess } from '../index.ts'
+import { NotNow } from '../../contracts/index.ts'
+import { NO_ROOM_ON_DISK } from '../disk.ts'
+import { NoRoomOnDisk, ownProcess } from '../index.ts'
 import { roomInContainer } from '../memory.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'own-process-'))
@@ -277,4 +280,26 @@ console.log(text)
     // told again and again: that is a failure, and still nothing about the bytes
     await expect(run(page)).rejects.toThrow('was told to stop')
   }, 20_000)
+})
+
+describe('one that starts programs of the system itself, on a disk without room', () => {
+  const child = join(folder, 'full.ts')
+  writeFileSync(child, `process.exit(${NO_ROOM_ON_DISK})\n`)
+  const one = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+
+  test('says that it is not the time for it, and nothing about the bytes', async () => {
+    const error = await one.run(work(0), { startsOthers: true }).catch((err: unknown) => err)
+    expect([error instanceof NoRoomOnDisk, NotNow.is(error)]).toEqual([true, true])
+    // its place is free again
+    expect(await one.run(work(0))).toEqual({ ok: false, why: 'broken' })
+  })
+
+  test('does not even begin when there is no room for its folder', async () => {
+    const make = spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }))
+    try {
+      await expect(one.run(work(0), { startsOthers: true })).rejects.toBeInstanceOf(NoRoomOnDisk)
+    } finally {
+      make.mockRestore()
+    }
+  })
 })

@@ -6,6 +6,7 @@ import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { OfficeAway } from '../../documents/index.ts'
+import { NoRoomOnDisk } from '../../own-process/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
@@ -231,11 +232,12 @@ describe('Documents', () => {
     expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password'], ['out', 'archive_names']])
   }, 30_000)
 
-  test('of old Office programs wait while the service that opens them is away. The others are read, and it counts as no attempt', async () => {
+  test('of old Office programs wait while the service that opens them is away, or the disk for temporary files is full. The others are read, and it counts as no attempt', async () => {
     await make()
     let isAway = true
+    let asked = 0
     const own = createDocumentReader()
-    const reader: DocumentReader = { ...own, readWhole: (type, ...of) => (type !== TYPES.doc ? own.readWhole(type, ...of) : isAway ? Promise.reject(new OfficeAway('it is away.')) : own.readWhole(TYPES.docx, docxFile(docxParagraph('A zeppelin needs a hangar.')))) }
+    const reader: DocumentReader = { ...own, readWhole: (type, ...of) => (type !== TYPES.doc ? own.readWhole(type, ...of) : isAway ? Promise.reject(++asked % 2 === 0 ? new OfficeAway('it is away.') : new NoRoomOnDisk()) : own.readWhole(TYPES.docx, docxFile(docxParagraph('A zeppelin needs a hangar.')))) }
     const program = w.program({ reader, readsEveryKind: () => true })
     await send('old', 'Zeppelins.doc', fixture('old-office/terms.doc'))
     await send('new', 'balloons.txt', new TextEncoder().encode('A balloon needs a basket.'))

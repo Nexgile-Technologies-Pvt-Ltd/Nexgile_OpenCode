@@ -186,6 +186,16 @@ describe('the change itself', () => {
     expect(made.changes.length).toBe(1)
   })
 
+  test('is sent as often as it takes while the disk of the Runtime is full', async () => {
+    const { made, desk: make } = runtime()
+    const desk = make()
+    let times = 0
+    made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', 'disk_full') : null)
+    desk.add(choice(['a.md']))
+    expect((await over(desk)).count.added).toBe(1)
+    expect([times, made.changes.length]).toEqual([13, 1])
+  })
+
   test('that the Runtime refuses keeps the files for another try', async () => {
     const { made, desk: make } = runtime()
     const desk = make()

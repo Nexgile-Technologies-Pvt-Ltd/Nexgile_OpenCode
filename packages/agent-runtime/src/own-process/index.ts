@@ -6,8 +6,12 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
+import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
 import { endFirst, roomInContainer, usedByAll } from './memory.ts'
+
+export { NoRoomOnDisk } from './disk.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
@@ -38,7 +42,10 @@ export interface WorksOnBytes {
 }
 
 export interface OwnProcess {
-  /** Rejects when the signal ends it, when the pieces cannot be read, and when somebody else tells its process to stop, also at the second time. */
+  /**
+   * Rejects when the signal ends it, when the pieces cannot be read, and when somebody else tells its process to stop, also at the second time.
+   * With `NoRoomOnDisk` when one that starts others had no room to write.
+   */
   run(bytes: GivenBytes, options?: RunOptions): Promise<OwnProcessAnswer>
 }
 
@@ -67,6 +74,11 @@ const LITTLE = 200 * 1024 * 1024
  * They say nothing about the bytes. One that brings its process down ends it in another way.
  */
 const TOLD_TO_STOP: ReadonlySet<string | null> = new Set(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'])
+
+function noFolder(error: unknown): null {
+  if (isDiskFull(error)) throw new NoRoomOnDisk()
+  return null
+}
 
 /** The process takes no more: it has ended. */
 class NotTaken extends Error {}
@@ -153,7 +165,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
   async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
     // a machine on which nobody may write has none, and then it starts nothing
-    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(() => null) : null
+    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(noFolder) : null
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
@@ -199,6 +211,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       if (ended === null && process.signalCode === 'SIGKILL') return { ok: false, why: 'no_room', ...before }
       if (ended === 'too_much' || ended === 'no_room') return { ok: false, why: ended, ...before }
       if (TOLD_TO_STOP.has(process.signalCode)) return 'told_to_stop'
+      if (startsOthers && code === NO_ROOM_ON_DISK) throw new NoRoomOnDisk()
       return code === 0 ? { ok: true, said } : { ok: false, why: 'broken', ...before }
     } finally {
       atWork.delete(one)

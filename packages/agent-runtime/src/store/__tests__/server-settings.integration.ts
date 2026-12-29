@@ -2,6 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import * as store from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { createTestStore, type TestStore } from '../testing/index.ts'
 
 const SETTINGS: Record<string, string> = {
@@ -62,6 +63,22 @@ test('bytes and times come back as they were written', async () => {
   expect(await customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
   // and as a store on a server without such settings reads them
   expect(await t.store.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
+})
+
+test('a server in a container with too little shared memory for the helpers of a large question is asked without helpers from then on', async () => {
+  const fresh = await store.openStore({ url: t.ownerUrl, objects: t.store.objects, allowOwner: true, connections: 2 })
+  const helpers = () => fresh.inArea('finance', async (tx) => ((await sqlOf(tx)`select current_setting('max_parallel_workers_per_gather') as most`) as Array<{ most: string }>)[0]!.most)
+  try {
+    expect(await helpers()).toBe('2')
+    const large = fresh.inArea('finance', (tx) => sqlOf(tx)`select pg_temp.never_there()`.then(null, () => {
+      throw Object.assign(new Error('could not resize shared memory segment "/PostgreSQL.1465700236" to 2097152 bytes: No space left on device'), { errno: '53100', code: 'ERR_POSTGRES_SERVER_ERROR' })
+    }))
+    // not "its disk is full": whoever made room there would wait for ever
+    expect(await large.then(null, (err: store.StoreError) => [err.code, err.message])).toEqual(['busy', 'The database server has too little shared memory, /dev/shm, for the helpers of a question (area). Nothing was written.'])
+    expect(await Promise.all([helpers(), helpers(), helpers()])).toEqual(['0', '0', '0'])
+  } finally {
+    await fresh.close()
+  }
 })
 
 test('so do they when the first work on a new connection failed', async () => {

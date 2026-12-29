@@ -5,6 +5,8 @@ import { z } from 'zod'
 
 /** The largest file, with what stands around it. A run takes smaller ones only (docs/agents/files.md). */
 export const MOST_BYTES = 100 * 1024 * 1024
+/** The answer of the service whose disk is full, `Insufficient Storage`. */
+export const NO_ROOM = 507
 /** Of the order in words. That for an archive names each file in it. */
 const MOST_ORDER = 100_000
 

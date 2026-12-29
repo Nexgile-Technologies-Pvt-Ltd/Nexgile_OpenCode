@@ -1,11 +1,12 @@
 /** The service that opens files of old Office programs and the Runtime's side of it, over a real port (FIL-3). */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
+import { disk } from '@nexgile/file-readers/office-run'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { type Clock, NotNow } from '../../../contracts/index.ts'
-import type { OwnProcess, OwnProcessAnswer, RunOptions } from '../../../own-process/index.ts'
+import { NoRoomOnDisk, type OwnProcess, type OwnProcessAnswer, type RunOptions } from '../../../own-process/index.ts'
 import { createDocumentReader, officeProcess } from '../../reader.ts'
 import { MOST_BYTES } from '../order.ts'
 import { OfficeAway, RemoteOffice } from '../remote.ts'
@@ -186,6 +187,27 @@ describe('the readers, where there is such a service', () => {
     expect(read).toMatchObject({ kind: 'text', parts: [{ place: 'a.doc', text: 'from the service' }, { place: expect.stringContaining('b.txt'), text: 'plain words' }, { place: 'c.xls', text: 'from the service' }] })
     expect(orders).toEqual([['inside', TYPES.zip, JSON.stringify({ most: 6_000_000 - 'plain words'.length, files: [{ at: [0], reader: TYPES.doc }, { at: [2], reader: TYPES.xls }] })]])
   }, 30_000)
+
+  test('while its disk is full, it opens nothing and says so, before and with a file', async () => {
+    const full = 'the disk for temporary files is full where the service for it runs. Make room there, and it goes on by itself.'
+    let isFull = true
+    const { url, errors, reads } = serviceOf({ run: async () => { if (isFull) throw new NoRoomOnDisk(); return { ok: true, said: '1' } } })
+    const office = officeAt(url)
+    expect(await reasonOf(office.run(DOC, whole))).toBe(full)
+    expect(await reasonOf(createDocumentReader({ office }).readWhole(TYPES.doc, DOC))).toBe(full)
+    // a full disk is no mistake of the service, and an older Runtime reads the same as "it has a mistake (507)": it waits as well
+    expect([errors, reads]).toEqual([[], []])
+    const free = spyOn(disk, 'free').mockResolvedValue(900_000)
+    try {
+      expect(await reasonOf(office.state())).toBe(full)
+      free.mockResolvedValue(2_000_000)
+      expect(await office.state()).toMatchObject({ atWork: 0 })
+    } finally {
+      free.mockRestore()
+    }
+    isFull = false
+    expect(await office.run(DOC, whole)).toEqual({ ok: true, said: '1' })
+  })
 
   test('while it is away, no reader says that a file cannot be read', async () => {
     const office: Pick<OwnProcess, 'run'> = { run: () => Promise.reject(new OfficeAway('it is away.')) }

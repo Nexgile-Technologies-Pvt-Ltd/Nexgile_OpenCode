@@ -7,9 +7,11 @@ import { formatNumber } from '../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../shell/errors'
 
 /** Where a try a moment later may work. */
-const SOON: ReadonlySet<string> = new Set(['scope_changing', 'object_not_ready', 'at_work'])
+const SOON: ReadonlySet<string> = new Set(['scope_changing', 'object_not_ready', 'at_work', 'disk_full'])
 
 export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
+  // the disk of the database or of the files is full: everything can be read, and nothing can be saved
+  disk_full: 'specs.refusals.noRoom',
   // a document, a feature, a file
   feature_retired: 'specs.refusals.featureRetired',
   landed: 'specs.refusals.changeLanded',

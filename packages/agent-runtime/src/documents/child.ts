@@ -17,6 +17,8 @@
  */
 import { cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
+import { officeHadNoRoom } from '@nexgile/file-readers/office-run'
+import { NO_ROOM_ON_DISK } from '../own-process/disk.ts'
 import { convert, type Form } from './convert.ts'
 import type { PrintedType } from './office/order.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
@@ -27,7 +29,11 @@ import type { TablesOrder } from './whole/tables.ts'
 
 const [, , form = '', ...others] = process.argv
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
-const say = (value: unknown, end = ''): Promise<number> => Bun.write(Bun.stdout, `${JSON.stringify(value)}${end}`)
+async function say(value: unknown, end = ''): Promise<void> {
+  // what it would say is that the file is damaged
+  if (officeHadNoRoom()) process.exit(NO_ROOM_ON_DISK)
+  await Bun.write(Bun.stdout, `${JSON.stringify(value)}${end}`)
+}
 
 if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, others[0]!))
 else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, others[0]!, JSON.parse(others[1]!) as InsideOrder)) await say(read, '\n')

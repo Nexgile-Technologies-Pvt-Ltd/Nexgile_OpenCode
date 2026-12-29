@@ -3,7 +3,7 @@
  * folder is being sent finds it again when they come back. Up to 200 files are one change of the base, which is sent when all of them are there, and which
  * answers in one step. A file that nobody can read holds up no other one.
  */
-import { ApiError, type Answer, type Client } from '../api/client.ts'
+import { ApiError, type Answer, type Client, DISK_FULL } from '../api/client.ts'
 import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '../files/sending.ts'
 import type { Connection } from '../state/connection.ts'
 import type { Choice, Chosen } from './choosing.ts'
@@ -19,11 +19,12 @@ export interface AddedFile {
   name: string
   size: number
   /**
-   * `waits`: others go first. `sends`: it is on its way. `broken`: the line is gone, and it goes on by itself. `there`: it waits for the others. `reads`: the Runtime
+   * `waits`: others go first. `sends`: it is on its way. `broken`: the line is gone, or the disk is full (`isNoRoom`), and it goes on by itself. `there`: it waits for the others. `reads`: the Runtime
    * reads it. `added`: it is in the base. `unreadable`: nobody could read it, and `why` says the reason. `refused`: it was not taken, and `problem` says why.
    */
   state: 'waits' | 'sends' | 'broken' | 'there' | 'reads' | 'added' | 'unreadable' | 'refused'
   sent: number
+  isNoRoom: boolean
   problem: FileProblem | null
   why: string | null
   /** Of a problem that the page has no words for. */
@@ -323,7 +324,7 @@ export class BaseDesk {
             const done = await this.lastOwn(put.length)
             if (done) return done
           }
-          const canPass = error.status === 401 || error.status === 429 || (error.status >= 500 && ++mistakes < MOST_MISTAKES)
+          const canPass = error.status === 401 || error.status === 429 || error.reason === DISK_FULL || (error.status >= 500 && ++mistakes < MOST_MISTAKES)
           if (!canPass) throw error
           if (error.status >= 500) mayBeDone = true
         } else mayBeDone = true
@@ -395,7 +396,7 @@ export class BaseDesk {
       const file = way === null ? undefined : known.get(way)
       const now = state === 'given' ? 'there' : state !== 'goes' ? state : file === undefined || file.state === 'ready' || file.state === 'looks' ? 'there' : file.state === 'refused' ? 'refused' : file.state
       count[now]++
-      return { key, name, size, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
+      return { key, name, size, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), isNoRoom: file?.isNoRoom ?? false, problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
     })
     const open = count.waits + count.sends + count.broken + count.there + count.reads
     return { files, count, leftOut: this.leftOut, lost: this.lost, same: this.same, toRead: [...this.left.values()].reduce((sum, one) => sum + one, 0), error: this.error, isOver: open === 0 }

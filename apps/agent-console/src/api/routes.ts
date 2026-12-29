@@ -22,7 +22,7 @@ export interface ApiRoutes {
     answer: {
       ready: boolean
       stopping: boolean
-      parts: Record<string, "ok" | "down">
+      parts: Record<string, "ok" | "full" | "down">
     }
   }
   /** The description of this API in OpenAPI 3.1. */

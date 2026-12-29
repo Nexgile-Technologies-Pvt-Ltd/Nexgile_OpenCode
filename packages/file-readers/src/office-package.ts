@@ -244,6 +244,14 @@ export function relationships(parts: Parts, part: string): Relationship[] {
   })
 }
 
+/** Whether each part that another one names is there. */
+export function hasAllParts(bytes: Uint8Array): boolean {
+  const rels = openPackage(bytes, (path) => /\.rels$/i.test(path))
+  const names = new Set([...partSizes(bytes).keys()].map((path) => path.toLowerCase()))
+  const owners = Object.keys(rels).map((path) => slashed(path).replace(/_rels\/([^/]*)\.rels$/i, '$1'))
+  return owners.length > 0 && owners.every((part) => relationships(rels, part).every(({ target, external }) => external || names.has(target.toLowerCase())))
+}
+
 const STATUS_MAX_CHARS = 100
 
 /**

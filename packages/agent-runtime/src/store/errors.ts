@@ -2,7 +2,7 @@
  * What can go wrong between the Runtime and its database, as one error with a code. The message says what to do and holds
  * no address, no password and no value of a row: PostgreSQL's own message can quote a row, so it is only the `cause`.
  */
-import { DbUnavailableError, isConnectionError, sqlState, takesNoChanges } from '@nexgile/db/src/errors.ts'
+import { DbUnavailableError, isConnectionError, lacksSharedMemory, sqlState, takesNoChanges } from '@nexgile/db/src/errors.ts'
 
 export type StoreProblem =
   /** Every connection of the pool is in use, and none became free in time. Or the server has not enough memory, locks or connections now. */
@@ -69,6 +69,9 @@ export const isAway = (err: unknown): err is StoreError => err instanceof StoreE
  */
 export const isDown = (err: unknown): err is StoreError => isAway(err) && err.code !== 'too_slow'
 
+/** Its disk is full. Everything can be read, and nothing can be written until somebody makes room. */
+export const isFull = (err: unknown): err is StoreError => err instanceof StoreError && err.code === 'full'
+
 const CERTIFICATE_CODES = /^(?:CERT_[A-Z_]+|ERR_TLS_CERT_ALTNAME_INVALID|(?:DEPTH_ZERO_)?SELF_SIGNED_CERT(?:_IN_CHAIN)?|UNABLE_TO_(?:VERIFY|GET)_[A-Z_]+)$/
 /** Whether this is the code of a certificate that is not trusted, as the clients of the store and of the engine give it. */
 export const isCertificateCode = (code: unknown): boolean => typeof code === 'string' && CERTIFICATE_CODES.test(code)
@@ -76,10 +79,13 @@ export const isCertificateCode = (code: unknown): boolean => typeof code === 'st
 /** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
 export function storeError(err: unknown, work: string): unknown {
   if (err instanceof StoreError) return err
+  // the store asks without helpers from now on (`open.ts`), so the same question has an answer the next time
+  if (lacksSharedMemory(err)) return new StoreError('busy', `The database server has too little shared memory, /dev/shm, for the helpers of a question (${work}). Nothing was written.`, { cause: err })
   // another machine has taken its place, and this one takes no changes any more
   if (takesNoChanges(err)) return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   if (err instanceof DbUnavailableError) {
     if (err.reason === 'pool_timeout') return new StoreError('busy', `Every connection to the database is in use (${work}). Raise the number of connections, or look for work that holds one too long.`, { cause: err })
+    if (err.reason === 'disk_full') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
     if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
     return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   }

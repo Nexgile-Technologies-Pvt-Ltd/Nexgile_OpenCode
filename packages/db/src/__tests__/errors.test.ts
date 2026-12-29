@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -41,6 +41,17 @@ describe('database errors', () => {
     const lost = mapDbError(pgError('57P01'), 'q') as DbUnavailableError
     expect(lost).toBeInstanceOf(DbUnavailableError)
     expect(lost.reason).toBe('connection')
+    // it reads, and writes again when somebody has made room
+    const full = mapDbError(pgError('53100'), 'q')
+    expect(full).toMatchObject({ name: 'DbUnavailableError', reason: 'disk_full', queryName: 'q', maybeDone: false })
+    expect(isDbUnavailable(full)).toBe(true)
+    // the same code for the shared memory of its container, which is no disk: whatever language the server speaks
+    for (const words of ['could not resize shared memory segment "/PostgreSQL.1465700236" to 2097152 bytes: No space left on device', 'konnte Größe des Shared-Memory-Segments »/PostgreSQL.7« nicht auf 8 Bytes ändern: Auf dem Gerät ist kein Speicherplatz mehr verfügbar']) {
+      const small = mapDbError(Object.assign(new Error(words), { errno: '53100' }), 'q')
+      expect(small).toMatchObject({ name: 'DbUnavailableError', reason: 'connection', message: 'The database server has too little shared memory (/dev/shm) for this' })
+      expect(lacksSharedMemory(small)).toBe(true)
+    }
+    expect([full, pgError('53100'), lost, null].map(lacksSharedMemory)).toEqual([false, false, false, false])
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
     // the copy of another server: whoever asks again finds the new one

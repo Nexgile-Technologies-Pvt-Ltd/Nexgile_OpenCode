@@ -47,6 +47,8 @@ const NOT_FOR_A_PERSON: Readonly<Record<string, string>> = {
   no_linked_items: 'a job that starts by itself',
   unsupported_target: 'an agent of another version',
   urgent_fix_gone: 'a job that starts by itself',
+  // the page makes the key of each request itself
+  idempotency_key_reused: 'no page uses a key twice',
   // a file goes up in parts, which the page counts itself
   part_number: 'the page counts the parts',
   part_size: 'the page counts the parts',
@@ -78,7 +80,7 @@ const sourcesOf = (...folders: string[]) =>
 
 /** Each reason of the server's code, with the first place that gives it. */
 function reasonsOfTheServer(): Map<string, string> {
-  const files = sourcesOf('apps/platform-api/src/specs', 'apps/platform-api/src/drift')
+  const files = sourcesOf('apps/platform-api/src/specs', 'apps/platform-api/src/drift', 'apps/platform-api/src/http')
   const found = new Map<string, string>()
   const add = (reason: string, file: string) => void (found.has(reason) || found.set(reason, file))
   for (const { file, source } of files) {
@@ -118,6 +120,8 @@ describe('the words of a refusal', () => {
   test('a try a moment later is offered only where it may work', () => {
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'scope_changing' })).retryable).toBe(true)
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'feature_retired' })).retryable).toBeUndefined()
+    // a full disk: there is room again when somebody made it
+    expect(agentProblem(refusedWith(503, 'unavailable', { reason: 'disk_full' }))).toEqual({ key: 'specs.refusals.noRoom', retryable: true })
   })
 
   test('a right that is missing still has the page read what the person may do', () => {

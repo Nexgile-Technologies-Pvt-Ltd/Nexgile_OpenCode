@@ -13,8 +13,8 @@
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
+import { type Clock, NotNow } from '../contracts/index.ts'
+import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -279,7 +279,7 @@ export class BaseKeeper {
       return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) } }
     } catch (err) {
       // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
-      if (err instanceof OfficeAway || err instanceof NoRoomToRead) return { kind: 'later' }
+      if (NotNow.is(err) || err instanceof NoRoomToRead) return { kind: 'later' }
       throw err
     }
   }

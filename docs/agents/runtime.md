@@ -305,6 +305,8 @@ The program does not start with an object store that is away or refuses, and say
 
 While it is away, no run fails: its steps wait and go on at most half a minute after it is back ([engine.md](engine.md#what-it-promises)). `/health/ready` says that `objects` is down. A service that takes the connection and says nothing for 10 seconds, twice, counts as away. A service that refuses, for example because a right is missing, does too: the runs wait until somebody has put it right.
 
+**While its disk is full**, for a `folder`, the program works on and also starts: people see everything, and whatever has to be written is refused with the reason `disk_full`, or waits. `/health/ready` answers 200 with `"objects": "full"`, so that no load balancer takes the programs away from the people who look. The log says `part_is_full`, and at the start `object_store_is_full`. Make room, and the runs go on by themselves within half a minute.
+
 Meanwhile each line of the log about it has the field `objectStore` with the reason: `AccessDenied, asked to write`, `ECONNREFUSED`, `no answer for 10 seconds`, or which setting to look at when the program has no identity. Such lines are `engine_waits_for_the_object_store`, `part_is_down`, `request_failed` and `installation_not_compared`; `gateway_check_failed` has it in `problem`. A line without the field is about the database. The API says in its answer (503) which of the two cannot be reached.
 
 ## Who may do what
@@ -483,7 +485,7 @@ A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wr
 | Address | Answers |
 | --- | --- |
 | `/health/live` | 200 as long as the program lives. Start it anew when it does not answer |
-| `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops |
+| `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops. An object store whose disk is `full` stays at 200: everything can be read |
 
 Both can be asked without a sign-in, and name nothing but the parts. The parts are asked at most every two seconds. When Studio cannot be reached, the program is ready all the same: agents run without it.
 

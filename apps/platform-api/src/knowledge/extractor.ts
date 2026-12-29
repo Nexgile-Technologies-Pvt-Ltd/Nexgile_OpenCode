@@ -34,7 +34,7 @@ import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } f
 import { unpackFiles, type AttachedFile } from './attached-files.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
 import { CANNOT_HIDE_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
-import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
+import { converterOutput, EXTRACT_FAILURES, ExtractUnavailable, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
 import { isOldOfficeType, OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import type { FilePicture } from '@nexgile/file-readers/pictures'
 import { parseFilePages, type FilePages } from './file-pages.ts'
@@ -49,7 +49,7 @@ import { linesOf, PAGES_PER_REQUEST, parsePageResult, type PageResult } from './
 import { CannotOpen, CannotRecognise, recogniseInProcess, TRIES_IN_TIME, type RecogniseSettings } from './recognise/run.ts'
 import { serviceSays } from './service-health.ts'
 
-export { EXTRACT_FAILURES, type ExtractFailure }
+export { EXTRACT_FAILURES, ExtractUnavailable, type ExtractFailure }
 
 /** The file cannot be converted: it is marked `failed` with this reason, and not tried again by the job. */
 export class ExtractError extends Error {
@@ -60,18 +60,6 @@ export class ExtractError extends Error {
   ) {
     super(`knowledge extraction failed: ${reason}`)
     this.name = 'ExtractError'
-  }
-}
-
-/** The converter could not be reached or answered wrongly: the ingest job's attempt fails and PLT-02 retries it. */
-export class ExtractUnavailable extends Error {
-  constructor(
-    message: string,
-    /** What the extract service answered, when it did. */
-    readonly status: number | null = null,
-  ) {
-    super(message)
-    this.name = 'ExtractUnavailable'
   }
 }
 

@@ -10,7 +10,7 @@
  * is written: every value of every case would be missing.
  */
 import type { Clock } from '../contracts/index.ts'
-import { type AdminTx, askForSentMemory, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, fillOwnIndexesAgain, holdInstallation, type InstallationRow, noteMarked, putInstallation, readInstallation, type RecoveryReason, type Store } from '../store/index.ts'
+import { type AdminTx, askForSentMemory, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, fillOwnIndexesAgain, holdInstallation, type InstallationRow, isFull, noteMarked, putInstallation, readInstallation, type RecoveryReason, type Store } from '../store/index.ts'
 import { type Mark, markKeyOf, readMark, whatMarkSays, writeMark } from './mark.ts'
 import { notOurs } from './own-objects.ts'
 
@@ -82,7 +82,10 @@ export class Installation {
     if (done === null) return null
     const { row, began, lastBeatAt } = done
     // the first mark of a new life comes with its next beat: what has begun is told also when the object store goes away now
-    if (began === null) await this.leaveMark(row)
+    // On a full disk the mark of before stays, and it shows whose the object store is: the comparison is made, and that is what counts
+    if (began === null) await this.leaveMark(row).catch((err: unknown) => {
+      if (!row.isMarked || !isFull(err)) throw err
+    })
     return { began, lastBeatAt, waits: row.waits, mark: began === null ? markKeyOf(row) : null }
   }
 

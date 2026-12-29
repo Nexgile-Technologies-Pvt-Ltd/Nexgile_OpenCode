@@ -2,7 +2,7 @@
 import { pause, systemClock } from '../../clock/index.ts'
 import { type Clock, NotNow } from '../../contracts/index.ts'
 import type { OwnProcessAnswer, RunOptions, WorksOnBytes } from '../../own-process/index.ts'
-import { MOST_BYTES, OfficeAnswer, OfficeState } from './order.ts'
+import { MOST_BYTES, NO_ROOM, OfficeAnswer, OfficeState } from './order.ts'
 
 /** A file waits for others there, and is read then. Each takes a minute at most. */
 const ANSWER_MS = 240_000
@@ -96,6 +96,7 @@ const NO_SENSE = 'the service for it gave no answer that makes sense. Is it of t
 const wordsOf = (status: number): string =>
   status === 401 ? 'the service for it does not take the key of this Runtime.'
   : status === 503 ? 'the service for it has too much to do.'
+  : status === NO_ROOM ? 'the disk for temporary files is full where the service for it runs. Make room there, and it goes on by itself.'
   : status === 400 || status === 404 || status === 413 ? 'the service for it does not take this order. Is it of the same version as this Runtime?'
   : `the service for it has a mistake (${status}).`
 const isRefused = (error: unknown): boolean => ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'FailedToOpenSocket', 'EHOSTUNREACH', 'ENETUNREACH'].includes(String((error as { code?: unknown }).code))

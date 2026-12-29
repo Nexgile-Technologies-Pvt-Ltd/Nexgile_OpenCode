@@ -11,13 +11,29 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KNOWLEDGE_LOCKED_REASONS } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { isDiskFull } from '@nexgile/file-readers/office-run'
 import { residentBytes } from '@nexgile/text-vectors/memory'
+import { NO_ROOM_EXIT } from './converter-exits.ts'
 
 export { residentBytes }
 
 /** Why a converter was stopped, or could not read the file. */
 export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type ExtractFailure = (typeof EXTRACT_FAILURES)[number]
+
+/** The converter could not be reached, had no room on its disk, or answered wrongly: the ingest job's attempt fails and PLT-02 retries it. */
+export class ExtractUnavailable extends Error {
+  constructor(
+    message: string,
+    /** What the extract service answered, when it did. */
+    readonly status: number | null = null,
+  ) {
+    super(message)
+    this.name = 'ExtractUnavailable'
+  }
+}
+
+const NO_ROOM = 'the disk for temporary files is full'
 
 export interface ConverterLimits {
   /** The run may take this long, or with `perLine` each line of its output. */
@@ -63,7 +79,9 @@ const NEWLINE = 10
 
 /** Runs `cmd` on `bytes` and gives its output piece by piece, then how it ended. Leaving the loop early stops the child. */
 export async function* converterOutput(cmd: readonly string[], bytes: Uint8Array, limits: ConverterLimits, signal?: AbortSignal): AsyncGenerator<Uint8Array, ConverterEnd> {
-  const dir = await mkdtemp(join(tmpdir(), 'nexgile-knowledge-'))
+  const dir = await mkdtemp(join(tmpdir(), 'nexgile-knowledge-')).catch((err: unknown) => {
+    throw isDiskFull(err) ? new ExtractUnavailable(NO_ROOM) : err
+  })
   let failure: ExtractFailure | null = null
   let child: ReturnType<typeof Bun.spawn> | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -140,6 +158,7 @@ export async function* converterOutput(cmd: readonly string[], bytes: Uint8Array
     const code = await child.exited
     await stderrDrained
     if (peak > 0) limits.onPeakRss?.(peak)
+    if (code === NO_ROOM_EXIT) throw new ExtractUnavailable(NO_ROOM)
     return { failure, code }
   } finally {
     signal?.removeEventListener('abort', onAbort)

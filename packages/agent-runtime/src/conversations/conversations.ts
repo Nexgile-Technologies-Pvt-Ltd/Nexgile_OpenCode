@@ -12,6 +12,7 @@ import { harmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
+import { orLater } from '../engine/outage.ts'
 import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
@@ -691,7 +692,8 @@ export class Conversations {
     const row = await this.empty(areaId, id, { kind: 'person', id: personId }, reason, async (held, tx) => isOf(held, personId) && !(mustStay = await isCaseHeld(tx, held.caseId)))
     if (mustStay) return HELD
     if (!row) return false
-    await this.finish(areaId, row, reason)
+    // nobody sees it any more from here on. What is left of it goes with the next `deleteOld`, when the database is away now
+    await orLater(() => this.finish(areaId, row, reason))
     return true
   }
 

@@ -131,9 +131,10 @@ export function AddingCard({ desk, adding, needsApproval }: { desk: BaseDesk; ad
   const open = count.waits + count.sends + count.broken + count.there
   const all = files.length - count.refused
   const title = isOver ? (count.added > 0 ? t('bases.adding.over', { count: count.added }) : t('bases.adding.overNone')) : open > 0 ? t('bases.adding.sends', { done: count.there + given, count: all }) : t('bases.adding.reads', { count: toRead || count.reads })
+  const broken = t(files.some(({ state, isNoRoom }) => state === 'broken' && isNoRoom) ? 'sending.noRoom' : 'sending.broken')
   const wrong = isWrong > 0 ? t('bases.adding.wrong', { count: isWrong }) : ''
   // the numbers count up in the sight of the person, and are not read out one by one
-  useHeard(() => (isOver ? [title, wrong].filter(Boolean).join(' ') : count.broken > 0 ? t('sending.broken') : t('bases.adding.begun', { count: all })), { when: isOver ? 'over' : count.broken > 0 ? 'broken' : `goes ${files.length}`, isAnswer: true })
+  useHeard(() => (isOver ? [title, wrong].filter(Boolean).join(' ') : count.broken > 0 ? broken : t('bases.adding.begun', { count: all })), { when: isOver ? 'over' : count.broken > 0 ? 'broken' : `goes ${files.length}`, isAnswer: true })
   const sorted = files.toSorted((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
   // when all is done, only what is left to do is worth a line
   const rows = isOver ? sorted.filter(({ state }) => state === 'refused' || state === 'unreadable') : sorted
@@ -160,7 +161,7 @@ export function AddingCard({ desk, adding, needsApproval }: { desk: BaseDesk; ad
           <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${Math.round(part * 100)}%` }} />
         </div>
       )}
-      {count.broken > 0 && <GoOn desk={desk} text={t('sending.broken')} />}
+      {count.broken > 0 && <GoOn desk={desk} text={broken} />}
       {error && (
         <div role="alert" className="mt-3 space-y-2">
           <Refused failure={{ error, isHeard: true }} />
@@ -196,7 +197,7 @@ function GoOn({ desk, text }: { desk: BaseDesk; text: string }) {
 function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en' | 'de'; onTakeOut(): void }) {
   const texts = useTexts()
   const { t } = texts
-  const { name, size, state, sent, problem, why, requestId } = file
+  const { name, size, state, sent, isNoRoom, problem, why, requestId } = file
   const isWrong = state === 'refused' || state === 'unreadable'
   const shown = visible(name)
   const percent = size === 0 ? 0 : Math.floor((sent / size) * 100) / 100
@@ -214,7 +215,7 @@ function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en
           </p>
         )}
       </div>
-      {!isWrong && <span className="shrink-0 text-secondary tabular-nums">{state === 'sends' ? new Intl.NumberFormat(language, { style: 'percent' }).format(percent) : t(`bases.file.${state}`)}</span>}
+      {!isWrong && <span className="shrink-0 text-secondary tabular-nums">{state === 'sends' ? new Intl.NumberFormat(language, { style: 'percent' }).format(percent) : t(state === 'broken' && isNoRoom ? 'bases.file.noRoom' : `bases.file.${state}`)}</span>}
       {(state === 'waits' || state === 'sends' || state === 'broken' || state === 'there' || state === 'refused') && (
         <Button aria-label={t('starts.form.takeOut.of', { title: shown })} title={t('starts.form.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
           <Icon name="cross" />

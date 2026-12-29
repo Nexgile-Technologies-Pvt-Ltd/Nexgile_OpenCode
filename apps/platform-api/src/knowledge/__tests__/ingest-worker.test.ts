@@ -12,13 +12,14 @@
  * excel-*.xlsx by excel-file.ts, slides-*.pptx by powerpoint-file.ts, flow.* by drawing-file.ts, pictures.pdf (two pictures,
  * an icon and a scanned page) with reportlab and Pillow.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addedByWindows } from '../../__tests__/windows-environment.ts'
 import { residentBytes } from '../converter-process.ts'
-import { ExtractError, processExtractor } from '../extractor.ts'
+import { ExtractError, ExtractUnavailable, processExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
@@ -160,6 +161,19 @@ describe('the caps', () => {
       .extract(fixture('notes.md'), 'text/markdown')
       .catch((e: unknown) => e)
     expect((err as ExtractError).reason).toBe('convert_error')
+  }, 30_000)
+
+  test('a full disk for temporary files says nothing about the file, so the job tries it again: in the converter, and before one begins', async () => {
+    const [full, reads] = [extractor({ command: [process.execPath, join(CONVERTERS, 'no-room.ts')] }), extractor()]
+    const errorOf = (work: Promise<unknown>) => work.catch((e: unknown) => e)
+    expect(await errorOf(full.extract(fixture('notes.md'), 'text/markdown'))).toBeInstanceOf(ExtractUnavailable)
+    const make = spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }))
+    try {
+      expect(await errorOf(reads.extract(fixture('notes.md'), 'text/markdown'))).toBeInstanceOf(ExtractUnavailable)
+      expect((await reads.extract(fixture('notes.md'), 'text/markdown')).markdown).not.toBe('')
+    } finally {
+      make.mockRestore()
+    }
   }, 30_000)
 })
 

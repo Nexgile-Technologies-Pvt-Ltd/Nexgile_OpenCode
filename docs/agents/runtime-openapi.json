@@ -68,7 +68,7 @@
         "description": "Needs no sign-in: a load balancer asks it, and it names only parts and whether they answer.",
         "responses": {
           "200": {
-            "description": "The state of each part, `ok` or `down`",
+            "description": "The state of each part, `ok`, `full` or `down`. `full`: its disk has no room, so everything can be read and nothing can be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -89,6 +89,7 @@
                         "type": "string",
                         "enum": [
                           "ok",
+                          "full",
                           "down"
                         ]
                       }
@@ -115,7 +116,7 @@
             }
           },
           "503": {
-            "description": "The state of each part, `ok` or `down`",
+            "description": "The state of each part, `ok`, `full` or `down`. `full`: its disk has no room, so everything can be read and nothing can be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -136,6 +137,7 @@
                         "type": "string",
                         "enum": [
                           "ok",
+                          "full",
                           "down"
                         ]
                       }

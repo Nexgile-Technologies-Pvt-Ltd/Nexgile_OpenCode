@@ -210,7 +210,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         )}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
-            <p className="min-w-40 flex-1 break-words">{t('sending.broken')}</p>
+            <p className="min-w-40 flex-1 break-words">{t(file.isNoRoom ? 'sending.noRoom' : 'sending.broken')}</p>
             <Button aria-label={t('sending.again.of', { name })} onClick={onGoOn}>
               {t('sending.again')}
             </Button>

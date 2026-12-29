@@ -90,6 +90,16 @@ function callerGone(err: Error, c: Context<AppEnv>): boolean {
   return err.name === 'AbortError' && c.req.raw.signal.aborted
 }
 
+/** What a folder of files says when its disk is full, or what its user may have of it. */
+const ROOM_GONE: ReadonlySet<string> = new Set(['ENOSPC', 'EDQUOT'])
+
+/** The disk of the database or of the files is full. A page says so by the reason (`disk_full` in `refusal-words.ts` of the web app). */
+const noRoom = () =>
+  new ApiError('unavailable', 'There is no room left to save this. Everything can still be read. The people who run this service have to make room.', {
+    details: { reason: 'disk_full' },
+    headers: { 'Retry-After': '60' },
+  })
+
 function onError(deps: AppDeps) {
   return (err: Error, c: Context<AppEnv>): Response => {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
@@ -118,12 +128,12 @@ function onError(deps: AppDeps) {
     } else if (err instanceof ObjectStoreUnavailableError) {
       // Object storage did not answer or refused (PLT-17): 503, so a client offers Retry (WEB-14's upload toast).
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
-      apiError = new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
+      apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
-      // A busy pool, a cancelled statement or a lost connection: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
+      // A busy pool, a cancelled statement, a lost connection or a full disk: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : 'db_unavailable'
       log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
-      apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
+      apiError = err.reason === 'disk_full' ? noRoom() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else if (callerGone(err, c)) {
       // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer
       log.info('The caller went away before the request was answered', { event: 'caller_gone', route: c.get('routeId') ?? 'unmatched' })

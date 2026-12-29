@@ -9,5 +9,7 @@ export const CANNOT_HIDE_EXIT = 3
 export const ENGINE_MISSING_EXIT = 4
 /** The file has no picture with the key that was asked for. */
 export const NO_PICTURE_EXIT = 5
+/** The disk for temporary files had no room for LibreOffice, so nothing is known about the file. `EX_TEMPFAIL` of the systems: try it later. */
+export const NO_ROOM_EXIT = 75
 /** The file is locked (DRD-13), and why. */
 export const LOCKED_EXITS: Readonly<Record<KnowledgeLockedReason, number>> = { needs_password: 6, wrong_password: 7, rights_protected: 8 }

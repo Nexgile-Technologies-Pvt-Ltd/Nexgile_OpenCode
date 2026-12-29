@@ -1,6 +1,7 @@
 /** What agents remember from one case for the next one (docs/agents/memory.md): who looks into it, puts an entry right and deletes one. */
 import { type BegunDeletion, deleteOnward, MOST_TEXT, type MemoryDeed, type OwnEntry, ownAsMarkdown, type ShownListed } from '@nexgile/agent-runtime/agent-memory'
 import { EXPORT_LANGUAGES } from '@nexgile/agent-runtime/conversations'
+import { orLater } from '@nexgile/agent-runtime/engine'
 import { MOST_DELETED } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -38,9 +39,14 @@ async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): P
   const until = performance.now() + WAIT_MS
   // where a service of another company has it too, it deletes it at once
   runtime.memoryServices.ring(area)
-  await deleteOnward(runtime, area, () => performance.now() > until)
   const { entries, held, proposals, id } = deletion
-  return { entries, held, proposals, left: (await runtime.memory.deletions(area)).find((one) => one.id === id)?.left ?? 0 }
+  let left = entries
+  // it has begun, and nobody has it any more. The part of the program for it goes on by itself, when the database is away now
+  await orLater(async () => {
+    await deleteOnward(runtime, area, () => performance.now() > until)
+    left = (await runtime.memory.deletions(area)).find((one) => one.id === id)?.left ?? 0
+  })
+  return { entries, held, proposals, left }
 }
 const Begun = z.object({
   /** How many entries are deleted. From now on no agent and no page has them. */

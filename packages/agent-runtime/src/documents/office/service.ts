@@ -5,8 +5,9 @@
  * own, whose folder is deleted afterwards.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
-import type { WorksOnBytes } from '../../own-process/index.ts'
-import { MOST_BYTES, OfficeOrder, type OfficeState } from './order.ts'
+import { hasNoRoom } from '@nexgile/file-readers/office-run'
+import { NoRoomOnDisk, type WorksOnBytes } from '../../own-process/index.ts'
+import { MOST_BYTES, NO_ROOM, OfficeOrder, type OfficeState } from './order.ts'
 
 export interface OfficeServiceOptions {
   reader: WorksOnBytes
@@ -50,6 +51,7 @@ export function serveOffice({ reader, atOnce, key, version, listen, onRead, onEr
     } catch (error) {
       // nobody waits for the answer any more, or this program ends, and whoever has asked asks the next one
       if (signal.aborted) return no('The service is stopping.', 503)
+      if (error instanceof NoRoomOnDisk) return no(error.message, NO_ROOM)
       throw error
     }
   }
@@ -64,7 +66,7 @@ export function serveOffice({ reader, atOnce, key, version, listen, onRead, onEr
       const { pathname } = new URL(request.url)
       if (pathname === '/health/live') return new Response('ok')
       if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return no('This key is not right.', 401)
-      if (pathname === '/v1/state' && request.method === 'GET') return Response.json(state())
+      if (pathname === '/v1/state' && request.method === 'GET') return (await hasNoRoom(0)) ? no(new NoRoomOnDisk().message, NO_ROOM) : Response.json(state())
       if (pathname !== '/v1/read' || request.method !== 'POST') return no('There is nothing here.', 404)
       // each file that waits is in the memory of this program
       if (open >= atOnce * 2) return no('Too many files wait here already.', 503, { 'retry-after': '2' })

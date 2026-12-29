@@ -30730,6 +30730,7 @@
   "specs.refusals.limits.workItems": "A project holds at most {{max}} work items. Delete some that nobody needs first.",
   "specs.refusals.noOtherPlace": "This cannot go to another place.",
   "specs.refusals.noOverview": "The project has no overview of its system yet, and the parts go there. Ask somebody who may create documents.",
+  "specs.refusals.noRoom": "The service has no room left, so this was not saved. You can still read everything. Tell the people who run the service, and try again later.",
   "specs.refusals.notCanceled": "This work item is not canceled any more. Somebody may have brought it back.",
   "specs.refusals.notTheSecondPerson": "An owner or admin of the project agrees to this, or the person who is named for it.",
   "specs.refusals.nothingMeasured": "The plan has no usual duration and no latest end, so there is nothing to take over.",

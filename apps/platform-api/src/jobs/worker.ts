@@ -12,7 +12,7 @@
  * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
-import { createJobQueue, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { JobsConfig } from '../config.ts'
@@ -26,6 +26,15 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+
+/** So long a job waits that found no room on the disk of the database. */
+export const DISK_FULL_AGAIN_MS = 60_000
+
+/** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
+function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
+  if (err instanceof RetryJobAt) return { retryAt: err.retryAt }
+  return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
+}
 
 export interface WorkerHandle {
   readonly running: boolean
@@ -187,7 +196,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       } catch (err) {
         clearInterval(heartbeat)
         metrics.failed.inc({ kind: job.kind })
-        const result = await queue.fail(job.id, workerId, err, err instanceof RetryJobAt ? { retryAt: err.retryAt } : undefined).catch((e: unknown) => {
+        const result = await queue.fail(job.id, workerId, err, retryOf(err)).catch((e: unknown) => {
           log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
           return null
         })

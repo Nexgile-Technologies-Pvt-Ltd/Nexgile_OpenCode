@@ -1,12 +1,12 @@
 /** The worker without PostgreSQL: start and stop, backing off while the database fails, and no pause while jobs wait. */
-import type { ClaimedJob, JobQueue } from '@nexgile/db'
+import { DbUnavailableError, type ClaimedJob, type JobQueue } from '@nexgile/db'
 import { describe, expect, test } from 'bun:test'
 import { Lifecycle } from '../../lifecycle.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { fakeDb } from '../../../test/helpers/fake-db.ts'
-import { JobRegistry } from '../registry.ts'
-import { startWorker } from '../worker.ts'
+import { JobRegistry, RetryJobAt } from '../registry.ts'
+import { DISK_FULL_AGAIN_MS, startWorker } from '../worker.ts'
 
 describe('worker', () => {
   test('logs worker_started, registers its shutdown hook, and stops once', async () => {
@@ -81,6 +81,26 @@ describe('worker', () => {
     expect(done()).toBe(80)
     // ten rounds of eight: each used to wait two seconds
     expect(took).toBeLessThan(1_900)
+  })
+
+  test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
+    const at = new Date(Date.now() + 5_000)
+    for (const [error, wanted] of [
+      [new DbUnavailableError('disk_full', 'The disk of the database is full'), { retryAt: expect.any(Date), isNotCounted: true }],
+      [new DbUnavailableError('statement_timeout', 'Too slow'), undefined],
+      [new RetryJobAt(at, 'Later'), { retryAt: at }],
+      [new Error('Something else'), undefined],
+    ] as const) {
+      const registry = new JobRegistry()
+      registry.register('quick.job', { handler: () => Promise.reject(error), samplePayload: {} })
+      const heard = Promise.withResolvers<Parameters<JobQueue['fail']>[3]>()
+      const queue: JobQueue = { ...memoryQueue(1, 1).queue, fail: async (_id, _worker, _error, options) => (heard.resolve(options), null) }
+      const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 1, lockSeconds: 5 }, registry })
+      const options = await heard.promise
+      await w.stop()
+      expect(options).toEqual(wanted as never)
+      if (options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
+    }
   })
 
   test('with nothing left to do it waits its full pause again', async () => {
