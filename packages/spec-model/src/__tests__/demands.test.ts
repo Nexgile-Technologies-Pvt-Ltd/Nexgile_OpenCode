@@ -380,3 +380,67 @@ describe('two versions of a source', () => {
     expect(demandNumberKey(null)).toBe('');
   });
 });
+
+describe('a table without a heading row', () => {
+  const table = (...rows: string[][]) => [rows[0]!, rows[0]!.map(() => '---'), ...rows.slice(1)].map((cells) => `| ${cells.join(' | ')} |`).join('\n');
+  const read = (text: string) => demandPlaces(text).map((p) => [p.number, p.kind, p.row, p.text]);
+
+  test('its first row, which Markdown has as the headings, is a demand as the others', () => {
+    expect(read(table(['REQ-001', 'Sign in with a badge', 'must'], ['REQ-002', 'The system prints a label', 'should']))).toEqual([
+      ['REQ-001', 'must', null, 'Sign in with a badge'],
+      ['REQ-002', 'should', null, 'The system prints a label'],
+    ]);
+    expect(read(table(['The supplier must deliver on time.'], ['The supplier must insure the goods.'])).map((p) => p[3])).toEqual(['The supplier must deliver on time.', 'The supplier must insure the goods.']);
+    expect(read(table(['1', 'The supplier must deliver on time.']))).toEqual([['1', 'must', null, 'The supplier must deliver on time.']]);
+  });
+
+  test('in a sheet it is the row above the first one, and the letters of the columns say nothing', () => {
+    expect(read(table(['Row', '1.1', 'The supplier must deliver on time.'], ['8', '1.2', 'The goods must be new.']))).toEqual([
+      ['1.1', 'must', 7, 'The supplier must deliver on time.'],
+      ['1.2', 'must', 8, 'The goods must be new.'],
+    ]);
+    expect(read(table(['Row', 'A', 'B', 'C'], ['1', 'REQ-001', 'Sign in with a badge', 'must'], ['2', 'REQ-002', 'Print a label', 'should']))).toEqual([
+      ['REQ-001', 'must', 1, 'Sign in with a badge'],
+      ['REQ-002', 'should', 2, 'Print a label'],
+    ]);
+  });
+
+  test('headings that say much, or have numbers, stay headings', () => {
+    expect(read(table(['No.', 'Say here how the demand must be met.', 'Kind'], ['1', 'Sign in with a badge', 'must'])).map((p) => p[0])).toEqual(['1']);
+    expect(read(table(['Requirement 2026', 'Phase 1', 'Phase 2'], ['The system must print.', 'yes', 'no'])).map((p) => p[3])).toEqual(['The system must print.']);
+    expect(read(table(['1', 'Oslo, the main port'], ['2', 'Bergen']))).toEqual([]);
+  });
+});
+
+describe('the lines of a PDF', () => {
+  const table = ['1.1 The demands', 'No.   Demand   Kind', 'REQ-001   The system must keep each order.   must', 'REQ-002', 'The system must show each order', 'to the clerk who took it.', 'should', 'REQ-003   Data is kept for ten years.   must'];
+
+  test("a table's rows are demands with their numbers, and the last cell says must or should", () => {
+    expect(short([...table, 'Part two: the staff', 'REQ-004   The supplier must train them.   yes'].join('\n'))).toEqual([
+      ['REQ-001', 'must', 'The system must keep each order.'],
+      ['REQ-002', 'should', 'The system must show each order to the clerk who took it.'],
+      ['REQ-003', 'must', 'Data is kept for ten years.'],
+      ['REQ-004', 'must', 'The supplier must train them.'],
+    ]);
+  });
+
+  test('a list, bullets, and bullets in the cell of a number', () => {
+    expect(short('1.2 The rules\n1. The supplier must train the staff.\n2. The supplier must hand over the plans.')).toEqual([
+      ['1', 'must', 'The supplier must train the staff.'],
+      ['2', 'must', 'The supplier must hand over the plans.'],
+    ]);
+    expect(short('What we ask for.\n• The system must keep each order.\n• The system must show it\nto the clerk.\n• It is green.').map(([, , text]) => text)).toEqual(['• The system must keep each order.', '• The system must show it to the clerk.']);
+    expect(short(['REQ-007', '• The system must keep each order.', '• The system must show it.', 'must', 'REQ-008   The clerk must see it.   must'].join('\n'))).toEqual([
+      ['REQ-007', 'must', '• The system must keep each order. • The system must show it.'],
+      ['REQ-008', 'must', 'The clerk must see it.'],
+    ]);
+    // what a sentence lists belongs to it
+    expect(short('The system must show:\n• each order,\n• what it must cost.')).toHaveLength(1);
+  });
+
+  test('a sentence that names other numbers at the start of a line stays one', () => {
+    expect(short('The supplier must keep the rules of\n3.2.1 The plan and the other rules of this chapter.')).toHaveLength(1);
+    expect(short('The supplier must answer as in annex\nB-2 Terms within three days.')).toHaveLength(1);
+    expect(short('It must be paid within\n30   days')).toHaveLength(1);
+  });
+});

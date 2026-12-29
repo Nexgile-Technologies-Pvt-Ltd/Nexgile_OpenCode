@@ -89,15 +89,21 @@ export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: stri
  */
 export function sectionReader(tx: OrgTx, userId: string, projectId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
   const files = new Map<string, Map<string, SourceSection>>()
+  const asBefore = new Set<string>()
   return async ({ fileId, hash }) => {
     if (fileId === null) throw new DemandsRefused('not_found')
     let sections = files.get(fileId)
     if (!sections) {
       if (!(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId, whenUnchecked: 'refuse' })).has(fileId)) throw new DemandsRefused('not_found')
       const file = await knowledgeFileSections(tx, fileId)
-      // a list that was made before 2026-12-29 knows its sections as the index holds the file
-      sections = new Map(file ? [...sectionsIn(file, fileId), ...sectionsIn(inOnePiece(file), fileId)].map((s) => [s.hash, s]) : [])
+      sections = new Map(file ? sectionsIn(inOnePiece(file), fileId).map((s) => [s.hash, s]) : [])
       files.set(fileId, sections)
+    }
+    if (!sections.has(hash) && !asBefore.has(fileId)) {
+      asBefore.add(fileId)
+      // a list that was made before 2026-12-29 knows its sections as the index holds the file
+      const file = await knowledgeFileSections(tx, fileId, true)
+      for (const s of file ? sectionsIn(file, fileId) : []) if (!sections.has(s.hash)) sections.set(s.hash, s)
     }
     const section = sections.get(hash)
     if (!section) throw new DemandsRefused('changed')

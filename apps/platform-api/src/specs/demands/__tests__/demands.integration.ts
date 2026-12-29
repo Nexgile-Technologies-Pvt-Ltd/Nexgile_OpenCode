@@ -228,7 +228,7 @@ describe('making a list and reading its source', () => {
     const all = Array.from({ length: 60 }, (_, i) => String(i + 1))
     expect(await places()).toEqual(all)
     // a list that was made while the pieces were not put together knows its sections by that text, and still finds them
-    const before = demandSections(piecesOf(chunkMarkdown(markdown)))
+    const before = demandSections(piecesOf(chunkMarkdown(markdown), true))
     const sections = await sectionsOf(at)
     expect(before.map((s) => sha256(s.text))).toHaveLength(sections.length)
     for (const [i, s] of sections.entries()) await w.t.admin`update demand_sections set text_hash = ${sha256(before[i]!.text)} where id = ${s.id}`

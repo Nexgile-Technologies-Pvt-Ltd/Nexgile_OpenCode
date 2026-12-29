@@ -22,7 +22,7 @@ and how many demands it has, **Add a demand**, and everything else that is done 
 
 1. **The source is cut into sections** along its headings: short chapters that stand together are one section, a long one is
    several. In each section the rules mark the **places that look like a demand**:
-   - a row of a table with a number of its own;
+   - a row of a table with a number of its own, also the first row of a table that was typed without headings;
    - a paragraph or a list item with a word that asks for something ("shall", "must", "should" and the like in English,
      German, French, Spanish and Portuguese, "必须", "应当", "不得" and the like in Chinese);
    - a line that begins with a number such as `3.2.1`, `REQ-012` or `第三条`. The numbers that Word works out itself count too

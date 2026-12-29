@@ -162,8 +162,35 @@ interface Table {
   rows: string[][];
 }
 
+/** What the converter calls a column without a heading. */
+const COLUMN_LETTER = /^(?:[A-Z]{1,3}|\(column [A-Z]{1,3}\))?$/;
+/** A cell that says must or should with nothing else; `yes` or `high` may be about something else. */
+const KIND_WORD = /^(?:must|should|could|may|shall|mandatory|optional|muss|soll|kann|obligatoire|obligatorio|obrigatório|必须|必須|应该|應該|可选|可選)(?: have)?$/i;
+/** `REQ-012` is `REQ-#`, `2.1.4` is `#`. */
+const numberShape = (cell: string) => (NUMBER_CELL.test(cell) && !YEAR_NUMBER.test(cell) ? cell.replace(/\d+(?:\.\d+)*/g, '#') : null);
+
+/**
+ * A table whose first row is a demand like those below it: in Markdown each table has a heading row, and a table that was
+ * typed without headings has its first row there. Its number looks as the one below it, or it is a sentence that asks for something.
+ */
+function withoutHeadings({ headings, rows }: Table): Table {
+  const hasRow = ROW_HEADING.test(headings[0] ?? '');
+  const own = headings.map((cell, i) => (hasRow && i === 0 ? '' : plain(cell)));
+  const next = rows.find((r) => r.some((cell, i) => cell !== '' && !(hasRow && i === 0)));
+  const isHeading = own.some((cell) => cell !== '' && wordsIn(cell) <= 3 && !KIND_WORD.test(cell) && [NUMBER_HEADING, TEXT_HEADING, KIND_HEADING].some((heading) => heading.test(cell)));
+  const isRow = !isHeading && own.some((cell, i) => {
+    const shape = numberShape(cell);
+    const isLike = shape !== null && /\d/.test(cell) && next?.[i] !== undefined && next[i] !== cell && numberShape(plain(next[i]!)) === shape;
+    return isLike ? own.some((other, k) => k !== i && wordsIn(other) >= 3) : wordsIn(cell) >= 4 && /[.\u3002]$/.test(cell) && demandKindOf(cell) !== null;
+  });
+  if (!isRow) return { headings, rows };
+  const row = hasRow ? rowOf(rows[0]?.[0]) : null;
+  return { headings: own.map((_, i) => (hasRow && i === 0 ? headings[0]! : '')), rows: [[...(hasRow ? [row === null ? '' : String(row - 1)] : []), ...own.slice(hasRow ? 1 : 0)], ...rows] };
+}
+
 /** The rows of a table that are demands: those with a number, or with a sentence that asks for something. */
-function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
+function placesInTable(table: Table): DemandPlace[] {
+  const { headings: written, rows } = withoutHeadings(table);
   const headings = written.map((heading) => heading.replace(/ \(hidden\)$/, ''));
   const rowColumn = ROW_HEADING.test(headings[0] ?? '') && rows.every((r) => !r[0] || rowOf(r[0]) !== null) ? 0 : -1;
   const columns = headings.map((_, i) => i).filter((i) => i !== rowColumn);
@@ -178,9 +205,13 @@ function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
   const longest = [...others].sort((a, b) => lengthOf(b) - lengthOf(a))[0];
   const texts = others.find((i) => TEXT_HEADING.test(headings[i]!) && lengthOf(i) * 3 >= lengthOf(longest ?? i)) ?? longest;
   if (texts === undefined) return [];
-  const kinds = others.find((i) => i !== texts && KIND_HEADING.test(headings[i]!) && cellsOf(i).some((cell) => kindInCell(cell)));
+  const kinds =
+    others.find((i) => i !== texts && KIND_HEADING.test(headings[i]!) && cellsOf(i).some((cell) => kindInCell(cell))) ??
+    others.find((i) => i !== texts && COLUMN_LETTER.test(headings[i]!) && cellsOf(i).length > 0 && cellsOf(i).every((cell) => KIND_WORD.test(cell)));
   /** A row with a name alone, in a table whose rows say more, is the heading of the rows below it. */
   const saysMore = rows.filter((r) => others.filter((i) => (r[i] ?? '') !== '').length > 1).length * 2 > rows.length;
+  /** Whether the rows are demands although no heading says so: most of them ask for something. */
+  const areDemands = COLUMN_LETTER.test(headings[texts]!) && rows.filter((r) => demandKindOf(plain(r[texts] ?? ''))).length * 2 >= rows.length;
   return rows.flatMap((r): DemandPlace[] => {
     const text = plain(r[texts] ?? '');
     const number = numbers === -1 ? '' : plain(r[numbers] ?? '');
@@ -189,7 +220,8 @@ function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
     const isGroup = !asks && wordsIn(text) < 6 && (saysMore ? others.every((i) => i === texts || (r[i] ?? '') === '') : false);
     if (isGroup) return [];
     // a table of names with numbers (a list of ports, of people) asks for nothing
-    if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!)) return [];
+    const isNamed = (areDemands || OWN_NUMBER.test(number)) && COLUMN_LETTER.test(headings[texts]!) && wordsIn(text) >= 3;
+    if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!) && !isNamed) return [];
     const kind = (kinds === undefined ? null : kindInCell(r[kinds] ?? '')) ?? asks ?? 'must';
     return [{ number: number || null, text, kind, row: rowColumn === 0 ? rowOf(r[0]) : null }];
   });
@@ -225,17 +257,60 @@ function goesOn(before: string, after: string): boolean {
 /**
  * Whether a line inside a paragraph is a numbered clause or chapter of its own, as in a contract that is typed line under line,
  * or stands for one that was left out. A line that only goes on with a sentence ("the rules of" / "3.2.1 and 3.2.2") is none:
- * what stands before it has to be whole, or its number the next one.
+ * what stands before it has to be whole, or its number the next one (also after `last`, that of the demand before), or the number of a line after
+ * it the one after this: a PDF has the rows of a table as such lines, the first of them below the heading row.
  */
-function isOwnClause(line: string, before: readonly string[]): boolean {
+function isOwnClause(line: string, before: readonly string[], after: readonly string[], last: string | null): boolean {
   const above = before.at(-1)!.trim();
   const isWhole = SENTENCE_END.test(above) || LEFT_OUT_END.test(above);
   if (LEFT_OUT_LINE.test(line)) return isWhole;
-  const { number, text } = splitDemandNumber(line);
+  const { number, text } = numbered(line, after[0]);
   if (number === null || YEAR_NUMBER.test(number)) return false;
-  const first = splitDemandNumber(before[0]!).number;
-  const isNext = first !== null && goesOn(first, number);
-  return OWN_NUMBER.test(number) ? isWhole || (isNext && !/^\p{Ll}/u.test(text)) : isWhole && isNext;
+  const first = numbered(before[0]!, before[1] ?? line).number;
+  const isNext = [first, last].some((known) => known !== null && goesOn(known, number));
+  if (!OWN_NUMBER.test(number)) return isWhole && isNext;
+  if (isWhole) return true;
+  if (/^\p{Ll}/u.test(text)) return false;
+  return isNext || after.some((later, i) => { const next = numbered(later, after[i + 1]).number; return next !== null && goesOn(number, next); });
+}
+
+/** A line's number and the rest of it; one that stands alone, as in a cell beside a long one, is that of the line below it. */
+function numbered(line: string, below: string | undefined): ReturnType<typeof splitDemandNumber> {
+  const alone = line.trim();
+  if (below === undefined || /\s/.test(alone) || !OWN_NUMBER.test(alone)) return splitDemandNumber(line);
+  const { number } = splitDemandNumber(`${alone} X`);
+  return number === null ? splitDemandNumber(line) : { number, text: below.trim() };
+}
+
+/** Whether a paragraph is the name of a chapter, as a PDF or a typed text has it: a number and a few words that ask for nothing, right above what is counted in another way. */
+function isChapter(text: string, below: string | undefined, afterThat: string | undefined): boolean {
+  const { number, text: words } = splitDemandNumber(text);
+  if (number === null || !/^\d/.test(number) || below === undefined || text.length > 200 || SENTENCE_END.test(text.trim()) || demandKindOf(words)) return false;
+  const next = numbered(below, afterThat).number;
+  return next !== null && (!goesOn(number, next) || next.length > number.length + 1);
+}
+
+const BULLET = /^\s*[\u2022\u25aa\u25ab\u25cf\u25cb\u25e6\u2023\u2043\u27a2]\s*/u;
+
+/** Whether a line begins with a bullet that no Markdown list has, as a PDF does, and is an entry of its own: not one of what a numbered demand lists. */
+function isOwnBullet(line: string, before: readonly string[]): boolean {
+  if (!BULLET.test(line)) return false;
+  if (BULLET.test(before[0]!)) return true;
+  const above = before.at(-1)!.trim();
+  return numbered(before[0]!, before[1] ?? line).number === null && SENTENCE_END.test(above) && !/[:\uff1a]$/.test(above) && demandKindOf(line) !== null;
+}
+
+/**
+ * What a PDF has behind the demand in a table's row: the cell that says must or should, after a wide gap or, below a cell of several lines, on a
+ * line of its own. The row ends with it.
+ */
+function kindCell(parts: readonly string[]): { source: string; kind: DemandKind } | null {
+  const last = parts.at(-1)!.trimEnd();
+  const beside = /^(.*\S)\s{3,}(\S.{0,24})$/u.exec(last);
+  const kind = beside && kindInCell(beside[2]!);
+  if (kind) return { source: [...parts.slice(0, -1), beside[1]!].join(' '), kind };
+  const below = parts.length > 1 && last.trim().length > 2 && SENTENCE_END.test(parts.at(-2)!.trim()) ? kindInCell(last) : null;
+  return below && { source: parts.slice(0, -1).join(' '), kind: below };
 }
 
 /** The places of a section's text that look like a demand, in its order. */
@@ -245,18 +320,24 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
   let heading = headingPath.at(-1) ?? '';
   /** The places under the heading now. */
   let under: DemandPlace[] = [];
+  /** The lines of a paragraph from one on, as far as a number that goes on is looked for. */
+  const blockFrom = (from: number): string[] => {
+    const out: string[] = [];
+    for (let i = from; i < lines.length && out.length < 60 && lines[i]!.trim(); i++) out.push(lines[i]!);
+    return out;
+  };
   const closeHeading = () => {
     const { number } = splitDemandNumber(heading);
     // the number of a heading is that of the one demand under it
     if (number && under.length === 1) under[0]!.number ??= number;
     under = [];
   };
-  const add = (source: string, isHeading = false) => {
-    const { number, text: words } = splitDemandNumber(source);
+  const add = (source: string, { isHeading = false, kind = null, number: known = null }: { isHeading?: boolean; kind?: DemandKind | null; number?: string | null } = {}) => {
+    const { number, text: words } = known !== null && source.startsWith(known) ? { number: known, text: plain(source.slice(known.length)) } : splitDemandNumber(source);
     const asks = demandKindOf(words);
     const isNamed = number !== null && OWN_NUMBER.test(number) && !YEAR_NUMBER.test(number) && !isHeading && wordsIn(words) >= 3;
     if (!asks && !isNamed) return;
-    const place: DemandPlace = { number, text: words, kind: asks ?? 'must', row: null };
+    const place: DemandPlace = { number, text: words, kind: kind ?? asks ?? 'must', row: null };
     out.push(place);
     if (!isHeading) under.push(place);
   };
@@ -271,7 +352,7 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
     if (isHeading) {
       closeHeading();
       heading = isHeading[1]!;
-      add(heading, true);
+      add(heading, { isHeading: true });
       i++;
       continue;
     }
@@ -289,8 +370,16 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
     }
     // a paragraph or a list item with the lines that go on with it
     const parts = [line];
-    for (i++; i < lines.length && lines[i]!.trim() && !ITEM.test(lines[i]!) && !HEADING.test(lines[i]!) && !FENCE.test(lines[i]!) && !isOwnClause(lines[i]!, parts); i++) parts.push(lines[i]!.trim());
-    add(parts.join(' '));
+    let row = kindCell(parts);
+    for (i++; !row && i < lines.length; i++) {
+      const next = lines[i]!;
+      if (!next.trim() || ITEM.test(next) || HEADING.test(next) || FENCE.test(next) || isOwnBullet(next, parts) || isOwnClause(next, parts, blockFrom(i + 1), under.at(-1)?.number ?? null)) break;
+      parts.push(next.trim());
+      row = kindCell(parts);
+    }
+    const source = row?.source ?? parts.join(' ');
+    const alone = parts.length > 1 && !/\s/.test(line.trim()) ? numbered(line, parts[1]).number : null;
+    if (!isChapter(source, lines[i], lines[i + 1])) add(source.trim(), { kind: row?.kind ?? null, number: alone });
   }
   closeHeading();
   return out;

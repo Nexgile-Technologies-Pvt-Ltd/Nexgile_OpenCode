@@ -930,9 +930,13 @@ the project's `Decision log` note.
   person can find the value in Excel. A search hit shows the headings with the row it found.
 - **The headings** are the first row with at least two filled cells; what stands above it is read as text. A heading
   merged over several columns stands over each of them, with the heading below it: `2026 / Q1`. A column without a heading
-  has its letter: `(column C)`.
-- **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
-  its headings.
+  has its letter: `(column C)`. A table without headings, whose first row is a row as those below it (`REQ-001` over
+  `REQ-002`), has the letters of its columns, so that its first row is not lost.
+- **After an empty row** a new table begins, with headings of its own or with those of the table above. Rows that go on
+  with the table above keep its headings: with numbers in the same columns, with numbers of the same kind (`REQ-007` after
+  `REQ-006`, `2.1` after `1.4`), with a sentence under sentences or a word that the column has again and again (`must`),
+  and with cells that look as the rows above where the headings look different. The name of a group (`Part two`) stands as a
+  line above its rows.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
@@ -955,6 +959,19 @@ the project's `Decision log` note.
   and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How a PDF file is read
+
+A PDF has no paragraphs, tables or spaces of its own: it says where each piece of text stands. Nexgile reads the pieces page by page, in the
+order in which the page draws them.
+
+- **A gap is a space, and a wide one keeps two columns apart**: `REQ-001   The system must keep each order.   must`. So a number in the
+  first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line.
+- **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
+- **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
+- **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
+- **Headings** of a PDF are lines like the others. [The map of a long file](#the-map-of-a-long-file) finds those with a number.
 
 ## How an old Office file is read
 

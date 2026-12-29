@@ -6,7 +6,7 @@
  * or without its bars. So a passage is compared without spaces, hyphens and those marks, and without regard to capitals.
  * What carries the meaning is compared as it is: letters, digits, a minus or a "more than" sign, and the other
  * punctuation. A space, a hyphen or a table bar between two digits counts as one mark, so `5-10 days` is never found in
- * `510 days`, and `14` never in `1 4`. A quote also starts and ends where a word or a number does: `able to pay` is not
+ * `510 days`, and `14` never in `1 4`, nor `102` in `10²`. A quote also starts and ends where a word or a number does: `able to pay` is not
  * in `unable to pay`, `10 days` not in `5-10 days`, and `5 days` not in `1.5 days`.
  *
  * The answer is the passage in the file's own words, with the headings above it. Pure and browser-safe.
@@ -56,6 +56,8 @@ const LEFT_OUT = /[\s\p{Pd}\u00AD\u200B-\u200D\u2060\uFEFF\u2212*_`|\\]/u;
 /** Marks of Markdown only at the start of a line (a heading, a quotation). */
 const LINE_MARK = /[#>]/;
 const QUOTES: Record<string, string> = { '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u00AB': '"', '\u00BB': '"', '\u2026': '...' };
+/** A small digit above or below the line: `10²` is no `102`. */
+const SMALL_DIGIT = /[\u00B2\u00B3\u00B9\u2070-\u2079\u2080-\u2089]/;
 /** Stands for what was between two digits. */
 const BETWEEN = '\u0001';
 
@@ -74,6 +76,7 @@ function signsOf(pieces: readonly string[]): Signs {
   const from: number[] = [];
   const to: number[] = [];
   let lastDigit = false;
+  let lastSmall = false;
   let skipped = false;
   const push = (sign: string, p: number, start: number, end: number) => {
     out.push(sign);
@@ -100,9 +103,11 @@ function signsOf(pieces: readonly string[]): Signs {
       while (ACCENT.test(text[i] ?? '')) i++;
       const plain = minus ? '-' : (QUOTES[ch] ?? text.slice(at, i).normalize('NFKC')).toLowerCase();
       const digit = DIGIT.test(ch);
-      if (digit && lastDigit && skipped) push(BETWEEN, p, at, at);
+      const small = SMALL_DIGIT.test(ch);
+      if (digit && lastDigit && (skipped || small !== lastSmall)) push(BETWEEN, p, at, at);
       for (let u = 0; u < plain.length; u++) push(plain[u]!, p, at, i);
       lastDigit = digit;
+      lastSmall = small;
       skipped = false;
     }
   }

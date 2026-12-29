@@ -208,11 +208,22 @@ export interface OwnPiece {
   tableHeading: string
 }
 
-/** What `piece` repeats of the one before it in its section, taken off its start. */
-export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS): OwnPiece {
+/** The last paragraphs of a piece together, as long as they are no longer than an overlap; the longest first. */
+function endsOf(piece: string, overlap: number): string[] {
+  const out: string[] = []
+  for (let at = piece.indexOf('\n\n', Math.max(0, piece.length - overlap - 2)); at !== -1; at = piece.indexOf('\n\n', at + 1)) out.push(piece.slice(at + 2))
+  return out
+}
+
+/**
+ * What `piece` repeats of the one before it in its section, taken off its start. `shortTwice`: as until 2026-12-29, when a short piece between two
+ * long ones stayed in the text twice; only a text that is known by its hash is read so.
+ */
+export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS, shortTwice = false): OwnPiece {
   if (before === null) return { text: piece, tableHeading: '' }
-  // the second is the overlap of a file read before DRD-2, which may begin inside a row
-  const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
+  // the second is the overlap of a file read before DRD-2, which may begin inside a row; then a piece whose own words are fewer than an overlap, which
+  // the next one repeats whole: `before` has the overlap of the one before it too
+  const repeated = [overlapOf(before, overlap), tailOf(before, overlap), ...(shortTwice ? [] : endsOf(before, overlap))].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
   if (repeated !== undefined) return { text: piece.slice(repeated.length + 2), tableHeading: '' }
   const heading = lastTableHeading(before)
   const goesOn = heading !== null && piece.startsWith(`${heading}\n`)
@@ -220,9 +231,9 @@ export function ownPiece(before: string | null, piece: string, overlap = CHUNK_O
 }
 
 /** The pieces of one section, as `splitSection` cut them, put together: the overlap and repeated heading rows are there once. */
-export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS): string {
+export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS, shortTwice = false): string {
   return pieces.reduce((out, piece, i) => {
-    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap)
+    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap, shortTwice)
     return `${out}${i === 0 ? '' : own.tableHeading ? '\n' : '\n\n'}${own.text}`
   }, '')
 }

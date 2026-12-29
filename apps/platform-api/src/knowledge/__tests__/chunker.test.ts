@@ -266,6 +266,15 @@ describe('a long text put together again', () => {
     for (const between of [undefined, '\n']) expect(joinLongParagraphs(joinPieces(pieces), between)).toBe(text)
   })
 
+  test('a short paragraph between two long ones is there once', () => {
+    const long = (word: string) => Array.from({ length: 400 }, (_, i) => `${word}${i}`).join(' ').slice(0, 1340).trim()
+    const text = [long('first'), long('second'), 'A short one.', long('third'), 'N/A', 'N/A', long('fourth')].join('\n\n')
+    const pieces = splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(joinPieces(pieces)).toBe(text)
+    // a text that is known by its hash from before is read as it was
+    expect(joinPieces(pieces, CHUNK_OVERLAP_CHARS, true).split('A short one.')).toHaveLength(3)
+  })
+
   test('two tables stay two, also with the same heading row', () => {
     const table = ['| No. | Demand |', '| --- | --- |', ...Array.from({ length: 30 }, (_, i) => `| ${i + 1} | The system shall do part ${i + 1} of it. |`)].join('\n')
     const text = `${table}\n\n${table}`

@@ -18,6 +18,8 @@ export interface Cell {
   /** The value as Excel shows it. */
   text: string
   kind: 'text' | 'number' | 'date'
+  /** Of a workbook: which of its styles the cell has. */
+  style?: number
 }
 export interface Row {
   /** 1 is the first row. */
@@ -202,7 +204,7 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         if (stored.formula && column >= 0) formulas.push([column, stored])
         const value = valueOf(stored, workbook, words)
         if (column < 0 || ('text' in value && value.text === '')) continue
-        const cell: Cell = 'text' in value ? { column, ...value } : { column, text: '', kind: 'text' }
+        const cell: Cell = 'text' in value ? { column, ...value, style: stored.style } : { column, text: '', kind: 'text', style: stored.style }
         cells.push(cell)
         if (unseen && cell.kind === 'text') looks.set(cell, { style: stored.style, row: number, coloured })
         if ('string' in value) places.push([value.string, cell])
