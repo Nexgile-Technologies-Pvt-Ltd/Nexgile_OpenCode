@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { SPECS_ROLES, type OrgRole, type Spec, type SpecsRole } from '@nexgile/platform-client'
 import { RoleHelp } from '../components/RoleSelect'
 import { PlaceEmpty } from '../help/PlaceEmpty'
-import { contentWords, SpecsHomeView } from '../pages/SpecsHomePage'
+import { contentWords, projectsOnHome, PROJECTS_SHOWN, SpecsHomeView } from '../pages/SpecsHomePage'
 import { newChangeInBar, SpecList } from '../pages/SpecsSection'
 import { SETTINGS_TABS } from '../paths'
 import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
@@ -108,6 +108,24 @@ describe('what the pages show', () => {
     expect(textOf(html)).toContain('1 spec')
     expect(html).toContain('href="/o/acme-dev/specs/NC"')
     expect(html).toContain('data-projects-list="" data-ready=""')
+    // two projects are seen at a glance
+    expect(html).not.toContain('data-projects-find')
+    expect(html).not.toContain('data-projects-all')
+  })
+
+  test('Specs home with many projects: a search, the first ten, and one press for all; the pages of the organisation are not under a list without an end', () => {
+    const many = Array.from({ length: 60 }, (_, i) => listItem({ id: `p${i}`, key: `P${i}X`, name: i === 57 ? 'Warehouse Élan' : `Shop ${i}`, description: i === 31 ? 'Everything about pagers' : null, lastActivityAt: new Date(Date.parse('2026-12-01T00:00:00Z') - i * 60_000).toISOString() }))
+    const home = (count: number) => render(<SpecsHomeView orgSlug="acme-dev" orgName="Acme Dev" mayCreate snapshot={ready(many.slice(0, count))} now={now} onRetry={() => {}} />)
+    const rows = (html: string) => (html.match(/data-project-row=/g) ?? []).length
+    const html = home(60)
+    expect(rows(html)).toBe(PROJECTS_SHOWN)
+    expect(html).toContain('data-projects-find')
+    expect(textOf(html)).toContain('Show all 60 projects')
+    // one or two more are no reason for a button
+    expect([rows(home(12)), home(12).includes('data-projects-all'), rows(home(13)), home(13).includes('data-projects-all')]).toEqual([12, false, PROJECTS_SHOWN, true])
+    const keys = (q: string, show: '' | 'all' = '') => projectsOnHome(many, { q, show }).map((p) => p.key)
+    expect(keys('', 'all')).toHaveLength(60)
+    expect([keys('elan ware'), keys('PAGER'), keys('p44x'), keys('quokka')]).toEqual([['P57X'], ['P31X'], ['P44X'], []])
   })
 
   test('the project home: New spec only with spec.create', () => {

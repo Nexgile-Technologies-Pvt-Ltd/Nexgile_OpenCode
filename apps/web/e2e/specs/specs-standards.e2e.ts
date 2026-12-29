@@ -178,13 +178,16 @@ test("DSI-2: a company's numbered rules, what a design does with them, and an ex
     await expect(olivia.locator('[data-standards-said]')).toHaveText(en('specs.standards.saved'))
     await expect(olivia.locator('[data-standards-settings-save]')).toBeDisabled()
 
-    // Adam's page is from before: his save is refused, and shows what Olivia saved
+    // Adam's page is from before: his save is refused, shows what Olivia saved beside what he typed, and works at the next press
     team.people[ADAM]!.consoleGuard.allow(/status of 409/)
     await adam.locator('[data-standards-cost]').fill('9')
     await adam.locator('[data-standards-settings-save]').click()
-    await expect(adam.getByText(en('specs.standards.errors.changed'))).toBeVisible()
-    await expect(adam.locator('[data-standards-cost]')).toHaveValue('2.5')
+    await expect(adam.getByText(en('specs.meanwhile.changed'))).toBeVisible()
+    await expect(adam.locator('[data-saved-meanwhile]')).toContainText('2.5')
+    await expect(adam.locator('[data-standards-cost]')).toHaveValue('9')
     await expect(adam.locator('[data-standards-kind]')).toHaveCount(2)
+    await adam.locator('[data-standards-cost]').fill('2.5')
+    await expect(adam.locator('[data-standards-settings-save]')).toBeDisabled()
   })
 
   await test.step('rule 3: for web apps, and Mia owns it', async () => {

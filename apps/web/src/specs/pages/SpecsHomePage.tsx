@@ -24,9 +24,10 @@ import { Archive, CalendarClock, ChartLine, ChevronRight, ClipboardCheck, Clock,
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { formatList } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { apart, nameProps } from '../../shell/display'
+import { holdsWords } from '../../shell/find-words'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
@@ -36,6 +37,8 @@ import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SwitchedOffBadge } from '../components/SwitchedOff'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
+import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
 import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgResultsPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
@@ -197,11 +200,35 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
   )
 }
 
+/** So many projects stand on the home, those with the latest activity first; the others come with one press, or with the search. Under them are the pages of the organisation. */
+export const PROJECTS_SHOWN = 10
+const WHOLE_LIST: { q: string; show: '' | 'all' } = { q: '', show: '' }
+
+/** The projects that hold every word in their name, key or description; without words the first ones of a long list. */
+export function projectsOnHome(projects: readonly SpecProjectListItem[], { q, show }: typeof WHOLE_LIST): readonly SpecProjectListItem[] {
+  if (q.trim()) return projects.filter(project => holdsWords(q, project.name, project.key, project.description ?? ''))
+  // one or two more are no reason for a button
+  return show === 'all' || projects.length <= PROJECTS_SHOWN + 2 ? projects : projects.slice(0, PROJECTS_SHOWN)
+}
+
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
 export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
+  const [look, setLook] = useChoicesInAddress(WHOLE_LIST, { show: ['', 'all'] })
+  const looks = look.q.trim() !== ''
+  const shown = projectsOnHome(projects, look)
+  const hasSearch = useHasSearch(projects.length, look.q)
+  const list = useRef<HTMLUListElement>(null)
+  const showsRest = useRef(false)
+
+  // "Show all" is gone after the press: the focus goes on to the first project that came
+  useEffect(() => {
+    if (!showsRest.current) return
+    showsRest.current = false
+    list.current?.children[PROJECTS_SHOWN]?.querySelector('a')?.focus()
+  }, [look.show])
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const newButton = (
     <PrimaryButton className={HEADER_ACTION} onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
@@ -250,17 +277,37 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
       {snapshot.status === 'ready' && projects.length > 0 && (
         <section aria-labelledby="specs-projects-heading" className={`min-w-0 overflow-hidden ${SPECS_PANEL}`}>
           <div className={`grid items-center border-b border-border bg-sunken/60 px-4 py-3 text-label-sm font-medium text-muted-foreground ${PROJECT_COLUMNS}`}>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="specs-projects-heading" className="text-label-lg font-semibold text-foreground">{t('specs.project.home.listLabel')}</h2>
               {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{projects.length}</span>}
+              {hasSearch && (
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ms-2 sm:w-auto">
+                  <LineSearch id="specs-projects-find" label={t('specs.menu.switcher.find')} placeholder={t('specs.menu.switcher.find')} value={look.q} maxLength={SEARCH_CHARS} autoComplete="off" onChange={event => setLook(now => ({ ...now, q: event.target.value }))} data-projects-find="" />
+                  <FoundCount found={looks ? shown.length : null} />
+                </div>
+              )}
             </div>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnSpecs')}</span>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnRole')}</span>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnActivity')}</span>
           </div>
-          <ul className="divide-y divide-border" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
-            {projects.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
+          {shown.length === 0 && <p className="px-4 py-4 text-label-sm text-muted-foreground sm:px-5" data-projects-none="">{t('specs.search.inList.none')}</p>}
+          <ul ref={list} className="divide-y divide-border" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
+            {shown.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
           </ul>
+          {!looks && shown.length < projects.length && (
+            <div className="border-t border-border px-4 py-3 sm:px-5">
+              <SecondaryButton
+                onClick={() => {
+                  showsRest.current = true
+                  setLook(now => ({ ...now, show: 'all' }))
+                }}
+                data-projects-all=""
+              >
+                {snapshot.complete && !snapshot.truncated ? t('specs.project.home.showAll', { count: projects.length, n: formatNumber(projects.length) }) : t('specs.suggestions.panel.showAll')}
+              </SecondaryButton>
+            </div>
+          )}
         </section>
       )}
       <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">

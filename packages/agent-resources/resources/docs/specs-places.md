@@ -117,7 +117,7 @@ Beside the text stand four tabs:
 
 | Page | What is there | Address |
 |---|---|---|
-| **Specs** | All projects that you can see, **New project**, **Shared with me** (single documents that somebody gave you), **Archived** projects, and the pages that go over all projects | `/o/<organisation>/specs` |
+| **Specs** | All projects that you can see (the first ten, those where something happened last; **Find a project** and **Show all** for the others), **New project**, **Shared with me** (single documents that somebody gave you), **Archived** projects, and the pages that go over all projects | `/o/<organisation>/specs` |
 | **My work** | The work items that are assigned to you, in every project | `/o/<organisation>/specs/my-work` |
 | **Search** | Words in documents, comments, work items, test cases and open points; everything else of a project by its name or key, such as a file of Knowledge, feedback, a release or a change request. `Ctrl+Shift+F` (Cmd+Shift+F on a Mac) from anywhere in Specs | `/o/<organisation>/specs/search` |
 | **Connect a coding agent** | Give Claude Code, Cursor and others access to Specs ([how](./specs-mcp.md)) | `/o/<organisation>/specs/connect-agent` |

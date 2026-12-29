@@ -2,10 +2,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, TOPIC_LIMITS as L, type OwnTopic, type PlatformClient } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLiveForm } from '../edit-version'
+import { SYSTEM_KEYS } from '../quality/labels'
 import { SystemChoices } from './dialogs'
 import { formOf, topicOf, topicsProblem, type OwnTopicField, type OwnTopicForm, type TopicsProblem } from './model'
 
@@ -14,16 +18,18 @@ export interface OwnTopicDialogProps {
   orgId: string
   /** Null: a new one. */
   topic: OwnTopic | null
+  /** Somebody deleted it while the form was open. */
+  isGone?: boolean
   onSaved(saved: OwnTopic): void
   /** Somebody changed or deleted it meanwhile: the page reads the list again. */
   onStale(): void
   onClose(): void
 }
 
-export function OwnTopicDialog({ client, orgId, topic, onSaved, onStale, onClose }: OwnTopicDialogProps) {
+export function OwnTopicDialog({ client, orgId, topic, isGone = false, onSaved, onStale, onClose }: OwnTopicDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [form, setForm] = useState<OwnTopicForm>(() => formOf(topic?.topic ?? null))
+  const { values: form, set: patch, theirs } = useLiveForm<OwnTopic | null, OwnTopicForm>(topic, (row) => formOf(row?.topic ?? null))
   const [tried, setTried] = useState(0)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TopicsProblem | null>(null)
@@ -32,7 +38,6 @@ export function OwnTopicDialog({ client, orgId, topic, onSaved, onStale, onClose
   const area = useRef<HTMLDivElement>(null)
   const { topic: made, faults } = topicOf(form)
   const same = JSON.stringify(form) === JSON.stringify(formOf(topic?.topic ?? null))
-  const patch = (next: Partial<OwnTopicForm>) => setForm((now) => ({ ...now, ...next }))
   const faultOf = (field: OwnTopicField) => (tried > 0 ? faults[field] : undefined)
 
   useEffect(() => {
@@ -40,7 +45,7 @@ export function OwnTopicDialog({ client, orgId, topic, onSaved, onStale, onClose
   }, [tried])
 
   async function save() {
-    if (running.current) return
+    if (running.current || isGone) return
     if (Object.keys(faults).length > 0) return setTried((n) => n + 1)
     running.current = true
     setBusy(true)
@@ -55,7 +60,8 @@ export function OwnTopicDialog({ client, orgId, topic, onSaved, onStale, onClose
       const what = topicsProblem(error)
       // a request that was refused is over: the next press is a new one
       if (!what.retryable) request.current = createIdempotencyKey()
-      setProblem(what)
+      // (the form keeps its words: the person may want them for the topic as it is now)
+      setProblem(what.stale ? CHANGED_MEANWHILE : what)
       setBusy(false)
       if (what.stale) onStale()
     } finally {
@@ -100,12 +106,23 @@ export function OwnTopicDialog({ client, orgId, topic, onSaved, onStale, onClose
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || (same && topic !== null)} aria-disabled={busy || (same && topic !== null)} data-own-topic-save="">{t(busy ? 'specs.topics.saving' : 'specs.topics.save')}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={busy || isGone || (same && topic !== null)} aria-disabled={busy || isGone || (same && topic !== null)} data-own-topic-save="">{t(busy ? 'specs.topics.saving' : 'specs.topics.save')}</PrimaryButton>
         </>
       }
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <SpecsProblemNotice problem={problem} />
+        <SpecsProblemNotice problem={isGone ? { key: 'specs.topics.own.gone' } : problem} />
+        {!isGone && (
+          <BothChanged
+            fields={[
+              theirs.name !== undefined && [t('specs.topics.own.name'), theirs.name],
+              theirs.question !== undefined && [t('specs.topics.own.question'), theirs.question],
+              theirs.examples !== undefined && [t('specs.topics.own.examples'), theirs.examples.join('\n')],
+              theirs.systems !== undefined && [t('specs.topics.own.systems'), formatList(theirs.systems.map((s) => t(SYSTEM_KEYS[s])))],
+              theirs.words !== undefined && [t('specs.topics.own.words'), theirs.words],
+            ]}
+          />
+        )}
         {field('name', t('specs.topics.own.name'), form.name, (name) => patch({ name }))}
         {field('question', t('specs.topics.own.question'), form.question, (question) => patch({ question }), { rows: 2, hint: t('specs.topics.own.questionHint') })}
         {field('example0', t('specs.topics.own.example', { n: 1 }), form.examples[0], (value) => patch({ examples: [value, form.examples[1]] }), { rows: 2 })}
