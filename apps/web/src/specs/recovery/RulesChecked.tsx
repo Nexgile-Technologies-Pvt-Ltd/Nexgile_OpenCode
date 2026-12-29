@@ -174,16 +174,18 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
   const heading = useRef<HTMLHeadingElement>(null)
   /** The rule that somebody decided here: its buttons go at once, and its row when the list is read again. */
   const pressed = useRef<{ id: string; at: number } | null>(null)
+  const counted = countOf(run.rules, show)
   useEffect(() => {
     if (!list || !pressed.current) return
     const { id: decided, at } = pressed.current
     const stays = list.items.find((r) => r.id === decided)
-    if (isFocusLost()) {
-      const next = stays ?? list.items[Math.min(at, list.items.length - 1)]
-      ;((next && document.getElementById(ruleRowId(next.id))) ?? heading.current)?.focus({ preventScroll: next !== undefined })
-    }
-    if (!stays || show === 'all') pressed.current = null
-  }, [list, show])
+    const next = stays ?? list.items[Math.min(at, list.items.length - 1)]
+    // the heading has the focus only while there was no row: the page goes on with it
+    if (isFocusLost() || (next && document.activeElement === heading.current)) ((next && document.getElementById(ruleRowId(next.id))) ?? heading.current)?.focus({ preventScroll: next !== undefined })
+    // an empty list that is not empty by the numbers: these are read again too, and the page may go on with another list
+    const goesOn = !next && counted > 0
+    if (!goesOn && (!stays || show === 'all')) pressed.current = null
+  }, [list, show, counted])
   const readLines: ReadLines = (verdictId) => client.call('specs.ruleVerdicts.code', { params: { ...params, verdictId } })
   const choose = (rule: RuleVerdictView, version: number) =>
     void send(async () => {
