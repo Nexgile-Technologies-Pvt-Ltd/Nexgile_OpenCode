@@ -15,10 +15,11 @@ import type { IndexTest } from '../index-desk.ts'
 import type { Runtime } from '../runtime.ts'
 import { asInTheRequest, ConnectionForms, onlyInFile, Part, Fields, Settings, ShownSettings, shownSettings, ToSave, WasSaved, wrongSecret } from './connections.ts'
 import { settingRefusal } from './area-settings.ts'
-import { asked, at, BasePath, type Context, feature, ONE } from './knowledge-bases.ts'
+import { asked, at, BasePath, type Context, ONE } from './knowledge-bases.ts'
 import { personOf } from './people.ts'
 
 const INDEX = `${ONE}/index`
+const feature = 'outside_index' as const
 const administrators = { kind: 'roles', roles: ['administrator'], people: true } as const
 /** The store has answered a moment ago. */
 const LOOK_MS = 10_000
@@ -112,9 +113,14 @@ const hasDocuments = (): HttpError =>
 const notUsable = ({ code, message }: IndexTest): HttpError =>
   new HttpError('conflict', `Nothing was kept, because the test of this index went wrong. ${message ?? ''}`.trimEnd(), { reason: code !== null && ['no_text', 'fields', 'other_model', 'finds_nothing', 'nothing_to_compare'].includes(code) ? code : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
 
-/** The base has to be there, and the area has to let pages say where its connections lead. */
-async function mayConnect(ctx: Context): Promise<void> {
+/** The base has to be there. The part belongs to the knowledge bases, and without them there is nothing at this address. */
+async function hasBase(ctx: Context): Promise<void> {
+  if (!hasFeature(ctx.runtime.settings, ctx.area, 'knowledge')) throw new HttpError('not_found', 'An index for a knowledge base needs the part "knowledge" beside "outside_index" in this area.')
   await asked(ctx.runtime.bases.get(...at(ctx)))
+}
+/** And the area has to let pages say where its connections lead. */
+async function mayConnect(ctx: Context): Promise<void> {
+  await hasBase(ctx)
   if (!hasFeature(ctx.runtime.settings, ctx.area, 'settings')) throw onlyInFile()
 }
 
@@ -165,7 +171,7 @@ export const knowledgeIndexRoutes = [
     }),
     async handle(ctx) {
       const { runtime, area, params: { base } } = ctx
-      await asked(runtime.bases.get(...at(ctx)))
+      await hasBase(ctx)
       const connection = runtime.indexDesk.nameOf(area, base)
       const now = await shownSettings(runtime, area, connection)
       const documents = await runtime.indexDesk.ownDocuments(area, base)

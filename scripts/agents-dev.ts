@@ -13,7 +13,7 @@
  *   warehouses        infra/dev/fake-warehouses.ts on 4160 to 4165, with --features=connections: a made-up Snowflake, Databricks, BigQuery and Redshift
  *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
- *   indexes           infra/dev/fake-indexes.ts on 4167 to 4170, with --features=knowledge: a made-up Qdrant, Azure AI Search and OpenSearch, with the index that a company has already
+ *   indexes           infra/dev/fake-indexes.ts on 4167 to 4170, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search and OpenSearch, with the index that a company has already
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -541,7 +541,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; knowledge: boolean; vectorModel?: string | null }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
   return [
     {
       name: 'business',
@@ -621,7 +621,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cwd: repoRoot,
       env: {},
     }] : []),
-    ...(isOn.knowledge ? [{
+    ...(isOn.website ? [{
       name: 'website' as const,
       label: 'website',
       port: 'website' as const,
@@ -631,7 +631,8 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-website.ts', '--port', String(ports.website)],
       cwd: repoRoot,
       env: {},
-    }, {
+    }] : []),
+    ...(isOn.indexes ? [{
       name: 'indexes' as const,
       label: 'indexes',
       port: 'indexes' as const,
@@ -823,7 +824,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
     const wasStarted = (part: Part['name']): boolean => recorded?.children.some(({ name }) => name === part) ?? false
-    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), knowledge: wasStarted('website') })) {
+    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website'), indexes: wasStarted('indexes') })) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -959,7 +960,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, knowledge: isSearching, vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

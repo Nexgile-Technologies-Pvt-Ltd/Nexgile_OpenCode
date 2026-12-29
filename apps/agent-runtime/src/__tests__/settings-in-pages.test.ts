@@ -93,7 +93,7 @@ const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: '
 describe('docs/agents', () => {
   /** Some pages show only the connections of an area. */
   const isConnections = (value: Group): boolean => Object.values(value).every((one) => isGroup(one) && 'kind' in one && 'settings' in one)
-  const settings = groups.flatMap(({ at, value }) => (isConnections(value) ? [{ at, value: { areas: { example: { features: ['connections', 'files', 'knowledge'], connections: value } } } as Group }] : Object.keys(value).every((name) => SETTINGS.includes(name)) ? [{ at, value }] : []))
+  const settings = groups.flatMap(({ at, value }) => (isConnections(value) ? [{ at, value: { areas: { example: { features: ['connections', 'files', 'knowledge', 'outside_index'], connections: value } } } as Group }] : Object.keys(value).every((name) => SETTINGS.includes(name)) ? [{ at, value }] : []))
   test('has the connection of a ready system on many pages', () => expect(groups.filter(({ value }) => isConnections(value) && Object.values(value).some((one) => (one as Group).kind === 'app')).length).toBeGreaterThan(10))
   /** An area names services that another block of the same page describes. */
   const servicesOf = (at: string): Group => settings.filter((one) => 'checks' in one.value && one.at.split(':')[0] === at.split(':')[0]).reduce((all, { value }) => merged(all, { checks: value.checks }) as Group, {})

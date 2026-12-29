@@ -86,7 +86,7 @@ function Settings({ area, name, data, now }: { area: AreaOfMe; name: string; dat
 function wholePage(area: AreaOfMe, name: string, { kind, settings }: Held): string | null {
   if (kind === 'mcp') return isHere({ feature: 'mcp' }, area) ? serverPath(area.id, name) : null
   if (kind === 'a2a') return isHere({ feature: 'a2a' }, area) ? agentPath(area.id, name) : null
-  return kind === 'index' && isHere({ feature: 'knowledge' }, area) && mayConnect(area) ? indexPath(area.id, String(settings.base)) : null
+  return kind === 'index' && isHere({ feature: 'knowledge' }, area) && isHere({ feature: 'outside_index' }, area) && mayConnect(area) ? indexPath(area.id, String(settings.base)) : null
 }
 
 /** Of the area, or of each person. A key belongs to nobody, and stands beside the way to sign in. */

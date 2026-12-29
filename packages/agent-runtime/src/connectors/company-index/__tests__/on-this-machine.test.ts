@@ -1,4 +1,4 @@
-/** The made-up indexes of `agents:dev --features=knowledge` (infra/dev/fake-indexes.ts): what their page says to type is right, for each store, with the model of the vectors and without. */
+/** The made-up indexes of `agents:dev --features=knowledge,outside_index` (infra/dev/fake-indexes.ts): what their page says to type is right, for each store, with the model of the vectors and without. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { EVERYBODY, HANDBOOK_INDEX, type MadeUpStores, PARTS, startFakeIndexes } from '../../../../../../infra/dev/fake-indexes.ts'
 import { readBy } from '../../../search/stores/index.ts'

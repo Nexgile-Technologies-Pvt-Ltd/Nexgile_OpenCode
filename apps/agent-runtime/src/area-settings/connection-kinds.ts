@@ -217,7 +217,7 @@ const KINDS = {
   http,
   // where the parts of a knowledge base are searched: a service with an address, or a database
   index: {
-    switch: 'knowledge',
+    switch: 'outside_index',
     addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
       path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
       // without a port it is the name of a cluster

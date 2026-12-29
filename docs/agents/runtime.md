@@ -240,7 +240,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
-| `outside_index` | An index for the search outside of this Runtime |
+| `outside_index` | [An index that the company has already](company-index.md): a knowledge base is searched there, or keeps its vectors there. Needs `knowledge` |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
 | `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |

@@ -7,7 +7,7 @@ A [knowledge base](knowledge-bases.md) is usually searched in the database of th
 | `read` | The company has an index already, with parts and vectors that another program made | The Runtime searches in it. It never writes there |
 | `write` | The knowledge base has documents of its own, and their vectors are to lie in a store of the company | The Runtime makes an index for itself there, keeps it up to date, and takes it away again |
 
-It needs the part `knowledge` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page.
+It needs the parts `knowledge` and `outside_index` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page. Without `outside_index` every base is searched in the database of the Runtime, also one that was connected before: an agent then finds nothing in a base that only read an index. What was connected is there again with the part.
 
 ## What can be connected
 
@@ -50,7 +50,7 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
-**Try it on your machine.** `bun run agents:dev --features=knowledge,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
 
 The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
@@ -61,7 +61,7 @@ A knowledge base that reads an index has no documents of its own. Make a new one
 ```yaml
 areas:
   finance:
-    features: [knowledge]
+    features: [knowledge, outside_index]
     connections:
       help-desk-index:
         kind: index

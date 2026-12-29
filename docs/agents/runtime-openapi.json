@@ -53897,7 +53897,7 @@
       "get": {
         "operationId": "knowledge_bases.index",
         "summary": "Where a knowledge base is searched, for the page that connects an index of the company: what is connected now, the stores with what each of them asks for, and the models that can have made the vectors. No secret is in the answer.",
-        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -54895,12 +54895,12 @@
         "x-roles": [
           "administrator"
         ],
-        "x-feature": "knowledge"
+        "x-feature": "outside_index"
       },
       "put": {
         "operationId": "knowledge_bases.save_index",
         "summary": "From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. With `use: write` the documents stay where they are, and their vectors are written into an index that the Runtime makes there. The way back is `knowledge_bases.take_index_away`.",
-        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -55145,14 +55145,14 @@
         "x-roles": [
           "administrator"
         ],
-        "x-feature": "knowledge"
+        "x-feature": "outside_index"
       }
     },
     "/api/v1/areas/{area}/knowledge-bases/{base}/index/test": {
       "post": {
         "operationId": "knowledge_bases.test_index",
         "summary": "Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept.",
-        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -55711,14 +55711,14 @@
         "x-roles": [
           "administrator"
         ],
-        "x-feature": "knowledge"
+        "x-feature": "outside_index"
       }
     },
     "/api/v1/areas/{area}/knowledge-bases/{base}/index/take-away": {
       "post": {
         "operationId": "knowledge_bases.take_index_away",
         "summary": "From now on the knowledge base is searched in the database of the Runtime again, and the connection goes with its secret. An index of the company stays as it is. One that the Runtime has made is deleted in the store first. When the store does not answer, nothing changes, unless `leave` says that the index stays there.",
-        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -55911,7 +55911,7 @@
         "x-roles": [
           "administrator"
         ],
-        "x-feature": "knowledge"
+        "x-feature": "outside_index"
       }
     },
     "/api/v1/areas/{area}/knowledge-bases/{base}/questions": {

@@ -24,10 +24,14 @@ let store: Awaited<ReturnType<typeof startQdrant>>
 /** Ada and Max are administrators, Olga owns the bases, and Sven is a clerk. */
 let people: Record<'ada' | 'max' | 'olga' | 'sven' | 'nora', TestCaller>
 
+/** With the switch `outside_index`, or without it. */
+const startWith = (isOn = true): Promise<Program> =>
+  t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })
   t = await createInstallation()
-  program = await t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  program = await startWith()
   people = {
     ada: await addPerson(program, 'Ada', { finance: ['administrator'] }), max: await addPerson(program, 'Max', { finance: ['administrator'] }), olga: await addPerson(program, 'Olga', { finance: ['operator', 'finance-head'] }),
     sven: await addPerson(program, 'Sven', { finance: ['clerk'] }), nora: await addPerson(program, 'Nora', { sales: ['administrator'] }),
@@ -200,4 +204,22 @@ test('the way back takes the index away over there, and a base with an index is 
   expect(await takeAway(base)).toMatchObject({ status: 409, error: { reason: 'unchanged' } })
   expect(texts(await search('sven', base, 'How much is the refund?'))).toContain('The refund is 80 euros for a night.')
   expect((await api('ada', 'DELETE', `/knowledge-bases/${base}`)).status).toBeLessThan(300)
+})
+
+test('without its switch the base is searched here, and with it again the index goes on where it was', async () => {
+  const base = await newBase()
+  await connected(base)
+  const { name } = (await page(base)).own
+  await program.stop()
+  program = await startWith(false)
+  expect(texts(await search('sven', base, 'What is the refund?')).join(' ')).toContain('80 euros')
+  expect((await page(base)).status).toBe(404)
+  // the operators hear that it is still over there, and nobody deletes it
+  await until('somebody is told what is left', async () => (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code, about }) => code === 'index.own_left' && about.index === name))
+  expect(await over()).toContain(name)
+  await program.stop()
+  program = await startWith()
+  await ready(base)
+  expect((await page(base)).own.name).toBe(name)
+  expect(texts(await search('sven', base, 'What is the refund?')).join(' ')).toContain('80 euros')
 })

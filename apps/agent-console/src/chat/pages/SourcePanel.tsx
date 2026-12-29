@@ -229,9 +229,9 @@ function OfBase({ area, base, name, version, places, marks, changedAt, times }: 
   const web = data.address === null ? null : onWeb(data.address)
   return (
     <Scrolls>
-      <p className="text-secondary">
-        {t('chat.source.version', { version: data.inVersion })}
-        {changedAt !== null && ` · ${t('chat.tool.changed', { at: times.moment(changedAt) })}`}
+      <p className="text-secondary empty:hidden">
+        {/* an index of the company has no versions of ours */}
+        {[data.inVersion > 0 && t('chat.source.version', { version: data.inVersion }), changedAt !== null && t('chat.tool.changed', { at: times.moment(changedAt) })].filter((part) => part !== false).join(' · ')}
       </p>
       <div className="flex flex-wrap gap-2 empty:hidden">
         {web && <ToWeb url={web} />}

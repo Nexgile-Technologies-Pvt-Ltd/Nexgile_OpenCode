@@ -1,5 +1,6 @@
 /** What a knowledge base reads by itself: its websites, a new one (`/sources/new`), and what became of each page of one (`/sources/<id>`). */
 import { useEffect, useId, useRef, useState } from 'react'
+import { isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
@@ -66,9 +67,11 @@ function AllSources(of: OfBase) {
         )}
         <ul className="space-y-4">{sources?.map((source) => <SourceCard key={source.id} area={area} base={base} source={source} known={known} />)}</ul>
       </KnownPart>
-      <div className="mt-4">
-        <WhereIndexIs area={area} base={base} />
-      </div>
+      {isHere({ feature: 'outside_index' }, area) && (
+        <div className="mt-4">
+          <WhereIndexIs area={area} base={base} />
+        </div>
+      )}
     </section>
   )
 }

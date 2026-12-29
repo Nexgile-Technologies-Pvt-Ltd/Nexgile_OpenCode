@@ -8,7 +8,7 @@ import { parseSettings, SettingsError } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 type Settings = { [name: string]: Json }
-const settingsWith = (lines = '', features = 'knowledge') => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1features: [${features}]\n${lines}$1timeZone: `), { folder: '/tmp', env: ENV })
+const settingsWith = (lines = '', features = 'knowledge, outside_index') => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1features: [${features}]\n${lines}$1timeZone: `), { folder: '/tmp', env: ENV })
 const LISTED: Record<string, string[]> = { '_mongodb._tcp.cluster0.example.com': ['a.example.com', 'b.example.com'], '_mongodb._tcp.half.example.com': ['a.example.com', 'inside.example.com'], '_mongodb._tcp.old.example.com': ['a.example.com', 'gone.example.com'] }
 const kind = (lines?: string, features?: string) => {
   const settings = settingsWith(lines, features)
@@ -34,13 +34,14 @@ const read = (value: Json, lines?: string): ConnectionSettings => {
 }
 
 describe('an index from a page', () => {
-  test('is what the settings file would say, needs the switch of the knowledge bases, and is written back as the same', () => {
+  test('is what the settings file would say, needs its switch and the one of the knowledge bases, and is written back as the same', () => {
     for (const value of [index(), index({}, KEPT, DATABASE), index({ sign_in: { machine: { identity: 'x' } } }, {})]) {
       const lines = '    connectionHosts: [acme-search.search.example.com]\n'
       expect(writeConnection(read(value, lines)) as Json).toEqual(value)
     }
-    expect(said(index(), '', 'connections')).toEqual([expect.stringMatching(/^kind: is where a knowledge base is searched, and those are off in this area\./)])
-    expect(kind('', 'knowledge').isThere!('finance')).toBe(true)
+    for (const features of ['connections', 'knowledge', 'outside_index', 'knowledge, connections']) expect([features, said(index(), '', features)]).toEqual([features, [expect.stringMatching(/^kind: is an index outside of the Runtime for a knowledge base, which is off in this area\. Write "features: \[knowledge, outside_index\]"/)]])
+    expect(kind('', 'knowledge, outside_index').isThere!('finance')).toBe(true)
+    expect(kind('', 'knowledge').isThere!('finance')).toBe(false)
   })
 
   test('without a field for the rights it needs a reason, and nothing else does instead', () => {
@@ -141,5 +142,5 @@ test('the settings file names an index in the same words, and one base has one',
   }
   expect(problem(lines('one', 'help-desk') + lines('two', 'handbook'))).toBe('')
   expect(problem(lines('one', 'help-desk') + lines('two', 'help-desk'))).toMatch(/^areas\.finance\.connections\.two\.settings\.base: is the knowledge base "help-desk", which has its index at the connection "one" already$/)
-  expect(problem(lines('one', 'help-desk'), 'connections')).toMatch(/connections\.one\.kind: is where a knowledge base is searched/)
+  expect(problem(lines('one', 'help-desk'), 'connections')).toMatch(/connections\.one\.kind: is an index outside of the Runtime for a knowledge base, which is off/)
 })
