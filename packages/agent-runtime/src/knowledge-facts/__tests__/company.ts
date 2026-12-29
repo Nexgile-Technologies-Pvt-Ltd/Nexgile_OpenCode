@@ -3,6 +3,7 @@
  * documents are written from them, and each answer below was worked out by hand from them, not by the program that is tested.
  */
 import type { FactMap } from '../map.ts'
+import { saidOf } from '../path.ts'
 import type { Reply } from '../../testing/index.ts'
 
 export const KINDS: FactMap = {
@@ -137,7 +138,7 @@ export function writesPath(text: string, questions: readonly Asked[] = QUESTIONS
   if (!one?.path) return '{"cannot": true}'
   const things = [...text.matchAll(/^(\d+)\. (\S+) (".*")$/gmu)].map(([, number, , name]) => ({ number: Number(number), name: JSON.parse(name!) as string }))
   const of = (name: string) => things.find((thing) => thing.name === name)?.number ?? 0
-  return JSON.stringify({ start: of(one.start!), path: one.path.map((link) => (link.startsWith('<') ? { link: link.slice(1), back: true } : { link })), answer: one.answer, ...(one.end !== undefined && { end: of(one.end) }) })
+  return JSON.stringify({ start: of(one.start!), path: one.path.map((link) => { const id = link.replace('<', ''); return { link: id, says: saidOf(KINDS.links.find((known) => known.id === id)!)[link === id ? 'there' : 'turned'][0] } }), answer: one.answer, ...(one.end !== undefined && { end: of(one.end) }) })
 }
 
 /** A model that does both. */
