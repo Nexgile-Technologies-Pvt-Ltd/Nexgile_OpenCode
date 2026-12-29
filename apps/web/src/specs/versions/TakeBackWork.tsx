@@ -14,7 +14,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { dayOf } from './history-model'
 import { useVersionTimes } from './parts'
-import { itemLines, programOf, splitWork } from './program-work-model'
+import { itemLines, programOf, splitWork, whenKey } from './program-work-model'
 import type { VersionsClient } from './store'
 
 interface TakeBackWorkProps {
@@ -76,7 +76,7 @@ export function TakeBackWork({ client, orgId, projectId, entryId, nameOf, onClos
       wide="lg"
       scrollBody
       title={t('specs.workItems.programWork.title')}
-      description={work && t(person ? 'specs.workItems.programWork.when' : 'specs.workItems.programWork.whenAlone', { program: programOf(work, words), person: person ?? '', day: day(dayOf(work.from)), from: time(work.from), until: time(work.until) })}
+      description={work && t(whenKey(time(work.from), time(work.until), Boolean(person)), { program: programOf(work, words), person: person ?? '', day: day(dayOf(work.from)), from: time(work.from), until: time(work.until) })}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void take()}

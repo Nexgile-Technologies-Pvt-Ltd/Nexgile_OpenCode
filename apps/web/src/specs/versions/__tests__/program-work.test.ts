@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ProgramWork, ProgramWorkItem, SpecActivityEntry } from '@nexgile/platform-client'
 import { formatList } from '../../../format'
 import { en } from '../../__tests__/fixtures'
-import { doneWords, itemLines, piecesOf, programOf, splitWork } from '../program-work-model'
+import { doneWords, itemLines, piecesOf, programOf, splitWork, whenKey } from '../program-work-model'
 
 const NOW = Date.parse('2026-12-29T12:00:00.000Z')
 const [OLIVIA, MIA] = ['00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000e2']
@@ -65,6 +65,14 @@ describe('what is said', () => {
     expect(splitWork([back, stay, item({ made: 'deleted' }), item({ made: 'stays' })]).stay.length).toBe(2)
     expect(doneWords(work([back]), t)).toBe('1 work item is as it was before.')
     expect(doneWords(work([back, item({ made: 'canceled' }), stay]), t)).toBe('2 work items are as they were before. 1 stays as it is.')
+    expect(doneWords(work([item({ back: ['title'], stays: ['priority'], reason: 'used' }), stay]), t)).toBe('1 work item is as it was before. Some fields stay as they are. 1 stays as it is.')
     expect(doneWords(work([stay]), t)).toBe('Nothing was taken back: somebody has changed all of it since.')
+  })
+
+  test('the time once when all of it was within a minute', () => {
+    const said = (until: string, person: boolean) => t(whenKey('6:42 PM', until, person), { program: 'Claude Code', person: 'Olivia', day: 'Dec 29', from: '6:42 PM', until })
+    expect(said('6:42 PM', true)).toBe('Claude Code worked for Olivia on Dec 29 at 6:42 PM. Comments and links that it added stay.')
+    expect(said('6:50 PM', true)).toBe('Claude Code worked for Olivia on Dec 29, from 6:42 PM to 6:50 PM. Comments and links that it added stay.')
+    expect(said('6:42 PM', false)).toBe('Claude Code worked on Dec 29 at 6:42 PM. Comments and links that it added stay.')
   })
 })

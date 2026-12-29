@@ -50,7 +50,7 @@ import type { SpecsEventContext } from '../activity.ts'
 import type { TokenBucket } from './limits.ts'
 import { StoredState } from './stored-state.ts'
 import { notifyUpdatesInTx } from './fanout.ts'
-import { materializeInTx, type DocumentMaterialized, type MaterializeOutcome } from './materialize.ts'
+import { materializeInTx, type DocumentMaterialized, type MaterializeInput, type MaterializeOutcome } from './materialize.ts'
 import { compactDocument, readStoredAfter, storeUpdates, type LoadedDocument, type StoredAfter, type StoredUpdate, type StoreResult } from './persistence.ts'
 import {
   clientIdsOf,
@@ -187,7 +187,7 @@ export interface RoomStorage {
   readAfter(orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter>
   compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
   /** Writes the Markdown copy when it changed (`materialize.ts`); `behind` when a later update is stored. */
-  materialize(orgId: string, documentId: string, input: { markdown: string; actorUserId: string | null; uptoUpdateId: bigint }): Promise<MaterializeOutcome>
+  materialize(orgId: string, documentId: string, input: Pick<MaterializeInput, 'markdown' | 'actorUserId' | 'program'> & { uptoUpdateId: bigint }): Promise<MaterializeOutcome>
   /** Writes a version from the stored state (`versions.ts`). */
   version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
 }
@@ -315,9 +315,9 @@ export class Room {
   /** Server changes and live reads using the room now (`hold`): it does not unload while one runs. */
   private holds = 0
   private unloadDone: Promise<void> | null = null
-  /** Stored changes the Markdown copy does not hold yet, and the last person who made one. */
+  /** Stored changes the Markdown copy does not hold yet, and who made the last one: a person who typed, or whoever the server changed it for. */
   private dirty = false
-  private lastWriter: string | null = null
+  private lastWriter: Pick<MaterializeInput, 'actorUserId' | 'program'> = { actorUserId: null }
   private materializing: Promise<number | null> | null = null
   private materializeDebounce: ReturnType<typeof setTimeout> | null = null
   private materializeMax: ReturnType<typeof setTimeout> | null = null
@@ -630,7 +630,7 @@ export class Room {
       if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
       for (const u of batch) {
         this.stored.apply(u.update)
-        if (u.source === 'person' && u.actorUserId) this.lastWriter = u.actorUserId
+        if (u.source === 'person' && u.actorUserId) this.lastWriter = { actorUserId: u.actorUserId }
       }
       this.changed()
       this.sinceSnapshot.count += res.count
@@ -749,7 +749,7 @@ export class Room {
     const started = performance.now()
     try {
       const markdown = this.stored.read((d) => yjsAdapter.toMarkdown(d, this.kind))
-      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter, uptoUpdateId: this.lastStoredId })
+      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, ...this.lastWriter, uptoUpdateId: this.lastStoredId })
       this.host.metrics.materialized?.(performance.now() - started)
       switch (out.status) {
         case 'behind':
@@ -838,6 +838,8 @@ export class Room {
     // what waited already while an earlier commit was running
     await this.flush()
     if (this.closing || this.failedFlushes !== failed) throw new ApiError('unavailable', 'The document could not be stored; try again.')
+    // what somebody typed until then is their change, not that of whoever this one is for
+    if (this.dirty) await this.materialize()
     const goOn = before ? await this.pauseAfter(before) : null
     let update: Uint8Array | null
     try {
@@ -967,6 +969,8 @@ export class Room {
     this.stateBytes += p.update.byteLength
     // dirty even in a room that started closing meanwhile, so the copy that follows holds the change
     this.dirty = true
+    const kind = (p.sourceRef as { kind?: ServerChangeSource['kind'] } | null)?.kind
+    this.lastWriter = { actorUserId: p.actorUserId, ...(kind === 'agent' || kind === 'automation' || kind === 'mcp' || kind === 'api' ? { program: kind } : {}) }
     this.changed()
     this.sinceSnapshot.count += res.count
     this.sinceSnapshot.bytes += res.bytes

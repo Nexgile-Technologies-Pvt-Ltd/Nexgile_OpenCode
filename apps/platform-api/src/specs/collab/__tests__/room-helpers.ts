@@ -104,7 +104,7 @@ export class MemoryStorage implements RoomStorage {
   /** The Markdown copy: what was written, by whom, and switches for a document over its limit and a failing write. */
   markdown = SEED
   revision = 1
-  materialized: Array<{ markdown: string; actorUserId: string | null; revision: number }> = []
+  materialized: Array<{ markdown: string; actorUserId: string | null; program?: string; revision: number }> = []
   materializeMode: 'ok' | 'too_large' | 'fail' | 'gone' = 'ok'
   versions: Array<{ kind: string; revision: number; markdown: string }> = []
   /** `receivedAt` of each stored batch (the fan-out notification's). */
@@ -150,7 +150,7 @@ export class MemoryStorage implements RoomStorage {
     d.destroy()
     this.rows = []
   }
-  async materialize(_org: string, _doc: string, input: { markdown: string; actorUserId: string | null; uptoUpdateId?: bigint }): Promise<MaterializeOutcome> {
+  async materialize(_org: string, _doc: string, input: { markdown: string; actorUserId: string | null; program?: string | undefined; uptoUpdateId?: bigint }): Promise<MaterializeOutcome> {
     if (this.materializeMode === 'fail') throw new Error('database unavailable')
     if (this.materializeMode === 'gone') return { status: 'gone' }
     if (input.uptoUpdateId !== undefined && input.uptoUpdateId < this.nextId) return { status: 'behind', revision: this.revision }
@@ -159,7 +159,7 @@ export class MemoryStorage implements RoomStorage {
     if (this.materializeMode === 'too_large') return { status: 'too_large', revision: this.revision, sizeBytes, maxBytes: sizeBytes - 1 }
     this.markdown = input.markdown
     this.revision++
-    this.materialized.push({ markdown: input.markdown, actorUserId: input.actorUserId, revision: this.revision })
+    this.materialized.push({ markdown: input.markdown, actorUserId: input.actorUserId, ...(input.program ? { program: input.program } : {}), revision: this.revision })
     return { status: 'changed', revision: this.revision, sizeBytes, event: { orgId: ORG, projectId: PROJECT, specId: SPEC, documentId: DOC, kind: KIND, revision: this.revision } }
   }
   /** A version of the stored rows, materialized first (as versions.ts does). */

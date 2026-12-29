@@ -86,5 +86,13 @@ export function doneWords(work: ProgramWork, t: T): string {
   const { back, stay } = splitWork(work.items)
   if (back.length === 0) return t('specs.workItems.programWork.doneNone')
   const stays = stay.length > 0 ? ` ${t('specs.workItems.programWork.doneStays', { count: stay.length })}` : ''
-  return t('specs.workItems.programWork.done', { count: back.length }) + stays
+  // an item goes back in part when somebody has changed a field of it since
+  const fields = back.some((i) => i.stays.length > 0) ? ` ${t('specs.workItems.programWork.doneFields')}` : ''
+  return t('specs.workItems.programWork.done', { count: back.length }) + fields + stays
+}
+
+/** Who worked, for whom and when: a piece of work within one minute has one time. */
+export function whenKey(from: string, until: string, person: boolean) {
+  if (from === until) return person ? 'specs.workItems.programWork.whenAt' : 'specs.workItems.programWork.whenAloneAt'
+  return person ? 'specs.workItems.programWork.when' : 'specs.workItems.programWork.whenAlone'
 }

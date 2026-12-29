@@ -93,8 +93,10 @@ export type MaterializeOutcome =
 export interface MaterializeInput {
   documentId: string
   markdown: string
-  /** The person whose edits these are (the last writer), or null for a server change. */
+  /** The person whose edits these are: the last writer, or who made the server change; null when nobody is known. */
   actorUserId: string | null
+  /** What made the server change these come from, when that was a program; a person or Nexgile itself without it. */
+  program?: 'agent' | 'automation' | 'mcp' | 'api' | undefined
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxBytes: number
   /** The last stored update the Markdown holds (a room's); absent when it was read from the database in this transaction. */
@@ -152,7 +154,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   if (row.specId) await touchSpecInTx(tx, row.specId)
   if (row.sourced !== null) await followSourcesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.sourced, markdown: input.markdown })
   if (row.linked !== null && row.specId && hasLinkedCriteria(row.kind)) await followRuleChangesInTx(tx, { specId: row.specId, kind: row.kind, previous: row.linked, markdown: input.markdown })
-  const who = { source: input.actorUserId ? ('person' as const) : ('system' as const), actorUserId: input.actorUserId }
+  const who = { source: input.program ?? (input.actorUserId ? ('person' as const) : ('system' as const)), actorUserId: input.actorUserId }
   if (row.scoped !== null) await followScopeInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.scoped, markdown: input.markdown })
   if (row.goaled !== null) await followGoalLinksInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.goaled, markdown: input.markdown })
   if (hasGoalDocumentKind(row.kind) && (mayHaveGoals(row.previous ?? '') || mayHaveGoals(input.markdown))) await followGoalsInTx(tx, ctx, await writerOf(tx, input.documentId, who), row.projectId)
@@ -167,8 +169,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     objectId: input.documentId,
     ...(row.specId ? { specId: row.specId } : {}),
     documentId: input.documentId,
-    source: input.actorUserId ? 'person' : 'system',
-    actorUserId: input.actorUserId,
+    ...who,
     data: { project_id: row.projectId, revision, size_bytes: size, previous_size_bytes: row.size },
   })
   if (row.previous !== null && (row.kind === 'product' || row.kind === 'steering')) {
@@ -180,8 +181,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
         objectType: 'spec_document',
         objectId: input.documentId,
         documentId: input.documentId,
-        source: input.actorUserId ? 'person' : 'system',
-        actorUserId: input.actorUserId,
+        ...who,
         data: { project_id: row.projectId, kind: row.kind, revision, fields },
       })
     }

@@ -16,7 +16,7 @@ import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { caretAtEndOf, editorContent, editorSpec, lockDocument, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, editorSpec, lockDocument, openDocument, seedDocument, untilStored, writeFromOutside, type EditorSpec } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { openFilters } from './support/own-bar.ts'
 
@@ -254,7 +254,8 @@ test('what was accepted at once goes back for the whole spec, and what a colleag
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
   const designId = target.documents.design!
-  await seedDocument(team, designId, '# Design\n\n## Overview\n\nA link is valid for 15 minutes.\n')
+  // written as a person writes, so that it has the time at which it was written; no version holds it yet
+  expect(await writeFromOutside(team, target, 'design', EDITOR, 'A link is valid for 15 minutes.')).toMatchObject({ stored: true })
   const client = clientOf(team)
   const suggest = (id: string, exact: string, text: string) => client.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: id }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
   const acceptAll = async (id: string) => expect((await client.call('specs.suggestions.decide', { params: { orgId: team.orgId, documentId: id }, body: { decision: 'accept' } })).decided).toHaveLength(1)

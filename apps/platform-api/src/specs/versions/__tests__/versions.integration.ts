@@ -920,8 +920,11 @@ describe('restore (M2)', () => {
       await until(async () => (after = (await newOnes(doc, seen)).find((v) => v.id !== before!.id)) !== undefined, 'the automatic version of what was accepted')
       expect(after!.authors.map((a) => a.id)).toEqual([P.owner.userId])
       // two days later
-      expect((await restore(P.owner, before!.id, (await copyOf(doc.id)).revision)).status).toBe(200)
+      expect((await restore(P.admin, before!.id, (await copyOf(doc.id)).revision)).status).toBe(200)
       await until(() => textOf(ana, doc).includes('First sentence. Typed by Ana just now.'), 'the text from before, for Ana too')
+      // What happened names each of them, not the last one who typed
+      const changes = (await w.t.admin`select actor_user_id::text as who, source from spec_activity where document_id = ${doc.id} and verb = 'specs.document.changed' order by id`) as Array<{ who: string; source: string }>
+      expect(changes).toEqual([P.ana, P.owner, P.admin].map((p) => ({ who: p.userId, source: 'person' })))
     })
 
     test('adds no version when the newest one holds the text, and none when everything is rejected', async () => {
