@@ -894,6 +894,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countRefusedEvents: { call: (tx) => store.countRefusedEvents(tx, 'teams', 5, at), answer: undefined },
   seeChannelPerson: { call: (tx) => store.seeChannelPerson(tx, { id: 'mine', kind: 'teams', outsideId: 'T1/sam', name: 'Another', privatePlace: null, at }), answer: 'refused' },
   getChannelPerson: { call: (tx) => store.getChannelPerson(tx, 'sam-there', { hold: true }), answer: null },
+  personOfChannel: { call: (tx) => store.personOfChannel(tx, 'teams', 'T1/sam'), answer: null },
   keepPrivatePlace: { call: (tx) => store.keepPrivatePlace(tx, 'sam-there', 'mine'), answer: undefined },
   noteTold: { call: (tx) => store.noteTold(tx, 'sam-there', at), answer: undefined },
   linkChannelPerson: { call: (tx) => store.linkChannelPerson(tx, 'lee-there', PERSON, at), answer: false },

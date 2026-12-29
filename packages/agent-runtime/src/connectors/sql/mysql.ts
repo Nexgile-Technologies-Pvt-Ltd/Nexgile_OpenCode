@@ -202,8 +202,11 @@ class MysqlSession implements Session {
 
   /** What this query would read, by the way that the server would take through its tables. Refuses it when that is too much. */
   private async statedBytes({ text, values }: Made, { mostBytes, tables }: Allowed): Promise<number> {
-    const { fields, rows } = await this.prepared({ text: `explain ${text}`, values })
+    // without the format a newer MySQL (9.7) answers with one text, a tree
+    const { fields, rows } = await this.prepared({ text: `explain format=traditional ${text}`, values })
     const at = (name: string) => fields.findIndex((field) => field.name === name)
+    // else every question would seem to read nothing
+    if ([at('id'), at('table'), at('type'), at('rows')].includes(-1)) throw new Error(`${this.title} says in a way that is not known here how it would read`)
     const [id, table, type, count, filtered] = ['id', 'table', 'type', 'rows', 'filtered'].map(at) as [number, number, number, number, number]
     const number = (cell: Cell | undefined): number | null => (cell === null || cell === undefined ? null : Number(cell))
     const steps = rows.map((row) => ({ id: number(row[id]), table: row[table] === null ? null : String(row[table]), type: row[type] === null ? null : String(row[type]), rows: number(row[count]), filtered: number(row[filtered]) }))

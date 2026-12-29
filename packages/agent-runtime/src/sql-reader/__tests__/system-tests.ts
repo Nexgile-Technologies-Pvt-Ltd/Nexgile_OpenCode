@@ -197,6 +197,8 @@ export function readerTests(system: TestSystem, specials: ReaderSpecials): void 
       expect(error).toMatchObject({ name: 'SqlFailed' })
       expect(performance.now() - start).toBeLessThan(4_000)
       expect(await hurried.reader.matches({ from: all('sales', 'tickets', 'customer_id'), to: all('sales', 'customers', 'id') })).toMatchObject({ values: 60 })
+      // on a busy machine a server takes a moment to end what it was told to end. By itself this query works for minutes
+      for (const end = performance.now() + 5_000; performance.now() < end && (await specials.working(company)) > 0; ) await Bun.sleep(100)
       expect(await specials.working(company)).toBe(0)
     }, 20_000)
 
@@ -385,7 +387,7 @@ export function readerTests(system: TestSystem, specials: ReaderSpecials): void 
     // a semicolon at the end belongs to the program with which a person asks an Oracle, not to the statement
     if (system === 'oracle') rightSqlTests(system, () => (text) => problemOf(admin.prepare(text.trim().replace(/;$/, ''))), { run: (sql) => problemOf(admin.run(sql)) })
     // the containers hold the oldest version that a connection takes, and the check reads what the newest one does
-    else rightSqlTests(system, () => (text) => problemOf(admin.prepare(text)), { newer: system === 'mysql' ? /by (?:rollup|cube) \(| qualify | tablesample / : /\) u \(|^delete from t as/ })
+    else rightSqlTests(system, () => (text) => problemOf(admin.prepare(text)), { newer: system === 'mysql' ? /by (?:rollup|cube) \(| qualify | tablesample / : /\) u \(|^delete from t as/, ...(system === 'mysql' && { later: /by grouping sets| materialized / }) })
   })
 
   describe('an address', () => {

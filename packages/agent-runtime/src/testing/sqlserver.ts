@@ -4,7 +4,8 @@
  */
 import { randomBytes } from 'node:crypto'
 
-const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest'
+/** `TEST_SQLSERVER_IMAGE=mcr.microsoft.com/mssql/server:2025-latest` tries another version. */
+const IMAGE = process.env.TEST_SQLSERVER_IMAGE || 'mcr.microsoft.com/mssql/server:2022-latest'
 const STARTED_WITHIN_MS = 120_000
 
 export interface TestSqlServer {

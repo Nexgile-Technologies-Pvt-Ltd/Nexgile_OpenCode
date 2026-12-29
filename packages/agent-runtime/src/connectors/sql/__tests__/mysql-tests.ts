@@ -51,7 +51,7 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
       unclear: ['json', 'varbinary(10)', 'point', "enum('a','b')", 'bit(5)'],
       literal: (type, value) => (type === 'point' ? value : /^bit/.test(type) ? `cast('${value}' as unsigned)` : `'${value.replaceAll('\\', '\\\\').replaceAll("'", "''")}'`),
       // a sign that has no width is none for the newest orders of letters, and a query of a person compares as the server does
-      alsoFound: (_shop, value) => (!isMariaDb && value === '\u202er-1' ? ['r-1'] : []),
+      alsoFound: async (shop, value) => (value === '\u202er-1' && (!isMariaDb || /^(11\.([6-9]|\d\d)|1[2-9])\./.test(String((await shop.run('select version() as version'))[0]!.version))) ? ['r-1'] : []),
       changing: () => [
         "select 1 as id insert into shop.log values (1, 'x')", 'select id from shop.log for update', 'select id from shop.log lock in share mode', "select id into outfile '/tmp/a' from shop.log", 'select id into @a from shop.log', 'delete from shop.log', 'call shop.nothing()', "update shop.log set owner = 'x'", 'create table shop.copy (id int)',
         'select 1 as id /*!80000 , (select 2) */', 'select /*+ SET_VAR(max_execution_time = 0) */ 1 as id', "select 1 as id # it's", 'select 1 --1 as id', 'set @a = 1', "load data infile 'a' into table shop.log", 'handler shop.log open', "select id from shop.log where owner = '\\' or 1 = 1 -- '", "select 'a\\\\\\'b' as id", 'select 1 as id; delete from shop.log', "select '' as id' ; delete from shop.log -- '",

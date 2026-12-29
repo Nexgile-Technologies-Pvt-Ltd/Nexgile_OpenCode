@@ -27,6 +27,8 @@ const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
 const CURRENT: Version = { image: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', migrations: join(ROOT, 'packages/agent-runtime/migrations') }
 const POSTGRES = /image: (pgvector\/pgvector:\S+-pg16\S*@sha256:[0-9a-f]{64})/.exec(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8'))![1]!
+/** What Amazon, Azure and the project itself give to whoever installs today, or moves up from 16. */
+const NEXT_POSTGRES = 'pgvector/pgvector:1.0.0-pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d'
 const MINUTE = 60_000
 /** How many cases the older version has worked through before the update (FIN-5, #2091). The plan asked for 10,000, which take some 20 minutes. */
 const MANY = Number(process.env.NEXGILE_UPGRADE_RUNS || 1_000)
@@ -43,9 +45,9 @@ interface Database {
 }
 
 /** A PostgreSQL of its own. `megabytes`: its disk is no larger. */
-async function startDatabase(megabytes?: number): Promise<Database> {
+async function startDatabase(megabytes?: number, image = POSTGRES): Promise<Database> {
   const [name, password] = [`agents-upgrade-${crypto.randomUUID().slice(0, 8)}`, crypto.randomUUID()]
-  docker('run', '--detach', '--name', name, '--publish', '127.0.0.1::5432', '--env', `POSTGRES_PASSWORD=${password}`, ...(megabytes ? ['--tmpfs', `/var/lib/postgresql/data:size=${megabytes}m`] : []), POSTGRES)
+  docker('run', '--detach', '--name', name, '--publish', '127.0.0.1::5432', '--env', `POSTGRES_PASSWORD=${password}`, ...(megabytes ? ['--tmpfs', `/var/lib/postgresql/data:size=${megabytes}m`] : []), image)
   await until('the database', async () => spawnSync('docker', ['exec', name, 'pg_isready', '--host', '127.0.0.1']).status === 0)
   return { name, url: `postgres://postgres:${password}@${docker('port', name, '5432').split('\n')[0]}/postgres` }
 }
@@ -74,6 +76,16 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
         given.push(invoiceId)
       }),
     )
+  }
+  /** The package with a case for each place at which one can wait, and the made-up company around it. */
+  const openEveryKind = async (from: Version): Promise<Company> => {
+    company = openCompany()
+    await open({
+      from,
+      files: everyKind(ALL_PLACES),
+      around: { connections: `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`, modelUrl: `${company.url}/model/v1`, env: {} },
+    })
+    return company
   }
   const waiting = () => world.owner<Array<{ id: string }>>`select id from approvals where state = 'open' order by created_at`
   /** How the cases stand, for whoever reads that a wait was in vain. */
@@ -166,13 +178,8 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     // A refund waits for a person only. Here a case stands at each place at which one can wait: a time, an event, a form, two people, another run,
     // an item of a list, the round of a loop, a worker, an agent of another kit, and so on. What one version began, the other one goes on with
     test.skipIf(!older.everyKind)(`a case stands at every place at which one can wait, and a stop holds while the versions change${older.back ? ', forward and back' : ''}`, async () => {
-      company = openCompany()
-      await open({
-        from: version,
-        files: everyKind(ALL_PLACES),
-        around: { connections: `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`, modelUrl: `${company.url}/model/v1`, env: {} },
-      })
-      const cases = new OpenCases(world, company, { oldAnswersWithErrors: !older.readsNewer })
+      const made = await openEveryKind(version)
+      const cases = new OpenCases(world, made, { oldAnswersWithErrors: !older.readsNewer })
       const canBeRead = async (by: 'the version that wrote it' | 'an older one'): Promise<void> => expect(await cases.unreadable(by)).toEqual([])
       /** Nothing goes on while the programs change. */
       const paused = async (change: () => Promise<void>): Promise<void> => {
@@ -309,6 +316,36 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     await until('every case is counted', async () => ((await world.call('operator', 'GET', '/runs/numbers?last=7d')).body as { runs: number }).runs === given.length, 2 * MINUTE)
     recordIsWhole()
   }, 60 * MINUTE)
+
+  test('the database moves from PostgreSQL 16 to 18 while a case stands at every place at which one can wait: each one goes on there, and none is lost or done twice', async () => {
+    const next = await startDatabase(undefined, NEXT_POSTGRES)
+    databases.push(next)
+    const made = await openEveryKind(CURRENT)
+    const cases = new OpenCases(world, made)
+    const major = async (): Promise<number> => (await world.owner<Array<{ major: number }>>`select current_setting('server_version_num')::int / 10000 as major`)[0]!.major
+    expect(await major()).toBe(16)
+    // some wait for a time that is over before the move, some for one that passes during it, and some for one after it
+    for (const [group, seconds] of [['a', 5], ['b', 30], ['c', 90]] as const) await cases.begin(group, ALL_PLACES, seconds)
+    await cases.settle(['a', 'b', 'c'])
+    await cases.move(['b'])
+    await cases.settle(['b'])
+
+    // a stop holds on the other server too
+    const goOn = await cases.stop()
+    await world.moveTo(next.url)
+    expect(await major()).toBe(18)
+    expect(await cases.unreadable('the version that wrote it')).toEqual([])
+    await goOn()
+
+    await cases.finish(['a', 'b'])
+    await cases.begin('d', ALL_PLACES, 15)
+    await cases.settle(['d'])
+    await cases.finish(['c', 'd'])
+    await cases.finishTheLine()
+    expect(await cases.mistakes()).toEqual({})
+    expect(await cases.unreadable('the version that wrote it')).toEqual([])
+    recordIsWhole()
+  }, 15 * MINUTE)
 
   test('the disk of the database is full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on', async () => {
     const small = await startDatabase(300)

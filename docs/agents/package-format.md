@@ -408,7 +408,8 @@ required: [query]
   runs SQL that an agent wrote.
 - The words are those of PostgreSQL 16, SQL Server 2022, MySQL 8.4, MariaDB 11.8 and Oracle 23.26. An older version may refuse a few of them, such as
   `values (1), (2)` with names of columns in MariaDB 10.6. Tried on these servers with 60 texts and 100 rarer ones for each, and with 400
-  statements that all five were asked about: the database and the check say the same about each (`bun run test:databases`).
+  statements that all five were asked about: the database and the check say the same about each (`bun run test:databases`). What only a newer version
+  takes, such as `grouping sets` in MySQL 9.7, is called wrong, with a form that every version takes.
 - At most 200,000 characters. Marks such as ` ``` ` around it are wrong.
 
 **`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.

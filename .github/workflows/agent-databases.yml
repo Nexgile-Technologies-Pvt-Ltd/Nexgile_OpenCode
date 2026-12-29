@@ -56,13 +56,25 @@ concurrency:
 
 jobs:
   read:
-    name: Read ${{ matrix.database }}
+    name: Read ${{ matrix.database }}${{ matrix.image && ' (newest)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         database: [dynamodb, mongodb, mysql, mariadb, oracle, sqlserver]
+        image: [""]
+        # The tests start the oldest version that a connection takes. A company that installs today has the newest one, and
+        # MySQL 9.7 described its plans in another way, so that the limit on what a question reads was not held (#1979)
+        include:
+          - database: mongodb
+            image: "mongo:8"
+          - database: mysql
+            image: "mysql:lts"
+          - database: mariadb
+            image: "mariadb:lts"
+          - database: sqlserver
+            image: "mcr.microsoft.com/mssql/server:2025-latest"
 
     # Of the Runtime itself: a program that is killed while it reads keeps its runs there
     services:
@@ -111,3 +123,8 @@ jobs:
 
       - name: Read the made-up shop
         run: bun run test:databases ${{ matrix.database }}
+        env:
+          TEST_MONGODB_IMAGE: ${{ matrix.database == 'mongodb' && matrix.image || '' }}
+          TEST_MYSQL_IMAGE: ${{ matrix.database == 'mysql' && matrix.image || '' }}
+          TEST_MARIADB_IMAGE: ${{ matrix.database == 'mariadb' && matrix.image || '' }}
+          TEST_SQLSERVER_IMAGE: ${{ matrix.database == 'sqlserver' && matrix.image || '' }}

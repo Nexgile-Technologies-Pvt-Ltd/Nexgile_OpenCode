@@ -10,8 +10,11 @@ export type AskDatabase = (sql: string) => Promise<string | null>
 const TABLES = ['kept (a int, b int, c varchar2(9), constraint k check (a > 0))', 'other (a int)', 't (a int, b int, c int)', 'u (a int, b int, c int)', 'x (y int primary key)']
 const MADE = ['view v', 'materialized view v', 'table fresh purge', 'table d purge', 'table kept purge']
 
-/** `newer`: what only a later version than the one of the test takes. `run`: for Oracle, what runs a statement. */
-export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { newer, run }: { newer?: RegExp; run?: (sql: string) => Promise<string | null> } = {}): void {
+/**
+ * `newer`: what only a later version than the one of the test takes. `later`: what came after the version that the check knows, so the check calls it
+ * wrong and names a form that every version takes. `run`: for Oracle, what runs a statement.
+ */
+export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { newer, later, run }: { newer?: RegExp; later?: RegExp; run?: (sql: string) => Promise<string | null> } = {}): void {
   test('finds the same texts of SQL right and wrong as our check', async () => {
     const wrong: string[] = []
     const say = async (sql: string) => (sql.trim() === '' ? 'nothing' : await ask()(sql))
@@ -33,6 +36,7 @@ export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { n
         const isMaking = /^(?:create|alter|drop|truncate)\b/.test(sql)
         const problem = await (isMaking && run ? run : ask())(sql)
         for (const made of isMaking && run ? MADE : []) await run!(`drop ${made}`)
+        if (problem === null && later?.test(sql)) continue
         if ((problem === null) !== databases.split(' ').includes(database)) wrong.push(problem === null ? `takes ${sql}` : `refuses ${sql}: ${problem}`)
       }
     }

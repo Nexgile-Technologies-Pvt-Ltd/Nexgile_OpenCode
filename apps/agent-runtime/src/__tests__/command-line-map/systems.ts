@@ -26,7 +26,7 @@ export function commandLineMapTests(system: TestSystem): void {
 
   test('the drafts are checked against the rows, and what passed is tested', async () => {
     const { exit, out, error } = await command.call(['map', 'check', command.folder, '--from-sql', 'ORDERS', '--name', 'orders'], { ORDERS: reader })
-    expect({ exit, error }).toEqual({ exit: 1, error: expect.stringMatching(/^\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\n/) })
+    expect({ exit, error }).toEqual({ exit: 1, error: expect.stringMatching(/^(?:\d+ of \d+ entries checked\.\n)*\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\n/) })
     expect(out).toMatch(/find no partner|has no key/)
     const states = Object.entries(command.files()).filter(([path]) => path.startsWith('ontology/')).map(([, text]) => /^state: (\w+)$/m.exec(text)?.[1])
     expect(states.length).toBeGreaterThan(20)

@@ -349,7 +349,7 @@ describe('drafts from this database', () => {
 describe('SQL that somebody else wrote', () => {
   rightSqlTests('sqlserver', () => async (text) => {
     try { await server.script('master', `set parseonly on\nGO\n${text}`); return null } catch (error) { return sqlServerProblem(error) }
-  })
+  }, { later: /\|\||substring\(a, 2\)|current_date / })
 })
 
 describe('an address', () => {
