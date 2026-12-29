@@ -320,6 +320,15 @@ describe('tests for the lines', () => {
     expect(button).toBeLessThan(html.indexOf('Wish lists'))
   })
 
+  test('while the tests are read its place is kept, so what stands below does not move away from under a press; without an agent there is none', () => {
+    const reading = { ...state, status: 'loading', of: () => null, all: [], mayWrite: false } as LineTestsState
+    const html = screen(item, { lineTests: { state: reading, onDraft: noop, find: async () => [] } })
+    expect(html).toMatch(/<span aria-hidden="true" class="[^"]*invisible"[^>]* data-item-draft-place="">/)
+    expect(html).not.toContain('data-item-draft-tests')
+    expect(screen(item, { lineTests: { state: reading, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-place')
+    expect(screen(item, { lineTests: { state: null, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-place')
+  })
+
   test('nobody is offered it who may not write tests, or has no agent', () => {
     expect(screen(item, { lineTests: { state: { ...state, mayWrite: false }, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
     expect(screen(item, { lineTests: { state, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-tests')

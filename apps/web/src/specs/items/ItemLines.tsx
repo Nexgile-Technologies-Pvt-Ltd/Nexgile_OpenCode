@@ -277,15 +277,22 @@ function LinkTest({ find, linked, busy, onPick, onClose }: { find: LinesTests['f
   )
 }
 
-/** **Draft tests for the rest**: the agent suggests one for each line that has none, and a person decides. */
+/**
+ * **Draft tests for the rest**: the agent suggests one for each line that has none, and a person decides. Its place is there while the tests are
+ * read, and stays when every line has one: what stands below, such as Run in cloud, would else move away from under a press.
+ */
 export function DraftTheRest({ tests }: { tests: LinesTests }) {
   const { t } = useTranslation()
   const { state, onDraft } = tests
+  const hadPlace = useRef(false)
+  hadPlace.current ||= state?.status === 'loading' && onDraft !== null
   const rest = state?.status === 'ready' && state.mayWrite && onDraft ? linesToDraft(state.all) : []
-  if (rest.length === 0) return null
+  const words = <><Sparkles aria-hidden="true" className="size-3.5 text-accent" />{t('specs.workItems.lines.draftRest')}</>
+  if (rest.length === 0) return hadPlace.current && state ? <span aria-hidden="true" className={`${DRAFT_REST} invisible`} data-item-draft-place="">{words}</span> : null
   return (
-    <button type="button" className="item-link ms-auto inline-flex w-fit items-center gap-1" onClick={(event) => onDraft!(rest, event.currentTarget)} title={t('specs.workItems.lines.draftRestAbout', { count: rest.length })} data-item-draft-tests={rest.length}>
-      <Sparkles aria-hidden="true" className="size-3.5 text-accent" />{t('specs.workItems.lines.draftRest')}
+    <button type="button" className={DRAFT_REST} onClick={(event) => onDraft!(rest, event.currentTarget)} title={t('specs.workItems.lines.draftRestAbout', { count: rest.length })} data-item-draft-tests={rest.length}>
+      {words}
     </button>
   )
 }
+const DRAFT_REST = 'item-link ms-auto inline-flex w-fit items-center gap-1'

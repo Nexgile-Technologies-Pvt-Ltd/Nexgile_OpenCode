@@ -5,7 +5,7 @@
  *   open, and the chips follow without a reload. The person ticks the line; nothing else does. A failed line is two presses from its evidence.
  * - A test is linked and taken off at the line, a line that is worded anew keeps its tests and says that somebody should look.
  * - A Viewer reads. With tests switched off, or when their answer fails, the lines stand alone. A slow answer shows a place for each chip, and
- *   two presses tick once.
+ *   two presses tick once, and what stands below the lines does not move when the answer comes.
  * - Before Done the lines without a test and with a failed one are named: on the page, in the table, on the board, for several items.
  * - What a cloud run found in the running application (CWK-4) stands at each line, with the way to the run.
  * - 1440, 1280, zoomed, 390 and 320 pixels, dark; axe finds nothing serious; a thumb meets every button.
@@ -481,5 +481,43 @@ test.describe('each line of Done when shows its test', () => {
     }).filter(({ height }) => height < 32).map(({ name, height }) => `${Math.round(height)} ${name}`))
     expect(tiny).toEqual([])
     await phone.close()
+  })
+
+  test('Run in cloud stays where it is when the tests of the lines are read, whether a line has none or all have one, and a press that is on its way arrives', async ({ browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const s = await shop(await specsTeam(browser, [TEAM[0]!]))
+    const without = await s.make({ title: 'Merge two baskets', status: 'ready', description: { acceptance: [LINES[0]!] } })
+    const covered = await s.make({ title: 'Keep the basket', status: 'ready', description: { acceptance: [LINES[1]!] } })
+    await s.aTest('Merging a basket', { item: covered.key, line: LINES[1]! })
+    const { page } = s.team.people[EDDIE]!
+    const run = page.locator('[data-run-in-cloud="run"]')
+    const middle = async () => {
+      const box = (await run.boundingBox())!
+      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+    }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const { key } of [without, covered]) {
+        let answer = () => {}
+        const held = new Promise<void>((done) => { answer = done })
+        await page.route(/\/api\/.*\/line-tests/, async (route) => {
+          await held
+          await route.fallback()
+        })
+        await openShown(page, s.team, s.path(key), run)
+        await expect(page.locator('.item-chip[data-waiting]')).toHaveCount(1)
+        const before = await middle()
+        // the button is held down while the answer comes
+        await page.mouse.move(before.x, before.y)
+        await page.mouse.down()
+        answer()
+        await expect(chips(page)).toHaveText([key === without.key ? 'No test' : '1 test, 1 not run yet'])
+        await expect(page.locator('[data-item-draft-tests]')).toHaveCount(key === without.key ? 1 : 0)
+        expect(await middle(), `${key} at ${width}`).toEqual(before)
+        await page.mouse.up()
+        await expect(page.locator('dialog[data-settings-dialog="run-in-cloud"]')).toBeVisible()
+        await page.unroute(/\/api\/.*\/line-tests/)
+      }
+    }
   })
 })
