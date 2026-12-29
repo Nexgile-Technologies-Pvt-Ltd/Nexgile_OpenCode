@@ -6,12 +6,13 @@ import { useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode }
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { INDUSTRIES } from '@nexgile/agent-spec/app-store'
-import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_STORE_AREAS, type StudioStoreArea } from '@nexgile/platform-client'
-import { formatDate, formatNumber } from '../../format'
+import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { SecondaryButton } from '../../pages/page-parts'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
@@ -21,43 +22,18 @@ import type { StudioClient } from '../home-store'
 import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { FIELD } from '../ontology/parts'
 import { studioPath } from '../paths'
-import { UnitMark } from '../units/parts'
-import { AreaMark, IndustryMark, StateMark } from './parts'
-import { findBest, isWanted, NOTHING_WANTED, ownShelves, pathOf, STORE_FROM, type OnShelf, type StoreFrom, type Wanted } from './shelf'
+import { GiveCard } from './others/GiveCard'
+import { OthersShelf } from './others/OthersShelf'
+import { useGivenShelf } from './others/use-given'
+import { GRID, ProjectCard } from './ProjectCard'
+import { findBest, isWanted, NOTHING_WANTED, ownShelves, STORE_FROM, type OnShelf, type StoreFrom, type Wanted } from './shelf'
 import type { StoreViewProps } from './StorePage'
-import { AREAS, INDUSTRY_WORDS, personWords, testsWords } from './store-words'
-import { UseButton } from './UseDialog'
+import { AREAS, INDUSTRY_WORDS } from './store-words'
 
 /** As many cards as a page draws at once. Whoever wants more presses for them. */
 const MOST_CARDS = 60
-const GRID = 'grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'
 const CHIP = 'inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-10'
-const FROM: Readonly<Record<StoreFrom, string>> = { everybody: 'studio.store.from.everybody', nexgile: 'studio.store.from.nexgile', own: 'studio.store.from.own' }
-
-/** One project. `mayUse`: whoever may make projects begins with it at once; the others look. */
-export function ProjectCard({ client, one, orgSlug, mayUse }: { client: StudioClient; one: OnShelf; orgSlug: string; mayUse: boolean }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const { title, description, area, industry, summary, from } = one
-  const needs = summary?.needs.connections.map((connection) => written(connection.title)) ?? []
-  const canUse = mayUse && (!('entry' in from) || (from.version.state === 'approved' && !from.entry.withdrawn))
-  return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-store-card={one.key}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">{industry ? <IndustryMark industry={industry} /> : <AreaMark area={area} />}<StateMark of={one} />{'entry' in from && <UnitMark unit={from.entry.unit} />}</div>
-        {summary && <p className="text-label-sm text-secondary" data-store-tests={summary.holds.tests}>{testsWords(t, summary.holds.tests)}</p>}
-      </div>
-      <h3 id={`${id}-title`} dir="auto" className="text-label-lg font-semibold wrap-anywhere">{written(title)}</h3>
-      <p dir="auto" className="line-clamp-5 text-label-sm text-secondary wrap-anywhere">{written(description)}</p>
-      {needs.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere"><span className="font-medium">{t('studio.store.needs.label')}</span> <span className="text-secondary">{needs.join(', ')}</span></p>}
-      {'entry' in from && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.store.putInBy', { name: personWords(t, from.version.putInBy), date: formatDate(from.version.putInAt), number: formatNumber(from.version.number) })}{from.entry.uses > 0 && ` ${t('studio.store.uses', { count: from.entry.uses, number: formatNumber(from.entry.uses) })}`}</p>}
-      <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-1">
-        {canUse && summary && <UseButton client={client} one={one} summary={summary} about={`${id}-title`} className="max-sm:min-h-10" />}
-        <ShellLink id={`${id}-look`} aria-labelledby={`${id}-look ${id}-title`} href={pathOf(orgSlug, one)} className={`${SECONDARY_BUTTON_CLASS} max-sm:min-h-10`} data-store-look-inside="">{t('studio.store.look')}</ShellLink>
-      </div>
-    </li>
-  )
-}
+const FROM: Readonly<Record<StoreFrom, string>> = { everybody: 'studio.store.from.everybody', nexgile: 'studio.store.from.nexgile', own: 'studio.store.from.own', others: 'studio.store.from.others' }
 
 function Shelf({ name, title, about, children }: { name: string; title: string; about?: string; children: ReactNode }) {
   const id = useId()
@@ -69,7 +45,7 @@ function Shelf({ name, title, about, children }: { name: string; title: string; 
   )
 }
 
-function Find({ wanted, onWanted, found, all }: { wanted: Wanted; onWanted(next: Partial<Wanted>): void; found: number; all: number }) {
+function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onWanted(next: Partial<Wanted>): void; found: number; all: number; /** Projects of other organisations are there too. */ hasOthers: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useTypedSearch(wanted.search, (search) => onWanted({ search }))
@@ -91,7 +67,7 @@ function Find({ wanted, onWanted, found, all }: { wanted: Wanted; onWanted(next:
           })}
         </div>
         <select aria-label={t('studio.store.find.from')} value={wanted.whose} onChange={(event) => onWanted({ whose: event.target.value as StoreFrom })} className={`${FIELD} ms-auto h-10 max-w-full text-label-sm max-sm:w-full`} data-store-from="">
-          {STORE_FROM.map((whose) => <option key={whose} value={whose}>{t(FROM[whose])}</option>)}
+          {STORE_FROM.filter((whose) => whose !== 'others' || hasOthers).map((whose) => <option key={whose} value={whose}>{t(FROM[whose])}</option>)}
         </select>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
@@ -117,19 +93,26 @@ export interface AllProjectsProps extends StoreViewProps {
   words: Readonly<Record<string, string>> | null
 }
 
-export function AllProjects({ client, words, entries, ready, wanted, onWanted, orgSlug, mayPutIn, mayApprove, error, onRetry }: AllProjectsProps) {
+export function AllProjects({ client, words, entries, ready, wanted: asked, onWanted, orgSlug, isPersonal, mayPutIn, mayApprove, error, onRetry }: AllProjectsProps) {
   const { t } = useTranslation()
   const allId = useId()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.store.title')
+  const { orgId } = useCurrentOrg()
+  const others = useFlagOffByDefault('studio.given_projects', orgId)
+  const hasOthers = others === 'on'
+  // An address of somebody who sees projects of others: here everybody's projects are the own ones and those of Nexgile
+  const wanted = useMemo<Wanted>(() => (asked.whose === 'others' && others === 'off' ? { ...asked, whose: 'everybody' } : asked), [asked, others])
   const own = useMemo(() => ownShelves(entries ?? []), [entries])
   const late = useDeferredValue(wanted)
   const all = useMemo(() => [...own.there, ...ready], [own, ready])
   const { list, isNear } = useMemo(() => findBest(all, late, ({ key, area, industry }) => [words?.[key], t(AREAS[area].label), industry && t(INDUSTRY_WORDS[industry].label)].filter(Boolean).join(' ')), [all, late, words, t])
+  const isOwnList = late.whose !== 'others'
+  const shelf = useGivenShelf(client, orgId, hasOthers && (late.whose === 'everybody' || late.whose === 'others') ? late : null)
   const [most, setMost] = useState(MOST_CARDS)
   // Another search begins at the top again
-  const asked = JSON.stringify(late)
-  useEffect(() => setMost(MOST_CARDS), [asked])
+  const question = JSON.stringify(late)
+  useEffect(() => setMost(MOST_CARDS), [question])
   const card = (one: OnShelf) => <ProjectCard key={`${one.key} ${'entry' in one.from ? one.from.version.number : ''}`} client={client} one={one} orgSlug={orgSlug} mayUse={mayPutIn} />
   return (
     <div className={STUDIO_PAGE} data-studio-store="all" data-ready={entries && words && ready[0]?.summary ? '' : undefined}>
@@ -140,7 +123,7 @@ export function AllProjects({ client, words, entries, ready, wanted, onWanted, o
           <p className={PAGE_DESCRIPTION}>{t('studio.store.intro')}</p>
         </div>
       </header>
-      <Find wanted={wanted} onWanted={onWanted} found={list.length} all={all.length} />
+      <Find wanted={wanted} onWanted={onWanted} found={list.length + shelf.found} all={all.length + shelf.all} hasOthers={hasOthers} />
       {error !== null && <Problem error={error} onRetry={onRetry} />}
       {!entries && error === null && <LoadingRows label={t('studio.store.loading')} />}
       {own.open.length > 0 && (
@@ -148,18 +131,20 @@ export function AllProjects({ client, words, entries, ready, wanted, onWanted, o
           <ul role="list" className={GRID}>{own.open.map(card)}</ul>
         </Shelf>
       )}
-      <section aria-labelledby={allId} className="flex min-w-0 flex-col gap-3" data-store-shelf="all" data-count={list.length}>
+      {isOwnList && <section aria-labelledby={allId} className="flex min-w-0 flex-col gap-3" data-store-shelf="all" data-count={list.length}>
         <h2 id={allId} className="sr-only">{t('studio.store.shelf.all')}</h2>
         {isNear && <p className="text-label-sm" data-store-near="">{t('studio.store.find.near')}</p>}
         {list.length > 0 && <ul role="list" className={GRID}>{list.slice(0, most).map(card)}</ul>}
         {list.length > most && <SecondaryButton className="self-center" onClick={() => setMost(most + MOST_CARDS)} data-store-more="">{t('studio.store.find.more', { count: Math.min(MOST_CARDS, list.length - most), number: formatNumber(Math.min(MOST_CARDS, list.length - most)) })}</SecondaryButton>}
-        {list.length === 0 && (
+        {list.length === 0 && (shelf.projects?.length ?? 0) === 0 && (
           <div className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border bg-raised p-4 text-label-sm" data-found-none="">
             <p>{wanted.whose === 'own' && own.there.length === 0 ? (mayPutIn ? t('studio.store.shelf.nonePutIn') : t('studio.store.shelf.none')) : t('studio.store.find.noneOfAll')}</p>
             <SecondaryButton onClick={() => onWanted(NOTHING_WANTED)}>{t('studio.store.find.clear')}</SecondaryButton>
           </div>
         )}
-      </section>
+      </section>}
+      {hasOthers && (late.whose === 'everybody' || late.whose === 'others') && <OthersShelf client={client} shelf={shelf} orgSlug={orgSlug} mayUse={mayPutIn} isFiltered={isWanted({ ...late, whose: 'everybody' })} />}
+      {hasOthers && !isPersonal && <GiveCard client={client} />}
       {own.withdrawn.length > 0 && (
         <details className="min-w-0" data-store-withdrawn={own.withdrawn.length}>
           <summary className={SUMMARY}>{t('studio.store.shelf.withdrawn', { count: own.withdrawn.length, number: formatNumber(own.withdrawn.length) })}</summary>

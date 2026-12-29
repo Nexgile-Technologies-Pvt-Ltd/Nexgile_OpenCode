@@ -93,8 +93,11 @@ function apart(all: Found[]): Found[] {
   return kept
 }
 
-/** `people`: everybody in the company, as Studio knows them. */
-export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[]): { places: PrivatePlace[]; rest: number } {
+/**
+ * `people`: everybody in the company, as Studio knows them. `forAll`: other companies get it too (LIB-4). Then a document is a text like every other one: no address in it may be one
+ * that leads somewhere, not even that of a service desk, because it is the desk of somebody else.
+ */
+export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[], { forAll = false }: { forAll?: boolean } = {}): { places: PrivatePlace[]; rest: number } {
   const names = namesIn(people)
   const mails = new Set(people.flatMap(({ email }) => (email ? [email.toLowerCase()] : [])))
   const places: PrivatePlace[] = []
@@ -108,7 +111,7 @@ export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[
       continue
     }
     const { text } = decoded.file
-    const isDocument = file.startsWith('documents/')
+    const isDocument = !forAll && file.startsWith('documents/')
     const all: Found[] = []
     const add = (what: PrivateWhat, at: number, length: number) => all.push({ at, end: at + length, what })
     for (const [at, end] of secretPlaces(text)) add('secret', at, end - at)

@@ -9,8 +9,9 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
+import { givenIsOn } from '../given/env.ts'
 import { actorOf } from '../projects/routes.ts'
-import { type Caller, compareStore, decide, deleteFromStore, listStore, originOf, packageOf, putIn, takeBack, takeNewer, useFromStore, withdraw } from './service.ts'
+import { type Beside, type Caller, compareStore, decide, deleteFromStore, listStore, originOf, packageOf, putIn, takeBack, takeNewer, useFromStore, withdraw } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Answers with all files of a package, or reads them. */
@@ -27,11 +28,14 @@ const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: 
 
 export function studioStoreHandlers(deps: AppDeps): Handlers<typeof STUDIO_STORE_ROUTES> {
   const env = studioEnv(deps)
-  const withIndustries = (ctx: RequestContext): boolean => deps.flags.isEnabled('studio.gaps.lib', { orgId: orgScope(ctx).orgId, userId: callerOf(ctx).userId })
+  const besideOf = (ctx: RequestContext): Beside => {
+    const who = { orgId: orgScope(ctx).orgId, userId: callerOf(ctx).userId }
+    return { industries: deps.flags.isEnabled('studio.gaps.lib', who), given: givenIsOn(deps, who) }
+  }
   return {
     'studio.store.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listStore(orgScope(ctx).tx, callerOf(ctx)) },
     'studio.store.putIn': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => putIn(env, orgScope(ctx).tx, callerOf(ctx), body) },
-    'studio.store.use': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => useFromStore(env, orgScope(ctx).tx, callerOf(ctx), withIndustries(ctx), body) },
+    'studio.store.use': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => useFromStore(env, orgScope(ctx).tx, callerOf(ctx), besideOf(ctx), body) },
     'studio.store.delete': {
       authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params }) {
@@ -51,7 +55,7 @@ export function studioStoreHandlers(deps: AppDeps): Handlers<typeof STUDIO_STORE
         return undefined
       },
     },
-    'studio.store.origin': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => originOf(orgScope(ctx).tx, callerOf(ctx), params.projectId) },
-    'studio.store.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => takeNewer(env, orgScope(ctx).tx, callerOf(ctx), params.projectId, body) },
+    'studio.store.origin': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => originOf(orgScope(ctx).tx, callerOf(ctx), besideOf(ctx), params.projectId) },
+    'studio.store.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => takeNewer(env, orgScope(ctx).tx, callerOf(ctx), besideOf(ctx), params.projectId, body) },
   }
 }

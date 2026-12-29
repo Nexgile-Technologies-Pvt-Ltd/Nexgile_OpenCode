@@ -13,6 +13,7 @@ import { joinWaitlist } from '../beta/allowlist.ts'
 import { memberIdOf } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { GIVEN_FLAG } from '../studio/given/env.ts'
 import { TRIALS_FLAG } from '../studio/hosted/service.ts'
 
 type Routes = typeof ROUTES
@@ -22,8 +23,10 @@ export function flagHandlers(deps: AppDeps): {
   'flags.me': HandlerDef<Routes['flags.me']>
   'waitlist.join': HandlerDef<Routes['waitlist.join']>
 } {
-  /** What this installation has no place for is off for everybody, whatever its switch says (HST-1). */
-  const offered = <Flags extends Record<string, boolean>>(flags: Flags): Flags => (deps.config.trials ? flags : { ...flags, [TRIALS_FLAG]: false })
+  /** What this installation has no place for, or nobody who does it, is off for everybody, whatever its switch says (HST-1, LIB-4). */
+  const offered = <Flags extends Record<string, boolean>>(flags: Flags): Flags => ({
+    ...flags, ...(!deps.config.trials && { [TRIALS_FLAG]: false }), ...(deps.config.givenCheckers.length === 0 && { [GIVEN_FLAG]: false }),
+  })
   return {
     'flags.org': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },

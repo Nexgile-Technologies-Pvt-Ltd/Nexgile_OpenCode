@@ -9,6 +9,7 @@ import { propose, type Proposed, type ProposeTask } from '../assistant/propose.t
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { templateWords } from '../assistant/template-words.ts'
+import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -36,6 +37,8 @@ export type ReadingTask =
   | ({ task: 'propose' } & ProposeTask)
   /** What somebody puts in the app store: checked, and without what must not be in it (#1775). */
   | ({ task: 'shelve' } & ShelveTask)
+  /** What somebody wants to give to other organisations: why it stays here, or what the person who reads it next should look at (LIB-4). */
+  | ({ task: 'lookBeforeGiving' } & LookForOthersTask)
   /** A package that a program sends whole (OPN-1): unpacked and checked. */
   | ({ task: 'receive' } & ReceiveTask)
   /** The people whom notes name now and did not name before (FLW-8). */
@@ -63,6 +66,8 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
           ? Proposed
           : T extends { task: 'shelve' }
             ? Shelved
+            : T extends { task: 'lookBeforeGiving' }
+            ? LookedForOthers
             : T extends { task: 'agents' }
               ? Array<AgentSays | null>
               : T extends { task: 'templates' }
@@ -74,7 +79,7 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                   : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | NewlyNamed[] | LetRead | Texts | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | Texts | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -98,6 +103,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return propose(task)
     case 'shelve':
       return shelve(task)
+    case 'lookBeforeGiving':
+      return lookBeforeGiving(task)
     case 'receive':
       return receive(task)
     case 'named': {

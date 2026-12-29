@@ -14,6 +14,7 @@ import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import type { Received, ReceiveTask } from '../programs/receive.ts'
+import type { LookedForOthers, LookForOthersTask } from '../given/check.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
 import { hasPlace, needPlace } from './places.ts'
@@ -58,6 +59,8 @@ export interface PackageReading {
   propose(task: ProposeTask): Promise<Proposed | null>
   /** What somebody puts in the app store, or why it cannot be there. Null when the package is too large for it. */
   shelve(task: ShelveTask): Promise<Shelved | null>
+  /** The same for what goes to other organisations (LIB-4). */
+  lookBeforeGiving(task: LookForOthersTask): Promise<LookedForOthers | null>
   /** The package in an archive that a program sent, checked (OPN-1). */
   receive(task: ReceiveTask): Promise<Received>
   /** The people whom these notes name now and did not name before. Nobody when that takes too long. */
@@ -149,6 +152,7 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')
     },
     shelve: (task) => run({ task: 'shelve', ...task }, size(task.files), 'process'),
+    lookBeforeGiving: (task) => run({ task: 'lookBeforeGiving', ...task }, size(task.files), 'process'),
     named: async (task) => (await run({ task: 'named', ...task }, size(task.before) + size(task.after))) ?? [],
     async keepApprovals({ files, approved }) {
       const known = new Set(approved.map(({ path }) => path))

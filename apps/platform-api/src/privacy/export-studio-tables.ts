@@ -394,10 +394,40 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'entry_id')}::uuid is null or (entry_id, number) > (${id(after, 'entry_id')}::uuid, ${number(after, 'number')}::int))
       order by entry_id, number limit ${limit}`,
   },
+  // LIB-4: what the organisation gives to others, and what its people reported about projects of others. Who at Nexgile decided or answered is not in it, as no page tells it
+  studio_giving: {
+    columns: ['org_id', 'allowed_by', 'allowed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_giving')<Row>`
+      select org_id, allowed_by, allowed_at from studio_giving where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  studio_given_projects: {
+    columns: ['id', 'org_id', 'entry_id', 'last_number', 'created_by', 'created_at', 'ended_at', 'ended_as', 'ended_by', 'end_reason'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_projects')<Row>`
+      select id, org_id, entry_id, last_number, created_by, created_at, ended_at, ended_as, case when ended_as = 'maker' then ended_by end as ended_by, end_reason from studio_given_projects
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_given_versions: {
+    columns: ['org_id', 'given_id', 'number', 'state', 'title', 'description', 'area', 'industry', 'licence', 'note', 'store_number', 'files', 'file_count', 'size_bytes', 'digest', 'summary', 'notes', 'sent_by', 'sent_at', 'written_by', 'decided_at', 'reason'],
+    // the digest beside them is about these very bytes, and every organisation reads them
+    exact: ['files'],
+    // the files of a whole package
+    pageRows: 1,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_versions')<Row>`
+      select org_id, given_id, number, state, title, description, area, industry, licence, note, store_number, files, file_count, size_bytes, digest, summary, notes, sent_by, sent_at, to_jsonb(written_by) as written_by, decided_at, reason
+      from studio_given_versions where org_id = ${tx.orgId}
+        and (${id(after, 'given_id')}::uuid is null or (given_id, number) > (${id(after, 'given_id')}::uuid, ${number(after, 'number')}::int))
+      order by given_id, number limit ${limit}`,
+  },
+  studio_given_reports: {
+    columns: ['id', 'org_id', 'given_id', 'number', 'title', 'kind', 'words', 'reported_by', 'reported_at', 'answered_at', 'answer'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_reports')<Row>`
+      select id, org_id, given_id, number, title, kind, words, reported_by, reported_at, answered_at, answer from studio_given_reports
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   studio_project_origins: {
-    columns: ['org_id', 'project_id', 'ready_id', 'entry_id', 'number', 'at'],
+    columns: ['org_id', 'project_id', 'ready_id', 'entry_id', 'given_id', 'number', 'at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_origins')<Row>`
-      select org_id, project_id, ready_id, entry_id, number, at from studio_project_origins
+      select org_id, project_id, ready_id, entry_id, given_id, number, at from studio_project_origins
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_texts: {

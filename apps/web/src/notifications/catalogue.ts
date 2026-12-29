@@ -31,11 +31,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends') && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly'))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What the people at Nexgile get who check these is for nobody else, and stands in no list. */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends') && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && type !== 'studio.given.waits')
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -258,6 +258,7 @@ const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { 
 }
 
 /** ORG-1: an Owner or Admin gave themselves a right on a project that was shut to them. The project is the item's subject. */
+const GIVEN_KEYS: ReadonlyMap<unknown, string> = new Map([['approved', 'web.notifications.inbox.given.approved'], ['refused', 'web.notifications.inbox.given.refused'], ['taken_down', 'web.notifications.inbox.given.taken_down']])
 const STUDIO_ACCESS_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['look', 'web.notifications.inbox.studioAccess.look'],
   ['change', 'web.notifications.inbox.studioAccess.change'],
@@ -373,6 +374,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.trial.ends': (payload, { locale }) => {
     const date = day(textOf(payload, 'endsAt')?.slice(0, 10), locale)
     return date ? { key: 'web.notifications.inbox.trialEnds', values: { date } } : null
+  },
+  'studio.given.decided': (payload) => {
+    const [name, key] = [textOf(payload, 'name'), GIVEN_KEYS.get(payload.what)]
+    return name && key ? { key, values: { name } } : null
+  },
+  'studio.given.ended': (payload) => {
+    const [name, from] = [textOf(payload, 'name'), textOf(payload, 'from')]
+    return name && from ? { key: 'web.notifications.inbox.given.ended', values: { name, from } } : null
+  },
+  'studio.given.answered': (payload) => {
+    const name = textOf(payload, 'name')
+    return name ? { key: 'web.notifications.inbox.given.answered', values: { name } } : null
   },
   'studio.all_runtimes.weekly': ({ from, to }, { locale }) => {
     const [first, last] = [day(from, locale), day(to, locale)]

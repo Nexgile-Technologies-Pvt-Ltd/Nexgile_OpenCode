@@ -207,6 +207,7 @@ import {
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
   STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
   STUDIO_CASE_TEST_LIMITS,
@@ -598,6 +599,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.pipeline.*', 'OPN-1'],
   ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
+  ['studio.given.*', 'LIB-4'],
+  ['studio.giving.*', 'LIB-4'],
+  ['me.given.*', 'LIB-4'],
   ['studio.texts.*', '#1771'],
   ['studio.skills.*', 'LIB-2'],
   ['studio.agents.*', '#1770'],
@@ -2028,6 +2032,7 @@ function studioArea(): LimitArea {
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
   const o = STUDIO_STORE_LIMITS
+  const given = STUDIO_GIVEN_LIMITS
   const y = STUDIO_REGISTRY_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
@@ -2087,6 +2092,12 @@ function studioArea(): LimitArea {
       { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },
       { what: 'Characters of what is new in a version of the app store, and of the reason of a refusal', key: 'version', limit: `${num(o.note)} and ${num(o.reason)}`, window: '—', over: '400 `validation_failed`', owner: '#1775' },
       { what: 'Places in the files that a refusal of the app store names', key: 'answer', limit: num(o.places), window: '—', over: 'the answer counts all of them', owner: '#1775' },
+      { what: 'Projects that an organisation gives to others at the same time', key: 'organisation', limit: num(given.projects), window: '—', over: reached('studio_given_projects'), owner: 'LIB-4' },
+      { what: 'What all versions of them have together', key: 'organisation', limit: bytes(given.storedBytes), window: '—', over: reached('studio_given_bytes'), owner: 'LIB-4' },
+      { what: 'Approved versions of such a project that are kept', key: 'project', limit: num(given.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: 'LIB-4' },
+      { what: 'Characters of what is new in a version, of a report about a project, and of the reason of a refusal or an end', key: 'version; report', limit: `${num(given.note)}, ${num(given.words)} and ${num(given.reason)}`, window: '—', over: '400 `validation_failed`', owner: 'LIB-4' },
+      { what: 'Reports about one project that Nexgile has not answered', key: 'organisation and project', limit: num(given.reports), window: '—', over: reached('studio_given_reports'), owner: 'LIB-4' },
+      { what: 'Projects of other organisations on one page, and projects on one page of those at Nexgile who check', key: 'request', limit: `${num(given.page)} and ${num(given.checks)}`, window: '—', over: 'the page says where the next one begins', owner: 'LIB-4' },
       { what: 'Shared texts', key: 'organisation', limit: num(STUDIO_TEXT_LIMITS.texts), window: '—', over: reached('studio_texts'), owner: '#1771' },
       { what: 'Characters of a shared text, and of the words that say when to read it', key: 'text', limit: `${num(STUDIO_TEXT_LIMITS.text)} and ${num(STUDIO_TEXT_LIMITS.description)}`, window: '—', over: '400 `validation_failed`', owner: '#1771' },
       { what: 'Versions of a shared text that are kept', key: 'text', limit: num(STUDIO_TEXT_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: '#1771' },

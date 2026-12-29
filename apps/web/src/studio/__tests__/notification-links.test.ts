@@ -37,6 +37,14 @@ test('an answer that was not right: the number or the table in the business map 
   expect(to({ projectId: '../../../account', kind: 'number', entryId: 'turnover' })).toBe('/o/acme-dev/studio')
 })
 
+test('projects for other organisations (LIB-4): what the own one gives, what the person reported, and the project that was made from one', () => {
+  const to = (type: string, payload: object) => linkFor({ type, payload } as unknown as InboxItem, ORG)
+  expect(to('studio.given.decided', { givenId: RELEASE, name: 'Late', number: 1, what: 'approved' })).toBe('/o/acme-dev/studio/store/giving')
+  expect(to('studio.given.answered', { givenId: RELEASE, name: 'Late' })).toBe('/o/acme-dev/studio/store/giving?part=reported')
+  expect(to('studio.given.ended', { projectId: PROJECT, name: 'Mine', from: 'Late' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}`)
+  for (const none of ['../../settings', '', 5, null]) expect(to('studio.given.ended', { projectId: none })).toBe('/o/acme-dev/studio')
+})
+
 describe('a release', () => {
   test('its own page, for both kinds of notices', () => {
     for (const type of ['studio.release.waits', 'studio.release.decided']) {

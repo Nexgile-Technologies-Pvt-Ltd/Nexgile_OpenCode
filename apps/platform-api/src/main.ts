@@ -272,6 +272,7 @@ import { registerStudioDeletionStep, registerStudioExportPart } from './studio/p
 import { registerStudioGitJobs } from './studio/git/jobs.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
+import { registerStudioGivenJobs } from './studio/given/jobs.ts'
 import { registerStudioTrialJobs, registerTrialDeletionStep } from './studio/hosted/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
@@ -1165,6 +1166,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       registerTrialDeletionStep()
     }
     registerStudioDeletionStep()
+    // LIB-4: whoever has a copy of a project that was taken back is told
+    registerStudioGivenJobs(registry, () => ({ notifier: deps.notifier, now: deps.now }))
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library

@@ -253,6 +253,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // the same, of what the organisation gave to others
+    table: 'studio_given_versions', rows: 20,
+    go: (tx, rows) => tx.named('studio.org.purge_given')`
+      delete from studio_given_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_given_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     // each up to a megabyte
     table: 'studio_text_files', rows: 50,
     go: (tx, rows) => tx.named('studio.org.purge_text_files')`

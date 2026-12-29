@@ -4193,6 +4193,36 @@ function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiti
   }
 }
 
+/**
+ * LIB-4: a fixture of a route of a project that A gave to other organisations. The one that a request names waits for the check by Nexgile, so nobody
+ * else may know that it is there. Beside it stands one that everybody sees, which is no secret.
+ */
+function studioGivenFixture(request: { ofVersion?: true; ofAll?: true; ofEntry?: true; query?: Record<string, string>; body?: (entryId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { ids, input } = await studioStoreFixture().setup!(ctx)
+      const { entryId } = input.params as { entryId: string }
+      const { admin } = ctx.world.t
+      const { userId } = ctx.members.A.editor
+      const [givenId, title, words] = [Bun.randomUUIDv7(), `a-secret-given-${++n}`, 'a secret of what A gives']
+      const files = JSON.stringify([{ path: 'agents/secret-of-a.yaml', content: `id: secret-of-a # ${words}\n` }])
+      const summary = { needs: { connections: [], models: [], roles: [] }, holds: { agents: 1, workflows: 0, rules: 0, actions: 0, documents: 0, tests: 0 }, flow: null }
+      await admin`delete from studio_given_projects where org_id = ${A(ctx)}`
+      for (const orgId of [A(ctx), ...(request.ofEntry ? [B(ctx)] : [])]) await admin`insert into studio_giving (org_id, allowed_by, allowed_at) values (${orgId}, ${ctx.members.A.owner.userId}, now()) on conflict (org_id) do nothing`
+      await admin`insert into studio_given_projects (id, org_id, entry_id, last_number, created_by, created_at) values (${givenId}, ${A(ctx)}, ${entryId}, 1, ${userId}, now())`
+      await admin`
+        insert into studio_given_versions (org_id, given_id, number, state, title, description, area, licence, note, store_number, files, file_count, size_bytes, digest, summary, sent_by, sent_at)
+        values (${A(ctx)}, ${givenId}, 1, 'waiting', ${title}, ${words}, 'finance', 'MIT', ${words}, 1, ${files}::text::json, 1, 40, ${'6f'.repeat(32)}, ${summary}::jsonb, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(!request.ofAll && { givenId }), ...(request.ofVersion && { number: '1' }) },
+        ...(request.query && { query: request.query }),
+        ...(request.body && { body: request.body(entryId) }),
+      })
+      return { input: make(A(ctx)), ids: [...ids, givenId, title, words], ...((!request.ofAll || request.ofEntry) && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** #1771: a fixture of a route of a shared text of A, which a project of A has. */
 function studioTextFixture(request: { ofVersion?: true; ofProject?: true; query?: Record<string, string>; body?: (textId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -7624,6 +7654,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.store.takeBack': studioStoreFixture({ ofVersion: true, waiting: true }),
   'studio.store.origin': studioStoreFixture({ ofProject: true }),
   'studio.store.take': studioStoreFixture({ ofProject: true, body: () => ({ base: 2, number: 1 }) }),
+  // LIB-4: projects that go from one organisation to others
+  'studio.given.list': studioGivenFixture({ ofAll: true }),
+  'studio.given.get': studioGivenFixture(),
+  'studio.given.compare': studioGivenFixture({ query: { from: '1', to: '1' } }),
+  'studio.given.package': studioGivenFixture({ ofVersion: true }),
+  'studio.given.report': studioGivenFixture({ body: () => ({ number: 1, kind: 'wrong', words: 'Reported by B.' }) }),
+  'studio.giving.get': studioGivenFixture({ ofAll: true }),
+  'studio.giving.allow': studioGivenFixture({ ofAll: true, body: () => ({ allowed: true }) }),
+  'studio.giving.send': studioGivenFixture({ ofAll: true, ofEntry: true, body: (entryId) => ({ entryId, number: 1, industry: null, licence: 'MIT', confirmed: true }) }),
+  'studio.giving.takeBack': studioGivenFixture({ body: () => ({ reason: 'Taken back by B.' }) }),
   // STU-3: a chat about a project of A, which is private to A's owner
   'studio.assistant.get': studioProjectFixture(),
   'studio.assistant.start': studioProjectFixture({ body: { text: 'What does it do?' } }),
@@ -7767,4 +7807,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.given.list': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.get': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.compare': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.decide': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.takeDown': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.answer': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
 }

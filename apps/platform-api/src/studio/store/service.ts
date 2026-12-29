@@ -21,6 +21,8 @@ import {
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { withoutClosedQuotes } from '../comparison/service.ts'
+import { originOfGiven, record as recordOfGiven, toUse } from '../given/service.ts'
+import { filesShown } from '../given/store.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { packageFile } from '../projects/files.ts'
 import { createProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -40,6 +42,12 @@ export interface Caller extends StudioActor {
 
 function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, by: StudioActor, action: A, entryId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: by.audit, action, target: { type: 'studio_store_entry', id: entryId }, outcome: 'success', ...by.meta, details }, tx)
+}
+
+/** What of the store is there beside the organisation's own: the ready projects for one industry (`studio.gaps.lib`), and what other organisations gave (`givenIsOn`). */
+export interface Beside {
+  industries: boolean
+  given: boolean
 }
 
 const noEntry = () => new ApiError('not_found', 'This is not in the store.')
@@ -235,15 +243,18 @@ export async function deleteFromStore(env: StudioEnv, tx: OrgTx, by: Caller, ent
 
 // ── out of the store ─────────────────────────────────────────────────────────
 
-export type From = { ready: string } | { entryId: string; number: number }
+export type From = { ready: string } | { entryId: string; number: number } | { givenId: string; number: number }
 
-/** A new project with these files. The package is called as the project is. `withIndustries`: the ready projects for one industry are there too (`studio.gaps.lib`). */
-export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, withIndustries: boolean, { from, title, description, message, unitId }: { from: From; title: string; description: string; message: string; unitId?: string | null | undefined }): Promise<StudioProject> {
+/** A new project with these files. The package is called as the project is. */
+export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, beside: Beside, { from, title, description, message, unitId }: { from: From; title: string; description: string; message: string; unitId?: string | null | undefined }): Promise<StudioProject> {
   let unitOf: string | null = null
   let files: StudioFileInput[]
   let writtenBy: Array<string | null> = []
-  if ('ready' in from) files = await readyFiles(from.ready, withIndustries)
-  else {
+  if ('ready' in from) files = await readyFiles(from.ready, beside.industries)
+  else if ('givenId' in from) {
+    if (!beside.given) throw noEntry()
+    ;({ files, writers: writtenBy } = await toUse(tx, from.givenId, from.number, from.number - 1))
+  } else {
     const version = await visible(tx, by, from.entryId, from.number)
     if (version.state !== 'approved') throw conflict('waiting', 'This version is not approved yet.')
     // an approver sees what is withdrawn, and nobody begins with it any more
@@ -254,8 +265,9 @@ export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, withIn
     writtenBy = await db.writersOf(tx, from.entryId, from.number, from.number - 1)
   }
   const project = await createProject(env, tx, by, { title, description, message, files: await called(files, title) }, { writtenBy, unitId, unitOf })
-  await db.setOrigin(tx, project.id, 'ready' in from ? { readyId: from.ready, entryId: null, number: null } : { readyId: null, ...from }, new Date(env.now()))
+  await db.setOrigin(tx, project.id, 'ready' in from ? { readyId: from.ready } : from, new Date(env.now()))
   if ('entryId' in from) await record(env, tx, by, 'studio.store.used', from.entryId, { number: from.number, projectId: project.id })
+  if ('givenId' in from) await recordOfGiven(env, tx, by, 'studio.given.used', from.givenId, { number: from.number, projectId: project.id })
   return project
 }
 
@@ -276,11 +288,12 @@ async function called(files: readonly StudioFileInput[], title: string): Promise
   })
 }
 
-export async function originOf(tx: OrgTx, by: Caller, projectId: string): Promise<StudioProjectOrigin> {
+export async function originOf(tx: OrgTx, by: Caller, beside: Beside, projectId: string): Promise<StudioProjectOrigin> {
   await openProject(tx, projectId)
   const origin = await db.findOrigin(tx, projectId)
   if (!origin) return { origin: null }
   if (origin.readyId !== null) return { origin: { ready: origin.readyId } }
+  if (origin.givenId !== null) return { origin: await originOfGiven(tx, origin.givenId, origin.number!, beside.given) }
   const { entryId, number } = origin as { entryId: string; number: number }
   const row = await db.findEntry(tx, entryId)
   // it belongs to a unit that the person does not see
@@ -297,25 +310,43 @@ export async function originOf(tx: OrgTx, by: Caller, projectId: string): Promis
   }
 }
 
+/** The version that the project has, and the one to take. */
+interface Kept {
+  before(): Promise<Array<{ path: string; content: string }>>
+  after(): Promise<{ files: Array<{ path: string; content: string }>; writers: string[] }>
+}
+async function ownVersions(tx: OrgTx, by: Caller, entryId: string, has: number, wanted: number): Promise<Kept> {
+  const version = await visible(tx, by, entryId, wanted)
+  if (version.state !== 'approved') throw conflict('waiting', 'This version is not approved yet.')
+  return {
+    before: () => db.readFiles(tx, entryId, has),
+    after: async () => ({ files: await db.readFiles(tx, entryId, wanted), writers: (await db.writersOf(tx, entryId, wanted, has)).filter((id) => id !== null) }),
+  }
+}
+async function givenVersions(tx: OrgTx, givenId: string, has: number, wanted: number): Promise<Kept> {
+  const { files, writers } = await toUse(tx, givenId, wanted, has)
+  return { before: async () => (await filesShown(tx, givenId, has)) ?? [], after: async () => ({ files, writers }) }
+}
+
 /** Takes what a newer version changed into a project that was made from an older one. What the project changed itself stays. */
-export async function takeNewer(env: StudioEnv, tx: OrgTx, by: Caller, projectId: string, input: { base: number; number: number; conflicts: 'ask' | 'ours'; message: string }): Promise<StudioSaved> {
+export async function takeNewer(env: StudioEnv, tx: OrgTx, by: Caller, beside: Beside, projectId: string, input: { base: number; number: number; conflicts: 'ask' | 'ours'; message: string }): Promise<StudioSaved> {
   const project = await openProject(tx, projectId)
   await refuseLocked(env, tx, projectId, 'project')
   const origin = await db.findOrigin(tx, projectId)
-  if (!origin?.entryId || origin.number === null) throw conflict('no_origin', 'This project was not made from a project of the store.')
-  const version = await visible(tx, by, origin.entryId, input.number)
-  if (version.state !== 'approved') throw conflict('waiting', 'This version is not approved yet.')
+  if (!origin || origin.number === null || (origin.entryId === null && (origin.givenId === null || !beside.given))) throw conflict('no_origin', 'This project was not made from a project of the store.')
+  const kept = origin.givenId === null ? await ownVersions(tx, by, origin.entryId!, origin.number, input.number) : await givenVersions(tx, origin.givenId, origin.number, input.number)
   if (input.number <= origin.number) throw conflict('has_it', 'This project has the changes of this version already.', { number: origin.number })
   if (input.base !== project.version) throw new ApiError('conflict', 'Somebody saved a newer version.', { details: { reason: 'newer_version', base: input.base, currentVersion: project.version, conflicts: [], total: 0 } })
-  const before = new Map(textsOf(await db.readFiles(tx, origin.entryId, origin.number)))
+  const before = new Map(textsOf(await kept.before()))
   if (before.size === 0) throw conflict('not_kept', 'The store no longer has the version that this project was made from, so nobody can tell what is new. Make a new project from it.')
-  const files = await db.readFiles(tx, origin.entryId, input.number)
+  const { files, writers } = await kept.after()
   const there = new Set(files.map(({ path }) => path))
-  const writers = (await db.writersOf(tx, origin.entryId, input.number, origin.number)).filter((id) => id !== null)
   const saved = await saveVersion(env, tx, by, projectId, {
     base: input.base, message: input.message, files, deleted: [...before.keys()].filter((path) => !there.has(path)), before, ...(input.conflicts === 'ours' && { prefer: 'theirs' as const }),
   }, 'person', writers)
-  await db.setOrigin(tx, projectId, { readyId: null, entryId: origin.entryId, number: input.number }, new Date(env.now()))
-  await record(env, tx, by, 'studio.store.newer_taken', origin.entryId, { projectId, from: origin.number, number: input.number, version: saved.version.version })
+  await db.setOrigin(tx, projectId, { ...origin, number: input.number }, new Date(env.now()))
+  const details = { projectId, from: origin.number, number: input.number, version: saved.version.version }
+  if (origin.givenId === null) await record(env, tx, by, 'studio.store.newer_taken', origin.entryId!, details)
+  else await recordOfGiven(env, tx, by, 'studio.given.newer_taken', origin.givenId, details)
   return saved
 }

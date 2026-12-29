@@ -114,7 +114,8 @@ export default function NotificationPreferencesTab() {
   const studioSaf = useStudioIn(spaces, 'studio.gaps.saf')
   const studioObs = useStudioIn(spaces, 'studio.gaps.obs')
   const studioHst = useStudioIn(spaces, 'studio.gaps.hst')
-  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs })), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs])
+  const studioGiven = useStudioIn(spaces, 'studio.given_projects')
+  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven })), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven])
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 

@@ -18,6 +18,7 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'guest.questions': 'it is sent to the email address of a guest who is asked questions; ask one from a question set of a project',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
   'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
+  'studio.given.waits': 'it is sent to the people at Nexgile whom STUDIO_GIVEN_CHECKERS names; send a project from the app store to other organisations',
   'setup.step_ending': 'it is sent to the email address that a step of the setup was handed to, two days before it ends',
 }
 
@@ -307,6 +308,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
     case 'studio.trial.ends':
       return { trialId: crypto.randomUUID(), endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }
+    case 'studio.given.decided':
+      return { givenId: crypto.randomUUID(), name: 'Late delivery', number: 3, what: 'approved' }
+    case 'studio.given.ended':
+      return { projectId: crypto.randomUUID(), name: 'Late parcels', from: 'Late delivery' }
+    case 'studio.given.answered':
+      return { givenId: crypto.randomUUID(), name: 'Late delivery' }
     case 'studio.all_runtimes.weekly':
       return { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 }
     case 'studio.lock.asked':

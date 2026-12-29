@@ -211,6 +211,8 @@ import {
   RESTRICTED_WAYS,
   SETUP_HANDOVER_STEPS,
   SSO_GROUP_ROLES,
+  STUDIO_GIVEN_LICENCES,
+  STUDIO_GIVEN_REPORTS,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -1402,6 +1404,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reason: z.string().max(200) }),
     description: 'An operator ended the trial of an organisation, and why: everything of it is deleted.',
     sample: { reason: 'the organisation asked for it' },
+  },
+  // LIB-4: a project that an organisation gives to the others, in the record of the organisation it is about (numbers only: the reason stands beside the project)
+  'admin.studio_given_decided': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']) }),
+    description: 'Somebody at Nexgile read a version of a project that the organisation gives to others, and let every organisation see it, or refused it.',
+    sample: { number: 2, decision: 'approve' },
+  },
+  'admin.studio_given_taken_down': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count }),
+    description: 'Somebody at Nexgile took down a project that the organisation gave to others. Nobody else sees it any more, and the projects that were made from it stay. `number`: the version that everybody saw.',
+    sample: { number: 2 },
+  },
+  'admin.studio_given_report_answered': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({}),
+    description: 'Somebody at Nexgile answered what a person of this organisation had reported about a project of another one.',
+    sample: {},
   },
   'admin.beta_allowlist_changed': {
     targetType: 'beta_allowlist_entry',
@@ -7322,6 +7343,56 @@ export const AUDIT_ACTIONS = {
     targetType: 'studio_store_entry',
     details: z.strictObject({ projectId: Uuid, from: Count, number: Count, version: Count }),
     description: 'A person took the changes of a newer version from the app store into a project that was made from an older one (`from`). `version`: that of the project.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
+  },
+
+  // LIB-4: projects that go to other organisations, and those that came from one (ids and numbers; never a title, a reason, a report or a text of the package)
+  'studio.giving.allowed': {
+    targetType: 'org',
+    details: z.strictObject({}),
+    description: 'An owner allowed that projects of the organisation go to other organisations, after a check at Nexgile.',
+    sample: {},
+  },
+  'studio.giving.stopped': {
+    targetType: 'org',
+    details: z.strictObject({ takenBack: Count }),
+    description: 'An owner said that no more projects go to other organisations. `takenBack`: versions that waited for the check at Nexgile, and were taken back with it. What others see already stays until somebody takes it back.',
+    sample: { takenBack: 1 },
+  },
+  'studio.given.sent': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count, entryId: Uuid, storeNumber: Count, licence: z.enum(STUDIO_GIVEN_LICENCES), files: Count, sizeBytes: Bytes, notes: Count }),
+    description: 'A person sent a version of a project in the app store (`entryId`, `storeNumber`) to Nexgile, to be checked for other organisations. `notes`: what the program tells the person who checks.',
+    sample: { number: 2, entryId: '0192f0c1-1111-7000-8000-000000000003', storeNumber: 4, licence: 'MIT', files: 14, sizeBytes: 51_902, notes: 1 },
+  },
+  'studio.given.taken_back': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count }),
+    description: 'A person took back a version that nobody outside had seen: it waited for the check at Nexgile, or was refused.',
+    sample: { number: 2 },
+  },
+  'studio.given.ended': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count, uses: Count }),
+    description: 'A person took back a project that other organisations saw. `uses`: projects of others that were made from it, which stay.',
+    sample: { number: 2, uses: 5 },
+  },
+  'studio.given.reported': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count, kind: z.enum(STUDIO_GIVEN_REPORTS) }),
+    description: 'A person reported a project of another organisation to Nexgile, and what kind of thing is wrong with it.',
+    sample: { number: 2, kind: 'secret' },
+  },
+  'studio.given.used': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ number: Count, projectId: Uuid }),
+    description: 'A person made a project (`projectId`) from one that another organisation gave.',
+    sample: { number: 2, projectId: '0192f0c1-1111-7000-8000-000000000002' },
+  },
+  'studio.given.newer_taken': {
+    targetType: 'studio_given_project',
+    details: z.strictObject({ projectId: Uuid, from: Count, number: Count, version: Count }),
+    description: 'A person took the changes of a newer version of a project that another organisation gave into one that was made from an older version (`from`). `version`: that of the project.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
   },
 

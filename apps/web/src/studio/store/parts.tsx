@@ -35,7 +35,7 @@ const STATES: Readonly<Record<'waiting' | 'refused' | 'withdrawn', { label: stri
 /** Nothing for what is approved and in the store: that is what everybody expects. */
 export function StateMark({ of: { from } }: { of: OnShelf }) {
   const { t } = useTranslation()
-  if ('ready' in from) return null
+  if (!('entry' in from)) return null
   const state = from.entry.withdrawn ? 'withdrawn' : from.version.state
   if (state === 'approved') return null
   const { label, icon: Icon, look } = STATES[state]
@@ -70,10 +70,10 @@ export function SmallFlow({ flow, most }: { flow: NonNullable<StudioStoreSummary
 }
 
 /** Why something did not work: a sentence of the store in the page, and a lost connection as everywhere else. */
-export function Refused({ error, children }: { error: unknown; children?: ReactNode }) {
+export function Refused({ error, children, problemOf = storeProblem }: { error: unknown; children?: ReactNode; problemOf?: typeof storeProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = storeProblem(t, error)
+  const problem = problemOf(t, error)
   if (problem.isRefusal) return <Notice><p data-store-refused={problem.key}>{t(problem.key, problem.values)}</p>{children}</Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }

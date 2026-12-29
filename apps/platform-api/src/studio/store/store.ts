@@ -180,19 +180,21 @@ export async function writersOf(tx: OrgTx, entryId: string, number: number, afte
 export interface OriginRow {
   readyId: string | null
   entryId: string | null
+  /** A project that another organisation gave (`../given`). */
+  givenId: string | null
   number: number | null
 }
 
 export async function findOrigin(tx: OrgTx, projectId: string): Promise<OriginRow | null> {
   const [row] = await tx.named('studio.store.origin')<OriginRow>`
-    select ready_id as "readyId", entry_id as "entryId", number from studio_project_origins where org_id = ${tx.orgId} and project_id = ${projectId}`
+    select ready_id as "readyId", entry_id as "entryId", given_id as "givenId", number from studio_project_origins where org_id = ${tx.orgId} and project_id = ${projectId}`
   return row ?? null
 }
 
-export async function setOrigin(tx: OrgTx, projectId: string, { readyId, entryId, number }: OriginRow, at: Date): Promise<void> {
+export async function setOrigin(tx: OrgTx, projectId: string, { readyId = null, entryId = null, givenId = null, number = null }: Partial<OriginRow>, at: Date): Promise<void> {
   await tx.named('studio.store.set_origin')`
-    insert into studio_project_origins (org_id, project_id, ready_id, entry_id, number, at) values (${tx.orgId}, ${projectId}, ${readyId}, ${entryId}, ${number}, ${at})
-    on conflict (org_id, project_id) do update set ready_id = excluded.ready_id, entry_id = excluded.entry_id, number = excluded.number, at = excluded.at`
+    insert into studio_project_origins (org_id, project_id, ready_id, entry_id, given_id, number, at) values (${tx.orgId}, ${projectId}, ${readyId}, ${entryId}, ${givenId}, ${number}, ${at})
+    on conflict (org_id, project_id) do update set ready_id = excluded.ready_id, entry_id = excluded.entry_id, given_id = excluded.given_id, number = excluded.number, at = excluded.at`
 }
 
 /** Everybody in the organisation, with the names and addresses that must not stand in what all of them copy. */

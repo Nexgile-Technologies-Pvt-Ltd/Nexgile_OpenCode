@@ -63,6 +63,7 @@ export const ROLE_ACTION_NAMES = [
   'studio.runtime.manage',
   'studio.git.manage',
   'studio.store.approve',
+  'studio.store.give',
   'studio.skill.approve',
   'studio.project.share',
   'studio.project.lock',

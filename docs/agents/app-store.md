@@ -6,7 +6,7 @@ Take one, and it is yours. You change what is different in your company, and [te
 There are two kinds:
 
 - **Ready projects** come with Nexgile. They are the same for everybody, and nobody can change them.
-- **Projects of your organisation** are put in by your own people, for your own people. No other organisation ever sees them.
+- **Projects of your organisation** are put in by your own people, for your own people. No other organisation sees them, unless an owner allows it and you [give one away](given-projects.md).
 
 ## The ready projects
 
@@ -79,7 +79,7 @@ While `studio.gaps.lib` is on, all projects stand in one list, and each card has
 
 - **What should be done?** takes your own words, such as "a customer has not paid the invoice". The project that fits best is first. When no project has all of your words, the nearest ones are there,
   and the page says so. The search knows other words for the same thing. It does not ask a model, and nothing that you type leaves the page.
-- Choose an **industry**, an **area of work**, and whether a project is **from Nexgile** or **from your organisation**. All of it stands in the address, so a link shows the same list.
+- Choose an **industry**, an **area of work**, and whether a project is **from Nexgile**, **from your organisation**, or [from another one](given-projects.md). All of it stands in the address, so a link shows the same list.
 - The page of a ready project begins with **What to change**: the rules, limits, texts and systems that a company looks at first, each with a link to its file.
 
 Press **Use it** and give it a name. You need the right to make projects. A viewer looks at everything in the store, and cannot use it.

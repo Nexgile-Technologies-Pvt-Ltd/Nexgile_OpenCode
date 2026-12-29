@@ -1371,6 +1371,18 @@
   "studio_maps": {
     "optional": true
   },
+  "studio_giving": {
+    "optional": true
+  },
+  "studio_given_projects": {
+    "optional": true
+  },
+  "studio_given_versions": {
+    "optional": true
+  },
+  "studio_given_reports": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },

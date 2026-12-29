@@ -121,6 +121,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.gitIdentities.link` (POST /api/v1/me/git-identities/github) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `me.gitIdentities.list` (GET /api/v1/me/git-identities) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `me.gitIdentities.unlink` (DELETE /api/v1/me/git-identities/github) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `me.given.answer` (POST /api/v1/me/given/reports/:reportId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.compare` (GET /api/v1/me/given/:givenId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.decide` (POST /api/v1/me/given/:givenId/versions/:number/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.get` (GET /api/v1/me/given/:givenId/versions/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.list` (GET /api/v1/me/given) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.takeDown` (POST /api/v1/me/given/:givenId/take-down) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -1751,6 +1757,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.given.compare` (GET /api/v1/orgs/:orgId/studio/given/:givenId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.get` (GET /api/v1/orgs/:orgId/studio/given/:givenId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.list` (GET /api/v1/orgs/:orgId/studio/given) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.package` (GET /api/v1/orgs/:orgId/studio/given/:givenId/versions/:number/package) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.report` (POST /api/v1/orgs/:orgId/studio/given/:givenId/reports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.allow` (PUT /api/v1/orgs/:orgId/studio/giving) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.get` (GET /api/v1/orgs/:orgId/studio/giving) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.send` (POST /api/v1/orgs/:orgId/studio/giving) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.takeBack` (POST /api/v1/orgs/:orgId/studio/giving/:givenId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `studio.groups.add` (PUT /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.create` (POST /api/v1/orgs/:orgId/studio/groups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.delete` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
@@ -3213,6 +3228,12 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |
 | Characters of what is new in a version of the app store, and of the reason of a refusal | version | 2,000 and 1,000 | — | 400 `validation_failed` | #1775 |
 | Places in the files that a refusal of the app store names | answer | 100 | — | the answer counts all of them | #1775 |
+| Projects that an organisation gives to others at the same time | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_given_projects`) | LIB-4 |
+| What all versions of them have together | organisation | 200 MiB | — | 422 `limit_reached` (`details.limit`: `studio_given_bytes`) | LIB-4 |
+| Approved versions of such a project that are kept | project | 10 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | LIB-4 |
+| Characters of what is new in a version, of a report about a project, and of the reason of a refusal or an end | version; report | 2,000, 2,000 and 1,000 | — | 400 `validation_failed` | LIB-4 |
+| Reports about one project that Nexgile has not answered | organisation and project | 5 | — | 422 `limit_reached` (`details.limit`: `studio_given_reports`) | LIB-4 |
+| Projects of other organisations on one page, and projects on one page of those at Nexgile who check | request | 30 and 50 | — | the page says where the next one begins | LIB-4 |
 | Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
 | Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
 | Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |

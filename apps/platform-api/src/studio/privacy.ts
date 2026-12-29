@@ -3,7 +3,7 @@
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
- * `studio-store.json` (#1775); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
+ * `studio-store.json` (#1775); what they allowed, sent, took back or reported of projects for other organisations, `studio-given.json` (LIB-4); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
@@ -104,6 +104,16 @@ interface AgentsRow {
   views: Array<{ name: string; filters: unknown; createdAt: string }>
 }
 
+interface GivenStepRow {
+  org_id: string
+  given_id: string | null
+  number: number | null
+  title: string | null
+  step: 'allowed' | 'sent' | 'taken_back' | 'reported'
+  at: Date
+  words: string | null
+  answer: string | null
+}
 interface StoreStepRow {
   org_id: string
   entry_id: string
@@ -184,6 +194,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const caseTests: CaseTestRow[] = []
   const releases: ReleaseStepRow[] = []
   const store: StoreStepRow[] = []
+  const given: GivenStepRow[] = []
   const texts: TextRow[] = []
   const judges: JudgeRow[] = []
   const classes: ClassRow[] = []
@@ -320,6 +331,19 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    given.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_given')<GivenStepRow>`
+          select ${tx.orgId}::uuid as org_id, s.* from (
+            select null::uuid as given_id, null::int as number, null::text as title, 'allowed' as step, allowed_at as at, null::text as words, null::text as answer from studio_giving where org_id = ${tx.orgId} and allowed_by = ${ctx.userId}
+            union all select given_id, number, title, 'sent', sent_at, note, null from studio_given_versions where org_id = ${tx.orgId} and sent_by = ${ctx.userId}
+            union all select id, null, null, 'taken_back', ended_at, end_reason, null from studio_given_projects where org_id = ${tx.orgId} and ended_as = 'maker' and ended_by = ${ctx.userId}
+            union all select given_id, number, title, 'reported', reported_at, words, nullif(answer, '') from studio_given_reports where org_id = ${tx.orgId} and reported_by = ${ctx.userId}) s
+          order by s.at, s.given_id, s.number, s.step`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     locks.push(
       ...(await ctx.db.withOrg(
         org_id,
@@ -365,6 +389,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     store.map((r) => ({ orgId: r.org_id, entryId: r.entry_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioStore', store.length)
+  ctx.archive.addRedactedJson(
+    'studio-given.json',
+    given.map((r) => ({ orgId: r.org_id, givenId: r.given_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), words: r.words, answer: r.answer })),
+  )
+  ctx.count('studioGiven', given.length)
   ctx.archive.addRedactedJson(
     'studio-texts.json',
     texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
@@ -433,12 +462,13 @@ export async function deleteStudioChatsOf(db: Db, userId: string): Promise<numbe
   )
 }
 
-/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store and of the content rules, in every organisation. That somebody wrote it stays. */
+/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store, of what goes to other organisations and of the content rules, in every organisation. That somebody wrote it stays. */
 export async function forgetWriter(db: Db, userId: string): Promise<number> {
   return db.system(
     'privacy.deletion',
     async (tx) => {
       await tx.named('studio.person_store_writer')`update studio_store_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
+      await tx.named('studio.person_given_writer')`update studio_given_versions set written_by = array_remove(written_by, ${userId}::uuid) where ${userId}::uuid = any(written_by)`
       await tx.named('studio.person_rules_writer')`update studio_content_rules set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
       return (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length
     },

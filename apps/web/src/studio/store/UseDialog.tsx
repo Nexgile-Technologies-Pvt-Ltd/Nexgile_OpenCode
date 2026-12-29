@@ -54,7 +54,7 @@ function UseDialog({ client, one: { title: name, description, from }, summary, o
     if (wanted === '') return field.current?.focus()
     void run('use', async ({ isThere }) => {
       const body = {
-        from: 'ready' in from ? { ready: from.ready } : { entryId: from.entry.id, number: from.version.number }, title: wanted, description,
+        from: 'given' in from ? { givenId: from.given.id, number: from.given.number } : 'ready' in from ? { ready: from.ready } : { entryId: from.entry.id, number: from.version.number }, title: wanted, description,
         message: t('studio.store.use.message', { name }).slice(0, L.message), ...(unitId !== undefined && { unitId }),
       }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.store.use', { params: { orgId }, body }, { idempotencyKey }))

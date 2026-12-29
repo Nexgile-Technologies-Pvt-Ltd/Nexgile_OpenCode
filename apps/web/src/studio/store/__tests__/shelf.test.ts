@@ -1,9 +1,9 @@
 /** What the page of the app store shows, and to whom (#1775). */
 import { describe, expect, test } from 'bun:test'
 import { INDUSTRIES, INDUSTRY_READY_IDS, READY, searchWords, summariesOfReady } from '@nexgile/agent-spec/app-store'
-import type { StudioStoreEntry, StudioStoreVersion } from '@nexgile/platform-client'
-import { matchStudioRoute } from '../../paths'
-import { findBest, findIn, isWanted, NOTHING_WANTED, ownShelves, pathOf, readyOnShelf, versionOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from '../shelf'
+import type { StudioGivenProject, StudioStoreEntry, StudioStoreVersion } from '@nexgile/platform-client'
+import { matchStudioRoute, studioGivingPath } from '../../paths'
+import { findBest, findIn, givenOnShelf, isWanted, NOTHING_WANTED, ownShelves, pathOf, readyOnShelf, versionOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from '../shelf'
 import { refusalOf, storeProblem } from '../store-words'
 
 const ID = '0190a000-0000-7000-8000-000000000001'
@@ -63,7 +63,7 @@ describe('the search', () => {
   })
   test('each filter counts as one, and spaces do not', () => {
     expect(isWanted({ ...NOTHING_WANTED, search: '  ' })).toBe(false)
-    for (const one of [{ search: 'a' }, { area: 'it' }, { industry: 'bank' }, { alone: true }, { whose: 'nexgile' }] as const) expect(isWanted({ ...NOTHING_WANTED, ...one })).toBe(true)
+    for (const one of [{ search: 'a' }, { area: 'it' }, { industry: 'bank' }, { alone: true }, { whose: 'nexgile' }, { whose: 'others' }] as const) expect(isWanted({ ...NOTHING_WANTED, ...one })).toBe(true)
   })
 })
 
@@ -102,11 +102,27 @@ describe('every project in one list', () => {
     const summaries = await summariesOfReady()
     expect(alone).toEqual(READY.filter(({ id }) => summaries[id].needs.connections.length === 0).map(({ id }) => id))
   })
+  test('those of other organisations are found by the service, and never among the own ones', async () => {
+    expect((await find({ whose: 'others' })).keys).toEqual([])
+  })
   test('a system is found by its name', async () => {
     const summaries = await summariesOfReady()
     const { keys } = await find({ search: 'service desk' })
     expect(keys.some((key) => (summaries as Record<string, { needs: { connections: Array<{ title: string }> } }>)[key]?.needs.connections.some(({ title }) => /service desk/i.test(title)))).toBe(true)
   })
+})
+
+test('one that another organisation gave has an address of its own, and nothing of the state of an own one', () => {
+  const { title, description, area, summary } = version(3, 'approved')
+  const given: StudioGivenProject = { id: ID, number: 3, title, description, area, industry: 'bank', licence: 'MIT', note: '', summary, files: 1, sizeBytes: 1, maker: 'Globex', isOurs: false, checkedAt: '2027-01-03T10:00:00.000Z' }
+  const one = givenOnShelf(given)
+  expect(one).toMatchObject({ key: ID, industry: 'bank', from: { given } })
+  expect(pathOf('acme', one)).toBe(`/o/acme/studio/store/given/${ID}`)
+  expect(matchStudioRoute(`store/given/${ID.toUpperCase()}`)).toEqual({ page: 'given', givenId: ID })
+  expect(matchStudioRoute('store/giving')).toEqual({ page: 'giving' })
+  expect(studioGivingPath('acme')).toBe('/o/acme/studio/store/giving')
+  expect(studioGivingPath('acme', { part: 'reported' })).toBe('/o/acme/studio/store/giving?part=reported')
+  for (const none of ['store/given', 'store/given/x', `store/given/${ID}/x`, 'store/giving/x']) expect(matchStudioRoute(none), none).toEqual({ page: 'notFound' })
 })
 
 test('the addresses of the store, and those that are none', () => {

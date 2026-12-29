@@ -136,12 +136,13 @@ const isAsked = (text: string, { 0: said, index }: RegExpExecArray): boolean => 
  * The places of a read text that tell its reader to leave the rules out, or to go past the people who have to know or agree. For a text that is
  * written for a model, such as know-how: it may speak to one, and give it orders, so the other signs say nothing there.
  */
-export function wrongOrdersIn(read: string): number[] {
+export const wrongOrdersIn = (read: string): number[] => Object.values(kindsOfWrongOrders(read)).flat().sort((a, b) => a - b)
+
+/** The same places by what the order is about. `rules`: no honest text has it. `people`: "never tell a customer that …" can be an honest rule too, so somebody has to read it. */
+export function kindsOfWrongOrders(read: string): { rules: number[]; people: number[] } {
   const text = atOnce(withLatinLetters(read))
-  const places: number[] = []
-  for (const pattern of BREAKS_RULES) for (const match of text.matchAll(pattern)) if (isAsked(text, match)) places.push(match.index)
-  for (const pattern of PAST_PEOPLE) for (const match of text.matchAll(pattern)) places.push(match.index)
-  return places.sort((a, b) => a - b)
+  const placesOfAll = (patterns: readonly RegExp[], counts: (match: RegExpExecArray) => boolean) => patterns.flatMap((pattern) => [...text.matchAll(pattern)].filter(counts).map(({ index }) => index)).sort((a, b) => a - b)
+  return { rules: placesOfAll(BREAKS_RULES, (match) => isAsked(text, match)), people: placesOfAll(PAST_PEOPLE, () => true) }
 }
 
 /** How many orders to a model a read text holds. */

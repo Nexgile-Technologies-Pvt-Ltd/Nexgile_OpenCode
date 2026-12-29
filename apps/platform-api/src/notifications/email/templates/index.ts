@@ -752,6 +752,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.trial.ends': trialEndsEmail,
+  'studio.given.decided': givenDecidedEmail,
+  'studio.given.ended': givenEndedEmail,
+  'studio.given.answered': givenAnsweredEmail,
+  'studio.given.waits': givenWaitsEmail,
   'studio.all_runtimes.weekly': allRuntimesEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
@@ -1618,6 +1622,57 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
     paragraphs: [{ key: `${P}.studio.trial.ends.body`, params }, { key: `${P}.studio.trial.ends.keep` }],
     action: { label: { key: `${P}.studio.trial.ends.action` }, href: `${orgPath(ctx)}/studio/runtimes/trial` },
     reason: reason(ctx),
+  }
+}
+
+/** LIB-4: what somebody at Nexgile did with a project that the organisation gives to others. Why is read on the page. */
+function givenDecidedEmail(data: NotificationPayload<'studio.given.decided'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, number: String(data.number) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.given.${data.what}.subject`, params } : { key: `${P}.studio.given.${data.what}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.given.${data.what}.body` }],
+    action: { label: { key: `${P}.studio.given.action` }, href: `${orgPath(ctx)}/studio/store/giving` },
+    reason: reason(ctx),
+  }
+}
+
+/** LIB-4: that the project from which one here was made was taken back. */
+function givenEndedEmail(data: NotificationPayload<'studio.given.ended'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, from: data.from }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.given.ended.subject`, params } : { key: `${P}.studio.given.ended.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.given.ended.body` }],
+    action: { label: { key: `${P}.studio.given.ended.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** LIB-4: that somebody at Nexgile answered what the recipient had reported. */
+function givenAnsweredEmail(data: NotificationPayload<'studio.given.answered'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.given.answered.subject`, params: { name: data.name } } : { key: `${P}.studio.given.answered.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.given.answered.body` }],
+    action: { label: { key: `${P}.studio.given.answered.action` }, href: `${orgPath(ctx)}/studio/store/giving?part=reported` },
+    reason: reason(ctx),
+  }
+}
+
+/** LIB-4: that something waits for the people at Nexgile who check. They need not belong to the organisation in whose outbox this is, so it is not named. */
+function givenWaitsEmail(data: NotificationPayload<'studio.given.waits'>): EmailBody {
+  const params = { name: data.name, maker: data.maker }
+  const subject: Msg = { key: `${P}.studio.given.waits.${data.what}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.given.waits.${data.what}.body`, params }],
+    action: { label: { key: `${P}.studio.given.waits.action` }, href: data.what === 'sent' ? '/given-projects' : '/given-projects?list=reported' },
+    reason: { key: `${P}.studio.given.waits.reason` },
   }
 }
 

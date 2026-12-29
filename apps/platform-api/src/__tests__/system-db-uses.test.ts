@@ -122,6 +122,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'storage.usage',
       'studio.all_runtimes',
       'studio.git',
+      'studio.given',
       'studio.registry',
       'studio.runtimes',
       'studio.trials',

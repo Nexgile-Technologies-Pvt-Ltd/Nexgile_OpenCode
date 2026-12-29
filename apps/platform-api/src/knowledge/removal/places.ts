@@ -512,6 +512,16 @@ export const SCANS: readonly Scan[] = [
       from studio_store_versions v where v.org_id = ${tx.orgId} and v.entry_id > ${after}::uuid group by v.entry_id order by v.entry_id limit ${limit}`,
   },
   {
+    // LIB-4: what other organisations see is a copy of that. A project that was taken back has no files any more
+    kind: 'studio_given',
+    tables: ['studio_given_versions'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_given')<ScanRow>`
+      select v.given_id::text as id, v.given_id::text as object, null::uuid as "projectId", null::uuid as "documentId",
+        jsonb_agg(jsonb_build_array(v.title, v.description, v.note, v.reason, v.summary, v.notes, coalesce(v.files::jsonb, '[]'::jsonb))) as text
+      from studio_given_versions v where v.org_id = ${tx.orgId} and v.given_id > ${after}::uuid group by v.given_id order by v.given_id limit ${limit}`,
+  },
+  {
     // #1771: the text for all projects. What a project took of it stands in the files of the project
     kind: 'studio_text',
     tables: ['studio_texts', 'studio_text_versions'],

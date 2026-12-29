@@ -3,11 +3,12 @@
  * and the projects of the organisation as one kind of thing, its addresses, and what a search and the filters find.
  */
 import { findProjects, INDUSTRIES, READY, type Found, type Industry, type ReadyId } from '@nexgile/agent-spec/app-store'
-import { STUDIO_STORE_AREAS, type StudioStoreArea, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
+import { STUDIO_STORE_AREAS, type StudioGivenProject, type StudioStoreArea, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import { holdsWords } from '../../shell/find-words'
-import { studioReadyPath, studioStoreEntryPath, studioStorePath } from '../paths'
+import { studioGivenPath, studioReadyPath, studioStoreEntryPath, studioStorePath } from '../paths'
 
-export type From = { ready: ReadyId } | { entry: StudioStoreEntry; version: StudioStoreVersion }
+/** One that comes with Nexgile, one of the own organisation, or one that another organisation gave (LIB-4). */
+export type From = { ready: ReadyId } | { entry: StudioStoreEntry; version: StudioStoreVersion } | { given: StudioGivenProject }
 
 export interface OnShelf {
   key: string
@@ -29,6 +30,11 @@ export const readyOnShelf = (summaries: Readonly<Record<string, StudioStoreSumma
 export const versionOnShelf = (entry: StudioStoreEntry, version: StudioStoreVersion): OnShelf => {
   const { title, description, area, summary } = version
   return { key: entry.id, area, industry: null, title, description, summary, from: { entry, version } }
+}
+
+export const givenOnShelf = (given: StudioGivenProject): OnShelf => {
+  const { id, title, description, area, industry, summary } = given
+  return { key: id, area, industry, title, description, summary, from: { given } }
 }
 
 /** The projects of the organisation by what a person has to do with them. */
@@ -61,7 +67,7 @@ const at = (one: OnShelf): string => versionOf(one).putInAt
 // --- The address of the page ------------------------------------------------------------------------------------------------------------
 
 /** Whose projects somebody wants to see. */
-export const STORE_FROM = ['everybody', 'nexgile', 'own'] as const
+export const STORE_FROM = ['everybody', 'nexgile', 'own', 'others'] as const
 export type StoreFrom = (typeof STORE_FROM)[number]
 
 export interface Wanted {
@@ -89,7 +95,7 @@ export const wantedPath = (orgSlug: string, { search, area, industry, alone, who
   studioStorePath(orgSlug, { search: search.trim(), area, industry, needs: alone ? 'nothing' : null, from: whose === 'everybody' ? null : whose })
 
 export const pathOf = (orgSlug: string, { from }: OnShelf): string =>
-  'ready' in from ? studioReadyPath(orgSlug, from.ready) : studioStoreEntryPath(orgSlug, from.entry.id, { version: from.version === from.entry.newest ? null : String(from.version.number) })
+  'given' in from ? studioGivenPath(orgSlug, from.given.id) : 'ready' in from ? studioReadyPath(orgSlug, from.ready) : studioStoreEntryPath(orgSlug, from.entry.id, { version: from.version === from.entry.newest ? null : String(from.version.number) })
 
 /** `nameOfArea` gives the words of an area, because a person searches for "law" too. */
 export function findIn(shelf: readonly OnShelf[], { search, area, alone }: Pick<Wanted, 'search' | 'area' | 'alone'>, nameOfArea: (area: StudioStoreArea) => string): OnShelf[] {
@@ -98,11 +104,11 @@ export function findIn(shelf: readonly OnShelf[], { search, area, alone }: Pick<
     holdsWords(search, one.title, one.description, nameOfArea(one.area), ...(one.summary?.needs.connections.map(({ title }) => title) ?? [])))
 }
 
-/** What the words of a person find in everything that the filters leave, the best first (LIB-4). `wordsOf`: how people call it, beside its title and its description. */
+/** What the words of a person find in everything that the filters leave, the best first (LIB-4). `wordsOf`: how people call it, beside its title and its description. The service looks through those of other organisations. */
 export function findBest(shelf: readonly OnShelf[], { search, area, industry, alone, whose }: Wanted, wordsOf: (one: OnShelf) => string): Found<OnShelf> {
   const left = shelf.filter((one) =>
     (area === null || one.area === area) && (industry === null || one.industry === industry) && (!alone || one.summary?.needs.connections.length === 0) &&
-    (whose === 'everybody' || (whose === 'nexgile') === ('ready' in one.from)))
+    (whose === 'everybody' || (whose === 'nexgile' && 'ready' in one.from) || (whose === 'own' && 'entry' in one.from)))
   return findProjects(left, search, (one) => ({
     title: one.title, description: one.description, words: [wordsOf(one), ...(one.summary?.needs.connections.map(({ title }) => title) ?? [])].join(' '),
   }))

@@ -38,6 +38,8 @@ describe('the registry', () => {
       ['specs.knowledge_recordings', false, '2027-06-20'],
       ['specs.new_screens', true, '2027-06-25'],
       ['studio.enabled', false, '2027-06-20'],
+      // LIB-4: off until the owner of the product opens it, and people who check are named
+      ['studio.given_projects', false, '2027-06-20'],
       // BAS-1: one for each group of "Studio without gaps"
       ...STUDIO_GAPS_GROUPS.map((group) => [`studio.gaps.${group}`, false, '2027-06-20']),
     ])
@@ -770,6 +772,9 @@ describe('the registry', () => {
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
     for (const id of routes.keys()) if (id.startsWith('studio.registry.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.lib'])
+    // LIB-4: projects that go to other organisations need a second switch
+    expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.given_projects'))).toEqual(STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id)))
+    for (const id of STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id))) expect([...routes.get(id)!].sort()).toEqual(['studio.enabled', 'studio.gaps.lib', 'studio.given_projects'])
     // OBS-5: the page over all Runtimes too
     expect([...routes.keys()].filter((id) => id.startsWith('studio.allRuntimes.')).sort()).toEqual(['studio.allRuntimes.csv', 'studio.allRuntimes.get'])
     for (const id of routes.keys()) if (id.startsWith('studio.allRuntimes.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.obs'])

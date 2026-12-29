@@ -40,6 +40,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/answer/acme/00000000-0000-4000-8000-000000000001', 'answerQuestions', { orgSlug: 'acme', setId: '00000000-0000-4000-8000-000000000001' }],
   ['/run/00000000-0000-4000-8000-000000000001', 'runLink', { runId: '00000000-0000-4000-8000-000000000001' }],
   ['/try-models', 'tryLink', {}],
+  ['/given-projects', 'givenProjects', {}],
   ['/account', 'account', {}],
   ['/account/security', 'accountTab', { tab: 'security' }],
   ['/inbox', 'inbox', {}],
