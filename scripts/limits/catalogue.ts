@@ -2481,7 +2481,7 @@ function testAgentRows(c: PlatformConfig): Limit[] {
       key: 'agent run',
       limit: withVariable(usd(a.runMaxCostUsd), 'SPECS_TEST_AGENT_RUN_MAX_COST_USD'),
       window: '—',
-      over: 'no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
+      over: 'no execution starts once it is spent, or once the day of the organisation\'s agents (`SPECS_AGENT_ORG_DAILY_COST_USD`) is: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
       owner: 'TST-4',
       variables: ['SPECS_TEST_AGENT_RUN_MAX_COST_USD'],
     },
@@ -2633,7 +2633,7 @@ function agentRows(c: PlatformConfig): Limit[] {
   return [
     row("An agent job's model cost", 'job', usd(a.jobMaxCostUsd), 'SPECS_AGENT_JOB_MAX_COST_USD', '—', 'the runner stops the turn; the job ends `failed` / `cost_limit`'),
     row('An agent job without an answer', 'job', duration(a.jobTimeoutMs / 1000), 'SPECS_AGENT_JOB_TIMEOUT_MS', '—', 'the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted)'),
-    row('Cost of agent jobs (finished, plus the cap of each job not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
+    row('Cost of agent jobs, answers, runs of test cases and walks through old programs (finished, plus the cap of each not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },

@@ -1214,6 +1214,8 @@ export const TestAgentRunAnswer = z.strictObject({
   agentRun: TestAgentRun.nullable(),
   mayStart: z.boolean(),
   mayStop: z.boolean(),
+  /** What the agent may cost at most when it is started now, in US dollars: for one test case, and for the whole run. Absent when it cannot be started, and from an older server. */
+  mostUsd: z.strictObject({ perCase: z.number().min(0), run: z.number().min(0) }).optional(),
 })
 export type TestAgentRunAnswer = z.infer<typeof TestAgentRunAnswer>
 

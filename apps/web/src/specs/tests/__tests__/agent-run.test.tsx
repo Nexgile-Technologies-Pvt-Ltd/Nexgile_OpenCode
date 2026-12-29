@@ -12,6 +12,7 @@ import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, chec
 import { ExecutionView } from '../ExecutionPanel'
 import { NO_EXECUTION_FILTERS } from '../runs-model'
 import { testsRights } from '../model'
+import { MostCost } from '../../agent/without-price'
 import { AgentRunPanel } from '../RunWithAgent'
 import { runInBar, TestRunView, type TestRunViewProps } from '../TestRunPage'
 
@@ -281,12 +282,32 @@ describe("the agent's progress", () => {
       ['turn_failed', 'turnFailed'],
     ]
     for (const [code, key] of ends) {
-      const s = agentRunSentence(agentRun({ status: code === 'run_cost_limit' || code === 'feature_disabled' ? 'stopped' : 'failed', errorCode: code, done: 5 }), keyOf, former)
+      const s = agentRunSentence(agentRun({ status: code === 'run_cost_limit' || code === 'feature_disabled' ? 'stopped' : 'failed', errorCode: code, done: 5, ...(code === 'run_cost_limit' ? { costUsd: 20, maxCostUsd: 20 } : {}) }), keyOf, former)
       expect(s.key).toBe(`specs.tests.agent.end.${key}`)
       expect(s.values.done).toBe(3)
       expect(en(s.key, s.values)).toContain('3 of 3')
     }
     expect(en('specs.tests.agent.end.costLimit', { done: 1, total: 3, max: usd(20) })).toContain('$20.00')
+  })
+
+  test("a run that stopped below its own amount met what the organisation's agents may cost in a day, and says who can change that", () => {
+    const s = agentRunSentence(agentRun({ status: 'stopped', errorCode: 'run_cost_limit', done: 2, costUsd: 1.4, maxCostUsd: 20, currentExecutionId: null }), keyOf, former)
+    expect(s).toEqual({ key: 'specs.tests.agent.end.dayLimit', values: { done: 2, total: 3 } })
+    expect(en(s.key, s.values)).toBe("The agent stopped after 2 of 3 cases: your organisation's agents reached today's cost limit. An owner or admin can raise it in Settings, under AI.")
+    // a turn may pass the amount by a little
+    expect(agentRunSentence(agentRun({ status: 'stopped', errorCode: 'run_cost_limit', costUsd: 20.03, maxCostUsd: 20 }), keyOf, former).key).toBe('specs.tests.agent.end.costLimit')
+  })
+
+  test("a start that the day has no room for says so in the words of the agent's other work", () => {
+    const refused = (details: Record<string, unknown>) => en(agentRunProblem(apiError('quota_exceeded', { limitKey: 'specs.agent.daily_cost', limit: 25, ...details }, 402)).key)
+    expect(refused({ raisable: true })).toContain("agents reached today's cost limit. An Owner or Admin can raise it")
+    expect(refused({ raisable: true, held: true })).toContain('Try again in a few minutes')
+  })
+
+  test('what it costs at most is said before the start', () => {
+    const say = (props: { usd: number; perCase?: number }) => textOf(render(<MostCost {...props} />))
+    expect(say({ usd: 3, perCase: 1 })).toBe("This costs $3 at most: up to $1 for each test case. It counts in what your organisation's agents may cost in a day.")
+    expect(say({ usd: 0.5 })).toBe("This costs $0.50 at most. It counts in what your organisation's agents may cost in a day.")
   })
 
   test('live while queued or running; money with two decimals', () => {

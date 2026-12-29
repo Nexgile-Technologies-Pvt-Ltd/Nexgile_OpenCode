@@ -2710,7 +2710,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Findings the checks list | request | 1,000 | — | the rest are counted in `omitted` | SPC-08 |
 | An agent job's model cost | job | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | — | the runner stops the turn; the job ends `failed` / `cost_limit` | SAG-01 |
 | An agent job without an answer | job | 10 min (`SPECS_AGENT_JOB_TIMEOUT_MS`) | — | the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted) | SAG-01 |
-| Cost of agent jobs (finished, plus the cap of each job not final) | organisation | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`) | SAG-01 |
+| Cost of agent jobs, answers, runs of test cases and walks through old programs (finished, plus the cap of each not final) | organisation | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`) | SAG-01 |
 | Agent jobs running | organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | at once | the next job stays `queued` and is looked at again 10 s later | SAG-01 |
 | Agent jobs a person starts | person | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After`; an automation's jobs do not count | SAG-01 |
 | Agent jobs not final | document | 1 | at once | 409 `job_running`, naming who started it | SAG-01 |
@@ -3082,7 +3082,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
 | One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |
 | Executions one agent run takes | agent run | 100 (`SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`) | — | 422 `invalid_agent_run` (`details.rule`: `max_items`) | TST-4 |
-| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
+| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent, or once the day of the organisation's agents (`SPECS_AGENT_ORG_DAILY_COST_USD`) is: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
 | Agent runs queued or running | spec project | 1 | at once | 409 `agent_run_active` (`details.agentRunId`, `details.runId`) | TST-4 |
 | Setup notes of an agent run | agent run | 4,000 characters | — | 422 `invalid_agent_run` (`details.field`: `notes`) | TST-4 |
 | Evidence files one turn's `record_test_result` names | turn | 6 | — | the call is refused as invalid input; nothing is recorded | TST-4 |

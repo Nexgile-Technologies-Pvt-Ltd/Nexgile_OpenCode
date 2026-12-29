@@ -804,7 +804,11 @@ sign out, it runs the case in a browser session of its own, with a recording of 
 
 The limits: one execution's turn runs at most 10 minutes and 1 USD of model cost (an execution with no result then is
 recorded **Blocked**, "stopped at the time limit" or "cost limit", and the agent goes on to the next); one agent run
-takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Stop** (by whoever started it, the run's
+takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). The dialog says what the picked cases cost at most, or that it is
+not known when nobody entered a price for the model. What a run costs counts in what the organisation's agents may cost in a day
+([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)): without room for one case it does not start, and a run that
+goes on ends before its next case and says that the day's limit was reached. While only other work of the agents holds the rest of the day,
+it waits and looks again every minute. **Stop** (by whoever started it, the run's
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time

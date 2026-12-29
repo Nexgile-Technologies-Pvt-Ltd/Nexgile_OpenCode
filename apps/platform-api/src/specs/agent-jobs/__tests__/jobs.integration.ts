@@ -1676,10 +1676,11 @@ describe("the day's cost and the person's hour", () => {
       const ask = (i: number) => create(P.editor, { kind: 'draft', target: 'requirements', specId: made[i]!.specId }, undefined, app)
       const spent = await w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
       const room = Math.ceil(spent * 100) / 100
-      await setAgentLimits(app, { specsDayUsd: room + 1.5, jobsAtOnce: 1 })
+      const limit = Math.round(room * 100 + 150) / 100
+      await setAgentLimits(app, { specsDayUsd: limit, jobsAtOnce: 1 })
       expect((await ask(0)).status).toBe(202)
       const refused = await ask(1)
-      expect([refused.status, refused.body.error.details]).toEqual([402, { held: true, limitKey: 'specs.agent.daily_cost', limit: room + 1.5, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
+      expect([refused.status, refused.body.error.details]).toEqual([402, { held: true, limitKey: 'specs.agent.daily_cost', limit, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
 
       await setAgentLimits(app, { specsDayUsd: room + 4, jobsAtOnce: 1 })
       expect((await ask(1)).status).toBe(202)

@@ -4,6 +4,7 @@
  * stops nothing. Every place that names an amount says that instead, with the way to where a price is entered.
  */
 import { useTranslation } from 'react-i18next'
+import { formatDollars } from '../../format'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
@@ -28,4 +29,11 @@ export function WithoutPrice({ of }: { of: keyof typeof SENTENCES }) {
       {org && mayConnect(org) && <> <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/ai`} className="whitespace-nowrap underline underline-offset-2">{t('specs.agent.setup.openSettings')}</ShellLink></>}
     </span>
   )
+}
+
+/** What work with an amount of its own costs at most, said before it begins; `perCase`, when it has several parts with an amount each. */
+export function MostCost({ usd, perCase }: { usd: number; perCase?: number }) {
+  const { t } = useTranslation()
+  const most = formatDollars(usd, { short: true })
+  return <span data-most-cost={usd}>{perCase === undefined ? t('specs.agent.price.most', { most }) : t('specs.tests.agent.most', { most, each: formatDollars(perCase, { short: true }) })}</span>
 }

@@ -1131,6 +1131,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           runId={runId}
           client={client}
           mayManage={answer.mayManage}
+          mostUsd={typeof agent === 'object' ? agent.mostUsd : undefined}
           onClose={() => setAgentDialog(false)}
           onStarted={(started: TestAgentRunAnswer) => {
             setAgentDialog(false)

@@ -9,6 +9,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { JobTrouble } from '../agent/JobTrouble'
+import { MostCost, useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { usd } from '../tests/agent-run'
 import { AgentRunProblemNotice } from '../tests/RunWithAgent'
 import { FIELD_KIND_KEYS, lostProblem, marksOf, sessionLive, sessionWords, WANTED_ACTION_KEYS, wantedWords, type LostProblem, type Mark } from './model'
@@ -73,10 +74,11 @@ function MarkBadge({ mark }: { mark: Mark }) {
 // ── the agent ───────────────────────────────────────────────────────────────
 
 /** Whether the agent may go through it, where it is, and how its last time ended. */
-export function SessionPanel({ projectId, program, busy, onStart, onStop }: { projectId?: string; program: Pick<LostProgram, 'kind' | 'session' | 'mayStart' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void }) {
+export function SessionPanel({ projectId, program, busy, onStart, onStop }: { projectId?: string; program: Pick<LostProgram, 'kind' | 'session' | 'mayStart' | 'mostUsd' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void }) {
   const { t } = useTranslation()
   const { session } = program
   const live = sessionLive(session)
+  const isUnpriced = useWithoutPrice(projectId ?? null)
   const words = session && sessionWords(session)
   return (
     <section aria-labelledby="lost-agent" className={PANEL} data-lost-session={session?.status ?? 'none'}>
@@ -84,6 +86,7 @@ export function SessionPanel({ projectId, program, busy, onStart, onStop }: { pr
         <div className="min-w-0 max-w-3xl flex-1 basis-64">
           <h2 id="lost-agent" className={HEADING}>{t('specs.lostPrograms.session.title')}</h2>
           <p className="text-foreground/70">{t(program.kind === 'web' ? 'specs.lostPrograms.session.text' : 'specs.lostPrograms.session.textPictures')}</p>
+          {!live && program.mayStart && (isUnpriced || program.mostUsd !== undefined) && <p className="text-foreground/70">{isUnpriced ? <WithoutPrice of="cost" /> : <MostCost usd={program.mostUsd!} />}</p>}
         </div>
         {live && program.mayEdit && <SecondaryButton className="gap-2" disabled={busy} onClick={onStop} data-lost-stop=""><Square aria-hidden="true" className="size-4 shrink-0" />{t('specs.lostPrograms.session.stop')}</SecondaryButton>}
         {!live && program.mayStart && <PrimaryButton className="gap-2" disabled={busy} aria-disabled={busy} onClick={onStart} data-lost-start=""><Bot aria-hidden="true" className="size-4 shrink-0" />{t(session ? 'specs.lostPrograms.session.again' : 'specs.lostPrograms.session.start')}</PrimaryButton>}

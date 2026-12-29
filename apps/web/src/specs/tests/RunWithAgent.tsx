@@ -24,7 +24,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
-import { useWithoutPrice } from '../agent/without-price'
+import { MostCost, useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -65,6 +65,8 @@ export interface RunWithAgentDialogProps {
   client: SpecsClient
   /** The run's owner or a project admin: every Untested execution is theirs to record. */
   mayManage: boolean
+  /** What the agent may cost at most; undefined with an older server. */
+  mostUsd?: TestAgentRunAnswer['mostUsd']
   onClose(): void
   onStarted(answer: TestAgentRunAnswer): void
 }
@@ -73,9 +75,10 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 
 const keyNumber = (key: string) => Number(key.replace(/^TC-/, ''))
 
-export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, mayManage, onClose, onStarted }: RunWithAgentDialogProps) {
+export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, mayManage, mostUsd, onClose, onStarted }: RunWithAgentDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const isUnpriced = useWithoutPrice(projectId)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [values, setValues] = useState<AgentRunValues>({ executionIds: [], environmentUrl: '', browserEnvironment: '', notes: '', testSystem: false })
   // RUL-8: the environments of the project's file, so a production one cannot be chosen; the platform reads the file again before the agent opens a page
@@ -352,6 +355,11 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
         </div>
       )}
 
+      {ticked.size > 0 && (mostUsd || isUnpriced) && (
+        <p className="text-label-sm text-foreground/70" data-agent-most="">
+          {isUnpriced || !mostUsd ? <WithoutPrice of="cost" /> : <MostCost usd={Math.min(mostUsd.run, ticked.size * mostUsd.perCase)} perCase={ticked.size > 1 ? mostUsd.perCase : undefined} />}
+        </p>
+      )}
       {formFaults.map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-agent-fault={f.field}>{t(f.key, f.values)}</p>
       ))}

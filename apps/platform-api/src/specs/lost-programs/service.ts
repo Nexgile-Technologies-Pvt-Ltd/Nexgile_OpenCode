@@ -46,6 +46,8 @@ export interface May {
   enabled: boolean
   mayEdit: boolean
   mayStart: boolean
+  /** What a session of the agent may cost at most. */
+  mostUsd: number
 }
 
 // ── addresses ───────────────────────────────────────────────────────────────
@@ -188,11 +190,13 @@ export async function programDetail(tx: OrgTx, projectId: string, id: string, ma
   // without a test system no value may be tried, so none is asked for
   const mayTry = program.testAt !== null && !onReal
   const wanted = wantedThings(screens.map((s) => store.seenScreen(s, s.entry, tries.get(s.id) ?? [], pictures.get(s.id) ?? []))).filter((w) => !aside.has(w.key) && (mayTry || (w.kind !== 'limit' && w.kind !== 'empty')))
+  const mayStart = may.mayStart && program.kind === 'web' && !onReal && !busy
   return {
     ...programJson(program, person),
     enabled: may.enabled,
     mayEdit: may.mayEdit,
-    mayStart: may.mayStart && program.kind === 'web' && !onReal && !busy,
+    mayStart,
+    ...(mayStart ? { mostUsd: may.mostUsd } : {}),
     onProduction: onReal,
     screens: screens.map((s) => screenJson(s, tries.get(s.id) ?? [], pictures.get(s.id) ?? [], person)),
     wanted: wanted.slice(0, LIMITS.wanted),

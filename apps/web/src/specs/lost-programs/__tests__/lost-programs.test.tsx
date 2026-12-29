@@ -279,6 +279,12 @@ describe('the page', () => {
     expect(textOf(panel({ mayStart: false, onProduction: true }))).not.toContain('The agent cannot be started now')
     expect(textOf(panel({ mayStart: false, kind: 'pictures', testAddress: null, test: null }))).toContain('This program has no address the agent could open.')
   })
+  test('what a start costs at most stands beside it, and only there', () => {
+    expect(textOf(panel({ mostUsd: 5 }))).toContain('This costs $5 at most.')
+    expect(textOf(panel())).not.toContain('at most')
+    expect(textOf(panel({ mostUsd: 5, session: session({ status: 'running' }) }))).not.toContain('at most')
+    expect(en(lostProblem({ code: 'quota_exceeded', status: 402, message: 'refused', details: { limitKey: 'specs.agent.daily_cost', raisable: true } }).key)).toContain("reached today's cost limit")
+  })
   test('how the last session ended, what it found, what it cost and who started it', () => {
     const text = textOf(panel({ session: session({ screens: 1, tries: 14 }) }))
     for (const part of ['The agent has finished.', 'Described: 1 screen. Tried: 14 values.', 'Cost: $0.42.', 'Started by Eddie Editor,']) expect(text).toContain(part)

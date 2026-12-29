@@ -56,10 +56,10 @@ export function standardAgentLimits(config: Pick<PlatformConfig, 'specsAgent' | 
  * What an organisation may set. At least what one piece of work holds for itself, since with less than that none would ever
  * start; at most the service's bounds. The service's own numbers always lie between.
  */
-export function agentLimitBounds(config: Pick<PlatformConfig, 'specsAgent' | 'specsRecovery' | 'handoff' | 'agentLimitsMax'>): { min: AgentLimitNumbers; max: AgentLimitNumbers } {
+export function agentLimitBounds(config: Pick<PlatformConfig, 'specsAgent' | 'specsTestAgent' | 'specsRecovery' | 'handoff' | 'agentLimitsMax'>): { min: AgentLimitNumbers; max: AgentLimitNumbers } {
   const standard = standardAgentLimits(config)
   const each = (of: (name: AgentLimitName) => number) => Object.fromEntries(AGENT_LIMIT_NAMES.map((name) => [name, of(name)])) as AgentLimitNumbers
-  const least = Math.max(config.specsAgent.jobMaxCostUsd, config.specsAgent.chatMaxCostUsd)
+  const least = Math.max(config.specsAgent.jobMaxCostUsd, config.specsAgent.chatMaxCostUsd, Math.min(config.specsTestAgent.executionMaxCostUsd, config.specsTestAgent.runMaxCostUsd))
   return {
     min: each((name) => Math.min(name === 'specsDayUsd' ? least : isAgentLimitInUsd(name) ? 0.01 : 1, standard[name])),
     max: each((name) => Math.max(config.agentLimitsMax[name], standard[name])),

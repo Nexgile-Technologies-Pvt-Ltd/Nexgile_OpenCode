@@ -157601,6 +157601,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -157908,6 +157926,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -158258,6 +158294,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

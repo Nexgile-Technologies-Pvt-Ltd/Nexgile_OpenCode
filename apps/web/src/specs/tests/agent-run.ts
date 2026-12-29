@@ -145,6 +145,8 @@ export function agentRunProblem(error: unknown): AgentRunProblem {
     return { key: 'specs.tests.agent.errors.hostNotAllowedNamed', values: { host }, ...(path ? { network: { path, host } } : {}), faults: [{ field: 'environmentUrl', key: 'specs.tests.agent.errors.hostNotAllowedNamed', values: { host } }] }
   }
   if (code === 'agent_not_ready') return { ...agentProblem(error), setupAi: true }
+  // the day's limit of the organisation's agents, and who can raise it
+  if (code === 'quota_exceeded') return agentProblem(error)
   if (code === 'agent_run_active') return { key: 'specs.tests.agent.errors.agentRunActive' }
   if (code === 'feature_disabled' && d.flag === 'specs.tests_agent') return { key: 'specs.tests.agent.errors.disabled' }
   return testsProblem(error)
@@ -230,5 +232,7 @@ export function agentRunSentence(a: TestAgentRun, keyOf: (executionId: string) =
       ? { key: 'specs.tests.agent.status.stoppedBy', values: { name: a.stoppedBy.name ?? formerName, done, total } }
       : { key: 'specs.tests.agent.status.stopped', values: { done, total } }
   }
+  // it had not spent its own amount: what the organisation's agents may cost in a day was reached
+  if (a.errorCode === 'run_cost_limit' && a.costUsd < a.maxCostUsd) return { key: 'specs.tests.agent.end.dayLimit', values: { done, total } }
   return { key: END_KEYS[a.errorCode] ?? 'specs.tests.agent.end.turnFailed', values: { done, total, max: usd(a.maxCostUsd) } }
 }
