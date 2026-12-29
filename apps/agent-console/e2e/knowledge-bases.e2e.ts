@@ -235,6 +235,40 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
 })
 
+test('the page of a release leads to the form with everything filled in: for a base that is missing, and for people who may not search yet (#2087)', async ({ page, context, bench }) => {
+  const id = `asked-${Math.random().toString(36).slice(2, 8)}`.replace(/-(\d)/, '-r$1')
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator', 'support'] })
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases?new=${id}&let=support,visitor`)
+  const words = id.replace(/-/g, ' ')
+  await expect(dialog(page).getByLabel('Name', { exact: true })).toHaveValue(words[0]!.toUpperCase() + words.slice(1))
+  await expect(dialog(page)).toContainText(`A release needs a knowledge base with the technical name “${id}”. These people will ask its agents, so they may search in it: support and visitor.`)
+  await settled(page)
+  await expectAccessible(page)
+  // another name for people changes nothing of the one that the release needs
+  await dialog(page).getByLabel('Name', { exact: true }).fill('How things work here')
+  await dialog(page).getByRole('button', { name: 'Make it' }).click()
+  await expect(page).toHaveURL(new RegExp(`/knowledge-bases/${id}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'How things work here' })).toBeVisible()
+  await page.goto(ofBase(bench, id, '/who'))
+  await expect(main(page).locator('[data-who="searchers"]')).toContainText('visitor')
+  // the same address again: the base is there now, so nothing opens by itself
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases?new=${id}&let=support`)
+  await expect(main(page).getByRole('link', { name: 'How things work here' })).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+
+  // somebody writes to an agent and may not search in its base
+  await page.goto(`${ofBase(bench, id, '/who')}?let=employee,visitor`)
+  await expect(dialog(page)).toContainText('so they are marked below: employee.')
+  await expect(dialog(page).getByRole('group', { name: 'Who else searches and reads in it' }).getByRole('checkbox', { name: /^employee/ })).toBeChecked()
+  await expectAccessible(page)
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(main(page).locator('[data-who="searchers"]')).toContainText('employee')
+  await page.reload()
+  await expect(main(page).locator('[data-who="searchers"]')).toContainText('employee')
+  await expect(dialog(page)).toHaveCount(0)
+})
+
 test('a base with twelve hundred documents: page by page, a search, and all that fit are taken out at once', async ({ page, context, bench }) => {
   const id = `full-${crypto.randomUUID().slice(0, 8).replace(/^/, 'r')}`
   await bench.tell('filledBase', { area: AREA, id, count: 1_200 })

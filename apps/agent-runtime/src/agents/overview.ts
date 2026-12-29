@@ -1,9 +1,10 @@
 /** What an operator sees of the agents of an area: who answers for each, whether it may work, what it did today, and what is wrong. */
 import { needsOf, type ShownIdentity } from '@nexgile/agent-runtime/identity'
+import { askersIn, cannotSearch } from '@nexgile/agent-runtime/knowledge-bases'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ModelSettings } from '@nexgile/agent-runtime/models'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
-import { type AreaTx, type Cost, type Costs, countDoorUse, countOpenRunsOfWorkflows, countUnknownOfAgents, type DoorUse, getArea, sumCosts } from '@nexgile/agent-runtime/store'
+import { type AreaTx, type Cost, type Costs, countDoorUse, countOpenRunsOfWorkflows, countUnknownOfAgents, type DoorUse, getArea, listBases, sumCosts } from '@nexgile/agent-runtime/store'
 import { type Action, toolOf } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import { type AgentInUse, agentsInUse } from './in-use.ts'
@@ -21,6 +22,8 @@ export const AGENT_PROBLEMS = [
   'no_sponsor',
   /** It uses a connection that nobody has given it. */
   'no_access',
+  /** People who may write to it may not search in a knowledge base of the area in which it searches with their rights: it answers them from none of its documents. */
+  'base_closed',
   /** The area has no model for its role. */
   'no_model',
   /** Nothing is left of a limit. */
@@ -44,6 +47,8 @@ export interface AgentOverview {
   /** Of each of its workflows, by the id. */
   openRuns: ReadonlyMap<string, number>
   problems: AgentProblem[]
+  /** Of `base_closed`: the knowledge bases, and the roles of the people who may write to it and not search there. */
+  closedBases: Array<{ base: string; roles: string[] }>
   /**
    * A program of another kit works as this agent through the open door (ADK-7): it has a key that is valid now, or it came in the last
    * 24 hours. Null: it is an agent of this Runtime alone.
@@ -106,6 +111,20 @@ export function stoppedBy(one: AgentInUse, stops: readonly OpenStop[], models: M
   return { stops: holding.map(({ stop }) => stop), state: holding.some(({ state }) => state === 'stopped') ? 'stopped' : holding.length > 0 ? 'partly_stopped' : 'active' }
 }
 
+/** By `keyOf` an agent: the bases in which people who may write to it may not search, with their roles. A base that is not there yet is a matter of its release. */
+async function closedFor(store: Runtime['store'], area: string, packages: ReadonlySet<AgentInUse['pkg']>): Promise<Map<string, Array<{ base: string; roles: string[] }>>> {
+  const searched = [...packages].flatMap((pkg) => [...askersIn(pkg)].flatMap(([base, askers]) => askers.flatMap((asker) => (asker.kind === 'agent' ? [{ base, asker, key: keyOf(pkg.manifest.name, asker.id) }] : []))))
+  const found = new Map<string, Array<{ base: string; roles: string[] }>>()
+  if (searched.length === 0) return found
+  for (const row of await store.inArea(area, (tx) => listBases(tx, [...new Set(searched.map(({ base }) => base))]), 'agents.bases')) {
+    for (const { asker, key } of searched.filter(({ base }) => base === row.id)) {
+      const roles = cannotSearch([asker], row)
+      if (roles.length > 0) found.set(key, [...(found.get(key) ?? []), { base: row.id, roles }])
+    }
+  }
+  return found
+}
+
 const NOTHING = { runs: 0, costUsd: '0', callsWithoutPrice: 0 }
 const keyOf = (name: string, id: string): string => `${name}/${id}`
 
@@ -140,6 +159,7 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
     runtime.switches.list(area),
     runtime.store.inArea(area, (tx) => numbersOf(tx, runtime.clock.now()), 'agents.numbers'),
   ])
+  const closed = await closedFor(runtime.store, area, new Set(agents.map(({ pkg }) => pkg)))
   const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
   const models: ModelsOfArea = runtime.areaSettings.of(area, 'models')
   const answering = new Map(identities.filter(({ kind }) => kind === 'agent').map((row) => [keyOf(row.package, row.id), row]))
@@ -161,6 +181,7 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
       if (!identity) found.add('no_sponsor')
       else if (connectionsOf(one).some((name) => !Object.hasOwn(identity.connections, name))) found.add('no_access')
     }
+    if (closed.has(key)) found.add('base_closed')
     if (!Object.hasOwn(models, one.agent.model)) found.add('no_model')
     const limits = actionsOf(one).flatMap((action) => numbers.limits.of(one, action))
     if (limits.some(({ isFull }) => isFull)) found.add('limit_full')
@@ -181,6 +202,7 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
         today: costs.get(key) ?? NOTHING,
         openRuns: new Map(one.workflows.map(({ id }) => [id, numbers.open.get(keyOf(one.release.package, id)) ?? 0])),
         problems: problemsOf(one, identity),
+        closedBases: closed.get(key) ?? [],
         door: door ? { keys: door.keys, runs: door.runs, runsWithoutCase: door.runsWithoutCase } : null,
       }
     }),

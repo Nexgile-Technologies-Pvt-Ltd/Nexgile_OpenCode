@@ -2555,7 +2555,11 @@ export interface ApiRoutes {
           callsWithoutPrice: number
         }
         openRuns: number
-        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "base_closed" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        closedBases?: Array<{
+          base: string
+          roles: Array<string>
+        }>
         personal: Array<{
           id: string
           title: string
@@ -2620,7 +2624,11 @@ export interface ApiRoutes {
           callsWithoutPrice: number
         }
         openRuns: number
-        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "base_closed" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        closedBases?: Array<{
+          base: string
+          roles: Array<string>
+        }>
         personal: Array<{
           id: string
           title: string
@@ -4047,7 +4055,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -4147,7 +4156,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -4348,7 +4358,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -5805,7 +5816,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -6150,7 +6162,7 @@ export interface ApiRoutes {
         latest: number
         documents: number
         parts: number
-        from: Array<string>
+        from: Array<string> | null
         waiting: number
         unreadable: number
         worse: {
@@ -6230,7 +6242,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string>
+      from: Array<string> | null
       waiting: number
       unreadable: number
       worse: {
@@ -6298,7 +6310,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string>
+      from: Array<string> | null
       waiting: number
       unreadable: number
       worse: {
@@ -6378,7 +6390,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string>
+      from: Array<string> | null
       waiting: number
       unreadable: number
       worse: {
@@ -6943,11 +6955,11 @@ export interface ApiRoutes {
         number: number
         what: "change" | "back" | "refused" | "settings"
         backTo: number | null
-        added: number
-        changed: number
-        removed: number
-        documents: number
-        parts: number
+        added: number | null
+        changed: number | null
+        removed: number | null
+        documents: number | null
+        parts: number | null
         named: Array<{
           name: string
           title: string
@@ -7048,11 +7060,11 @@ export interface ApiRoutes {
       number: number
       what: "change" | "back" | "refused" | "settings"
       backTo: number | null
-      added: number
-      changed: number
-      removed: number
-      documents: number
-      parts: number
+      added: number | null
+      changed: number | null
+      removed: number | null
+      documents: number | null
+      parts: number | null
       named: Array<{
         name: string
         title: string
@@ -7124,11 +7136,11 @@ export interface ApiRoutes {
       number: number
       what: "change" | "back" | "refused" | "settings"
       backTo: number | null
-      added: number
-      changed: number
-      removed: number
-      documents: number
-      parts: number
+      added: number | null
+      changed: number | null
+      removed: number | null
+      documents: number | null
+      parts: number | null
       named: Array<{
         name: string
         title: string

@@ -29,7 +29,7 @@ export function stateOf({ t }: T, base: Base, adding: Adding | null = null): { t
     if (all > 0) return { tone: 'info', text: t('bases.state.sends', { done: all - adding.count.waits - adding.count.sends - adding.count.broken, count: all }) }
   }
   const { state, waiting, unreadable, latest } = base
-  return { tone: TONES[state], text: state === 'reads' ? t('bases.state.reads', { count: waiting }) : state === 'unreadable' ? t('bases.state.unreadable', { count: unreadable }) : t(`bases.state.${state}`, { version: latest }) }
+  return { tone: TONES[state], text: state === 'reads' ? (waiting === 0 ? t('bases.state.readsNow') : t('bases.state.reads', { count: waiting })) : state === 'unreadable' ? t('bases.state.unreadable', { count: unreadable }) : t(`bases.state.${state}`, { version: latest }) }
 }
 
 /** `Refunds, Goodwill`: each package once, however many of its agents search. */
@@ -40,7 +40,7 @@ export function agentsOf({ language }: T, { users }: Pick<Base, 'users'>): strin
 const FROM: Readonly<Record<string, TextKey>> = { website: 'bases.from.website', uploads: 'bases.from.uploads' }
 /** `SharePoint, website`: where the documents of a base come from. */
 export function fromText({ t, language }: T, { from }: Pick<Base, 'from'>): string {
-  if (from.length === 0) return t('bases.from.nothing')
+  if (from === null || from.length === 0) return t('bases.from.nothing')
   return upper(language, new Intl.ListFormat(language, { type: 'unit' }).format(from.map((one) => (Object.hasOwn(FROM, one) ? t(FROM[one]!) : systemCalled(one).title))))
 }
 
@@ -62,6 +62,8 @@ export function whyUnreadable(texts: T, why: string): string {
 export function whatChanged(texts: T, { what, backTo, added, changed, removed, named }: Pick<Version, 'what' | 'backTo' | 'added' | 'changed' | 'removed' | 'named'>): string {
   const { t, language } = texts
   if (what === 'settings') return t('bases.version.settings')
+  // whoever only searches in the base hears no number: it would tell of documents that are not for them
+  if (added === null || changed === null || removed === null) return what === 'change' ? t('bases.version.documents') : t(what === 'back' ? 'bases.version.back' : 'bases.version.refused', { version: backTo ?? 0 })
   const counts = ([['added', added], ['changed', changed], ['removed', removed]] as const).filter(([, count]) => count > 0)
   const [one] = named
   const documents =

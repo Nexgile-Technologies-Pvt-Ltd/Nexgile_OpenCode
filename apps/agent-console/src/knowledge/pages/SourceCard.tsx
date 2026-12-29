@@ -13,7 +13,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath, sourcePath } from '../address.ts'
 import { pathText, whatText, whoText, whyClosed } from '../document-systems.ts'
 import {
-  CHANGED, changedSource, countsOf, isOfSystem, isWebsite, nameOf, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, type WebsiteSource, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource,
+  CHANGED, changedSource, countsOf, isOfSystem, isWebsite, nameOf, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, type WebsiteSource, whyNothing, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource,
 } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
@@ -47,6 +47,7 @@ export function SourceHead({ area, base, source, known, level: Heading, isOpen =
   /** Which site it is, or which place. */
   const about = isThere ? whatText(texts, source) : isWebsite(source) ? visible(siteOf(source)) : ''
   const why = !source.open && source.last && source.last.state !== 'done' ? whyOfReading(texts, source.last, isThere) : null
+  const nothing = whyNothing(source)
   const name = visible(nameOf(source))
   return (
     <>
@@ -105,6 +106,7 @@ export function SourceHead({ area, base, source, known, level: Heading, isOpen =
           {source.failures > 1 && <p>{t('bases.sources.failures', { count: source.failures })}</p>}
         </Notice>
       )}
+      {nothing !== null && <Notice kind="bad">{t(`bases.sources.nothing.${nothing}`)}</Notice>}
       {source.last?.isCut && !source.open && <Notice>{isWebsite(source) ? t('bases.sources.cut', { count: source.website.most }) : t('bases.sources.cut.there')}</Notice>}
       {isOpen && isThere && (
         <p className="text-label text-secondary wrap-anywhere">

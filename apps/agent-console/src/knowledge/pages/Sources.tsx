@@ -1,5 +1,5 @@
 /** What a knowledge base reads by itself: its websites and its places in document systems, a new one (`/sources/new`), and what became of each page of one (`/sources/<id>`). */
-import { useEffect, useId, useRef } from 'react'
+import { useId } from 'react'
 import { isHere } from '../../pages/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
@@ -15,6 +15,7 @@ import { NewSource } from './NewSource.tsx'
 import { SourceCard } from './SourceCard.tsx'
 import { SourceReport } from './SourceReport.tsx'
 import { RightsCome, SystemSources } from './SystemSources.tsx'
+import { useAskAgain } from './use-ask-again.ts'
 
 export function Sources(of: OfBase) {
   const { base } = of
@@ -44,20 +45,9 @@ function AllSources(of: OfBase) {
   const systems = systemsWithRights(texts, places)
   const mayStandOutside = isHere({ feature: 'outside_index' }, area)
   // a reading that has ended may have made another version
-  const ended = sources?.map(({ id: one, last }) => `${one} ${last?.number ?? 0}`).join()
-  const before = useRef(ended)
-  const refresh = useRef(ofBase.refresh)
-  refresh.current = ofBase.refresh
-  useEffect(() => {
-    if (before.current !== undefined && before.current !== ended) void refresh.current()
-    before.current = ended
-  }, [ended])
+  useAskAgain(sources?.map(({ id: one, last }) => `${one} ${last?.number ?? 0}`).join(), ofBase.refresh)
   // what a reading brought counts from the version on that is made of it, a moment after the reading
-  const version = useRef(base.inUse)
-  useEffect(() => {
-    if (version.current !== base.inUse) void known.refresh()
-    version.current = base.inUse
-  }, [base.inUse])
+  useAskAgain(base.inUse, known.refresh)
   const one = sources?.find((source) => source.id === part)
   if (part === 'new' && base.may.set) return <NewSource {...of} sources={known} />
   if (part !== '' && part !== 'new') return <KnownPart known={known} isSecond>{one ? <SourceReport area={area} base={base} source={one} known={known} connections={known.data?.systems ?? null} /> : <Notice>{t('bases.sources.notThere')}</Notice>}</KnownPart>

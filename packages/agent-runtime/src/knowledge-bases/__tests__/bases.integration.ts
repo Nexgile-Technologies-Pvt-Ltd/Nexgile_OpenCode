@@ -161,7 +161,9 @@ describe('Documents', () => {
     await make()
     await change([text('limits', '# Limits\n\nWe refund at most 80 euros for a night.')])
     const { number } = await w.bases.change(AREA, EDDIE, base, { put: [text('time', '# Time\n\nThe money is there after 14 days.'), text('limits', '# Limits\n\nWe refund at most 95 euros for a night.')] })
-    expect(await w.bases.get(AREA, SVEN, base)).toMatchObject({ state: 'reads', openChanges: 1, waiting: 2, inUse: 1 })
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'reads', openChanges: 1, waiting: 2, inUse: 1 })
+    // whoever only searches hears that something is being read, and not how much
+    expect(await w.bases.get(AREA, SVEN, base)).toMatchObject({ state: 'reads', waiting: 0 })
     // nothing of a change is seen before all of it is
     expect(await ask('How much for a night?')).toEqual(['limits@1: We refund at most 80 euros for a night.'])
     expect(await names()).toEqual(['limits'])
@@ -590,6 +592,32 @@ describe('Readers of a document', () => {
     expect(await refused(w.bases.setReaders(AREA, SVEN, base, 'open', null))).toBe('not_allowed')
     expect(await refused(w.bases.setReaders(AREA, EDDIE, base, 'nothing', null))).toBe('not_there')
     expect((await w.record()).filter(({ type }) => type === 'base.readers_changed').at(-1)).toEqual({ type: 'base.readers_changed', by: 'eddie', details: { base, documents: 1, readers: ['role:clerk'] } })
+  })
+})
+
+describe('A number', () => {
+  test('tells nobody of a document that is not for them: not in the list, not of the base, and not in its versions (#2087)', async () => {
+    await make()
+    await change([text('open', 'Trains are booked in second class.'), text('board', 'The salaries of the board are 5 numbers.', { readers: ['role:finance-head'] })])
+    await change([text('secret', 'The company buys another one.', { readers: ['role:finance-head'] })])
+    const seen = async (by: Asker) => {
+      const { documents, parts, latest } = await w.bases.get(AREA, by, base)
+      expect((await w.bases.list(AREA, by)).find(({ id }) => id === base)).toMatchObject({ documents, parts, latest })
+      return [documents, parts, latest]
+    }
+    expect([await seen(SVEN), (await w.bases.documents(AREA, SVEN, base)).count]).toEqual([[1, 1, 2], 1])
+    // who changes them, and who looks after all bases of the area, hears how it stands
+    for (const by of [OLGA, EDDIE, ADA, BRITTA]) expect([by.id, ...(await seen(by))]).toEqual([by.id, 3, 3, 2])
+    const [newest] = await w.bases.versions(AREA, SVEN, base)
+    expect(newest).toMatchObject({ number: 2, what: 'change', added: null, changed: null, removed: null, documents: null, parts: null, words: null, named: [] })
+    for (const by of [EDDIE, BRITTA]) expect((await w.bases.versions(AREA, by, base))[0]).toMatchObject({ added: 1, changed: 0, removed: 0, documents: 3, parts: 3 })
+
+    // one that nobody could read is a number too
+    await w.bases.change(AREA, EDDIE, base, { put: [text('empty', '   ')] })
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'unreadable', unreadable: 1 })
+    const { state, unreadable, waiting } = await w.bases.get(AREA, SVEN, base)
+    expect([state, unreadable, waiting]).toEqual(['ready', 0, 0])
   })
 })
 

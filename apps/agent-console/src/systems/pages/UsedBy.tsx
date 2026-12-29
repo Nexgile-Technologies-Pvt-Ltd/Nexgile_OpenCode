@@ -1,6 +1,7 @@
 /** Who works with a connection: the agents and workflows of each package in use, what they do there, what begins when something happens there, and the runs that wait until it works again. */
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { accessPath } from '../../identities/address.ts'
 import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -103,7 +104,7 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
                       {area.roles.includes('administrator') && (
                         <>
                           {' · '}
-                          <Link to={areaPath(area.id, 'access')} className="underline underline-offset-2">
+                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} className="underline underline-offset-2">
                             {t('connections.uses.giveAccess')}
                           </Link>
                         </>

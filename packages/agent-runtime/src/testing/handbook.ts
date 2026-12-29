@@ -25,13 +25,16 @@ export interface HandbookOptions {
   use?: 'explain' | 'decide'
   /** `person`: it searches for the person who asks, so that they find in a base what is only for them. */
   access?: 'itself' | 'person'
+  /** People with these roles may start its workflow, and may write to its agent `advisor`, which looks into the same handbook. */
+  openTo?: readonly string[]
   /** Another package beside `handbook`. Its workflow is `ask-<name>`. */
   name?: string
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}' }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}', openTo = [] }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
+  const roles = `[${openTo.map((role) => `role:${role}`).join(', ')}]`
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
     'connections.yaml': `connections:\n  papers: { kind: ${base === undefined ? 'documents' : `knowledge, base: ${base}`}, title: The handbook, access: ${access} }\n`,
@@ -59,7 +62,7 @@ time_zone: Europe/Berlin
 case: { key: "\${input.number}", keep: 30d }
 deadline: 1d
 triggers:
-  - { id: by-hand, kind: manual }
+  - { id: by-hand, kind: manual${openTo.length > 0 ? `, open_to: ${roles}` : ''} }
 input:
   type: object
   properties: { number: { type: string, maxLength: 80 }, question: { type: string, maxLength: 1000 }${where ? ', country: { type: string, maxLength: 80 }' : ''} }
@@ -71,6 +74,23 @@ output:
 `,
     'tests/somebody-asks.yaml': `id: somebody-asks\ntitle: Somebody asks\nworkflow: ${workflow}\ninput: { number: t-1, question: How many days of vacation? }\nmust: true\nexpect: { state: done }\n`,
     'policies/handbook.cedar': `@id("ask-looks-up")\npermit (principal == Workflow::"${workflow}", action == Action::"look-up", resource);\n${access === 'person' ? 'permit (principal is Person, action == Action::"look-up", resource);\n' : ''}`,
+    ...(openTo.length > 0 && {
+      'models.yaml': 'models:\n  main: { description: Answers people }\n',
+      'agents/advisor.yaml': `id: advisor
+title: Advisor
+role: You help the people of a company.
+instructions: Look into the handbook before you answer.
+model: main
+mode: read
+tools: [read:look-up]
+input: { type: object, properties: {} }
+output: { type: object, properties: { answer: { type: string, maxLength: 2000 } }, required: [answer] }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8
+chat: { open_to: ${roles}, time_zone: Europe/Berlin, keep: 30d, max_turns: 20, budget: { money: { amount: "1.00", currency: EUR } } }
+`,
+      'policies/advisor.cedar': '@id("advisor-looks-up")\npermit (principal == Agent::"advisor", action == Action::"look-up", resource);\n',
+    }),
     ...Object.fromEntries(Object.entries(documents).map(([id, text]) => [`documents/${id}.md`, text])),
   }
   return new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))

@@ -9,7 +9,8 @@ import { useLostRemoval } from '../../state/lost.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { entriesOf, mayGiveAccess, nameOf, type Entry } from '../draft.ts'
+import { nameOf } from '../address.ts'
+import { entriesOf, mayGiveAccess, type Entry } from '../draft.ts'
 import { OneEntry } from './OneEntry.tsx'
 
 /** `me`: the person who looks at the page. */

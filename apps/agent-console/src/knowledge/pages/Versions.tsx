@@ -76,7 +76,8 @@ function VersionList(of: OfBase) {
                   <Cell>
                     <p className="font-medium">{whatChanged(texts, version)}</p>
                     <p className="text-secondary">
-                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })} · {t('bases.documents.count', { count: documents })}
+                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })}
+                      {documents !== null && ` · ${t('bases.documents.count', { count: documents })}`}
                     </p>
                     {decision && (
                       <p className="text-secondary">
@@ -134,7 +135,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       onDone={refresh}
       goesAway
     >
-      <p className="text-label">{t('bases.back.more', { version: number, count: documents, next: base.latest + 1 })}</p>
+      <p className="text-label">{t('bases.back.more', { version: number, count: documents ?? 0, next: base.latest + 1 })}</p>
       {waits && <p className="text-label">{t('bases.back.waits')}</p>}
     </ReasonDialog>
   )

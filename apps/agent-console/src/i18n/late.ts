@@ -13,6 +13,7 @@ export const LATE = [
   'agents.changes',
   'agents.cost',
   'agents.door',
+  'agents.forThem',
   'agents.install',
   'agents.lift',
   'agents.limit',

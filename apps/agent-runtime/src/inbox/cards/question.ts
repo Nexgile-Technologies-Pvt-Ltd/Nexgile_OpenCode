@@ -11,7 +11,7 @@ import { withNamesOfFiles } from '../given-file.ts'
 import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
-import { type CardWriter, fitted, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 const MOST_FIELDS = 10
@@ -30,7 +30,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   if (view === null || view.values !== 'shown') return { kind: 'none' }
   const link = inboxLink(`${runtime.settings.address.origin}${runtime.settings.address.path}`, areaId, id)
   const say = writer.say.bind(writer)
-  const rows = [{ name: say('case'), value: [view.run.caseKey, view.run.subject].flatMap((one) => (one ? [written(one)] : [])).join(', ') }, ...(view.about ? [{ name: say('about'), value: written(view.about.title) }] : [])]
+  const rows = [caseOnCard(view.run, writer), ...(view.about ? [{ name: say('about'), value: written(view.about.title) }] : [])]
   if (view.state !== 'open') {
     const who = view.state === 'answered' ? await runtime.store.inArea(areaId, async (tx) => (await getQuestion(tx, { id }))?.answeredBy?.id ?? null, 'inbox.question') : null
     const text = view.state === 'answered' ? say('over_answered', { who: written(view.answeredBy ?? '') || say('somebody'), at: view.endedAt ? writer.time(view.endedAt) : '' }) : say(view.state === 'over' ? 'over_nobody' : 'over_not_needed')

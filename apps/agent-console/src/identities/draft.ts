@@ -2,11 +2,11 @@
 import type { Answer, CallInput } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 import { daysFor } from '../keys/draft.ts'
+import { type Key, nameOf } from './address.ts'
 
 export type Identities = Answer<'identities.list'>
 type Identity = Identities['identities'][number]
 export type NewIdentity = NonNullable<CallInput<'identities.put'>['body']>
-type Key = Pick<Identity, 'kind' | 'package' | 'id'>
 
 export interface Entry extends Key {
   /** Null: no active release has it any more. */
@@ -19,9 +19,6 @@ export interface Entry extends Key {
   /** Others that use the same account of a system, by their titles. */
   shares: ReadonlyArray<{ account: string; with: string[] }>
 }
-
-/** `agent/refunds/clerk`, as it also stands in the address. */
-export const nameOf = ({ kind, package: name, id }: Key): string => [kind, name, id].map(encodeURIComponent).join('/')
 
 /** Everybody who has access or needs it, in one list. Whoever cannot work as they should comes first. */
 export function entriesOf({ identities, missing, shared }: Identities): Entry[] {

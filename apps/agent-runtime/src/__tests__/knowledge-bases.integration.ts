@@ -514,3 +514,33 @@ describe('with the switch off', () => {
     expect((await ask('refund')).texts).toEqual(['The refund is 80 euros.'])
   })
 })
+
+describe('with a model for the agents of the area', () => {
+  beforeAll(() => startWith(['knowledge'], (text) => `${text}models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:9/v1", key: none }\n  areas:\n    finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }\n`).then(() => {}))
+
+  test('people may write to an agent, and may not search in its base: the release and the agent say whom it finds nothing for (#2087)', async () => {
+    const base = `asked-${++count}`
+    const { release, missingBases } = await install({ base, access: 'person', openTo: ['clerk', 'visitor'], name: 'advice' })
+    // whoever makes the base hears at once who will need the right
+    expect(missingBases).toEqual([{ base, connections: ['papers'], why: 'not_there', roles: ['clerk', 'visitor'] }])
+    expect((await activate(release.id)).body.error.reason).toBe('missing_bases')
+
+    await good(as('ada', 'POST', BASES, { id: base, title: 'Advice', owner: 'finance-head', searchers: ['clerk'], agents: ['*'] }), 201)
+    const shut = [{ base, connections: ['papers'], why: 'not_for_them', roles: ['visitor'] }]
+    expect((await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).missingBases).toEqual(shut)
+    // it stops nobody: some may know that it is meant like this
+    expect((await good(activate(release.id))).missingBases).toEqual(shut)
+    const agent = async () => (await good(as('olga', 'GET', `${AREA}/agents/advice/advisor`))).agent
+    expect(await agent()).toMatchObject({ problems: expect.arrayContaining(['base_closed']), closedBases: [{ base, roles: ['visitor'] }] })
+    const listed = (await good(as('olga', 'GET', `${AREA}/agents`))).agents.find((one: any) => one.package === 'advice')
+    expect(listed).toMatchObject({ problems: expect.arrayContaining(['base_closed']), closedBases: [{ base, roles: ['visitor'] }] })
+
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'visitor'] }))
+    expect(await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).not.toHaveProperty('missingBases')
+    expect((await agent()).problems).not.toContain('base_closed')
+    expect(await agent()).not.toHaveProperty('closedBases')
+    // it asks as itself in another release: the rights of the people do not count, so nothing is said of them
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: [] }))
+    expect((await install({ base, access: 'itself', openTo: ['clerk', 'visitor'], name: 'advice-of-all' })).missingBases).toBeUndefined()
+  })
+})

@@ -29,6 +29,8 @@ describe('how a knowledge base stands', () => {
 test('where the documents of a base come from: its systems, the website, and what people have brought', () => {
   const said = (...from: string[]) => [en, de].map((texts) => fromText(texts, { from }))
   expect(said()).toEqual(['–', '–'])
+  // whoever only searches in it does not hear it
+  expect(fromText(en, { from: null })).toBe('–')
   expect(said('uploads')).toEqual(['Uploads', 'Hochgeladen'])
   expect(said('website')).toEqual(['Website', 'Website'])
   expect(said('sharepoint', 'website')).toEqual(['SharePoint, website', 'SharePoint, Website'])
@@ -45,6 +47,12 @@ test('a version says what it changed: one document by its title, more by their n
   ] as string[]).toEqual([
     '“VPN on a new laptop” changed', '6 documents added, 1 document taken out', 'No document is different', 'How it is searched', 'Back to version 4: 2 documents taken out', 'Back to version 4', 'Refused, so again as version 2: “Prices” taken out',
   ])
+})
+
+test('whoever only searches in a base hears of no number, and still what a version is', () => {
+  const said = (more: Partial<Parameters<typeof whatChanged>[1]>) => whatChanged(en, { what: 'change', backTo: null, added: null, changed: null, removed: null, named: [], ...more })
+  expect([said({}), said({ what: 'back', backTo: 4 }), said({ what: 'refused', backTo: 2 }), said({ what: 'settings' })] as string[]).toEqual(['Documents came, changed or went', 'Back to version 4', 'Refused, so again as version 2', 'How it is searched'])
+  expect([en, de].map((texts) => stateOf(texts, base({ state: 'reads' })).text) as string[]).toEqual(['Reads documents', 'Liest Dokumente'])
 })
 
 test('a title from outside that hides signs is shown with them', () => {

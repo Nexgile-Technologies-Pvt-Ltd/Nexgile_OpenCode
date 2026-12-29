@@ -100,7 +100,7 @@ A base can read a website by itself, again and again: help pages, a price page, 
 
 The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a source**, then **A website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
 
-- **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. **Read now** and **Pause** are beside it.
+- **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. A site of which no page could be opened, or none fits to **Pages to take**, is red too and says which of the two it is. **Read now** and **Pause** are beside it.
 - **Pages to take** has the paths in one line, and `not` before those that are left out: `/guides/*, not /guides/old/*`. **More settings** has the first pages, the name, files, the sign-in and the way to delete the source.
 - **What the last reading brought:** how many pages are new, have changed, are gone or could not be read. Each number leads to these pages, and **See what changed** to the report. There a page is found by a part of its address or title, a changed one shows **What is different**, and one that somebody has taken out is taken in again.
 
@@ -203,6 +203,9 @@ A read searches in it exactly as in other documents ([knowledge.md](knowledge.md
   | `not_there` | The area has no base of this name | No |
   | `not_open` | The base does not name this package under `agents` | No |
   | `not_approved` | A read wants to decide by it, and no approved version is there | Yes. Until its owner has approved one, the agent finds nothing by which it may decide, and says so |
+  | `not_for_them` | People with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches here with their rights (`access: person`), and they may not search in the base | Yes. It answers these people from none of the documents, until somebody lets them search |
+
+  With `not_there`, `roles` are those who will need the right. On the page of the release an administrator finds a link for each of these cases: it opens the form for the new base with its technical name and these people filled in, or the form under **Who may** with them marked. An active agent that some people ask in vain also stands under **Agents** with this problem.
 
 - **Everything else is as for each other tool**: rules, limits, stops, approvals, the check of content and the record. A search in a base goes through the same gateway, and there is no other way in.
 - Before an action that rests on a document, the Runtime looks at the document again. When its text or its approval has changed, nothing is done, and the agent looks and decides again.
@@ -366,7 +369,7 @@ Only a person can approve, never an access key. When nobody has the role of the 
 
 Whoever brings documents also looks after the [known questions](#questions-whose-answer-is-known) and [measures](#measure-a-base). To search as another person is for the owner and an administrator.
 
-**A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
+**A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. So whoever only searches in a base sees how many documents they may read themselves, no numbers in its versions, and not which files could not be read. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
 
@@ -415,6 +418,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |
 | An agent does not find what you find | It works for a person who may not read the document, or for nobody. Or its run began before the last version |
+| An agent finds nothing for anybody of a group | They may not search in the base. The page of the agent says so, and leads to the form that lets them in |
 | An agent finds nothing, and you find the document | Its field does not fit the case, or lies under the lowest score. The notes of the search in the record of the run say which. `POST …/search` shows both |
 | "The field "country" of this case is empty" | A read takes only documents of the country of the case. The workflow has to give the step this field |
 | "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |

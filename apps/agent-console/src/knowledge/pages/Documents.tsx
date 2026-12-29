@@ -151,7 +151,7 @@ function DocumentList(of: OfBase) {
           <>
             <p className="mb-2 text-label text-secondary">
               {t(isLooking ? 'bases.documents.found' : 'bases.documents.count', { count: data.count })}
-              {may.change && !may.search && ` ${t('bases.documents.noText')}`}
+              {may.change && !may.search && `. ${t('bases.documents.noText')}`}
             </p>
             <Chosen
               {...of}

@@ -1,5 +1,6 @@
 /** Values of a case as text on a card. A chat program has no pages of ours around them, so every sign that nobody sees is written out here. */
 import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { type CardWord, sayOnCard } from './words.ts'
@@ -112,6 +113,12 @@ export class CardWriter {
 }
 
 const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '')}…`)
+
+/** The case that a card is about. That of a conversation has a number that nobody has given it, so it is called what it is, as in the Console. */
+export function caseOnCard({ caseKey, subject, workflow }: { caseKey: string; subject: string | null; workflow: string }, writer: CardWriter): AskCard['rows'][number] {
+  const value = subject === null && chatAgentOf(workflow) !== null ? writer.say('talk') : [caseKey, subject].flatMap((one) => (one ? [written(one)] : [])).join(', ')
+  return { name: writer.say('case'), value }
+}
 
 /** The card with as much as fits, and whether that is all of it. */
 export function fitted(card: AskCard): { card: AskCard; fits: boolean } {

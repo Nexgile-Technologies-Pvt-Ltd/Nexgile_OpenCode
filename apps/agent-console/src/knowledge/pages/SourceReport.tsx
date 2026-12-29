@@ -19,6 +19,7 @@ import { makerName } from '../words.ts'
 import { useAct } from './act.tsx'
 import { Counts, type OfSource, SourceHead } from './SourceCard.tsx'
 import { SystemForm } from './SystemForm.tsx'
+import { useAskAgain } from './use-ask-again.ts'
 
 const [ON_A_PAGE, READINGS] = [50, 10]
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
@@ -60,6 +61,7 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
   const params = { area: area.id, base: base.id, source: source.id }
   // the next reading has another report
   const known = useAnswer('knowledge_bases.source_pages', { params, query }, { every: source.open ? 5_000 : 30_000 })
+  useAskAgain(`${source.last?.number ?? 0} ${base.inUse}`, known.refresh)
   const question = JSON.stringify([show, search, after])
   const before = useRef<{ question: string; known: typeof known } | null>(null)
   if (known.data) before.current = { question, known }
@@ -241,13 +243,17 @@ function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { so
   const { t, language } = texts
   const id = useId()
   const known = useAnswer('knowledge_bases.source_readings', { params: { area: area.id, base: base.id, source: source.id }, query: { limit: READINGS } }, { every: source.open ? 5_000 : 30_000 })
+  useAskAgain(source.last?.number ?? 0, known.refresh)
   const { readings = [] } = known.data ?? {}
   const what = ({ state, pages, change }: Reading): string => {
     if (state === 'open') return t('bases.sources.reading.open')
     const parts = CHANGED.flatMap((group) => (pages?.[group] ? [t(`bases.sources.count.${group}`, { count: pages[group] })] : []))
     if (parts.length > 0) return new Intl.ListFormat(language, { type: 'unit' }).format(parts)
     // pages that the settings do not take any more
-    return state === 'done' ? t(change === null ? 'bases.sources.reading.same' : 'bases.sources.reading.leftOut') : ''
+    if (state !== 'done') return ''
+    if (change !== null) return t('bases.sources.reading.leftOut')
+    // rights that somebody changed there are in no version, so whoever waits for them has to see that they were asked for
+    return t(isOfSystem(source) && source.system.rights === 'there' ? 'bases.sources.reading.sameRights' : 'bases.sources.reading.same')
   }
   return (
     <section aria-labelledby={id}>

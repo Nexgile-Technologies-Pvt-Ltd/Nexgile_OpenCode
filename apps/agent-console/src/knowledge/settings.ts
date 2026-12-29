@@ -40,6 +40,16 @@ export function firstWritten(own: readonly string[]): Written {
   return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
 }
 
+/** Roles in an address, from a page that knows who may not search yet: `employee,it-on-call`. */
+export const rolesIn = (text: string | null): string[] => [...new Set((text ?? '').split(','))].filter((one) => /^[a-z][a-z0-9-]{0,62}$/.test(one)).slice(0, 20)
+/** What is asked of a new base, when the address names one: a release needs it with exactly this technical name, and these people search in it. */
+export function askedBase(query: URLSearchParams): { id: string; title: string; searchers: string[] } | null {
+  const id = query.get('new') ?? ''
+  if (!/^[a-z][a-z0-9-]*$/.test(id) || id.length > MOST_OF_AN_ID) return null
+  const words = id.replace(/-+/g, ' ').trim()
+  return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')) }
+}
+
 export function writtenOf({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: Base): Written {
   const isForAll = agents.includes(EVERY_AGENT)
   return { title, about, owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, needsApproval, forTests, keepDays: String(keepDays) }

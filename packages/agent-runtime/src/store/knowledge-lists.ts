@@ -57,6 +57,11 @@ export async function countBaseDocuments(tx: AreaTx, shelf: string, filter: Docu
   return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from search_documents d where ${whichOnes(tx, shelf, filter)}`)!.count
 }
 
+/** How many documents and parts of a version somebody may read. */
+export async function sizeOfReadable(tx: AreaTx, shelf: string, filter: DocumentFilter): Promise<{ documents: number; parts: number }> {
+  return one(await sqlOf(tx)<{ documents: number; parts: number }>`select count(*)::int as documents, coalesce(sum(d.parts), 0)::int as parts from search_documents d where ${whichOnes(tx, shelf, filter)}`)!
+}
+
 /** A change that takes out every document that this finds, however many there are. The base has to be held. Null: it finds none. */
 export async function addRemovalOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, madeBy: MadeBy, filter: DocumentFilter, at: Date): Promise<number | null> {
   const count = await countBaseDocuments(tx, base.shelf, filter)

@@ -83,7 +83,9 @@ test('a release whose agents may not use a system yet says so before and after i
   try {
     const page = await open(bench, other, 'chapel', `/${second}`, ['administrator'], 'Dora of access')
     await main(page).getByRole('link', { name: 'Say who answers for it and what it may use' }).click()
-    await expect(page).toHaveURL(`${bench.address}/areas/chapel/access`)
+    // the page has the people first, so the link leads to the first one that nobody answers for, with its form open
+    await expect(page).toHaveURL(/\/areas\/chapel\/access\?for=/)
+    await expect(main(page).getByLabel('Who answers for it?')).toBeFocused()
     const { missing } = (await (await page.request.get(`${bench.address}/api/v1/areas/chapel/identities`)).json()) as { missing: Array<{ kind: string; package: string; id: string; connections: string[] }> }
     expect(missing.length).toBeGreaterThan(0)
     const { id: sponsor } = await bench.signInAs(await context.browser()!.newContext(), 'Paula Sponsor', { chapel: ['approver'] })

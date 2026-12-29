@@ -13,6 +13,7 @@ import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo } from '../knowledge-bases/rights.ts'
+import { askersIn, cannotSearch } from '../knowledge-bases/users.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom, without } from '../others/index.ts'
 import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
@@ -32,6 +33,7 @@ import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
+import { STOPS_BASE } from './types.ts'
 import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -257,7 +259,7 @@ export class StoredReleases implements Releases {
       const [lacks] = missing.labels
       if (lacks) return { kind: 'refused', reason: 'missing_labels', names: [...new Set(missing.labels.map(({ role }) => role))], message: `The model of the role "${lacks.role}" in this area lacks ${labelsInWords(lacks.labels)}, which the agent "${lacks.agent}" asks for. Give the role a model of a connection that has ${lacks.labels.length === 1 ? 'it' : 'them'}, or the connection the ${lacks.labels.length === 1 ? 'label when it holds' : 'labels when they hold'} there.` }
       if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes ${onWith(missing.features)} to the area in its settings.` }
-      const closed = missing.bases.filter(({ why }) => why !== 'not_approved')
+      const closed = missing.bases.filter(({ why }) => STOPS_BASE.has(why))
       if (closed.length > 0) return { kind: 'refused', reason: 'missing_bases', names: closed.map(({ base }) => base), message: closed.map((need) => sayBase(need, pkg.manifest.name)).join(' ') }
       const [lost, later] = [missing.others.filter(({ why }) => !NOT_THERE_YET.has(why)), missing.others.filter(({ why }) => NOT_THERE_YET.has(why))]
       if (lost.length > 0) return { kind: 'refused', reason: 'missing_packages', about: lost.map(aboutPackage), message: `What this release uses of other packages is not as it expects. ${lost.map(({ message }) => message).join(' ')}` }
@@ -835,12 +837,17 @@ export class StoredReleases implements Releases {
 
   private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
     const found: BaseNeed[] = []
+    const askers = askersIn(pkg)
     for (const { base: id, connections, decides } of basesOf(pkg)) {
       const base = await getBase(tx, id)
-      const say = (why: BaseNeed['why']) => void found.push({ base: id, connections, why })
-      if (!base) say('not_there')
+      const roles = cannotSearch(askers.get(id) ?? [], base)
+      const say = (why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base: id, connections, why, ...(who.length > 0 && { roles: [...who] }) })
+      if (!base) say('not_there', roles)
       else if (!isOpenTo(base, pkg.manifest.name)) say('not_open')
-      else if (decides && !(await isApprovedNow(tx, base, this.options.clock.now()))) say('not_approved')
+      else {
+        if (decides && !(await isApprovedNow(tx, base, this.options.clock.now()))) say('not_approved')
+        if (roles.length > 0) say('not_for_them', roles)
+      }
     }
     return found
   }

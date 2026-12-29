@@ -2,7 +2,8 @@
  * `agents/<package>/<agent>`: one agent, for the person who asks what it does and whether to stop it. Beside its name stands the stop button,
  * then what holds it now, what is wrong, what it may do with how much of its limits is used, and what it did last.
  */
-import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
+import { accessPath } from '../../identities/address.ts'
+import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { API_ROUTES } from '../../api/routes.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -19,6 +20,7 @@ import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { approvalCondition, doorWords, limitText, listOf, NOT_GIVEN, personalFields, toolSentences, usedText } from '../one-agent.ts'
 import { dollarsIn, type Agent, type Limit, type Problem, type StopTarget, type Tool } from '../words.ts'
+import { ClosedBases } from './ClosedBases.tsx'
 import { AgentState } from './AgentList.tsx'
 import { StopButton } from './StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
@@ -165,13 +167,14 @@ function Problems({ area, agent }: { area: AreaOfMe; agent: Agent }) {
           <li key={problem}>
             <Notice kind="bad" title={t(`agents.problem.${problem}`)}>
               <p>{t(`agents.problem.${problem}.more`)}</p>
+              {problem === 'base_closed' && <ClosedBases area={area} bases={agent.closedBases ?? []} />}
               {problem === 'unknown_results' && (
                 <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
                   {t('agents.problem.unknown_results.go')}
                 </Link>
               )}
               {OF_ACCESS.includes(problem) && mayGiveAccess(area.roles) && (
-                <Link to={`${areaPath(area.id, 'access')}?for=${encodeURIComponent(nameOf({ kind: 'agent', package: agent.package, id: agent.id }))}`} className="font-medium underline underline-offset-2">
+                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} className="font-medium underline underline-offset-2">
                   {t('agents.problem.goAccess')}
                 </Link>
               )}

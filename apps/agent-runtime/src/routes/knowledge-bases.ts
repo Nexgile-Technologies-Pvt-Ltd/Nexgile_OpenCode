@@ -3,11 +3,11 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, type VersionSeen, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
 import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
-import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument, type VersionRow } from '@nexgile/agent-runtime/store'
+import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
@@ -108,14 +108,17 @@ const Base = z.object({
   inUse: z.int(),
   /** The newest version. One that is newer than `inUse` waits for the owner. After a base with the same name was deleted, the numbers go on where they were. */
   latest: z.int(),
-  /** Of the version that answers. */
+  /** Of the version that answers. For whoever only searches in the base: those that they may read, and nothing says that there are others. */
   documents: z.int(),
   parts: z.int(),
-  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
-  from: z.array(z.string()),
-  /** Documents that are still being read. */
+  /**
+   * Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them.
+   * Null: the caller only searches in it.
+   */
+  from: z.array(z.string()).nullable(),
+  /** Documents that are still being read. 0 for whoever only searches in the base. */
   waiting: z.int(),
-  /** Documents that nobody could read. */
+  /** Documents that nobody could read. 0 for whoever only searches in the base. */
   unreadable: z.int(),
   /** For whoever changes documents: with its last change, fewer of its known questions find their right part. Null: as many or more do, nobody has measured it, or the caller does not change documents. */
   worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
@@ -192,11 +195,12 @@ const Version = z.object({
   /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. */
   what: z.enum(['change', 'back', 'refused', 'settings']),
   backTo: z.int().nullable(),
-  added: z.int(),
-  changed: z.int(),
-  removed: z.int(),
-  documents: z.int(),
-  parts: z.int(),
+  /** So many documents came, changed or went, and so many are there. Null: the caller only searches in the base. */
+  added: z.int().nullable(),
+  changed: z.int().nullable(),
+  removed: z.int().nullable(),
+  documents: z.int().nullable(),
+  parts: z.int().nullable(),
   /** A few of the documents that are different. Empty for whoever does not change documents. */
   named: z.array(NamedDocument),
   by: Maker,
@@ -298,7 +302,8 @@ const person = (id: string): MadeBy => ({ kind: 'person', id })
 
 async function viewsOf({ runtime, area, caller }: Pick<Context, 'runtime' | 'area' | 'caller'>, all: readonly BaseView[]): Promise<Array<z.input<typeof Base>>> {
   const maker = await makersIn(runtime, area, all.map(({ madeBy }) => madeBy))
-  return all.map(({ madeBy, users, ...base }) => ({ ...base, madeBy: maker(madeBy), users: base.may.change || base.may.set || seesAllRuns(caller, area) ? users : [] }))
+  const hearsMore = (base: BaseView): boolean => base.may.change || base.may.set || seesAllRuns(caller, area)
+  return all.map((base) => ({ ...base, madeBy: maker(base.madeBy), ...(!hearsMore(base) && { users: [], from: null }) }))
 }
 const viewOf = async (ctx: Context, base: BaseView) => (await viewsOf(ctx, [base]))[0]!
 
@@ -312,7 +317,7 @@ async function afterReading(ctx: Context & Pick<RouteContext, 'request'>, change
   return (await changesOf(ctx, [await asked(ctx.runtime.bases.whenRead(area, asker, base, change, seconds * 1000, ctx.request.signal))]))[0]!
 }
 
-async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly VersionRow[], inUse: number): Promise<Array<z.input<typeof Version>>> {
+async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly VersionSeen[], inUse: number): Promise<Array<z.input<typeof Version>>> {
   const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, decidedBy }) => [madeBy, decidedBy === null ? null : person(decidedBy)]))
   return all.map(({ madeBy, madeAt, decidedBy, decidedAt, note: said, approvedUntil, refusedAt, ...version }) => ({
     ...version, by: maker(madeBy), at: madeAt,
