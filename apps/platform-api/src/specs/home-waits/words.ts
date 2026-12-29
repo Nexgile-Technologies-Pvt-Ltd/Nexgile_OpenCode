@@ -1,8 +1,8 @@
 /** The words of a comment as one line, of the list "Waits for you" (SHL-3) and of the reasons on a skill's page (LRN-2): without its Markdown, cut at a word. */
 
 /** `@[Olivia Owner](user:…)` → `@Olivia Owner`. */
-const MENTION = /@\[([^\]]*)\]\(user:[^)]*\)/g
-const LINK = /!?\[([^\]]*)\]\([^)]*\)/g
+const MENTION = /@\[((?:(?!@\[)[^\]])*)\]\(user:[^()]*\)/g
+const LINK = /!?\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g
 /** What begins a line: a heading, a quote, a point of a list, a box to tick. */
 const LINE_START = /^\s*(?:>\s?|#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)+/
 const EMPHASIS = /(^|[\s("'])([*_]{1,3}|~~)(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)"'])/g

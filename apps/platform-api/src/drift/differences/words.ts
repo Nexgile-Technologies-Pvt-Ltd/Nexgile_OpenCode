@@ -42,7 +42,7 @@ export interface CodeSide extends CodeIdentity {
  * the file, for the routine the code stands in; `texts`: what the documents say. Null for lines that say nothing.
  */
 export function codeSide(code: string, lineFrom: number, opts: { value?: string | null; texts?: ReadonlyArray<string | null>; file?: readonly string[] } = {}): CodeSide | null {
-  const plain = code.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
+  const plain = code.replace(/\r\n?/g, '\n').replace(/(?<!\n)\n+$/, '')
   if (plain.trim() === '') return null
   const lines = plain.split('\n')
   const known = codeIdentity(plain, { value: opts.value ?? null, texts: opts.texts ?? [], ...(opts.file ? { file: { lines: opts.file, from: lineFrom } } : {}) })

@@ -192,7 +192,7 @@ const CODE_WINDOW = 250
 
 /** What a reader named that could not tell: a file, a program, or a routine of the files the rule rests on. Empty when nothing is called like it. */
 export async function neededCode(files: CodeFiles, rule: Pick<VerdictRow, 'code'>, needs: string): Promise<Part[]> {
-  const words = [...new Set((needs.match(/[\p{L}\p{N}_#$@][\p{L}\p{N}_#$@./-]*/gu) ?? []).map((w) => w.replace(/[./-]+$/, '')).filter((w) => w.length > 2))]
+  const words = [...new Set((needs.match(/[\p{L}\p{N}_#$@][\p{L}\p{N}_#$@./-]*/gu) ?? []).map((w) => w.replace(/(?<![./-])[./-]+$/, '')).filter((w) => w.length > 2))]
   const names = new Set(words.map((w) => w.toLowerCase()))
   const out: Part[] = []
   for (const [, [first]] of Map.groupBy(rule.code, (p) => JSON.stringify([p.repositoryId, p.commit, p.path])) as Map<string, [CodePlace, ...CodePlace[]]>) {

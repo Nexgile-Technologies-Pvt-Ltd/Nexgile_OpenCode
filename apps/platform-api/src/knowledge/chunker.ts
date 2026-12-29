@@ -82,7 +82,7 @@ export function tailOf(piece: string, overlap: number): string {
 }
 
 /** A line between a table's heading row and its other rows, `| --- | :-: |` or `---|---`. */
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/
 
 /** The line a Markdown table's heading row is on, or -1. Lines inside fenced code are no table. */
 export function tableStart(lines: readonly string[]): number {

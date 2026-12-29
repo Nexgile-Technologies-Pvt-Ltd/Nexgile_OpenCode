@@ -149,7 +149,7 @@ const CLAUSE_END = /[.!?](?=\s|$)|[;:,()]|\s[—–-]\s|\b(?:but|so|because|alth
 // error code E404`", "`npm WARN deprecated …`".
 const OUTPUT_WORD = /^(?:error|err!|warn|warning|notice|info|verb|http|fatal|error:|warning:|fatal:)$/i
 const OUTPUT_BEFORE =
-	/\b(?:print(?:ed|s|ing)|output(?:s|ted)?|said|says|saying|message|reads?|reading|error|warning)\s*:?\s*["'“]?\s*$/i
+	/\b(?:print(?:ed|s|ing)|output(?:s|ted)?|said|says|saying|message|reads?|reading|error|warning)\s*(?::\s*)?(?:["'“]\s*)?$/i
 
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 

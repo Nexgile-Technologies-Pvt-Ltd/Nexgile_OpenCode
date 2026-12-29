@@ -61,7 +61,7 @@ function fenced(text: string, path: string): string {
   const own = Math.max(0, ...[...text.matchAll(/`{3,}/g)].map((m) => m[0].length))
   const fence = '`'.repeat(Math.max(3, own + 1))
   const language = /\.([a-z0-9]{1,10})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
-  return `${fence}${language}\n${text.replace(/\n+$/, '')}\n${fence}`
+  return `${fence}${language}\n${text.replace(/(?<!\n)\n+$/, '')}\n${fence}`
 }
 const link = (words: string, url: string | null): string => (url ? `[${words}](${url.replace(/[()\s]/g, encodeURIComponent)})` : words)
 /** `21 December 2026`: what the bug says is no screen of one reader, so it is in no time zone of theirs. */

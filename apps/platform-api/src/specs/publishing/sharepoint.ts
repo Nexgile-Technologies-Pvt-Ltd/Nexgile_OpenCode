@@ -26,9 +26,9 @@ export function fileNameOf(base: string, projectKey: string, attempt: number): s
     .replace(/: /g, ' - ')
     .replace(/["*:<>?/\\|]/g, '-')
     .replace(/[\p{Cc}\s]+/gu, ' ')
-    .replace(/^[~$. ]+|[. ]+$/g, '')
+    .replace(/^[~$. ]+|(?<![. ])[. ]+$/g, '')
   const room = NAME_CHARS - end.length
-  return `${(plain.length > room ? plain.slice(0, room).toWellFormed().replace(/\uFFFD$/, '').replace(/[. ]+$/, '') : plain) || projectKey}${end}.pdf`
+  return `${(plain.length > room ? plain.slice(0, room).toWellFormed().replace(/\uFFFD$/, '').replace(/(?<![. ])[. ]+$/, '') : plain) || projectKey}${end}.pdf`
 }
 
 export class SharePointFiles {

@@ -38,7 +38,7 @@ const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i
 const EXTENSION = /\.[A-Za-z0-9]{1,10}$/
 
 const isTooLong = (name: string, chars: number) => name.length > chars || Buffer.byteLength(name, 'utf8') > NAME_BYTES
-const trimmed = (name: string) => name.replace(/^[\s.]+|[\s.]+$/g, '')
+const trimmed = (name: string) => name.replace(/^[\s.]+|(?<![\s.])[\s.]+$/g, '')
 
 function shortened(name: string, chars: number): string {
   if (!isTooLong(name, chars)) return name

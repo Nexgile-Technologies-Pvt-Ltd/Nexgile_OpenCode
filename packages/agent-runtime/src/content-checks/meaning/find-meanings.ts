@@ -476,7 +476,7 @@ const LARGE_WORD = String.raw`(?:(?:[dlDLO]|[dD]ell)['’])?\p{Lu}[\p{L}\p{M}'�
 /** The first letter small or large: `calle`, `Calle`. */
 const either = (words: string) => words.split('|').map((word) => (/^\p{Ll}/u.test(word) ? `[${word[0]}${word[0]!.toUpperCase()}]${word.slice(1)}` : word)).join('|')
 const NO = String.raw`\d{1,4}(?:\s?[-–/]\s?\d{1,4})?(?:\s?[a-zA-Z](?![\p{L}\p{N}]))?`
-const FLAT = String.raw`(?:[,\s]\s*(?:(?:${either(String.raw`wohnung|whg\.?|app\.?|apt\.?|apartment|flat|unit|suite|top|stiege|etage|appartement|appt\.?|étage|bâtiment|bât\.?|piso|puerta|esc\.?|escalera|planta|portal|local`)})\s?[\p{L}\d.º°ª/-]{1,6}(?![\p{L}\p{N}])|#\s?\d{1,5}|\d{1,2}\s?\.?\s?[º°ª](?:[.\s]{0,2}(?:izq|dcha|izda|dch|[A-H](?!\p{L}))\.?)?|bajo(?!\p{L})))*`
+const FLAT = String.raw`(?:[,\s]\s{0,20}(?:(?:${either(String.raw`wohnung|whg\.?|app\.?|apt\.?|apartment|flat|unit|suite|top|stiege|etage|appartement|appt\.?|étage|bâtiment|bât\.?|piso|puerta|esc\.?|escalera|planta|portal|local`)})\s?[\p{L}\d.º°ª/-]{1,6}(?![\p{L}\p{N}])|#\s?\d{1,5}|\d{1,2}\s?\.?\s?[º°ª](?:[.\s]{0,2}(?:izq|dcha|izda|dch|[A-H](?!\p{L}))\.?)?|bajo(?!\p{L})))*`
 const SMALL_ES = '(?:(?:de|del|la|las|los|el|dei|della|degli|di|san|santa|y)[^\\S\\n]+){0,3}'
 const SMALL_FR = "(?:(?:de|du|des|la|le|les|et|aux?|en|sur|sous)[^\\S\\n]+|[ldLD]['’]){0,3}"
 const STREET = [
@@ -504,7 +504,7 @@ const POSTCODE = [
   String.raw`(?:[A-Z]{1,2}[- ])?(?:\d{2}-\d{3}|\d{3}\s\d{2}|\d{4}\s?[A-Z]{2}(?![\p{L}])|\d{4,6}),?[^\S\n]+${TOWN}`,
 ].map((source) => `(?:${source})`).join('|')
 const COUNTRY = String.raw`Deutschland|Germany|Allemagne|Alemania|Österreich|Austria|Autriche|Schweiz|Switzerland|Suisse|Suiza|France|Frankreich|Francia|Italia|Italy|Italien|Italie|España|Spain|Spanien|Espagne|Nederland|Netherlands|Niederlande|Polska|Poland|Polen|United Kingdom|UK|England|Scotland|Wales|Ireland|Irland|India|Indien|USA|U\.S\.A\.|United States`
-const BETWEEN = String.raw`(?:\s*[,;·|/]\s*|[^\S\n]*\n[^\S\n]*|[^\S\n]+(?:in|à|en|at)?[^\S\n]*|\s+[–-]\s+)`
+const BETWEEN = String.raw`(?:\s{0,20}[,;·|/]\s{0,20}|[^\S\n]{0,20}\n[^\S\n]{0,20}|[^\S\n]{1,20}(?:in|à|en|at)?[^\S\n]{0,20}|\s{1,20}[–-]\s{1,20})`
 const TAIL = String.raw`${FLAT}(?:${BETWEEN}(?:${POSTCODE}))?(?:${BETWEEN}(?:${COUNTRY})(?![\p{L}]))?`
 const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}.-])(?:${STREET})(?![\\p{L}\\p{N}])${TAIL}`, 'gu')
 const TAIL_HERE = new RegExp(TAIL, 'uy')

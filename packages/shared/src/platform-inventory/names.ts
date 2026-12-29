@@ -23,7 +23,7 @@ export type CodeKind = 'apex' | 'markup' | 'abap'
 export function withoutComments(text: string, kind: CodeKind): string {
   if (kind === 'abap') {
     // a line that starts with a star, and what follows a quotation mark that is not inside a text
-    return text.split('\n').map(line => (line.startsWith('*') ? '' : line.replace(/^((?:[^'"`|]|'(?:[^']|'')*'|`(?:[^`]|``)*`|\|(?:[^|\\]|\\.)*\|)*)".*$/, '$1'))).join('\n')
+    return text.split('\n').map(line => (line.startsWith('*') ? '' : line.replace(/^((?:[^'"`|]|'[^']*'|`[^`]*`|\|(?:[^|\\]|\\.)*\|)*)".*$/, '$1'))).join('\n')
   }
   const markup = kind === 'markup' ? blank(text, /<!--[^]*?(?:-->|$)/g) : text
   // `//` of an address is no comment

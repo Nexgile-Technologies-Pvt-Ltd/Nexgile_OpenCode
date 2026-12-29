@@ -9,7 +9,7 @@
 const TEXTS: ReadonlySet<string> = new Set(['text', 'markdown', 'body', 'description'])
 
 /** Code: a fenced block, or a span on one line. */
-const CODE = /(^|\n)[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\n[ \t]*\2|$)|(`+)(?:(?!\3)[^\n])+\3/g
+const CODE = /(^|\n)[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\n[ \t]*\2|$)|(`{1,20})(?!`)(?:(?!\3)[^\n])+\3/g
 const WRITTEN = /(?<!\\)(?:\\r)?\\n(?=(?:\\r)?\\n|\p{Lu}|#{1,6} |[-*+] |\d{1,3}[.)] |\||>|\*\*|_\p{Lu}|```)/gu
 
 export function realLineBreaks(text: string): string {
@@ -22,7 +22,7 @@ export function realLineBreaks(text: string): string {
   }
   out += text.slice(at).replace(WRITTEN, '\n')
   // the last one stands before nothing: it is one of them when there were others
-  return out === text ? text : out.replace(/(?:(?:\\r)?\\n)+$/, '\n')
+  return out === text ? text : out.replace(/(?<!\\n)(?:(?:\\r)?\\n)+$/, '\n')
 }
 
 /** The arguments of a writing tool with their real line breaks. */

@@ -46,4 +46,4 @@ export const NAME_REPLACED_END = /已(?:作废|作廢|废止|廢止|失效|过�
 /** A name that is about drafts: 自动保存草稿 is a feature. */
 export const NAME_OTHER = /(?:保存|编辑|編輯|删除|刪除|恢复|恢復|管理|邮件|郵件|订单|訂單|商品|文章)(?:草稿|草案)/u
 /** Two words in Chinese with a space between them stand apart, as a tab does in other languages: 退货规则 草稿. */
-export const APART = new RegExp(`(?<=${HAN})\\s+|\\s+(?=${HAN})`, 'u')
+export const APART = new RegExp(`(?<=${HAN})\\s+|(?<!\\s)\\s+(?=${HAN})`, 'u')

@@ -44,7 +44,7 @@ export interface MeasurementFile {
 }
 
 const UNWANTED = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/
-const EMAIL = /[^\s@<>,;]+@[^\s@<>,;]+\.\p{L}{2,}/u
+const EMAIL = /[^\s@<>,;]@[^\s@<>,;]+\.\p{L}{2,}/u
 const hasEmail = (value: string): boolean => value.includes('@') && EMAIL.test(value)
 
 const CHARS: Record<MeasurementColumn, number> = { name: LIMITS.nameChars, value: 40, unit: 40, period: 80, source: LIMITS.sourceChars }

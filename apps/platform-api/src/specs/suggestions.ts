@@ -983,7 +983,7 @@ export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { 
   const $to = tr.doc.resolve(at.to)
   // the pipes around the words of one cell are the table's
   const isCell = $to.depth > 1 && $to.node(1).type.name === 'specTable'
-  const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/\s*(?<!\\)\|\s*$/, '') : text
+  const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/(?:(?<!\s)\s+)?(?<!\\)\|\s*$/, '') : text
   const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true, afterOthers: true }
   if (change === 'replace' && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
   proposeSuggestion(tr, proposed)

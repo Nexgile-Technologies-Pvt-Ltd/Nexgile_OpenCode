@@ -246,11 +246,11 @@ const MARKED = /[ \t]?(`{1,2}|\*{1,3})((?:[ \t]*\[(?:doc|kb|code|item|file|web):
 const TAKEN = '\u0000';
 const TAKEN_ONLY = new RegExp(`^[ \\t]*(?:[-*+]|\\d+[.)])?[ \\t(]*${TAKEN}[ \\t,;)${TAKEN}]*[.]?$`);
 const TAKEN_ROW = `${TAKEN}(?:[ \\t]*[,;]?[ \\t]*${TAKEN})*`;
-const TAKEN_PLACES = new RegExp(`[ \\t]*(?:\\(${TAKEN_ROW}\\)|${TAKEN_ROW})`, 'g');
+const TAKEN_PLACES = new RegExp(`(?:(?<![ \\t])[ \\t]+)?(?:\\(${TAKEN_ROW}\\)|${TAKEN_ROW})`, 'g');
 
 /** What a list of markers leaves behind when some or all of them go: brackets with nothing in them, and the commas between them. */
 const TAKEN_IN_BRACKETS = new RegExp(`[ \\t]?\\(${TAKEN_ROW}\\)`, 'g');
-const TAKEN_LAST = new RegExp(`[ \\t]*[,;][ \\t]*${TAKEN_ROW}(?=[ \\t]*(?:[.:;!?)]|$))`, 'gm');
+const TAKEN_LAST = new RegExp(`(?:(?<![ \\t])[ \\t]+)?[,;][ \\t]*${TAKEN_ROW}(?=[ \\t]*(?:[.:;!?)]|$))`, 'gm');
 const TAKEN_FIRST = new RegExp(`${TAKEN_ROW}[ \\t]*[,;](?=[ \\t]*\\[(?:doc|kb|code|item|file|web):)`, 'g');
 const TAKEN_ALL = new RegExp(TAKEN_ROW, 'g');
 

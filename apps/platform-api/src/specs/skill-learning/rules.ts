@@ -92,7 +92,7 @@ export function applyEdits(text: string, edits: readonly SkillEdit[]): Applied {
   let out = text
   for (const [i, e] of edits.entries()) {
     if (e.find === '') {
-      out = `${out.replace(/\n+$/, '')}\n\n${e.put.replace(/^\n+/, '')}`.replace(/\n*$/, '\n')
+      out = `${out.replace(/(?<!\n)\n+$/, '')}\n\n${e.put.replace(/^\n+/, '')}`.replace(/\n*$/, '\n')
       continue
     }
     const at = out.indexOf(e.find)

@@ -9,7 +9,7 @@ const SQL = /\b(?:select|insert|update|delete|merge|create|alter|truncate)\b/i
 /** `from orders`, `INSERT INTO "SALES"."ORDER_LINES"`, `create table if not exists orders`. */
 const TABLE_IN_SQL = /\b(?:from|join|into|update|table(?:\s+if\s+(?:not\s+)?exists)?)\s+((?:["`[]?[\p{L}_][\p{L}\p{N}_$#]*["`\]]?\.){0,3}["`[]?[\p{L}_][\p{L}\p{N}_$#]*["`\]]?)/giu
 /** `@Table(name = "orders")`, `__tablename__ = 'orders'`, `create_table :orders`, `Schema::create('orders'`, `pgTable('orders'`. */
-const TABLE_IN_CODE = /(?:@Table\s*\([^)\n]*?name\s*=\s*|__tablename__\s*=\s*|\bcreate_table\s*\(?\s*|\bSchema::(?:create|table)\s*\(\s*|\b(?:pg|mysql|sqlite)Table\s*\(\s*|\btable\s*\(\s*):?["'`]?([\p{L}_][\p{L}\p{N}_$]*)/giu
+const TABLE_IN_CODE = /(?:@Table\s*\([^)\n]*?name\s*=\s*|__tablename__\s*=\s*|\bcreate_table\s*(?:\(\s*)?|\bSchema::(?:create|table)\s*\(\s*|\b(?:pg|mysql|sqlite)Table\s*\(\s*|\btable\s*\(\s*):?["'`]?([\p{L}_][\p{L}\p{N}_$]*)/giu
 /** A quoted address of a server's own: `'/orders/:id'`, `"/api/v1/orders/{id}"`. */
 const ROUTE = /["'`](\/[\p{L}{:<][\p{L}\p{N}_\-/:{}<>.*$]*)["'`]/gu
 /** An address in Git or on a disk, or a file that is handed out. */

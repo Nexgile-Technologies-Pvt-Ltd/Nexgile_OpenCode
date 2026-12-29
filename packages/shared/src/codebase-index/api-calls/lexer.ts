@@ -75,7 +75,7 @@ export function syntaxOf(path: string): Syntax {
 
 /** A value in a text, in the ways languages write it. `%2F` is a character of an address, no value. */
 const HOLE =
-  /\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}|#\{([^{}]*)\}|\$\(([^()]*)\)|\\\(([^()]*)\)|\{\{\s*([^{}]*?)\s*\}\}|\{([^{}]*)\}|%(?:(\d+)\$)?[sdvi@](?![A-Za-z0-9])|%\((\w+)\)s|\$([A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*|\d)|<(?:[a-z_]+:)?([A-Za-z_]\w*)>|(?<=^|\/):([A-Za-z_]\w*)\??/g
+  /\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}|#\{([^{}]*)\}|\$\(([^()]*)\)|\\\(([^()]*)\)|\{\{\s*(?!\s)((?:[^{}]*[^{}\s])?)\s*\}\}|\{([^{}]*)\}|%(?:(\d+)\$)?[sdvi@](?![A-Za-z0-9])|%\((\w+)\)s|\$([A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*|\d)|<(?:[a-z_]+:)?([A-Za-z_]\w*)>|(?<=^|\/):([A-Za-z_]\w*)\??/g
 
 /** A text as written, cut where it holds a value. */
 export function partsOf(text: string): TextPart[] {

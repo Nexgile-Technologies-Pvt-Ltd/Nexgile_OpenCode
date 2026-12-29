@@ -11,7 +11,7 @@ import { hasRuns } from '../../text-search/words.ts'
 /** Fewer letters stand in too many names to mean one of them; of a script written without spaces, two are a word. */
 const NAME_CHARS = 3
 
-export const plainName = (text: string): string => text.normalize('NFC').trim().replace(/^["“”]+|["“”]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+export const plainName = (text: string): string => text.normalize('NFC').trim().replace(/^["“”]+|(?<!["“”])["“”]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** Whether `typed` (a `plainName`) is long enough to look for a name with it. */
 export const canBeName = (typed: string): boolean => [...typed].length >= (hasRuns(typed) ? NAME_CHARS - 1 : NAME_CHARS)

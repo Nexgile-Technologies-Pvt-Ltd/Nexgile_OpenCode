@@ -44,7 +44,7 @@ const UNWANTED = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202
 /** A number or a code: no space, and a digit in it. */
 const CASE_KEY = /^(?=.*\p{N})[\p{L}\p{N}][\p{L}\p{N}._/#:-]*$/u
 /** An address anywhere in a value: one is enough. */
-const EMAIL = /[^\s@<>,;]+@[^\s@<>,;]+\.\p{L}{2,}/u
+const EMAIL = /[^\s@<>,;]@[^\s@<>,;]+\.\p{L}{2,}/u
 const hasEmail = (value: string): boolean => value.includes('@') && EMAIL.test(value)
 
 const COMMA_AMOUNT = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/

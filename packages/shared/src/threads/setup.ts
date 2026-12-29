@@ -32,7 +32,7 @@ export const SETUP_UPDATED_EVENT = 'setup_updated'
 const DOWNLOAD_AND_RUN = [
   /\b(curl|wget|fetch|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(sudo\s+)?(sh|bash|zsh|dash|ksh|fish|python3?|node|perl|ruby|iex|invoke-expression|pwsh|powershell)\b/i,
   /\b(sh|bash|zsh|dash|ksh)\b[^|;&]*(<\(|\$\(|`)\s*(curl|wget|fetch)\b/i,
-  /\b(iex|invoke-expression)\b[\s(]*(\$\()?\s*\(?\s*(iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+(system\.)?net\.webclient)\b/i,
+  /\b(iex|invoke-expression)\b[\s(]*(\$\([\s(]*)?(iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+(system\.)?net\.webclient)\b/i,
 ]
 
 /** Why a setup or run command cannot go on the card, in words: one line, short, never one that downloads a script and runs it. */

@@ -5,7 +5,7 @@
 import { strangeIn, withoutStrange } from '@nexgile/agent-spec/signs'
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
-const HEADING = /^( {0,3}#{1,6})[ \t]+(.*?)[ \t]*(?:#+[ \t]*)?$/
+const HEADING = /^( {0,3}#{1,6})[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/
 const ROW = /^\s*\|/
 
 /** `starts`: where each page begins in the text. With one page, or none, nobody needs its number. */
@@ -50,7 +50,7 @@ export function titleIn(text: string): string | null {
       continue
     }
     const heading = fence === null ? HEADING.exec(line)?.[2] : undefined
-    const title = heading?.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]*>/g, '').replace(/\\([\\`*_{}[\]()#+.!|~-])/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s+/g, ' ').trim()
+    const title = heading?.replace(/!?\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g, '$1').replace(/<[^<>]*>/g, '').replace(/\\([\\`*_{}[\]()#+.!|~-])/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s+/g, ' ').trim()
     if (title && /[\p{L}\p{N}]/u.test(title)) return [...title].slice(0, 200).join('').trim()
   }
   return null

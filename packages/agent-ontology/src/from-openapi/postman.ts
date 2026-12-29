@@ -72,7 +72,7 @@ function bodyIn(body: Value | undefined, headers: readonly Pair[]): ExampleBody 
 /** The address with what the collection says about its variables, such as `{{baseUrl}}`. A value that looks like a key is not used. */
 function filledIn(text: string, variables: ReadonlyMap<string, string>): string {
   let result = text
-  for (let round = 0; round < 3; round++) result = result.replace(/^\s*((?:https?:\/\/)?)\{\{\s*([^{}]+?)\s*\}\}/i, (whole, scheme: string, name: string) => { const value = variables.get(name); return value === undefined || value === '' || holdsSecret(value) ? whole : `${/^https?:\/\//i.test(value) ? '' : scheme}${value.replace(/\/+$/, '')}` })
+  for (let round = 0; round < 3; round++) result = result.replace(/^\s*((?:https?:\/\/)?)\{\{\s*(?!\s)([^{}]*[^{}\s])\s*\}\}/i, (whole, scheme: string, name: string) => { const value = variables.get(name); return value === undefined || value === '' || holdsSecret(value) ? whole : `${/^https?:\/\//i.test(value) ? '' : scheme}${value.replace(/\/+$/, '')}` })
   return result
 }
 

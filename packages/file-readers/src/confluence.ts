@@ -34,7 +34,7 @@ export function mapCdata(html: string, outside: (part: string) => string, inside
 export function readableStorage(html: string): string {
   if (!/<ac:[a-z]|<html [^>]*xmlns:ac=/i.test(html)) return html
   return mapCdata(html, (part) => part, escapeText)
-    .replace(/<([a-z][\w:.-]*)((?:[^<>"']|"[^"<]*"|'[^'<]*')*)\/>/gi, (tag, name: string, attributes: string) => (VOID.has(name.toLowerCase()) ? tag : `<${name}${attributes}></${name}>`))
+    .replace(/<([a-z][\w:.-]*)(?![\w:.-])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)\/>/gi, (tag, name: string, attributes: string) => (VOID.has(name.toLowerCase()) ? tag : `<${name}${attributes}></${name}>`))
     .replace(/<(\/?)p(?=[\s>])/gi, '<$1div')
 }
 

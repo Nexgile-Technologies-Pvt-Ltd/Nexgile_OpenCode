@@ -175,7 +175,7 @@ const DAY_MONTH = new RegExp(`${BEFORE}(\\d{1,2})(?:\\.|st|nd|rd|th|er|º|ª)?\\
 const MONTH_DAY = new RegExp(`${BEFORE}(${MONTH_NAMES})\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?(?![\\d.,:]\\d|\\d|%)(?:,?\\s(\\d{4})(?!\\d))?`, 'giu')
 const MONTH_YEAR = new RegExp(`${BEFORE}(${MONTH_NAMES})\\.?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d)`, 'giu')
 /** With the number of its country, or with a zero and a gap: whoever writes it puts signs where they like. */
-const PHONE = /(?<![\p{L}\p{N}+])(?:(?:\+|00)\d{1,3}|0\d{1,5}(?=[\s/()-]))(?:[ \u00a0/().-]{0,3}\d{1,9}){1,7}(?![\p{L}\p{N}])/gu
+const PHONE = /(?<![\p{L}\p{N}+])(?:(?:\+|00)\d{1,3}|0\d{1,5}(?=[\s/()-]))(?:[ \u00a0/().-]{0,3}\d{1,18}(?!\d)){1,7}(?![\p{L}\p{N}])/gu
 const EAST_DAY = /(\d{4})年(\d{1,2})月(\d{1,2})日/gu
 const CLOCK = /(?<![\d:.,])(\d{1,2})[:.](\d{2})(?::(\d{2}))?(?:\s?(a\.?m\.?|p\.?m\.?)(?![\p{L}])|\s(uhr|h|heures)(?![\p{L}]))?(?![\d:])/giu
 const HOURS = /(?<![\d:.,])(\d{1,2})(?:\s?(a\.?m\.?|p\.?m\.?)|\s(uhr|o'clock|o’clock))(?![\p{L}])/giu

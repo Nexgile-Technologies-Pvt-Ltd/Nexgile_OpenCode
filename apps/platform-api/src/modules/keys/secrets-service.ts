@@ -95,7 +95,7 @@ export function secretMeta(r: SecretRow): SecretMeta {
  * before its "-----END …-----" line, which is the same for every key.
  */
 export function valueHintOf(value: string): string | null {
-  const chars = [...value.trimEnd().replace(/\s*\n-----END [^\n]*-----$/, '')]
+  const chars = [...value.trimEnd().replace(/\n-----END [^\n]*-----$/, '').trimEnd()]
   return chars.length >= SECRET_HINT_MIN_LENGTH ? chars.slice(-4).join('') : null
 }
 

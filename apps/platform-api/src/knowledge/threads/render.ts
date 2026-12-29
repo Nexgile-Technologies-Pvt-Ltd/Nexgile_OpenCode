@@ -111,7 +111,7 @@ const OF_ITS_OWN = /^(?:[-*+] |\d{1,9}[.)] |>|`{3}|~{3})/
 const plainWords = (text: string) =>
   text
     .replace(/^ {0,3}(?:`{3,}|~{3,}).*$/gm, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!?\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g, '$1')
     .replace(/<?https?:\/\/\S+/g, ' ')
     .replace(/^[ \t]*(?:> ?)+/gm, '')
     .replace(/[*_`~\\#|<>[\]]/g, '')
@@ -126,7 +126,7 @@ function titleOf(thread: Thread, texts: readonly string[]): string {
     if (letters.length <= THREAD_TITLE_MAX_CHARS) return words
     const cut = letters.slice(0, THREAD_TITLE_MAX_CHARS - 1).join('')
     // whole words, unless one is as long as the title
-    return `${cut.replace(/\s+\S*$/u, '') || cut}…`
+    return `${cut.replace(/(?<!\s)\s+\S*$/u, '') || cut}…`
   }
   return 'Thread'
 }

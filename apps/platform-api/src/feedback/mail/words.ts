@@ -11,7 +11,7 @@ import { cutTo, FEEDBACK_LIMITS, oneLineOf, titleOfWords, withoutBidiControls } 
 
 const PASSED_ON = /^\s*(?:(?:re|aw|antw|res|sv|vs|fw|fwd|wg|tr|rv|enc|doorst)\s*(?:\[\d+\])?\s*:\s*)+/i
 /** The line with which many programs begin a forwarded message. */
-const SEPARATOR = /^[>*\s]*(?:-{2,}.*-{2,}|_{8,}|[^:\n]{0,60}(?:forwarded message|weitergeleitete[nr]? (?:nachricht|e-mail)|message (?:transféré|réexpédié)|mensaje reenviado|messaggio inoltrato|doorgestuurd bericht)[^:\n]{0,20}:?)[*\s]*$/i
+const SEPARATOR = /^[>*\s]*(?:--.*--|_{8,}|[^:\n]{0,60}(?:forwarded message|weitergeleitete[nr]? (?:nachricht|e-mail)|message (?:transféré|réexpédié)|mensaje reenviado|messaggio inoltrato|doorgestuurd bericht)[^:\n]{0,20}:?)[*\s]*$/i
 const FIELD = /^[>*\s]*[\p{L}][\p{L}\p{M} -]{0,24}\*?\s*:/u
 const SUBJECT = /^[>*\s]*(?:subject|betreff|objet|asunto|oggetto|onderwerp|assunto|ämne|emne|temat|विषय|الموضوع)\*?\s*:/iu
 
@@ -41,7 +41,7 @@ export function wordsOfMail(subject: string, text: string): { title: string; bod
       .replace(/\u00A0/g, ' ')
   const about = oneLineOf(withoutAddresses(clean(subject)).replace(/\s+/g, ' ').replace(PASSED_ON, ''))
   const said = withoutForwardHead(withoutAddresses(clean(text)))
-    .replace(/[ \t]+$/gm, '')
+    .replace(/(?<![ \t])[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   const body = VISIBLE.test(said) ? said : about

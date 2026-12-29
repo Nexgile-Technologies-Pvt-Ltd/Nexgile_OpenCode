@@ -40,7 +40,7 @@ function cut(text: string, max: number): string {
 /** "<the bug's title> stays fixed", within a case title's 300 characters (the bug's title cut, never the ending). */
 export function regressionTitle(bug: { title: string; description: string }): string {
   const own = testBugTitle(bug)
-    .replace(/[\s.!?:;,]+$/u, '')
+    .replace(/(?<![\s.!?:;,])[\s.!?:;,]+$/u, '')
     .trim()
   const base = own || 'The bug'
   return `${cut(base, TEST_LIMITS.titleChars - REGRESSION_TITLE_END.length)}${REGRESSION_TITLE_END}`

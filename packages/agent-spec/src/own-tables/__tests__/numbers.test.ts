@@ -43,3 +43,10 @@ test('a number of Excel has 15 digits, and what a sum leaves behind them is gone
   expect(asExcelKeeps('12345678901234567890')).toBe('12345678901234600000')
   expect(asExcelKeeps('0.00000012345678901234567')).toBe('0.000000123456789012346')
 })
+
+test('a cell of spaces and signs that is no number is passed over at once', () => {
+  const started = performance.now()
+  // three thousand spaces before a word took twelve seconds
+  for (const cell of [`-${' '.repeat(20_000)}x`, `€${' '.repeat(20_000)}x`, `1${' '.repeat(20_000)}x`, `${'1 '.repeat(20_000)}x`]) expect(numberIn(cell)).toBeNull()
+  expect(performance.now() - started).toBeLessThan(2000)
+})

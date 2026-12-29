@@ -70,7 +70,7 @@ export type AgentKnowledgeSearch = (tx: OrgTx, input: AgentKnowledgeInput) => Pr
 export function plainStart(markdown: string, max: number): string {
   const text = markdown
     .replace(/```[\s\S]*?(```|$)/g, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!?\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, '')
     .replace(/[*_`~|]+/g, ' ')
     .replace(/\s+/g, ' ')

@@ -66,7 +66,7 @@ const SEARCHED_DOCUMENTS = 200
  * The words of a search for a place. A place is found by the name it is shown with too ("Refunds: Requirements,
  * Criterion 2.2"), so the marks of that name are no part of its words.
  */
-export const placeWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,;:]+|[,;:]+$/g, '')).filter(Boolean))].slice(0, 10)
+export const placeWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,;:]+|(?<![,;:])[,;:]+$/g, '')).filter(Boolean))].slice(0, 10)
 
 /** What a place is called by its kind (`Requirement 2`, `Criterion 2.2`), and a rule of a feature document. */
 const PLACE_KINDS = new Set(['requirement', 'criterion', 'rule'])

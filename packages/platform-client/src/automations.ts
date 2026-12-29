@@ -400,7 +400,7 @@ export const SecretRef = z.strictObject({ secretRef: z.string().regex(/^[A-Za-z0
 const HeaderValue = z.string().max(AUTOMATION_LIMITS.headerValueChars).regex(OneLine, 'must be one line without control characters')
 
 /** The placeholders a body template may hold: `{{event.<name>}}` only. */
-export const BODY_TEMPLATE_PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g
+export const BODY_TEMPLATE_PLACEHOLDER = /\{\{\s*(?!\s)((?:[^{}]*[^{}\s])?)\s*\}\}/g
 const EVENT_PLACEHOLDER = /^event\.[a-zA-Z][a-zA-Z0-9_]{0,63}$/
 
 /** The placeholders of a body template that are not `{{event.<name>}}`, in order (empty when it is fine). */

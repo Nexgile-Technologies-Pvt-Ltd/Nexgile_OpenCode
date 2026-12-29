@@ -202,7 +202,7 @@ function indexOfClosing(markup: string, name: string, from: number): number {
   return -1
 }
 
-const ATTRIBUTE = /([^\s=<>"'/]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)')/g
+const ATTRIBUTE = /(?<![^\s=<>"'/])([^\s=<>"'/]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)')/g
 
 /** The value of one attribute of a tag, or null. */
 export function attributeOf(tag: string, name: string): string | null {

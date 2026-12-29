@@ -79,7 +79,7 @@ function sectionsOf(page: string): Map<string, string> {
       lines = [line]
     } else if (inExample || !/^<!-- .* -->$/.test(line)) {
       // a link leads nowhere for a model
-      lines.push(inExample ? line : line.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1'))
+      lines.push(inExample ? line : line.replace(/\[([^[\]]+)\]\((?:(?!\]\()[^)\s])+\)/g, '$1'))
     }
   }
   close()

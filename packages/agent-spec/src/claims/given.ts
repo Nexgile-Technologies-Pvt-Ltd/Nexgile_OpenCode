@@ -5,8 +5,8 @@
 import type { ReadSource } from './hold.ts'
 import type { ReadText } from './passages.ts'
 
-const TITLE = /^[ \t]*={3,}[ \t]*(\S.*?)[ \t]*={3,}[ \t]*$/u
-const HEAD = /^[ \t]{0,3}#{1,6}[ \t]+(\S.*?)[ \t]*#*[ \t]*$/u
+const TITLE = /^[ \t]*={3,}[ \t]*(?![ \t])(.*?(?!===|[ \t])\S)[ \t]*={3,}[ \t]*$/u
+const HEAD = /^[ \t]{0,3}#{1,6}[ \t]+(\S|\S.*?(?!##|[ \t]).)[ \t]*#*[ \t]*$/u
 
 /** Two of the same name are one line in a file, and `=` at its border would end it. */
 export const titleLine = (title: string): string => `=== ${title.replace(/\s+/gu, ' ').replace(/^[= ]+|[= ]+$/gu, '') || '?'} ===`

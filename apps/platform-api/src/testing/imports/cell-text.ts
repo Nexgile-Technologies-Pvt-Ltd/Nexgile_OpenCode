@@ -16,7 +16,7 @@ const ADDRESS = /^https?:\/\/[^\s()]+$/i
 
 /** `**bold**` with the spaces outside of it; the page draws a mark only within a line. */
 function marked(inner: string, mark: string): string {
-  const [, before, words, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner) as unknown as [string, string, string, string]
+  const [, before, words, after] = /^(\s*)([\s\S]*\S|)(\s*)$/.exec(inner) as unknown as [string, string, string, string]
   return words === '' || /[\n*]/.test(words) ? inner : `${before}${mark}${words}${mark}${after}`
 }
 
@@ -53,7 +53,7 @@ export function cellText(cell: string, isPlain = false): string {
   // a tool that breaks its lines with line breaks and still writes tags means both
   const html = /<(?:p|br|div|li|tr)\b/i.test(cell) ? cell : cell.replaceAll('\n', '<br>')
   return insideOf(parseHtml(`<div>${html}</div>`), isPlain)
-    .replace(/[^\S\n]*\n[^\S\n]*/g, '\n')
+    .replace(/(?:(?<![^\S\n])[^\S\n]+)?\n[^\S\n]*/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[^\S\n]{2,}/g, ' ')
     // written as numbers, `&#1;`

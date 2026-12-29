@@ -21,7 +21,7 @@ const MAC = String.raw`(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![\w:-])`
 const NAME = String.raw`(?<![\w.@-])(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?\.)+(?:${INSIDE})(?![\w-]|\.[a-z])\.?(?::\d{1,5}\b)?`
 const SERVERS = new RegExp(`${V4}|${MAC}|${NAME}`, 'gi')
 /** An address of any kind: a web page keeps its name when it is one everybody can open. */
-const ADDRESS = /\b([a-z][a-z0-9+.-]*):\/\/(?:[^\s/@]*@)?(\[[^\]\s]*\]|[^\s/:?#'"<>)\]]+)(:\d{1,5})?/gi
+const ADDRESS = /\b([a-z][a-z0-9+.-]{0,30}):\/\/(?:[^\s/@]*@)?(\[[^\]\s]*\]|[^\s/:?#'"<>)\]]+)(:\d{1,5})?/gi
 const isPublicName = (host: string): boolean => /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host) && !new RegExp(`(?:^|\\.)(?:${INSIDE})$`, 'i').test(host)
 
 function withoutServers(text: string): string {

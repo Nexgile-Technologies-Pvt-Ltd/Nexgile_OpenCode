@@ -68,7 +68,8 @@ describe('the title and the words', () => {
 
   test('a text made to be slow is read at once', () => {
     const started = performance.now()
-    for (const text of ['-'.repeat(200_000), '_ '.repeat(100_000), `${'a: '.repeat(60_000)}`, '> '.repeat(100_000), 'From: x\n'.repeat(30_000), '\n \n'.repeat(60_000), `${'* '.repeat(50_000)}forwarded message`]) wordsOfMail('Re: '.repeat(20_000), text)
+    // a line of dashes with a letter behind it: three thousand of them took 23 seconds
+    for (const text of ['-'.repeat(200_000), `${'-'.repeat(200_000)}x`, `* ${'- '.repeat(100_000)}x`, '_ '.repeat(100_000), `${'a: '.repeat(60_000)}`, '> '.repeat(100_000), 'From: x\n'.repeat(30_000), '\n \n'.repeat(60_000), `${'* '.repeat(50_000)}forwarded message`]) wordsOfMail('Re: '.repeat(20_000), text)
     expect(performance.now() - started).toBeLessThan(3000)
   })
 })

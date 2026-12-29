@@ -73,7 +73,7 @@ const documentKey = (text: string) =>
     .toLowerCase()
     .replaceAll('\\', '/')
     .replace(/\.md$/, '')
-    .replace(/\s*\/\s*/g, '/')
+    .replace(/(?:(?<!\s)\s+)?\/\s*/g, '/')
     .replace(/^\.?\/+|\/+$/g, '')
 
 function finderOf(documents: readonly TableDocument[]): (named: string) => TableDocument | 'document_unknown' | 'document_ambiguous' {

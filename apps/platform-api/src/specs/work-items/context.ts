@@ -543,7 +543,7 @@ const DOC_WORDS: Record<string, string> = {
 }
 
 /** Text on one line, made harmless inside the data tag. */
-const flat = (text: string) => escapeUntrustedData(text.replace(/\s*[\r\n]+\s*/g, ' ').trim())
+const flat = (text: string) => escapeUntrustedData(text.replace(/(?:(?<!\s)[^\S\r\n]+)?[\r\n]\s*/g, ' ').trim())
 
 /** The brief's "Context" section: the documents, feedback items and themes the viewer may read, or null for none. */
 export async function contextBriefSection(tx: OrgTx, item: Pick<WorkItem, 'id' | 'projectId'>, viewerId: string): Promise<string | null> {

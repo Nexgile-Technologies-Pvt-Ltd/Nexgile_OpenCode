@@ -220,7 +220,7 @@ export const CreateOpenPointBody = z
 export type CreateOpenPointBody = z.input<typeof CreateOpenPointBody>
 
 /** A question as two people would write it alike: its words without the case, the spaces and the mark at its end. An assumption for the same one is there already. */
-export const openQuestionKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.?!:;…？！。；：]+$/u, '').trim()
+export const openQuestionKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/(?<![\s.?!:;…？！。；：])[\s.?!:;…？！。；：]+$/u, '').trim()
 
 /** REG-4: keeps the questions of a chat with the agent that nobody answered as assumptions, each with the question as its title. */
 export const KeepQuestionsBody = z.strictObject({ chatId: Id })

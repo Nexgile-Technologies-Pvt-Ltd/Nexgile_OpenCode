@@ -66,7 +66,7 @@ function parts(text: string): string[] | null {
   return all.map((one) => one.trim())
 }
 
-const RANGE = /^([[\](])\s*(.+?)\s*\.\.\s*(.+?)\s*([\])[])$/s
+const RANGE = /^([[\](])\s*(?!\s)(.*?\S)\s*\.\.\s*(?!\s)(.*\S)\s*([\])[])$/s
 const COMPARED = /^(<=|>=|<|>|=)\s*(.+)$/s
 
 function readTest(text: string): FeelTest | null {

@@ -385,7 +385,7 @@ async function workItemDescription(tx: OrgTx, row: BugRow): Promise<Pick<WorkIte
   const link = `/o/${encodeURIComponent(await orgSlugOf(tx))}/specs/${encodeURIComponent(projectKey)}/tests/bugs/${row.number}`
   const parts = [`Made from bug [${key}](${link}).`, '', '## What went wrong', '', row.description]
   const execution = row.executionId ? await readExecution(tx, row.executionId) : null
-  const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ')
+  const oneLine = (s: string) => s.replace(/(?:(?<!\s)[^\S\n]+)?\n\s*/g, ' ')
   let acceptance = `${key} no longer happens when it is retested.`
   if (execution) {
     const caseKey = testCaseKey(execution.caseNumber)

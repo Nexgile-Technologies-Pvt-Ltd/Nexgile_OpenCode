@@ -14,7 +14,7 @@ import { assumptionsOfItem } from './rests.ts'
 export const ASSUMPTIONS_BRIEF_SECTION = 'reg-4.assumptions'
 
 /** Text on one line, made harmless inside the data tag. */
-const flat = (text: string) => escapeUntrustedData(text.replace(/\s*[\r\n]+\s*/g, ' ').trim())
+const flat = (text: string) => escapeUntrustedData(text.replace(/(?:(?<!\s)[^\S\r\n]+)?[\r\n]\s*/g, ' ').trim())
 
 export async function assumptionsBriefSection(tx: OrgTx, item: Pick<WorkItem, 'projectId' | 'specId' | 'requirementIds'>, viewerId: string): Promise<string | null> {
   const assumptions = await assumptionsOfItem(tx, item)

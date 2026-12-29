@@ -37,7 +37,7 @@ const wordsOf = (name: string) =>
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1_$2')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '_')
-    .replace(/^_+|_+$/g, '')
+    .replace(/^_+|(?<!_)_+$/g, '')
 /** Whether a column or a setting of this name holds a password, a token or a key. */
 export const namesSecret = (name: string): boolean => name.length <= 200 && !/\s\S+\s\S+\s/.test(name) && SECRET_NAME.test(wordsOf(name))
 

@@ -4,12 +4,12 @@
  * stopped all of Specs with it. The cause is always the same, an expression that looks over a run of signs again from each of them.
  *
  * When a test here fails: `src/text-ends.ts` says what to write instead, and has readers of code marks, links, comments and fences that
- * look at each sign once. Texts that are cut to a small size before they are read need nothing.
+ * look at each sign once. Texts that are cut to a small size before they are read need nothing. The expressions themselves are tried in
+ * `scripts/__tests__/slow-expressions.test.ts`.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import ts from 'typescript';
 
 setDefaultTimeout(120_000);
 
@@ -77,44 +77,4 @@ describe('a text of one sign or word, again and again', () => {
       }
       expect(slow).toEqual([]);
     });
-});
-
-/** The words and signs that an expression itself asks for. */
-function wordsOf(source: string): string[] {
-  const plain = source.replace(/\(\?<?[=!:]|\(\?<\w+>/g, '(').replace(/\\p\{[^}]*\}|\\[bBdDwWsS]/g, ' ').replace(/\\(.)/g, '$1');
-  return [...new Set(plain.split(/[()|?*+^$]|\[[^\]]*\]|\{\d+,?\d*\}/).filter((w) => w.trim() !== '' && w.length < 30))].slice(0, 10);
-}
-
-test('no expression looks over a run of signs from each of them, and then again', () => {
-  const found = new Map<string, string>();
-  for (const file of FILES) {
-    const source = ts.createSourceFile(file, readFileSync(join(SRC, file), 'utf8'), ts.ScriptTarget.Latest, false);
-    const visit = (node: ts.Node) => {
-      if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) found.set((node as ts.RegularExpressionLiteral).text, file);
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  expect(found.size).toBeGreaterThan(1_000);
-  const slow: string[] = [];
-  for (const [literal, file] of found) {
-    const end = literal.lastIndexOf('/');
-    const expression = new RegExp(literal.slice(1, end), literal.slice(end + 1));
-    const words = wordsOf(expression.source);
-    const search = (text: string) => (expression.global ? text.replace(expression, '') : expression.test(text));
-    find: for (const before of ['', 'a', '# ', '- ', ...words])
-      for (const pattern of [' ', '\t', 'a', 'A', '0', '-', '*', '`', '"', '#', ...words])
-        for (const after of ['x', '\u2028x']) {
-          const text = before + run(pattern, 400) + after;
-          const from = performance.now();
-          search(text);
-          if (performance.now() - from < 4) continue;
-          // 400 signs: 160,000 looks where each sign looks at all others, 64 million where each pair does
-          const ms = msOf(() => search(text));
-          if (ms < 4) continue;
-          slow.push(`${file}: ${Math.round(ms)} ms for ${JSON.stringify(before)} and 400 signs of ${JSON.stringify(pattern)}: ${literal.slice(0, 120)}`);
-          break find;
-        }
-  }
-  expect(slow).toEqual([]);
 });
