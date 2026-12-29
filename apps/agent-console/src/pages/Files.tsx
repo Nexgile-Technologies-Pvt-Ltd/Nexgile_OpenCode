@@ -13,6 +13,7 @@ import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Page } from '../ui/Page.tsx'
+import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
 
 const ON_A_PAGE = 50
@@ -33,7 +34,7 @@ export function Files({ area, me }: ConsolePageProps) {
       actions={
         seesList ? (
           count > 0 ? (
-            <ButtonLink href={address.base + addressOf('files.list', { area: area.id }, { ...queryOf(looked), format: 'csv', language })} download>
+            <ButtonLink href={address.base + addressOf('files.list', { area: area.id }, { ...queryOf(looked), format: 'csv', language, separator: separatorFor(language) })} download>
               <Icon name="download" />
               {t('areaFiles.csv')}
             </ButtonLink>

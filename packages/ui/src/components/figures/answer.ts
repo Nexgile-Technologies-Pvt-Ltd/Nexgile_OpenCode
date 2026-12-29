@@ -149,11 +149,19 @@ const dayOf = (cell: string): Date => utc(Number(cell.slice(0, 4)), Number(cell.
  */
 const isFormula = (text: string): boolean => /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(text) && !/^[+-]?(?:\d[\d.,]*|\.\d+)(?:e[+-]?\d+)?\s*%?$/i.test(text)
 
-/** The table as a file that a spreadsheet opens. Numbers have the point that every program reads, and a text that would run as a formula does not. */
-export function csvOf({ columns, rows }: Pick<TableAnswer, 'columns' | 'rows'>): string {
-  const field = (text: string): string => { const safe = isFormula(text) ? `'${text}` : text; return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe }
+/**
+ * What stands between two cells of a file, and in its numbers: a comma and a point, a semicolon and a comma, or a semicolon and a point (Switzerland).
+ * A spreadsheet takes the one of the region of the computer, and puts a line with the wrong one into one single cell.
+ */
+export type FileSeparator = 'comma' | 'semicolon' | 'semicolon_point'
+
+/** The table as a file that a spreadsheet opens. A text that would run as a formula does not. */
+export function csvOf({ columns, rows }: Pick<TableAnswer, 'columns' | 'rows'>, separator: FileSeparator = 'comma'): string {
+  const between = separator === 'comma' ? ',' : ';'
+  const field = (text: string): string => { const safe = isFormula(text) ? `'${text}` : text; return /["\r\n]/.test(safe) || safe.includes(between) ? `"${safe.replaceAll('"', '""')}"` : safe }
+  const written = (cell: AnswerCell, at: number): string => (separator === 'semicolon' && cell !== null && isAmount(columns[at]!) ? cell.replace(/^(-?\d+)\.(\d+)$/, '$1,$2') : (cell ?? ''))
   // the mark at the beginning says that it is UTF-8. Without it Excel shows every letter beyond A to Z as another one
-  return `\uFEFF${[columns.map(headOf), ...rows.map((row) => row.map((cell) => cell ?? ''))].map((line) => line.map(field).join(',')).join('\r\n')}\r\n`
+  return `\uFEFF${[columns.map(headOf), ...rows.map((row) => row.map(written))].map((line) => line.map(field).join(between)).join('\r\n')}\r\n`
 }
 
 // which chart

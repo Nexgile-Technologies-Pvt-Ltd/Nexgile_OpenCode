@@ -4,7 +4,7 @@
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
 import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
-import { CSV_LANGUAGES } from '@nexgile/agent-runtime/usage'
+import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -190,19 +190,21 @@ export const areaFileRoutes = [
       limit: z.coerce.number().int().min(1).max(200).default(50),
       /** `csv`: all files that fit, and not one page. */
       format: z.enum(['json', 'csv']).default('json'),
-      /** Of a file for people: headings and words in this language, times of the area, and for `de` a semicolon. Without it, the file is for programs: names of columns that never change, a comma, and times in UTC. */
+      /** Of a file for people: headings and words in this language, times of the area. Without it, the file is for programs: names of columns that never change, a comma, and times in UTC. */
       language: z.enum(CSV_LANGUAGES).optional(),
+      /** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
+      separator: z.enum(CSV_SEPARATORS).optional(),
     }),
     answer: {
       own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
       json: { 200: z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }) },
     },
-    async handle({ runtime, area, caller, query: { before, limit, format, language, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query } }) {
       const timeZone = zoneOf(runtime, area)
       if (format === 'csv') {
         const { filter, files, titles } = await first(runtime, area, query, { limit: LINES_AT_ONCE })
         runtime.log.info('files_listed_as_csv', { area, by: caller.kind === 'nobody' ? null : caller.id })
-        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
+        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
       }
       const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
       const { page: files, last } = pageOf(found, limit)

@@ -24,6 +24,13 @@ test('a person gets their words, and the times of the area, also in the night in
   expect(filesCsv('en', 'Europe/Berlin').line({ ...LINE, origin: 'written', kept: { why: 'deleting' } })).toContain(',Written here,Olga,2027-03-28 01:30,Being deleted,')
 })
 
+test('the sign between two cells is the one of the region, whatever the language', () => {
+  const english = filesCsv('en', 'Europe/Berlin', 'semicolon')
+  expect(english.head).toStartWith('\ufeffNumber;Name;Kind;')
+  expect(english.line(LINE)).toStartWith('file-1;"Vertrag; ""Müller""\n.pdf";application/pdf;1234;')
+  expect(filesCsv('de', 'Europe/Berlin', 'comma').line({ ...LINE, name: 'a;b' })).toStartWith('file-1,a;b,application/pdf,1234,')
+})
+
 test('no text from outside starts a formula in a spreadsheet', () => {
   for (const language of [null, 'en', 'de'] as const) for (const text of ['=1+1', '+49 30', '-2+3', '@SUM(A1)', '\t=1', '\r=1', '＝1']) {
     const line = filesCsv(language, 'UTC').line({ ...LINE, name: text, case: text, who: text, workflow: text })

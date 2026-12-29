@@ -13,6 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { dateIn } from '../../ui/time.ts'
 import { basePath, documentPath, questionsPath } from '../address.ts'
 import { draftingEnd } from '../known.ts'
@@ -68,7 +69,7 @@ export function KnownQuestions({ area, base }: OfBase) {
         <QuestionDialog area={area.id} base={base} question={null} at={known.at} refresh={refresh} />
         <WantDrafts area={area.id} base={base} at={known.at} last={data?.drafting?.at ?? null} isOff={isFull || (data?.drafting != null && data.drafting.endedAt === null)} refresh={refresh} />
         {counts && counts.known > 0 && (
-          <ButtonLink href={address.base + addressOf('knowledge_bases.questions_file', params, { language })} download>
+          <ButtonLink href={address.base + addressOf('knowledge_bases.questions_file', params, { language, separator: separatorFor(language) })} download>
             {t('bases.known.save')}
           </ButtonLink>
         )}

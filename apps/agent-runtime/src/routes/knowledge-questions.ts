@@ -6,6 +6,7 @@
 import { AMONG, type MeasurementView, MOST_COMPARED, MOST_DRAFTED, MOST_QUESTIONS, type QuestionView } from '@nexgile/agent-runtime/knowledge-bases'
 import { changedSettings } from '@nexgile/agent-runtime/search'
 import { type DraftingRow, pageOf } from '@nexgile/agent-runtime/store'
+import { CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, Question, Search, Time } from '../http/fields.ts'
@@ -138,6 +139,8 @@ const Measured = z.object({
 
 const ONLY = ['all', 'missed', 'lost', 'won', 'gone', 'wrong'] as const
 const language = z.enum(TABLE_LANGUAGES).default('en')
+/** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
+const separator = z.enum(CSV_SEPARATORS).optional()
 const MeasurementPath = BasePath.extend({ number: VersionNumber })
 const QuestionPath = BasePath.extend({ question: z.uuid() })
 /** Another length of the parts needs another index, and what the drafts of a day may cost says nothing about the search. */
@@ -289,11 +292,11 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: 'All known questions as a table that a spreadsheet opens, and that can be brought again. A text that the caller may not read is left out.',
     params: BasePath,
-    query: z.object({ language }),
+    query: z.object({ language, separator }),
     answer: { own: 'The table as CSV in UTF-8' },
     async handle(ctx) {
       const { questions } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state: 'known', limit: MOST_QUESTIONS }))
-      return new Response(questionTable(questions, ctx.query.language), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
+      return new Response(questionTable(questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
     },
   }),
   route({
@@ -441,12 +444,12 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: `A measurement as a table that a spreadsheet opens: a row for each question in each of the settings, with the place of its right part, the time and the first ${AMONG} parts. Whoever counts the rows gets the numbers of the measurement.`,
     params: MeasurementPath,
-    query: z.object({ language }),
+    query: z.object({ language, separator }),
     answer: { own: 'The table as CSV in UTF-8' },
     async handle(ctx) {
       const { number, base } = ctx.params
       const { measurement, questions } = await asked(ctx.runtime.measurements.questions(...at(ctx), number, { limit: MOST_QUESTIONS }))
-      return new Response(measuredTable(measurement, questions, ctx.query.language), { headers: savedAs(`${base}-measurement-${number}.csv`) })
+      return new Response(measuredTable(measurement, questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${base}-measurement-${number}.csv`) })
     },
   }),
 

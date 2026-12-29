@@ -100,6 +100,9 @@ describe('the list', () => {
     expect(german).toContain(';Müller invoice.txt;text/plain;50;A-1;')
     expect(german).toContain(';So lange wie das Protokoll;iban;0')
     expect(german).not.toContain('Letter for')
+    const paris = String((await shop.ask('GET', '/files?format=csv&language=en&separator=semicolon&only=bank')).body)
+    expect(paris.split('\r\n')[0]).toMatch(/^.?Number;Name;/)
+    expect((await shop.ask('GET', '/files?format=csv&language=en&separator=tab')).status).toBe(400)
   })
 
   test('says how much room the files take, and how many a filter finds', async () => {

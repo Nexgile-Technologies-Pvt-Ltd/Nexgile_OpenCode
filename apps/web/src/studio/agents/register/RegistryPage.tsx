@@ -25,6 +25,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { fileNameOf } from '../../../specs/demands/model'
+import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
@@ -123,7 +124,7 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
   }
   const isNone = said !== null && said.all === 0 && said.waiting === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.registry.csv', { params: { orgId }, query: filters })
+    const res = await client.download('studio.registry.csv', { params: { orgId }, query: { ...filters, ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'agents.csv'))
   })
   const add = mayEdit && (

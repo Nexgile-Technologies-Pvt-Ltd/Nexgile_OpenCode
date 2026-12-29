@@ -19,6 +19,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Segments } from '../../ui/Segments.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { RunsOf } from './RunsOf.tsx'
@@ -54,7 +55,7 @@ export function MonthOfCost({ area, me, around }: MonthProps) {
   const stops = useStops(area.id)
   const box = useRef<HTMLHeadingElement>(null)
   useHeard(() => (data ? t('usage.shown', { month: monthIn(language, data.month), by: t(`usage.by.${asked.by}`), amount: dollarsIn(language, data.total.costUsd) }) : null), { when: queryOf(asked) })
-  const file = address.base + addressOf('usage.get', { area: area.id }, { month: data?.month, by: asked.by, format: 'csv', language })
+  const file = address.base + addressOf('usage.get', { area: area.id }, { month: data?.month, by: asked.by, format: 'csv', language, separator: separatorFor(language) })
   return (
     <Page
       title={t('agents.cost')}

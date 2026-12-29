@@ -25962,6 +25962,19 @@
                 "de"
               ]
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
           }
         ],
         "responses": {
@@ -65382,6 +65395,19 @@
                 "de"
               ]
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
           }
         ],
         "responses": {
@@ -70162,6 +70188,19 @@
               "enum": [
                 "en",
                 "de"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
               ]
             }
           }
@@ -105276,6 +105315,19 @@
               "enum": [
                 "en",
                 "de"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
               ]
             }
           }

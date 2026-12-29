@@ -3144,6 +3144,7 @@ export interface ApiRoutes {
       by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
       format?: "json" | "csv"
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: {
@@ -8090,6 +8091,7 @@ export interface ApiRoutes {
     }
     query: {
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: unknown
@@ -8755,6 +8757,7 @@ export interface ApiRoutes {
     }
     query: {
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: unknown
@@ -13245,6 +13248,7 @@ export interface ApiRoutes {
       limit?: number
       format?: "json" | "csv"
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: {

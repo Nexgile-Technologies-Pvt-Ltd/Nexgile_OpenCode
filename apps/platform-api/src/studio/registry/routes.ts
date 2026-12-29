@@ -45,7 +45,7 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
     'studio.registry.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => listRegistry(orgScope(ctx).tx, query, deps.now()) },
     'studio.registry.csv': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.registry.exported is recorded with the number of agents in the file' },
-      async handle(ctx, { params, query }) {
+      async handle(ctx, { params, query: { separator, ...query } }) {
         const by = actorOf(ctx)
         const items = await deps.db.withOrg(params.orgId, async (tx) => {
           const chosen = await allThatFit(tx, query, deps.now())
@@ -54,7 +54,7 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
         }, { userId: by.userId, name: 'studio.registry.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: registryCsv(items), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: registryCsv(items, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },

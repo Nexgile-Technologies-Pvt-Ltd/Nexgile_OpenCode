@@ -462,7 +462,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 - **Look for** letters of a name, the beginning of the key of a case, or the name of a person. **Filter** by kind, by "came in" or "written", by age, and by what is held or has personal data.
 - **Personal data** is what the [content checks](content-checks.md) found when an agent read the file, by its kind and never the value. A file that no agent has read has no mark, and that does not mean that nothing is in it. Of the kinds, it knows those for which the rules of the area, the package or the organization look.
-- **As a list** (CSV) it holds every file that fits, not only the page. A name that begins with `=` starts no formula in a spreadsheet.
+- **As a list** (CSV) it holds every file that fits, not only the page, written as [your spreadsheet](console.md#a-file-in-your-spreadsheet) takes it. A name that begins with `=` starts no formula in a spreadsheet.
 - **Names and sizes, not more.** Whoever may not [open a file](#who-can-open-a-file), such as one that somebody sent to an agent in a conversation, sees that it is there and cannot open it.
 
 ### How long files stay

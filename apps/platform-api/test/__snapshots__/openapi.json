@@ -57126,6 +57126,20 @@
               "minimum": 1,
               "maximum": 400
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
           }
         ],
         "responses": {
@@ -109262,6 +109276,20 @@
             "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
           },
           {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
+          },
+          {
             "name": "format",
             "in": "query",
             "required": true,
@@ -127063,6 +127091,20 @@
                 "failed",
                 "cost",
                 "owner"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
               ]
             }
           }

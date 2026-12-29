@@ -498,6 +498,14 @@ An administrator presses **Give access** or **Change**, and chooses the person, 
 
 When two administrators change the same agent, the second is told and sees what the first wrote. Their own words stay in the form, and take the other's place only when they send them again.
 
+## A file in your spreadsheet
+
+The files that a person of the office opens are the list of files, the report of the cost of a month, the questions of a knowledge base and the results of a measurement, and a table that an agent shows. They have the words of the language in which you read the Console, and the signs of the region of your computer, which can be another one: a semicolon between two cells and `4,5` in Germany or France, a semicolon and `4.5` in Switzerland, a comma and `4.5` in the United States or the United Kingdom. The page goes by the language of your browser, because it cannot see the region. If everything stands in one column, your browser speaks another language than your spreadsheet: load the file there with **Data**, **From Text/CSV**.
+
+- A text that would run as a formula begins with `'`. In a file with semicolons one such as `1.2.0` does too, or a release would become the first of February 2000.
+- A spreadsheet takes the zeros in front of a number away: a cost centre `004711` stands there as 4711. To keep them, choose **Text** for that column when you load the file.
+- A program that asks a route for the file gets commas and `4.5`, and names of columns that never change. It can ask for the others with `separator`: `comma`, `semicolon` or `semicolon_point`.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.

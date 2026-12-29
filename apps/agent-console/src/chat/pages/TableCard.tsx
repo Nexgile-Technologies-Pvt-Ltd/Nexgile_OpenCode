@@ -9,6 +9,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { momentIn } from '../../ui/time.ts'
 
 type Query = NonNullable<Answer<'conversations.tool'>['query']>
@@ -34,7 +35,7 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
   const { query } = data
   return (
     <div role="group" aria-label={t('figures.answer')} className="min-w-0 space-y-3 rounded-2xl border border-subtle bg-paper p-4">
-      <TableAnswerCard answer={answer} words={words} fileName={`${query?.numbers.map(({ title }) => title).join(', ') || data.title} ${data.at.slice(0, 10)}`}>
+      <TableAnswerCard answer={answer} words={words} separator={separatorFor(language)} fileName={`${query?.numbers.map(({ title }) => title).join(', ') || data.title} ${data.at.slice(0, 10)}`}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-label">
           <p className="min-w-0 break-words text-secondary">{query ? t('figures.from', { tables: named(query.tables) }) : visible(data.title)}</p>
           {query && <Pill tone="good">{t('figures.checked')}</Pill>}

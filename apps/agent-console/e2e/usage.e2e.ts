@@ -117,6 +117,18 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
   await expect(table(page)).toBeVisible()
 })
 
+test('the file for a spreadsheet is written as the computer of the person takes it: 0,5 and semicolons in France, 0.5 and semicolons in Zurich', async ({ browser, bench }) => {
+  const area = 'centime'
+  await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: await newPerson(bench, area, 'Mia Member'), usd: '3.5' }] })
+  for (const [locale, ends] of [['fr-FR', ';3,5'], ['en-GB', ',3.5'], ['de-CH', ';3.5'], ['de-DE', ';3,5']] as const) {
+    const context = await browser.newContext({ locale })
+    const { page } = await open(bench, context, area, { asked: '?by=person' })
+    const [head, line] = (await saved(page)).text.split('\r\n')
+    expect([locale, head!.split(ends[0]!).length > 8, line!.slice(-4)]).toEqual([locale, true, ends])
+    await context.close()
+  }
+})
+
 test('who builds agents sees no person, also not by the address; an auditor sees all; whoever has only a role of a package sees nothing', async ({ browser, bench }) => {
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')

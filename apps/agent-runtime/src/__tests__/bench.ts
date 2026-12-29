@@ -228,6 +228,7 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+BUDGET_AREAS.centime = { parts: ['usage'] }
 // the numbers of these open the runs behind them
 BUDGET_AREAS.florin!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests

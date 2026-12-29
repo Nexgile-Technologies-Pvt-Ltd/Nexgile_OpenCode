@@ -44,8 +44,8 @@ Two lists stand below:
 - **Behind the newest release**: each package of which a place runs an older release than the newest one for real work, and each Runtime that does not have the
   newest [content rules](content-rules.md). Areas for tests are left out, because they try what comes.
 
-**Save as CSV** gives a file with one row for each Runtime and area, with the same numbers and the same words where a number is missing. The
-[record](../cloud/audit-log.md) says who took it.
+**Save as CSV** gives a file with one row for each Runtime and area, with the same numbers and the same words where a number is missing, written as
+[your spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) takes it. The [record](../cloud/audit-log.md) says who took it.
 
 ## From a number to its runs
 

@@ -7,6 +7,7 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import { activeLanguage, formatDateTime, formatList } from '../../format'
+import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { ranWords } from './words'
 
 const wordsOf = (t: TFunction, language: string): AnswerWords => ({
@@ -35,7 +36,7 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
   ].filter((part) => part !== null).join(' · ')
   return (
     <div role="group" aria-label={t('studio.try.table.answer')} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-paper p-3" data-try-table={tool.id}>
-      <TableAnswerCard answer={answer} words={words} fileName={query && query.numbers.length > 0 ? named(query.numbers, model.numbers) : title}>
+      <TableAnswerCard answer={answer} words={words} separator={spreadsheetSeparator()} fileName={query && query.numbers.length > 0 ? named(query.numbers, model.numbers) : title}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-label-sm">
           <p dir="auto" className="min-w-0 text-secondary wrap-anywhere">{query ? t('studio.try.table.from', { tables: named(query.tables, model.objects) }) : title}</p>
           {query && <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-label-sm font-medium text-success">{t('studio.try.table.checked')}</span>}

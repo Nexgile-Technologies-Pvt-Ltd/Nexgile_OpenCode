@@ -24,7 +24,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { STUDIO_AGENT_DOES, STUDIO_AGENTS_LIMITS, StudioAgentItem, StudioAgentPlace } from './studio-agents.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
@@ -391,7 +391,7 @@ const NOTE_BYTES = 512 * 1024
 
 export const STUDIO_REGISTRY_ROUTES = {
   'studio.registry.list': defineRoute({ ...studioRead, id: 'studio.registry.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioRegistryQuery, response: StudioRegistryList }),
-  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters, response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters.extend(SpreadsheetQuery.shape), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
   'studio.registry.agent': defineRoute({ ...studioRead, id: 'studio.registry.agent', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/agents/:projectId/:agent`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentPage }),
   'studio.registry.note': defineRoute({ ...studioWrite, id: 'studio.registry.note', method: 'POST', path: `${PATH}/notes`, params: ofOrg, body: StudioRegistryNote, response: StudioRegistryNoted, idempotency: 'supported', maxBodyBytes: NOTE_BYTES }),
   'studio.registry.makeFolder': defineRoute({ ...studioWrite, id: 'studio.registry.makeFolder', method: 'POST', path: `${PATH}/folders`, params: ofOrg, body: StudioFolderInput, response: StudioFolder, status: 201, idempotency: 'supported' }),

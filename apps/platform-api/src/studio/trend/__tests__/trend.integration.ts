@@ -294,6 +294,12 @@ describe('as a file', () => {
     expect(json.headers.get('content-disposition')).toEndWith('.json')
     expect(JSON.parse(json.text)).toEqual({ project: { id, title: expect.any(String) }, reports })
     expect((await audited('studio.test_reports.exported')).filter(({ target }) => target === id)).toEqual(['csv', 'json'].map((format) => ({ actor: `user:${A.viewer.userId}`, target: id, details: { reports: 2, format } })))
+    // for a spreadsheet where people write 1,5
+    const german = await file(id, 'csv&separator=semicolon')
+    expect(german.text).toContain(';"0,0125";')
+    expect(german.text.slice(1).split('\r\n')[0]!.split(';')).toEqual(head!)
+    expect((await file(id, 'csv&separator=semicolon_point')).text).toContain(';0.0125;')
+    expect((await file(id, 'csv&separator=tab')).status).toBe(400)
   })
 
   test('a title that a spreadsheet would run as a formula is a text', async () => {

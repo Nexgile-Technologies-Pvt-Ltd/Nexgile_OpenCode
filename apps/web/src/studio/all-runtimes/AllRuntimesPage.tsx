@@ -23,6 +23,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { fileNameOf } from '../../specs/demands/model'
+import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { MoreButton, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -92,7 +93,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
   const shown = most.of === asked.search ? most.lines : SHOWN
   const isNone = page !== null && page.lines.length === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days } })
+    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'runtimes.csv'))
   })
   return (

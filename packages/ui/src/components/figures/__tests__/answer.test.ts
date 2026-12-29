@@ -45,6 +45,14 @@ test('the file opens in a spreadsheet, and nothing in it runs there', () => {
   }
 })
 
+test('the file has the signs of the region: a semicolon and a decimal comma, or in Switzerland a semicolon and a point', () => {
+  const table = answer([column('text', 'Name'), EUR, column('whole', 'Letters'), column('day', 'Day')], [['Müller; Söhne, Ulm', '-12.50', '3', '2026-12-28'], ['1.5', '1234567.891', null, null]])
+  expect(csvOf(table, 'semicolon')).toBe('\uFEFFName;Turnover (EUR);Letters;Day\r\n"Müller; Söhne, Ulm";-12,50;3;2026-12-28\r\n1.5;1234567,891;;\r\n')
+  expect(csvOf(table, 'semicolon_point')).toBe('\uFEFFName;Turnover (EUR);Letters;Day\r\n"Müller; Söhne, Ulm";-12.50;3;2026-12-28\r\n1.5;1234567.891;;\r\n')
+  // no number stays as it came, and no formula runs there either
+  expect(csvOf(answer([EUR, column('text', 'A')], [['1.5e3', '=1;2']]), 'semicolon')).toBe('\uFEFFTurnover (EUR);A\r\n1.5e3;"\'=1;2"\r\n')
+})
+
 test('an answer of the record is read as it is, and anything else is none', () => {
   expect(readAnswer({ columns: [{ title: 'a', kind: 'text', later: 1 }], rows: [['x'], [null]], more: true, facts: ['It is so.', 5] })).toEqual({ columns: [{ title: 'a', kind: 'text' }], rows: [['x'], [null]], more: true, facts: ['It is so.'] })
   for (const other of [null, 'text', [], { columns: [], rows: [] }, { columns: [{ title: 'a' }], rows: [] }, { columns: [{ title: 'a', kind: 'text' }], rows: [['x', 'y']] }, { columns: [{ title: 'a', kind: 'text' }], rows: [[5]] }, { columns: [{ title: 'a', kind: 'text' }] }]) expect(readAnswer(other)).toBeNull()

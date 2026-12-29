@@ -17,6 +17,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { holdsWords } from '../../shell/find-words'
 import { fileNameOf } from '../../specs/demands/model'
+import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { LINK, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { Card, Refused, Segments } from '../judges/parts'
@@ -59,7 +60,7 @@ export function Trend({ client, params, place, hrefOf, onMove, version }: TrendP
   const versions = useMemo(() => pointsOf(reports, null).length, [reports])
   const points = useMemo(() => pointsOf(reports, place.span), [reports, place.span])
   const save = (format: StudioTrendFormat) => void file.run(format, async () => {
-    const res = await platform.download('studio.testReports.file', { params, query: { format } })
+    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && spreadsheetQuery()) } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `test-reports.${format}`))
   })
   const turn = (to: Partial<TestsPlace>) => navigateShell(hrefOf({ ...place, ...to }), { replace: true })

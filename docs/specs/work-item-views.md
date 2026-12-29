@@ -152,7 +152,8 @@ order. Everyone who can see the project can export it, Viewers too.
 ### A table in your spreadsheet
 
 This is the same for every table that Specs saves as a CSV file: work items, change requests, urgent fixes, demands, places,
-parity plans, test runs, controls and releases of a programme.
+parity plans, test runs, controls and releases of a programme. Studio does the same with the list of agents, the reports of
+tests and the numbers of all Runtimes, and the [Console](../agents/console.md#a-file-in-your-spreadsheet) too.
 
 Excel expects between two cells the character that the region of the computer has for lists: a comma in the United States or
 the United Kingdom, a semicolon in Germany, France, Switzerland and wherever else a number is written 1,5. A file with the
@@ -165,6 +166,11 @@ numbers stay `4.5`.
 
 A program that reads the file through the API always gets commas and `4.5`, unless it asks for `?separator=semicolon`, or for
 `semicolon_point`, which keeps the point in numbers.
+
+**A text that a spreadsheet would change begins with `'`.** That is a text that begins with `=`, `+`, `-` or `@`, which would run as a
+formula, and in a file with semicolons one such as `5.1` or `1.2.0`: there a control 5.1 would turn into the fifth of January, and a
+release 1.2.0 into the first of February 2000. One thing the file cannot prevent: a spreadsheet takes the zeros in front of a number
+away, so `004711` stands there as 4711. To keep them, load the file with **Data**, **From Text/CSV** and choose **Text** for that column.
 
 ## Groups
 

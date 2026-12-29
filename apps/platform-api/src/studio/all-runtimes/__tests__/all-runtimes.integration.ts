@@ -478,6 +478,11 @@ describe('the file', () => {
     expect(JSON.stringify(rows)).not.toContain('studio.')
     const [event] = (await s.w.t.admin`select actor_id, details from audit_events where org_id = ${s.A} and action = 'studio.all_runtimes.exported' order by occurred_at desc limit 1`) as [{ actor_id: string; details: unknown }]
     expect(event).toEqual({ actor_id: s.c.members.A.viewer.userId, details: { days: 7, lines: 3 } })
+    // for a spreadsheet where people write 1,5
+    const german = await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?days=7&separator=semicolon')
+    expect(german.text.slice(1).split('\r\n')[0]!.split(';')).toEqual(head!)
+    expect(german.text).toContain(';"1,5";"4,5";2;')
+    expect((await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?separator=tab')).status).toBe(400)
   })
 
   test('an area for tests, and one that is gone, are named as on the page: nobody takes their numbers for real work', async () => {
