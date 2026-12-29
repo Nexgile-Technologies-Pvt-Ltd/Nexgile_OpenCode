@@ -6,7 +6,7 @@
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
-import { limitWords, refusalWords } from '../../refusal-words'
+import { heldDayWords, limitWords, refusalWords } from '../../refusal-words'
 import { visibleAnswerText } from './answer'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
@@ -37,7 +37,7 @@ export function chatProblem(error: unknown): AgentProblem {
   // AGT-1: what the question was about (the drawer's chip) was deleted meanwhile, or the person lost access to it
   if (code === 'not_found' && detailString(error, 'reason') === 'context_not_found') return { key: 'specs.agent.chat.errors.contextGone' }
   // the organisation's agent cost of the day, shared with agent jobs
-  if (code === 'quota_exceeded' || statusOf(error) === 402) return { key: raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.chat.errors.dailyLimit' }
+  if (code === 'quota_exceeded' || statusOf(error) === 402) return heldDayWords(error) ?? { key: raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.chat.errors.dailyLimit' }
   // too many chats or questions within the hour or the minute; the day's answers have their own sentence (agentProblem)
   if (code === 'rate_limited' && !detailString(error, 'reason')) return { key: 'specs.agent.chat.errors.tooMany', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   return agentProblem(error)

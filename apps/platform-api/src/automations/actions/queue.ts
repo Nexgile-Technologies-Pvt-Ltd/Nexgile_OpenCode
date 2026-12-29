@@ -2,7 +2,8 @@
  * The PLT-02 jobs of SAG-04's actions and kill switch (steps 5 and 6), their payloads and dedupe keys. Each is enqueued
  * in the transaction that decides it, so a rolled-back change enqueues nothing:
  *
- * - `automations.run` `{ runId }`, key `automation-run:<runId>`: a queued run does its action (startRun enqueues it);
+ * - `automations.run` `{ runId }`, key `automation-run:<runId>`: a queued run does its action (startRun enqueues it); a minute later once
+ *   more, key `automation-run:<runId>:held:<due, ms>`, while other work of the agent holds the rest of the day's cost;
  * - `automations.run_watchdog` `{ runId }` every 30 seconds while a run waits for its agent job, cloud run, chat answer
  *   or a webhook retry, key `automation-watchdog:<runId>:<due, ms>`: it ends the run when its work ended, cancels it
  *   when the organisation paused or the kill switch is off, and ends it `lost` when its work cannot be found; an
@@ -40,6 +41,16 @@ const IN_TX = createJobQueue(
 
 export async function enqueueRun(tx: OrgTx, runId: string): Promise<void> {
   await IN_TX.enqueue({ kind: RUN_JOB, payload: { runId }, dedupeKey: `automation-run:${runId}`, maxAttempts: RUN_JOB_ATTEMPTS }, tx)
+}
+
+/** How often a run tries to begin while other work of the agent holds the rest of the day's cost, and for how long. */
+export const HELD_LOOK_EVERY_MS = 60_000
+export const HELD_MAX_MS = 30 * 60_000
+
+/** The run stays queued and does its action a minute from `nowMs`. */
+export async function enqueueRunLater(tx: OrgTx, runId: string, nowMs: number): Promise<void> {
+  const runAt = new Date(nowMs + HELD_LOOK_EVERY_MS)
+  await IN_TX.enqueue({ kind: RUN_JOB, payload: { runId }, runAt, dedupeKey: `automation-run:${runId}:held:${runAt.getTime()}`, maxAttempts: RUN_JOB_ATTEMPTS }, tx)
 }
 
 /** AUTO-1.2: how often the watchdog looks at a run that waits for a person (the kill switch reaches it within the hour). */

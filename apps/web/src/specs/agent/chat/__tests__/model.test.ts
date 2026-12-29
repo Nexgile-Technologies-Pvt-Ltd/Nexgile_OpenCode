@@ -29,6 +29,8 @@ describe('a refused request', () => {
     expect(chatProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.errors.gone' })
     expect(en('specs.agent.chat.errors.contextGone')).toContain('×')
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.chat.errors.dailyLimit' })
+    expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true, held: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeldRaisable' })
+    expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: false, held: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeld' })
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostRaisable' })
     expect(en('specs.agent.chat.errors.featureDisabled')).toBe('Ask the agent is turned off for now.')
   })

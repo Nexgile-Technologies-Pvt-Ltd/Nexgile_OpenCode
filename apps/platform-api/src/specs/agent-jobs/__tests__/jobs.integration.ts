@@ -1679,7 +1679,7 @@ describe("the day's cost and the person's hour", () => {
       await setAgentLimits(app, { specsDayUsd: room + 1.5, jobsAtOnce: 1 })
       expect((await ask(0)).status).toBe(202)
       const refused = await ask(1)
-      expect([refused.status, refused.body.error.details]).toEqual([402, { limitKey: 'specs.agent.daily_cost', limit: room + 1.5, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
+      expect([refused.status, refused.body.error.details]).toEqual([402, { held: true, limitKey: 'specs.agent.daily_cost', limit: room + 1.5, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
 
       await setAgentLimits(app, { specsDayUsd: room + 4, jobsAtOnce: 1 })
       expect((await ask(1)).status).toBe(202)

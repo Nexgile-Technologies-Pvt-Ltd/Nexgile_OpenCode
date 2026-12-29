@@ -227,6 +227,7 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent_jobs.daily' })))).toContain("all of today's agent jobs")
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent.daily_cost' })))).toContain("today's cost limit")
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'runner.seconds.monthly' })))).toContain('in a month')
+    for (const status of ['skipped', 'failed'] as const) expect(words(runReasonWords(run({ status, ...(status === 'skipped' ? { skippedReason: 'quota_exceeded' as const } : {}), errorCode: 'specs.agent.daily_cost.held' })))).toBe("The agent did not start: its other work could have taken the rest of the day's cost limit. Run the automation again.")
     for (const errorCode of [null, 'storage.bytes.max']) expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode })))).toBe('Not run: your organisation reached a limit for agent jobs or cloud tasks.')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_linked_documents' })))).toBe("Not run: the push changed no file that a document's code links point at.")
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_workspace' })))).toBe('Not run: the person this automation runs as has no cloud workspace that holds a repository of this project. The next run works once they have one.')

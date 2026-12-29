@@ -138,6 +138,14 @@ describe('the words of a limit', () => {
     const over = (limitKey?: string) => ({ status: 402, code: 'quota_exceeded', message: 'Over', details: { limitKey, limit: 1, used: 1, resetsAt: null } })
     expect(planWords(over('storage.bytes.max'))).toEqual({ key: 'specs.refusals.limits.storage' })
     expect(planWords(over('specs.agent.daily_cost'))).toEqual({ key: 'specs.agent.errors.dailyCost' })
+    const held = (limitKey: string, more: object = {}) => ({ ...over(limitKey), details: { ...over(limitKey).details, held: true, ...more } })
+    expect(planWords(held('specs.agent.daily_cost'))).toEqual({ key: 'specs.agent.errors.dailyCostHeld' })
+    expect(planWords(held('specs.agent.daily_cost', { raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeldRaisable' })
+    expect(planWords(held('storage.bytes.max'))).toEqual({ key: 'specs.refusals.limits.storage' })
+    for (const key of ['specs.agent.errors.dailyCostHeld', 'specs.agent.errors.dailyCostHeldRaisable']) {
+      expect(en(key)).toContain('Try again in a few minutes')
+      expect(en(key)).not.toMatch(/midnight|tomorrow|reached/)
+    }
     for (const other of ['workspaces.max', 'toString', undefined]) expect(planWords(over(other))).toEqual({ key: 'specs.refusals.limits.plan' })
     expect(planWords(full('work_items_per_project'))).toBeNull()
     for (const problem of [specsProblem, commentProblem]) expect(problem(over('storage.bytes.max')).key).toBe('specs.refusals.limits.storage')

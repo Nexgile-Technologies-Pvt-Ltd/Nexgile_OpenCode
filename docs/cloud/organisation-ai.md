@@ -96,7 +96,7 @@ service. They see beside each how much of it is used now.
 
 | Number | Standard | At most | What happens when it is reached |
 |---|---|---|---|
-| **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent and Studio's assistant cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`) |
+| **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent and Studio's assistant cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`), and to try again in a few minutes while only work that goes on now holds the rest of the day (`details.held`): each answer and job holds what it may cost at most until it ends. An automation then tries again every minute for half an hour |
 | **Reading old systems in a day** (`recoveryDayUsd`): the [long recovery runs](../specs/recovery-runs.md), apart from the number above | 25 USD | 1,000 USD | The runs pause and go on by themselves when there is room again |
 | **Cloud runs in a day** (`runsDayUsd`): what finished [cloud runs](../specs/run-in-cloud.md) spent, with the budget of each that started | 200 USD | 5,000 USD | The next run waits for its turn; an automation's is refused |
 | **One cloud run** (`runUsd`): the largest budget somebody can give one run | 50 USD | 500 USD | 422 `budget_invalid` |

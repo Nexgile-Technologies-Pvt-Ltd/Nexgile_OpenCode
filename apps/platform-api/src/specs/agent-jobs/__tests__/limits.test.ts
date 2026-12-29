@@ -47,7 +47,21 @@ describe('dailyCostDecision (SPECS_AGENT_ORG_DAILY_COST_USD)', () => {
   test('spend plus the new cap at most the limit is allowed; one cent more is refused until the next UTC midnight', () => {
     expect(dailyCostDecision(24, 1, 25, T0)).toEqual({ allowed: true, spentUsd: 24 })
     const d = dailyCostDecision(24.01, 1, 25, T0)
-    expect(d).toEqual({ allowed: false, spentUsd: 24.01, limitUsd: 25, resetsAt: new Date(Date.UTC(2026, 11, 3)) })
+    expect(d).toEqual({ allowed: false, spentUsd: 24.01, limitUsd: 25, resetsAt: new Date(Date.UTC(2026, 11, 3)), held: false })
+  })
+
+  test('held: the day has room again when what runs now ends, and it is not said when the day is used up without it, or could never hold the new cap', () => {
+    const held = (spent: number, heldUsd: number, cap = 0.5, limit = 25) => {
+      const d = dailyCostDecision(spent, cap, limit, T0, heldUsd)
+      return d.allowed ? 'allowed' : d.held
+    }
+    // fifty people ask at the same time: the 51st waits for one of them, not for tomorrow
+    expect(held(25, 25)).toBe(true)
+    expect(held(25, 0.5)).toBe(true)
+    expect(held(25.1, 0.5)).toBe(false)
+    expect(held(25, 0)).toBe(false)
+    expect(held(24.5, 24)).toBe('allowed')
+    expect(held(0.2, 0.2, 0.5, 0.3)).toBe(false)
   })
 
   test('reservations: with a limit of 3 and a cap of 1, three jobs fit and the fourth does not', () => {

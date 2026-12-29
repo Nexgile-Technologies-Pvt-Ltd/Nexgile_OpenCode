@@ -53,6 +53,8 @@ describe('refusalEnd', () => {
       errorCode: 'specs.agent_jobs.daily_cost',
     })
     expect(refusalEnd(new ApiError('quota_exceeded'))).toEqual({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: null })
+    // the day has room when other work of the agent ends: another code, because "today's limit is reached" is not true
+    expect(refusalEnd(new ApiError('quota_exceeded', undefined, { details: { limitKey: 'specs.agent.daily_cost', held: true } }))).toEqual({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent.daily_cost.held' })
     expect(refusalEnd(new ApiError('rate_limited')).skippedReason).toBe('quota_exceeded')
     expect(refusalEnd(new ApiError('feature_disabled'))).toEqual({ status: 'skipped', skippedReason: 'feature_disabled', errorCode: null })
     expect(refusalEnd(new ApiError('run_as_no_access'))).toEqual({ status: 'skipped', skippedReason: 'no_workspace', errorCode: null })

@@ -414,6 +414,7 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
 /** The limits that keep a run's job or cloud task from starting, by the key the refusal names. */
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
+  'specs.agent.daily_cost.held': 'specs.automations.runErrors.dayCostHeld',
   'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
   'runners.running.max': 'specs.agent.errors.runningLimit',
   'runner.seconds.monthly': 'specs.agent.errors.runnerTimeLimit',

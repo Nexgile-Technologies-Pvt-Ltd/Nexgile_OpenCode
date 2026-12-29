@@ -2444,6 +2444,7 @@ describe('limits', () => {
       await put({ answersPerPerson: asked + 2, specsDayUsd: 0.01 })
       const dear = await send(P.limits, chat, 'And another')
       expect([dear.status, dear.body.error.details]).toEqual([402, expect.objectContaining({ limitKey: 'specs.agent.daily_cost', limit: 0.01, raisable: true })])
+      expect(dear.body.error.details).not.toHaveProperty('held')
       await put({ answersPerPerson: asked + 2 })
       expect((await send(P.limits, chat, 'And another')).status).toBe(202)
     } finally {
@@ -2495,11 +2496,17 @@ describe('limits', () => {
       const first = await sent(P.cost, await newChat(P.cost), 'Reserve')
       const res = await send(P.cost, await newChat(P.cost), 'Over')
       expect([res.status, res.body.error.code, res.body.error.details?.limitKey]).toEqual([402, 'quota_exceeded', 'specs.agent.daily_cost'])
+      // nobody has spent it: whoever asks reads that there is room again when an answer ends, not that the day is over
+      expect([res.body.error.details?.held, res.body.error.message]).toEqual([true, expect.stringContaining('Try again when some of it has ended')])
       // the answer ends, its real cost counts instead of the cap: room again
       await finishTurn(env, { orgId: A, messageId: first.messageId, status: 'done', text: 'cheap', usage: { costUsd: 0.01 } })
       const after = await send(P.cost, await newChat(P.cost), 'Now')
       expect(after.status).toBe(202)
       await finishTurn(env, { orgId: A, messageId: after.body.messageId, status: 'canceled' })
+      // spent, and nothing runs that could give it back
+      cfg.orgDailyCostUsd = 0.01
+      const over = await send(P.cost, await newChat(P.cost), 'Spent')
+      expect([over.status, over.body.error.details?.held, over.body.error.message]).toEqual([402, undefined, "The organisation's agents reached today's cost limit."])
     } finally {
       cfg.orgDailyCostUsd = DEFAULTS.orgDailyCostUsd
     }

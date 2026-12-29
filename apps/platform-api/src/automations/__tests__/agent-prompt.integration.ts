@@ -72,6 +72,7 @@ import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type SpecsVerb } from '../../specs/activity.ts'
 import { agentChatEnvOf, configureAgentChat } from '../../specs/agent-chat/env.ts'
 import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
@@ -1278,6 +1279,33 @@ describe('pending calls (AUTO-1.2)', () => {
     // the run ended: its calls can no longer be decided
     const late = await reject(run.runId, callId)
     expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'decided'])
+  })
+
+  test('a call is decided while other answers hold the rest of the day: the run goes on when one of them ends, and what was decided is not lost', async () => {
+    const p = await project()
+    const run = await started((await runNow((await automation(p.id, { name: 'Design review', action: agentPrompt({ suggest_spec_change: 'confirm' }) })).id)).id)
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+    const busy = await started((await runNow((await automation((await project()).id, { action: agentPrompt() })).id)).id)
+    const before = cfg.orgDailyCostUsd
+    try {
+      const { spentUsd, heldUsd } = await w.t.db.withOrg(A, (tx) => agentDayCost(tx, A, w.clock.now))
+      expect(heldUsd).toBeGreaterThan(0)
+      cfg.orgDailyCostUsd = spentUsd
+      expect((await approve(run.runId, callId!)).status).toBe(200)
+      await decidedCheck(run.runId)
+      expect(await runRow(run.runId)).toMatchObject({ status: 'waiting', errorCode: null })
+      finish(busy.turn, { done: true, costUsd: 0 })
+      await ended(busy.messageId)
+      const looks = (await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => /:\d+$/.test(j.dedupeKey) && j.runAt.getTime() === w.clock.now + 30_000)
+      expect(looks).toHaveLength(1)
+      await runJob(WATCHDOG_JOB, looks[0]!, w.clock.now)
+      const next = await continued(run.runId)
+      expect(next.turn.req.prompt).toContain('were decided')
+      finish(next.turn, { done: true, costUsd: 0 })
+      await ended(next.messageId)
+    } finally {
+      cfg.orgDailyCostUsd = before
+    }
   })
 
   test('two calls wait until both are decided: a project Admin rejects one with a note (nothing is made), the project Owner approves the other; the agent is told both', async () => {

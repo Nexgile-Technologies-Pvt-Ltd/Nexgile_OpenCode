@@ -48,7 +48,7 @@ import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
-import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
+import { agentDayCost, agentDayLimit, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
 import type { SkillTryInput } from '../skill-learning/tries.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
@@ -523,7 +523,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
   const day = await agentDayLimit(tx, env, ready.hostedModel)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, day.limitUsd, nowMs)
+  const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
+  const spend = dailyCostDecision(today.spentUsd, cap, day.limitUsd, nowMs, today.heldUsd)
   // OLD-3: a long recovery run has a limit of the day of its own, which its work keeps to
   if (!spend.allowed && !input.ruleCheck) {
     refused(env, tx.orgId, 'daily_cost')

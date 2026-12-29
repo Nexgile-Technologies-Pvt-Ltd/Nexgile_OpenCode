@@ -21,7 +21,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { dailyTurnsDecision } from '../../specs/agent-chat/limits.ts'
 import { checkedAnswers } from '../../specs/agent-chat/questions.ts'
 import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
-import { agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
+import { agentDayCost, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../../specs/agent-jobs/readiness.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -111,10 +111,10 @@ async function room(env: AssistantEnv, tx: OrgTx, userId: string, now: number): 
       details: { retryAfterSeconds: turns.retryAfterSeconds, limit, resetsAt: turns.resetsAt.toISOString() },
     })
   }
-  const spent = await agentSpendToday(tx, tx.orgId, now)
-  if (dailyCostDecision(spent, env.config.chatWorkflowMaxCostUsd, dayUsd, now).allowed) return env.config.chatWorkflowMaxCostUsd
+  const today = await agentDayCost(tx, tx.orgId, now)
+  if (dailyCostDecision(today.spentUsd, env.config.chatWorkflowMaxCostUsd, dayUsd, now).allowed) return env.config.chatWorkflowMaxCostUsd
   // near the end of the day's cost an answer is a small one
-  const small = dailyCostDecision(spent, env.config.chatMaxCostUsd, dayUsd, now)
+  const small = dailyCostDecision(today.spentUsd, env.config.chatMaxCostUsd, dayUsd, now, today.heldUsd)
   if (small.allowed) return env.config.chatMaxCostUsd
   throw dayCostRefusal("The organisation's agents reached today's cost limit.", small, true)
 }
