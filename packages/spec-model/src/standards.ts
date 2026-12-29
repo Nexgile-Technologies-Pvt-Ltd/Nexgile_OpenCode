@@ -72,7 +72,7 @@ const LIST_RULE = new RegExp(
   String.raw`^ {0,3}(?:\*{2})?(?:${NUMBER}(?:\\?[.):](?:\*{2})?(?:\s+|(?=[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}【]))|${WIDE_END}(?:\*{2})?\s*|(?<=\d[.．]\d{1,3})(?:\*{2})?\s+)|${ARTICLE}(?:\*{2})?\s*)(\S.*)$`,
   'iu',
 );
-const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/;
+const HEADING = /^ {0,3}(#{1,6})\s+(?!\s)(.*)$/;
 const HEADING_RULE = new RegExp(String.raw`^(?:\*{2})?(?:${NUMBER}(?:\\?[.):]|${WIDE_END}|(?=\s))|(${HAN_NUMBER})、|${ARTICLE})\s*(.*)$`, 'iu');
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const SHOULD = /\b(?:should|recommended|recommend|prefer|preferred|preferably|avoid|ideally)\b/i;
@@ -155,7 +155,7 @@ export function parseStandards(markdown: string): ParsedStandards {
       open = null;
       blank = false;
       const depth = heading[1]!.length;
-      const title = heading[2]!.replace(/\s+#+\s*$/, '').trim();
+      const title = heading[2]!.replace(/(?<!\s)\s+#+\s*$/, '').trim();
       const numbered = HEADING_RULE.exec(title);
       if (chapter) chapters.push(chapter);
       chapter = null;

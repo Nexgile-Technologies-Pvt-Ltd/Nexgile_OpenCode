@@ -35,7 +35,7 @@ export const hasWebAddress = (text: string): boolean => WEB_ADDRESS.test(text) |
 
 /** The number of a version, from the name of a release, when there is nothing else to it: `v4.12`, `Release 4.12` → `4.12`; `Falcon (4.12)` → null. */
 export function publicVersion(name: string | null | undefined): string | null {
-  return /^\s*(?:version|release|v)?\s*(\d{1,6}(?:\.\d{1,6}){1,4})\s*$/i.exec(name ?? '')?.[1] ?? null;
+  return /^\s*(?:(?:version|release|v)\s*)?(\d{1,6}(?:\.\d{1,6}){1,4})\s*$/i.exec(name ?? '')?.[1] ?? null;
 }
 
 const CONTROL = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/gu;
@@ -46,7 +46,7 @@ const cut = (text: string, max: number): string => {
 
 /** The theme's title as the message may hold it; null when it names an address or a person's data, or nothing is left. */
 function sayable(title: string): string | null {
-  const text = title.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().replace(/[.…]+$/, '');
+  const text = title.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().replace(/(?<![.…])[.…]+$/, '');
   return text === '' || hasWebAddress(text) || withoutContactData(text) !== text ? null : cut(text, 200);
 }
 

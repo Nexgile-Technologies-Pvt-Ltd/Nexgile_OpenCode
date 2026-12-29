@@ -11,6 +11,7 @@ import { escapeUntrustedData } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_CHARS, CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
 import { ruleKey, splitRuleRef, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const SECOND_LOOK_LANGUAGE = 'feature-rules';
 
@@ -122,7 +123,7 @@ const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ?
 
 /** The last block tagged `feature-rules` or `json` that holds an object with rules. */
 function answerObject(reply: string): { rules: unknown[]; weaknesses?: unknown } | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === SECOND_LOOK_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === SECOND_LOOK_LANGUAGE).map((b) => b.body);
   // a quote of code can hold a fence of its own: the whole answer from its first brace to its last is tried too
   blocks.unshift(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   for (const block of blocks.reverse()) {

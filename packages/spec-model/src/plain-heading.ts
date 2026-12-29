@@ -6,8 +6,8 @@
  * mentions, a source's place).
  */
 
-const CODE_SPAN = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
-const LINK = /!?\[((?:\\.|[^\]\\])*)\]\([^)]*\)/g;
+import { linksAsWords, replaceCodeSpans } from './text-ends.ts';
+
 /** A backslash before a mark: the mark is a character of the text. */
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 /** A run of marks that opens or closes emphasis: a letter or digit on one side at most (`snake_case` has one on both). */
@@ -23,11 +23,8 @@ export function plainHeading(text: string): string {
     kept.push(what);
     return `${KEPT}${kept.length - 1}${KEPT}`;
   };
-  return text
-    .replaceAll(KEPT, '')
-    .replace(CODE_SPAN, (_all, _ticks: string, code: string) => keep(code))
-    .replace(ESCAPED, (_all, mark: string) => keep(mark))
-    .replace(LINK, '$1')
+  const words = replaceCodeSpans(text.replaceAll(KEPT, ''), keep, 'whole', true).replace(ESCAPED, (_all, mark: string) => keep(mark));
+  return linksAsWords(words, 'too')
     .replace(UNDERSCORES, '')
     .replace(STARS, '')
     .replace(STRUCK, '')

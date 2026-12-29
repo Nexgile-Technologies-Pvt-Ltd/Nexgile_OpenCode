@@ -380,7 +380,7 @@ export function seenRules(screen: SeenScreen, language: SpecLanguage = 'en'): Se
   for (const m of screen.messages) {
     // a message that answered a tried value is told with it
     if (told.has(programKey(m.text))) continue;
-    const when = m.when === null ? null : asText(m.when).replace(/^(?:when|wenn|quand)\s+/i, '').replace(/[.\s]+$/, '');
+    const when = m.when === null ? null : asText(m.when).replace(/^(?:when|wenn|quand)\s+/i, '').replace(/(?<![.\s])[.\s]+$/, '');
     say(w.message(q(m.text), when || null), `Message "${oneLine(m.text)}"${m.when ? `, when ${oneLine(m.when)}` : ''}`);
   }
   return out;
@@ -447,7 +447,7 @@ export function seenPages(pages: readonly string[]): SeenPages {
   return {
     has(text) {
       // a name may stand there with a colon or a star after it
-      const asked = words(text).replace(/[\s:*]+$/, '').trim();
+      const asked = words(text).replace(/(?<![\s:*])[\s:*]+$/, '').trim();
       if (asked === '') return true;
       const [first, last] = [inWord(asked[0]), inWord(asked.at(-1))];
       return all.some((page) => {
@@ -496,7 +496,7 @@ export function notOnPages(claims: readonly string[], pages: SeenPages, screens:
     if (pages.has(c)) return false;
     const limit = / ≤ (\d+)$/.exec(c);
     if (limit) return !pages.has(limitWords(Number(limit[1])));
-    const lead = / → (.+)$/.exec(c);
+    const lead = /^(?:(?! → )[\s\S])* → (.+)$/.exec(c);
     return !lead || !(known.has(programKey(lead[1]!)) || pages.has(lead[1]!));
   });
 }
@@ -549,7 +549,7 @@ export function addressKey(address: string): string | null {
   }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  return `${host}${url.port ? `:${url.port}` : ''}${url.pathname.replace(/\/+$/, '')}`;
+  return `${host}${url.port ? `:${url.port}` : ''}${url.pathname.replace(/(?<!\/)\/+$/, '')}`;
 }
 
 /**

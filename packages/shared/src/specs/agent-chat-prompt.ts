@@ -88,8 +88,8 @@ export function agentChatHeadingSlug(text: string): string {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '');
-  return [...slug].slice(0, 100).join('').replace(/-+$/, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
+  return [...slug].slice(0, 100).join('').replace(/(?<!-)-+$/, '');
 }
 
 /** The slugs of a Markdown document's ATX headings (`#` to `######`), in order, each once. */
@@ -114,7 +114,7 @@ function atxHeadings(markdown: string): Array<{ raw: string; level: number }> {
       continue;
     }
     if (fence !== null) continue;
-    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    const h = /^\s{0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+\s*)?$/.exec(line);
     if (h) out.push({ raw: h[2]!, level: h[1]!.length });
   }
   return out;
@@ -136,11 +136,11 @@ function plainHeadingText(text: string): string {
   const escaped: string[] = [];
   return text
     .replace(/\\([!-/:-@[-`{-~])/g, (_m, c: string) => `\uE000${escaped.push(c) - 1}\uE001`)
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<((?:https?|mailto):[^>\s]*)>/g, '$1')
+    .replace(/!\[(?:(?!!\[)[^\]])*\]\((?:(?!\]\()[^)])*\)/g, '')
+    .replace(/\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g, '$1')
+    .replace(/<((?:https?|mailto):[^<>\s]*)>/g, '$1')
     .replace(/(\*\*|__|`+)/g, '')
-    .replace(/(^|\s)[*_]+|[*_]+(?=\s|$)/g, '$1')
+    .replace(/(^|\s)[*_]+|(?<![*_])[*_]+(?=\s|$)/g, '$1')
     .replace(/\uE000(\d+)\uE001/g, (_m, i: string) => escaped[Number(i)] ?? '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -450,7 +450,7 @@ const HEADING_LINE = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** A line of front matter: a key with its value, what belongs to the key above it, a comment or a blank line. */
-const FRONT_MATTER_LINE = /^(?:[a-z][\w-]*:(?:[ \t].*)?|[ \t]+.*|- .*|#.*|)$/;
+const FRONT_MATTER_LINE = /^(?:[a-z][\w-]*:(?:[ \t].*)?|[ \t].*|- .*|#.*|)$/;
 
 /** How many lines front matter takes at the top of a text; 0 without any (a text can start with a rule, `---`, too). */
 function frontMatterLines(lines: readonly string[]): number {
@@ -2217,7 +2217,7 @@ export function agentChatHeadingSection(markdown: string, slug: string): string 
       continue;
     }
     if (fence !== null) continue;
-    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    const h = /^\s{0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+\s*)?$/.exec(line);
     if (!h) continue;
     const hLevel = h[1]!.length;
     if (start >= 0) {

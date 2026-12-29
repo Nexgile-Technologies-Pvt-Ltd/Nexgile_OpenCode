@@ -48,10 +48,10 @@ export interface ParsedRequirement {
   criteria: AcceptanceCriterion[];
 }
 
-const HEADING = /^(#{2,4})\s+(.*)$/;
+const HEADING = /^(#{2,4})\s+(?!\s)(.*)$/;
 /** Sections of a German or French document that hold no criteria. */
 const TRANSLATED_SECTIONS: readonly SpecHeadingId[] = ['document', 'introduction', 'terminology', 'requirements', 'current', 'unchanged', 'rootCause'];
-const LIST_ITEM = /^\s*(?:(\d+)[.)]|[-*+])\s+(.*)$/;
+const LIST_ITEM = /^\s*(?:(\d+)[.)]|[-*+])\s+(?!\s)(.*)$/;
 
 /** The language of a criterion written in German or French (LNG-3), or null: read as English. */
 function translatedLanguage(text: string): 'de' | 'fr' | null {
@@ -118,7 +118,7 @@ export function parseRequirements(markdown: string): ParsedRequirement[] {
         inCriteria = false;
         continue;
       }
-      const numbered = /^(?:requirement\s+)?(\d+(?:\.\d+)*)[.:)]?\s*[:\-–]?\s*(.*)$/i.exec(title);
+      const numbered = /^(?:requirement\s+)?(\d+(?:\.\d+)*)[.:)]?\s*(?!\s)(?:[:\-–]\s*(?!\s))?(.*)$/i.exec(title);
       const id = numbered ? numbered[1]! : String(requirements.length + 1);
       const name = numbered ? (numbered[2]!.trim() || `Requirement ${id}`) : title;
       current = { id, title: name, criteria: [] };
@@ -129,7 +129,7 @@ export function parseRequirements(markdown: string): ParsedRequirement[] {
     if (!current) continue;
     const req: ParsedRequirement = current;
 
-    const story = /^\s*\*\*user story:?\*\*:?\s*(.*)$/i.exec(line)?.[1] ?? translatedUserStory(line);
+    const story = /^\s*\*\*user story:?\*\*:?\s*(?!\s)(.*)$/i.exec(line)?.[1] ?? translatedUserStory(line);
     if (story !== null) {
       req.userStory = story.trim();
       continue;
@@ -186,7 +186,7 @@ interface EarsParts {
 /** Split an EARS sentence into condition, subject and response. */
 export function splitEars(text: string): EarsParts {
   const plain = text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '');
-  const shall = /^(.*?)\bSHALL\b\s*(.*)$/i.exec(plain);
+  const shall = /^(.*?)\bSHALL\b\s*(?!\s)(.*)$/i.exec(plain);
   if (!shall) return { condition: null, subject: 'the system', response: plain };
   const before = shall[1]!.trim();
   const response = shall[2]!.trim();
@@ -196,10 +196,10 @@ export function splitEars(text: string): EarsParts {
   if (keyword) {
     const rest = before.slice(keyword[0].length);
     // The last ", " or " THEN " ends the condition
-    const then = /^(.*)(?:,\s*|\s+THEN\s+)(.*)$/i.exec(rest);
+    const then = [...rest.matchAll(/,|\sTHEN(?=\s)/gi)].at(-1);
     if (then) {
-      condition = then[1]!.trim();
-      subject = then[2]!.trim();
+      condition = rest.slice(0, then.index).trim();
+      subject = rest.slice(then.index + then[0].length).trim();
     } else {
       // "WHEN x THE system SHALL y": the subject starts at the last "the"
       const matches = [...rest.matchAll(/\bthe\b/gi)].filter(m => (m.index ?? 0) > 0);
@@ -319,7 +319,7 @@ export function parsePropertiesDoc(markdown: string): PropertyTestEntry[] {
       continue;
     }
     if (!current) continue;
-    const field = /^\s*[-*]\s+(Criterion|Property|Test|Status)\b[^:]*:\s*(.*)$/i.exec(line);
+    const field = /^\s*[-*]\s+(Criterion|Property|Test|Status)\b[^:]*:\s*(?!\s)(.*)$/i.exec(line);
     if (!field) continue;
     const name = field[1]!.toLowerCase();
     const value = field[2]!.trim();

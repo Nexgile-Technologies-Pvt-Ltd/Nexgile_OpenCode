@@ -19,6 +19,7 @@ import { parseEarsStatement, renderEars } from './ears.ts';
 import { criterionLanguage, documentLanguage, EARS_LANGUAGES, isTranslatedHeading, labelled, languageFrontMatter, systemWord, type SpecLanguage } from './ears-languages.ts';
 import { hasPlaceholder } from './placeholders.ts';
 import { STARTER_TEXTS } from './starter-texts.ts';
+import { replaceBetween } from './text-ends.ts';
 
 export type BugfixSectionId = 'current' | 'expected' | 'unchanged' | 'rootCause';
 
@@ -69,7 +70,7 @@ export function parseBugfixMd(markdown: string): BugfixDocument {
   let current: BugfixSectionId | undefined;
   const buf: Partial<Record<BugfixSectionId, string[]>> = {};
   for (const line of markdown.split(/\r?\n/)) {
-    const h1 = /^#\s+(.+)$/.exec(line);
+    const h1 = /^#\s+(?!\s(?!$))(.+)$/.exec(line);
     if (h1) {
       doc.title ??= h1[1]!.trim();
       continue;
@@ -86,7 +87,7 @@ export function parseBugfixMd(markdown: string): BugfixDocument {
     doc.sections[id] = lines.join('\n').trim();
   }
   for (const line of (buf.current ?? [])) {
-    const m = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+    const m = /^\s*\d+[.)]\s+(?!\s(?!$))(.+)$/.exec(line);
     if (m) doc.reproductionSteps.push(m[1]!.trim());
   }
   for (const line of (buf.expected ?? [])) {
@@ -104,7 +105,7 @@ export interface BugfixIssue {
 
 function isPlaceholder(text: string | undefined): boolean {
   if (!text) return true;
-  const stripped = text.replace(/<[^>]*>/g, '').replace(/[#>*_`\-\d.)\s]/g, '');
+  const stripped = replaceBetween(text, [['<', '>']], () => '').replace(/[#>*_`\-\d.)\s]/g, '');
   return stripped.length === 0;
 }
 
@@ -127,7 +128,7 @@ export function validateBugfixMd(markdown: string | BugfixDocument, language?: S
     issues.push({ section: 'current', severity: 'warning', message: `${headings.current.text} has no numbered steps to reproduce.` });
   }
   if (doc.sections.expected && !isPlaceholder(doc.sections.expected) && doc.expectedCriteria.length === 0) {
-    issues.push({ section: 'expected', severity: 'warning', message: `${headings.expected.text} has no EARS criterion ("${own === 'en' ? 'WHEN … THEN THE system SHALL …' : patterns.event.template.replace(/<[^>]*>/g, '…')}").` });
+    issues.push({ section: 'expected', severity: 'warning', message: `${headings.expected.text} has no EARS criterion ("${own === 'en' ? 'WHEN … THEN THE system SHALL …' : replaceBetween(patterns.event.template, [['<', '>']], () => '…')}").` });
   }
   return issues;
 }

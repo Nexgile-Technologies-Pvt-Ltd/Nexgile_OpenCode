@@ -78,10 +78,10 @@ export interface MarkdownHeading {
 /** An ATX heading (`## Title`, optional closing `#`s), or undefined. */
 export function headingOf(line: SpecLine): MarkdownHeading | undefined {
 	if (line.fenced) return undefined
-	const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/.exec(line.text)
+	const match = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(|.*?(?![ \t]).))?[ \t]*$/.exec(line.text)
 	if (!match) return undefined
 	const text = (match[2] ?? "")
-		.replace(/[ \t]+#+$/, "")
+		.replace(/(?<![ \t])[ \t]+#+$/, "")
 		.replace(/^#+$/, "")
 		.trim()
 	return { level: match[1]!.length, text }

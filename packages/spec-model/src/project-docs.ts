@@ -31,9 +31,9 @@ export function isProjectDocName(value: string): boolean {
 export function projectDocNameOf(title: string): string | null {
   const name = plainLetters(title)
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
     .slice(0, 64)
-    .replace(/-+$/, '');
+    .replace(/(?<!-)-+$/, '');
   return isProjectDocName(name) ? besideDeviceNames(name) : null;
 }
 
@@ -51,7 +51,7 @@ export const STEERING_TURN_MAX_CHARS = 32_000;
  * `renderSteeringFileForPrompt` drops the leading blank lines and the trailing white space, then counts UTF-16 units.
  */
 export function steeringPromptChars(body: string): number {
-  return body.replace(/^\s*\n/, '').replace(/\s+$/, '').length;
+  return body.replace(/^\s*\n/, '').trimEnd().length;
 }
 
 /** Whether a document of this inclusion is added to a chat without being named (`always`, or `fileMatch` for a matching file). */
@@ -364,7 +364,7 @@ export function decisionFieldsOf(markdown: string): { status: string | null; dat
       continue;
     }
     if (fence !== null) continue;
-    const h = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    const h = /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+\s*)?$/.exec(line);
     if (h) {
       section = h[1]!.length === 2 ? h[2]!.trim().toLowerCase() : null;
       continue;
@@ -399,7 +399,7 @@ export function defaultDesignExportPath(steeringRoot: string, name: string): str
 const FRONT_MATTER_BLOCK = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const yamlValue = (key: string) => new RegExp(`^${key}:[ \\t]*(["']?)([A-Za-z0-9_-]+)\\1[ \\t]*(?:#.*)?$`, 'm');
 /** `category: "…"` as `newDesignDocMarkdown` writes it (a JSON string), or a plain value. */
-const CATEGORY_VALUE = /^category:[ \t]*("(?:[^"\\\n]|\\.)*"|[^\s#"'][^#\n]*?)[ \t]*(?:#.*)?$/m;
+const CATEGORY_VALUE = /^category:[ \t]*("(?:[^"\\\n]|\\.)*"|[^\s#"'](?:[^#\n]*[^# \t\n])?)[ \t]*(?:#.*)?$/m;
 
 /**
  * What a file's front matter says about system design (SPC-13's import): whether `kind` is `system-design`, and its

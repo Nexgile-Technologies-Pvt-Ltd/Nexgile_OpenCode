@@ -88,7 +88,7 @@ export function quotedCode(answer: string): QuotedCode[] {
 const COMMENT_ONLY = /^(?:\/\/|\/\*|\*|#(?!\[|include|define|if|else|endif|pragma|region)|--|<!--|;|%|'\s|\{-)/;
 /** The number of the line, as some answers write it in front: `316: ` or `316 | `. */
 const LINE_NUMBER = /^\s*\d{1,7}\s*[:|│]\s?/;
-const TRAILING_COMMENT = /\s+(?:\/\/|#|--|\/\*|<!--).*$/;
+const TRAILING_COMMENT = /(?<!\s)\s+(?:\/\/|#|--|\/\*|<!--).*$/;
 const LEFT_OUT = /…|\.{3,}/;
 const bare = (text: string): string => text.replace(/\s+/g, '');
 const hasWord = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);

@@ -64,7 +64,7 @@ export function spreadKeys(n: number): string[] {
   const out: string[] = [];
   for (let i = 1; i <= n; i++) {
     const value = Math.floor((i * slots) / (n + 1));
-    out.push(value.toString(BASE).padStart(width, '0').replace(/0+$/, ''));
+    out.push(value.toString(BASE).padStart(width, '0').replace(/(?<!0)0+$/, ''));
   }
   return out;
 }

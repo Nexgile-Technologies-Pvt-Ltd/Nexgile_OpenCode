@@ -87,7 +87,7 @@ export const maskNames = (text: string): string => (HAS_NAMES.test(text) ? text.
  * Where a criterion names what it rests on, `… (Source: Fees 2026.pdf, Limits)` or `… . Source: Fees 2026.pdf, section "Limits".`
  * at its end, the words are a file's and not the criterion's own.
  */
-const CITED = /\s*\((?:Sources?|Knowledge|Quellen?)\s?:\s(?:[^()]|\([^()]*\))*\)|(?<=[.!?]["”)]?\s+)(?:Sources?|Quellen?)\s?:\s.*$/gis;
+const CITED = /(?:(?<!\s)\s+)?\((?:Sources?|Knowledge|Quellen?)\s?:\s(?:[^()]|\([^()]*\))*\)|(?=[sq])(?<=[.!?]["”)]?\s+)(?:Sources?|Quellen?)\s?:\s.*$/gis;
 export const withoutCitations = (text: string): string => (/\b(?:source|knowledge|quelle)/i.test(text) ? text.replace(CITED, '').trimEnd() : text);
 
 /** What `withoutCitations` leaves out, as it was written: `(Source: Fees.pdf, Limits)` or `Source: Fees.pdf`. */
@@ -401,7 +401,7 @@ const en: EarsLanguage = {
       thousands: ',',
       decimal: '.',
     },
-    userStory: /\bas an?\b.*\bi want\b.*\bso that\b/i,
+    userStory: /^(?=(.*?\bas an?\b))\1(?=(.*?\bi want\b))\2.*?\bso that\b/i,
   },
 };
 
@@ -549,7 +549,7 @@ const de: EarsLanguage = {
       thousands: '.',
       decimal: ',',
     },
-    userStory: /(?<!\p{L})als(?!\p{L}).*(?:möchte|will)(?!\p{L}).*(?<!\p{L})(?:damit|sodass|so dass|um)(?!\p{L})/iu,
+    userStory: /^(?=(.*?(?<!\p{L})als(?!\p{L})))\1(?=(.*?(?:möchte|will)(?!\p{L})))\2.*?(?<!\p{L})(?:damit|sodass|so dass|um)(?!\p{L})/iu,
   },
 };
 
@@ -695,7 +695,7 @@ const fr: EarsLanguage = {
       thousands: ' \u00a0\u202f',
       decimal: ',',
     },
-    userStory: /en\s+tant\s+qu.*(?<!\p{L})je\s+(?:veux|souhaite|voudrais|peux).*(?<!\p{L})(?:afin\s+(?:de|d|que|qu)|pour|de\s+sorte\s+que)(?!\p{L})/iu,
+    userStory: /^(?=(.*?en\s+tant\s+qu))\1(?=(.*?(?<!\p{L})je\s+(?:veux|souhaite|voudrais|peux)))\2.*?(?<!\p{L})(?:afin\s+(?:de|d|que|qu)|pour|de\s+sorte\s+que)(?!\p{L})/iu,
   },
 };
 
@@ -756,7 +756,7 @@ export function englishRequirementHeading(text: string): string {
   return m && /^(?:\d|REQ-)/i.test(m[1]!) ? `Requirement ${m[1]}` : text;
 }
 
-const STORY = new RegExp(`^\\s*(?:[-*]\\s*)?(?:\\*\\*|__)?(?:${translatedHeadingSource('userStory')})\\s*:?\\s*(?:\\*\\*|__)?\\s*:?\\s*(.*)$`, 'iu');
+const STORY = new RegExp(`^\\s*(?:[-*]\\s*)?(?:\\*\\*|__)?(?:${translatedHeadingSource('userStory')})\\s*(?::\\s*)?(?:(?:\\*\\*|__)\\s*)?(?::\\s*)?(?!\\s)(.*)$`, 'iu');
 
 /** The text after a German or French user story's label (`**Récit utilisateur :** En tant que …`), or null. */
 export function translatedUserStory(line: string): string | null {
@@ -766,7 +766,7 @@ export function translatedUserStory(line: string): string | null {
   return m ? m[1]!.replace(/(?:\*\*|__)$/, '').trim() : null;
 }
 
-const CRITERIA_LABEL = new RegExp(`^\\s*(?:\\*\\*|__)(?:${translatedHeadingSource('criteria')})\\s*:?(?:\\*\\*|__)\\s*:?\\s*$`, 'iu');
+const CRITERIA_LABEL = new RegExp(`^\\s*(?:\\*\\*|__)(?:${translatedHeadingSource('criteria')})\\s*:?(?:\\*\\*|__)\\s*(?::\\s*)?$`, 'iu');
 
 /** A line that is only a German or French label of the acceptance criteria (`**Akzeptanzkriterien:**`). */
 export function isTranslatedCriteriaLabel(line: string): boolean {
@@ -823,7 +823,7 @@ export function specLanguageOf(value: string): SpecLanguage | null {
   return SPEC_LANGUAGES.find((language) => [EARS_LANGUAGES[language].name, EARS_LANGUAGES[language].englishName].some((name) => name.toLowerCase() === text)) ?? null;
 }
 
-const LANGUAGE_LINE = /^language[ \t]*:[ \t]*(?:"([^"]*)"|'([^']*)'|([^#]*?))[ \t]*(?:#.*)?$/i;
+const LANGUAGE_LINE = /^language[ \t]*:[ \t]*(?![ \t])(?:"([^"]*)"|'([^']*)'|(|[^#]*[^# \t]))[ \t]*(?:#.*)?$/i;
 const FRONT_MATTER_FENCE = /^---[ \t]*$/;
 /**
  * The front matter a requirements document or a bug report starts with, so that every reader of the file (the export,

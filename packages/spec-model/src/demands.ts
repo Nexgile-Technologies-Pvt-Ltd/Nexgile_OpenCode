@@ -12,6 +12,7 @@
  */
 import { ruleSimilarity } from './feature-rules.ts';
 import { quoteIndex, quoteKey, type QuotePassage, type QuoteProblem } from './quote-find.ts';
+import { withoutEnd } from './text-ends.ts';
 
 /** What the source asks for. `information` is something to know, not to do. */
 export type DemandKind = 'must' | 'should' | 'information';
@@ -94,7 +95,7 @@ const DATE = /^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})$/;
 /** What follows an amount, not a number: `99.9 %`, `1.5 GB`, `500.00 元`. */
 const UNIT = /^(?:[%‰€$£]|元|[万萬](?!能)|[亿億]|倍|天(?!气|氣|然)|个月|個月|个工作日|個工作日|小[时時]|分[钟鐘]|秒|米|公里|千克|吨|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
 /** A number that is a name of its own in the document: `3.2.1`, `REQ-12`; not `3.` or `(b)`, which every list has. */
-const OWN_NUMBER = /^(?=.*\d)(?:.*\p{L}.*|\d+[.\-/]\d+.*)$/u;
+const OWN_NUMBER = /^(?=.*\d)(?=.*\p{L}|\d+[.\-/]\d+).*$/u;
 /** The number of a whole document or a month, as in its title: `Tender 2027-04`, `2027/12`; not `REQ-2027-04`. */
 const YEAR_NUMBER = /^(?:\p{L}+[ .])?(?:19|20)\d{2}(?:[-/.]\d{1,4})*$/u;
 
@@ -126,7 +127,7 @@ export function splitDemandNumber(line: string): { number: string | null; text: 
 
 // ── tables ──────────────────────────────────────────────────────────────────
 
-const RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const RULE = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
 /** What the converter calls the column with the number of the sheet's row; it says beside a heading or a row that Excel hides it. */
 const ROW_HEADING = /^Row(?: \([^()]*hidden\))?$/;
 const ROW_CELL = /^(\d+)(?: \(hidden\))?$/;
@@ -197,7 +198,7 @@ function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
 // ── the text ────────────────────────────────────────────────────────────────
 
 const FENCE = /^\s{0,3}(?:```|~~~)/;
-const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
+const HEADING = /^\s{0,3}#{1,6}\s+(?!\s)(.*)$/;
 const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 /** What the converter of Excel files writes about a sheet: its formulas and rules are no demands. */
 export const NOT_DEMAND_HEADINGS: readonly string[] = ['Formulas on this sheet', 'What can be entered on this sheet', 'Drawn on this sheet', 'Named ranges'];
@@ -208,7 +209,7 @@ const wordsIn = (text: string): number => text.replace(/\p{Script=Han}{1,2}/gu, 
 const SENTENCE_END = /[.;:!?\u3002\uff1b\uff1a\uff01\uff1f]["'\u201d\u2019\u00bb)\]]*$/;
 
 /** What stands in the place of words that the agent does not get (`knowledge/left-out/leave-out.ts` of platform-api). */
-const LEFT_OUT_END = /\[left out \d+: [^\]]*\]$/;
+const LEFT_OUT_END = /\[left out \d+: [^[\]]*\]$/;
 const LEFT_OUT_LINE = /^\s*\[left out \d+: [^\]]*\]\s*$/;
 
 /** Whether `after` is the number a count goes on with: 2.2, 3 or 2.1.1 after 2.1, REQ-013 after REQ-012. */
@@ -460,14 +461,16 @@ export function demandFinder(section: Pick<DemandSection, 'headingPath' | 'text'
 // ── found and missed ────────────────────────────────────────────────────────
 
 /** A demand's words as two are compared: without spaces, marks, capitals and the full stop at the end. The database keeps its hash with each demand, so what it takes away stays as it is. */
-export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,]+$/, '');
+export const demandTextKey = (text: string): string => withoutEnd(quoteKey(text), '.;,');
 /** A number as two are compared: `3.2.1.` is `3.2.1`, `Req 12` is `REQ-12`. */
 export const demandNumberKey = (number: string | null): string =>
-  (number ?? '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\-_()[\]]+/g, '')
-    .replace(/[.:]+$/, '');
+  withoutEnd(
+    (number ?? '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\s\-_()[\]]+/g, ''),
+    '.:',
+  );
 
 /** The places no demand covers: neither its words nor its own number stands among `found`. */
 export function missedPlaces(places: readonly DemandPlace[], found: ReadonlyArray<{ number: string | null; text: string }>): DemandPlace[] {

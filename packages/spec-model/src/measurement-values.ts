@@ -68,7 +68,7 @@ const MANY = table<number>([
   ['k thousand tausend tsd mille', 1e3],
   ['million millions mio millionen', 1e6],
 ]);
-const PER = /^(.*?)\s*(?:\/|\s(?:per|an|a|pro|je|in der|par)\s)\s*([\p{L}]+)$/u;
+const PER = /^(.*?)(?<!\s)\s*(?:\/|\s(?:per|an|a|pro|je|in der|par)\s)\s*([\p{L}]+)$/u;
 
 const plain = (text: string) => text.normalize('NFC').replace(/[\s\u00a0\u202f]+/g, ' ').trim().toLowerCase();
 
@@ -168,12 +168,16 @@ function readPart(written: string, order: DayOrder): MeasuredPeriod | null {
   return from ? { from, to: `${year![1]}-12-31` } : null;
 }
 
+/** Longer than two days with their times, and spaces between them. */
+const PERIOD_MAX_CHARS = 200;
+
 /**
  * The days a period names: `2026-11-30`, `2026-11-30 22:00`, `30.11.2026`, `2026-11`, `2026`, or two of them with `/`, `..` or
  * `to` between. Null for everything else, also for `03/04/2026`, which is a day in March or in April, unless `order` says which.
  */
 export function readPeriod(text: string, order: DayOrder = null): MeasuredPeriod | null {
   const value = text.trim();
+  if (value.length > PERIOD_MAX_CHARS) return null;
   const one = readPart(value, order);
   if (one) return one;
   const two = value.split(/\s*(?:\/|\.\.+|\s(?:to|bis|au|-|–)\s)\s*/);

@@ -80,7 +80,7 @@ function extractDescription(markdown: string): string | undefined {
   const written = paragraph.join(' ').trim();
   if (!written || /^<.*>$/.test(written)) return undefined;
   // shown as plain text (the list, the head of the page): without the marks of code, bold and links
-  const text = written.replace(/`+([^`]+)`+/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  const text = written.replace(/(?<!`)`+([^`]+)`+/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^[\]]+)\]\((?:(?!\]\()[^)])*\)/g, '$1');
   return text.length > 200 ? `${text.slice(0, 197)}…` : text;
 }
 

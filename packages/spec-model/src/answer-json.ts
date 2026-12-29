@@ -10,11 +10,38 @@ export interface AnswerJsonBlock {
   end: number;
 }
 
-const FENCED = /```(?:json)?[^\S\n]*\n?([\s\S]*?)(?<=[}\]\n][^\S\n]*)```/gi;
+const OPENS = /```(?:json)?[^\S\n]*\n?/giy;
+
+/** Where a closing fence may stand: behind a line break or a bracket, spaces between them aside. */
+function closingFences(text: string): number[] {
+  const out: number[] = [];
+  for (let at = text.indexOf('```'); at !== -1; ) {
+    let before = at;
+    while (before > 0 && /[^\S\n]/.test(text[before - 1]!)) before--;
+    if (before > 0 && '}]\n'.includes(text[before - 1]!)) out.push(at);
+    while (text[at] === '`') at++;
+    at = text.indexOf('```', at);
+  }
+  return out;
+}
 
 /** The blocks of an answer, the last one first: it is the one an agent means. */
 export function answerJsonBlocks(text: string): AnswerJsonBlock[] {
-  return [...text.matchAll(FENCED)].map((m) => ({ json: m[1]!.trim(), start: m.index, end: m.index + m[0].length })).reverse();
+  const closing = closingFences(text);
+  const out: AnswerJsonBlock[] = [];
+  let next = 0;
+  for (let start = text.indexOf('```'); start !== -1; ) {
+    OPENS.lastIndex = start;
+    OPENS.exec(text);
+    const from = OPENS.lastIndex;
+    while (next < closing.length && closing[next]! < from) next++;
+    const close = closing[next];
+    // what does not end here ends nowhere behind it
+    if (close === undefined) break;
+    out.push({ json: text.slice(from, close).trim(), start, end: close + 3 });
+    start = text.indexOf('```', close + 3);
+  }
+  return out.reverse();
 }
 
 /**

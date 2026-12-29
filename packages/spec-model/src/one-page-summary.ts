@@ -118,12 +118,15 @@ export function summaryMarkdown(of: { title: string; language: SpecLanguage; par
 
 // ---- reading it again ----
 
-const LINK = String.raw`!?\[(?:\\.|[^\]\\])*\]\((?:<[^>\n]*>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)`;
+const LINK = String.raw`!?\[(?:\\.|[^[\]\\])*\]\((?:<[^<>\n]*>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)`;
 const ANY_LINK = new RegExp(LINK, 'g');
-const LINKS_TOGETHER = new RegExp(String.raw`(?:[\s·,;]*${LINK})+`, 'g');
+const LINKS_TOGETHER = new RegExp(String.raw`(?<![\s·,;])(?:[\s·,;]*${LINK})+`, 'g');
+
+/** Signs that are looked at for the end of a sentence before a source: the full stop, and quotes and brackets that close behind it. */
+const SOURCE_BEHIND_SIGNS = 20;
 
 /** Whether links between these words are sources: at the end, or behind a sentence and before the next one. A link inside a sentence is a word of it. */
-export const isSourcePlace = (before: string, after: string): boolean => after.trim() === '' || (/[.!?…。]["'”’»)*_]*$/.test(before.trimEnd()) && /^\s+[^\p{Ll}\s]/u.test(after));
+export const isSourcePlace = (before: string, after: string): boolean => after.trim() === '' || (/[.!?…。]["'”’»)*_]*$/.test(before.trimEnd().slice(-SOURCE_BEHIND_SIGNS)) && /^\s+[^\p{Ll}\s]/u.test(after));
 
 /** Takes the links to the sources out of a line. `found` is told each group of them. */
 const takeSources = (line: string, found?: (links: string) => void): string =>
@@ -171,7 +174,7 @@ export function readSummary(markdown: string): ReadSummary {
   for (const raw of body.split('\n')) {
     const line = raw.trim();
     if (line === '') continue;
-    const heading = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
+    const heading = /^(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line);
     if (heading && heading[1] === '#' && out.title === null && out.parts.length === 0) out.title = heading[2]!;
     else if (heading) out.parts.push({ part: partOfHeading(heading[2]!), heading: heading[2]!, lines: [] });
     else if (out.parts.length > 0) out.parts.at(-1)!.lines.push(line);
@@ -281,7 +284,7 @@ const IS_PERCENT = new RegExp(`^${PERCENT}`, 'iu');
 function plainNumber(written: string): string {
   const joined = written.replace(/[.,'’\u00a0\u202f ](?=\d{3}(?:\D|$))/g, '');
   const value = joined.replace(/,/g, '.').replace(/^0+(?=\d)/, '');
-  return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
+  return value.includes('.') ? value.replace(/(?<!0)0+$/, '').replace(/\.$/, '') : value;
 }
 
 function numbersOf(text: string): Array<{ written: string; value: string; percent: boolean }> {

@@ -22,7 +22,7 @@ export interface SpecAgentPromptContext {
 }
 
 export function getSpecAgentPrompt({ specsDir }: SpecAgentPromptContext): string {
-  const dir = specsDir.replace(/[\\/]+$/, '');
+  const dir = specsDir.replace(/(?<![\\/])[\\/]+$/, '');
   return `
 <${SPEC_AGENT_PROMPT_TAG}>
 # Spec agent
@@ -71,7 +71,7 @@ export const BUGFIX_AGENT_PROMPT_TAG = 'bugfix_agent';
  * tasks) before the code changes.
  */
 export function getBugfixAgentPrompt({ specsDir }: SpecAgentPromptContext): string {
-  const dir = specsDir.replace(/[\\/]+$/, '');
+  const dir = specsDir.replace(/(?<![\\/])[\\/]+$/, '');
   return `
 <${BUGFIX_AGENT_PROMPT_TAG}>
 # Bug Fix agent

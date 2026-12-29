@@ -58,7 +58,7 @@ const CLOCK = /(?<![\p{L}\p{N}_:.,])(?<![\p{L}_]-)(\d{1,2})(?::([0-5]\d)(?::00)?
 /** The joined words of a range before its second number: "1-to-3 digits", "up-to-5 retries", "2-or-3-day". A dash after a word makes a name otherwise ("SHA-256"). */
 const JOINED_RANGE = /(?<=\d|(?<!\p{L})up)-(to|through|or|and|bis|oder|und)-(?=\d)/giu;
 const ORDINAL = /^(?:st|nd|rd|th)(?![\p{L}\p{N}])/iu;
-const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*\b|\b(?:ISO|IEC|DIN|EN|RFC)[ -]\d+(?:[-:]\d+)*\b/g;
+const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*\b|\b(?:ISO|IEC|DIN|EN|RFC)[ -]\d+(?:[-:]\d+)*\b/g;
 const MONTH = MONTHS.map((m) => `(?:${m})`).join('|');
 const DATES = new RegExp(String.raw`(?<!\d)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\.?\s(${MONTH})\.?\s(\d{4})|(${MONTH})\s(\d{1,2}),?\s(\d{4}))(?!\d)`, 'giu');
 const monthOf = (name: string) => MONTHS.findIndex((m) => m.split('|').includes(name.toLowerCase())) + 1;

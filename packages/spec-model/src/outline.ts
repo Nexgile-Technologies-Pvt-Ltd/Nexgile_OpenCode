@@ -8,6 +8,9 @@
  *   further down in it (`numberedHeadingsOf`): a PDF often has headings that nothing marks as such.
  * - The chapters are the headings of the highest level that has more than one. A title above everything is not a chapter.
  */
+
+import { withoutEnd } from './text-ends.ts';
+
 /** Characters of a piece of a text that no heading divides; a longer text has longer pieces, at most `OUTLINE_PIECES_MAX`. */
 export const OUTLINE_PIECE_CHARS = 5_000;
 export const OUTLINE_PIECES_MAX = 200;
@@ -134,7 +137,7 @@ export function firstLineOf(text: string, max = 80): string {
   const line =
     text
       .split('\n')
-      .map((l) => l.replace(/^[\s>#*+|-]+|[\s|]+$/g, '').replace(/\s*\|\s*/g, ' · ').replace(/\s+/g, ' ').trim())
+      .map((l) => withoutEnd(l.replace(/^[\s>#*+|-]+/, '').replace(/\s+/g, ' '), ' |').replace(/ ?\| ?/g, ' · ').replace(/ +/g, ' ').trim())
       .find((l) => /[\p{L}\p{N}]/u.test(l)) ?? '';
   const chars = Array.from(line);
   return chars.length <= max ? line : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
@@ -158,7 +161,7 @@ const NUMBERED_HEADING = new RegExp(
   'u',
 );
 /** A line of a table of contents: dots, or a wide gap, before the number of a page. */
-const CONTENTS_LINE = /(?:\.\s?){3,}|…\s*\d+$|\s{3,}\d+$/;
+const CONTENTS_LINE = /(?:\.\s?){3,}|…\s*\d+$|(?<!\s)\s{3,}\d+$/;
 const NUMBERED_HEADING_MAX_CHARS = 100;
 
 /**
@@ -170,7 +173,7 @@ export function numberedHeadingsOf(text: string): string[] {
   const out = new Set<string>();
   for (const raw of text.split('\n')) {
     if (raw.length > NUMBERED_HEADING_MAX_CHARS * 2 || /^\s*\|/.test(raw) || CONTENTS_LINE.test(raw.trimEnd())) continue;
-    const line = raw.replace(/^[\s>#*_]+|[\s*_]+$/g, '').replace(/\s+/g, ' ');
+    const line = raw.replace(/^[\s>#*_]+|(?<![\s*_])[\s*_]+$/g, '').replace(/\s+/g, ' ');
     if (line.length > NUMBERED_HEADING_MAX_CHARS || /[.,;]$/.test(line.replace(/\d\.$/, '')) || !NUMBERED_HEADING.test(line)) continue;
     out.add(line);
   }

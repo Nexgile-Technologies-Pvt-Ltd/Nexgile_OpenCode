@@ -16,6 +16,7 @@
 import { codeSigns } from './code-evidence.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { resolveSourceAnchor, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
+import { replaceBetween } from './text-ends.ts';
 import { numbersInDigits } from './written-numbers.ts';
 
 export const DIFFERENCE_SIDES = ['requirement', 'design', 'code'] as const;
@@ -30,7 +31,7 @@ const ENGLISH = new Map<string, number>([['one', 1], ...SMALL.map((w, i): [strin
 const ENGLISH_NUMBER = new RegExp(`\\b(${TENS.join('|')})(?:[-\\s](one|${SMALL.slice(0, 8).join('|')}))?\\b|\\b(${SMALL.join('|')})\\b`, 'gi');
 
 /** In this order: an ID (`AC-002.2`), a name (`sha256`), a day, a time, a hexadecimal number, a number. Only the last four count. */
-const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
+const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
 
 interface NumberAt {
   /** The number as it is compared: `1,000` and `1_000` are `1000`. */
@@ -116,7 +117,8 @@ const unitOf = (word: string): string => SIGNS.get(word.toLowerCase()) ?? word.t
 
 /** What a number means where it stands. `text`: in digits. */
 function amountAt(text: string, n: NumberAt): Amount {
-  const [before, behind] = [text.slice(0, n.at), text.slice(n.at + n.length)];
+  // no word that says more about a number stands further away
+  const [before, behind] = [text.slice(Math.max(0, n.at - 100), n.at), text.slice(n.at + n.length, n.at + n.length + 300)];
   const nth = NTH.exec(behind)?.[0] ?? '';
   const word = /^[\s-]*(?:(?:full|whole|entire|complete|calendar|consecutive)\s+)?(%|[\p{L}]+)/u.exec(behind.slice(nth.length))?.[1] ?? '';
   // "€ 5 after 90 days" is about 5 euros, "€ 5 million" about more than that
@@ -285,7 +287,7 @@ export function writtenAs(value: string): string[] {
   }
   const number = Number(n.is);
   const digits = n.is.replace(/^-/, '');
-  const grouped = /^\d{4,}$/.test(digits) ? [',', '_', "'", '\u2019', '\u00a0', '\u202f'].map((by) => digits.replace(/\B(?=(\d{3})+$)/g, by)) : [];
+  const grouped = digits.length <= 30 && /^\d{4,}$/.test(digits) ? [',', '_', "'", '\u2019', '\u00a0', '\u202f'].map((by) => digits.replace(/\B(?=(\d{3})+$)/g, by)) : [];
   const word = Number.isInteger(number) ? inEnglish(number) : null;
   return [digits, ...grouped, ...(word ? [word, ...(word.includes('-') ? [word.replace('-', ' ')] : [])] : [])];
 }
@@ -309,8 +311,34 @@ export function holdsValue(text: string, value: string): boolean {
   }));
 }
 
-const STRINGS = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
-const stringsOf = (code: string): string[] => [...withoutComments(code).matchAll(STRINGS)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+/** What stands behind each kind of quote, up to the next one like it, or to what no string holds. */
+const IN_QUOTES = new Map([['"', /(?:[^"\\\n]+|\\.)*/y], ["'", /(?:[^'\\\n]+|\\.)*/y], ['`', /(?:[^`\\]+|\\.)*/y]]);
+function* stringsIn(code: string): Generator<{ start: number; end: number; says: string }> {
+  /** Up to here a quote of this kind closes nothing: one before it looked already, and `\"` in what it read has the same end. */
+  const open = new Map<string, number>();
+  for (let at = 0; at < code.length; at++) {
+    const inside = IN_QUOTES.get(code[at]!);
+    if (!inside || at < (open.get(code[at]!) ?? 0)) continue;
+    inside.lastIndex = at + 1;
+    const says = inside.exec(code)![0];
+    const end = at + 1 + says.length;
+    if (code[end] === code[at]) {
+      yield { start: at, end: end + 1, says };
+      at = end;
+    } else open.set(code[at]!, end);
+  }
+}
+/** Code with one quote in place of each string. */
+function withoutStrings(code: string): string {
+  let out = '';
+  let from = 0;
+  for (const { start, end } of stringsIn(code)) {
+    out += `${code.slice(from, start)}"`;
+    from = end;
+  }
+  return out + code.slice(from);
+}
+const stringsOf = (code: string): string[] => [...stringsIn(withoutComments(code))].map((s) => s.says);
 
 /** What is in one list and not in the other, each as often as it is there. */
 function less(all: readonly string[], without: readonly string[]): string[] {
@@ -467,8 +495,7 @@ export function sidesAgree(sides: readonly SideValue[], about?: ReadonlySet<stri
 
 /** What of a line is code: without the comment behind it. An address in a string (`https://`) is none. */
 export function withoutComments(code: string): string {
-  return code
-    .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+  return replaceBetween(code, [['/*', '*/'], ['<!--', '-->']], (c) => c.replace(/[^\n]/g, ' '))
     .split('\n')
     .map((line) => {
       if (/^\s*(?:\*|\/\/|--\s|;|%\s)/.test(line) || (/^\s*#/.test(line) && !/^\s*#\s*(?:define|if|elif|undef|\[)/.test(line))) return '';
@@ -486,13 +513,14 @@ export function withoutComments(code: string): string {
     .join('\n');
 }
 
-const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]*';
+/** What is read of a name, of a type and of what stands in brackets: a line of a packed file is one word of 100,000 signs. */
+const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]{0,200}';
 /** `KEEP_DAYS = 60`, `keepDays: number = 60`, `"keep-days": 60`, `keep_days := 60`; never a comparison or an arrow. */
 const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?)?\\s*(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
 /** `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`. */
-const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]*?\\sVALUE\\b`, 'giu')];
+const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]{0,300}?\\sVALUE\\b`, 'giu')];
 /** `function keepDays(`, `def keep_days(`, `keepDays() {`. */
-const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]*\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]*)?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]*)?\\{)`, 'giu');
+const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]{0,300}\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]{0,300})?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]{0,300})?\\{)`, 'giu');
 const NOT_NAMES = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'else', 'case', 'default', 'when', 'where', 'with', 'using', 'constructor', 'key', 'name', 'value', 'add']);
 
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
@@ -542,7 +570,7 @@ function shapeOf(line: string): string {
     out += `${line.slice(from, n.at)}#`;
     from = n.at + n.length;
   }
-  return codeSigns((out + line.slice(from)).replace(STRINGS, '"')).slice(0, SHAPE_MAX_CHARS);
+  return codeSigns(withoutStrings(out + line.slice(from))).slice(0, SHAPE_MAX_CHARS);
 }
 
 /** What a piece of code is known by, whatever lines it stands on. */
@@ -741,7 +769,7 @@ export function passageNow(under: string, says: string): string | null {
 
 /** One word as `wordsOf` takes it from a text, where it stands. */
 const WORD = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
-const OPENS = /[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
+const OPENS = /(?<![^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’])[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
 const CLOSES = /^(?:[^\s\p{L}\p{N}\p{M}([{<«“‘]*[.!?…。！？)\]}»”’"'`*_~])?/u;
 
 /** The words `says` as they are written in `under`, with their capitals, marks and line breaks; null when they do not stand there. */

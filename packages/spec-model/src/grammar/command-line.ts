@@ -10,7 +10,8 @@
 /** A first word that says there is no command: `none`, `n/a`, `nothing to install`, `no build step`, `not needed`, `skip`. */
 const NO_COMMAND_WORD = /^(?:none|n\/?a|nil|null|nothing|no|not|skip(?:ped)?|tbd|todo)(?=$|[^\w/])/i
 /** Marks around a whole value: emphasis, a code span, quotes, brackets, a full stop. */
-const WRAPPING = /^[\s*_`'"([]+|[\s*_`'")\].]+$/g
+const WRAPPING_BEFORE = /^[\s*_`'"([]+/
+const WRAPPING_BEHIND = /(?<![\s*_`'")\].])[\s*_`'")\].]+$/
 /** Only dashes: `-`, `--`, `—`. */
 const DASHES = /^[-–—]+$/
 /** A whole value in one code span: `` `npm ci` ``. */
@@ -41,7 +42,7 @@ const SENTENCE = [
  * dependencies or build step`, the explanation after the word included.
  */
 export function namesNoCommand(value: string | undefined): boolean {
-	const text = (value ?? "").replace(WRAPPING, "")
+	const text = (value ?? "").replace(WRAPPING_BEFORE, "").replace(WRAPPING_BEHIND, "")
 	return !text || DASHES.test(text) || NO_COMMAND_WORD.test(text)
 }
 

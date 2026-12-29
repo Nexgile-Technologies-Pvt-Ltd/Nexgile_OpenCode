@@ -104,7 +104,7 @@ function linesOf(markdown: string): Line[] {
       continue;
     }
     if (fence === null) {
-      const h = /^## +(.+?)\s*#*\s*$/.exec(text)?.[1];
+      const h = /^## +(?! (?!$))(.*?(?!##|\s).|.)\s*(?:#+\s*)?$/.exec(text)?.[1];
       if (h !== undefined) section = h;
     }
     out.push({ text, section, fenced: fence !== null });
@@ -113,7 +113,7 @@ function linesOf(markdown: string): Line[] {
 }
 
 /** A list item that names a token: `` - `name`: value ``, with its value's text. */
-const TOKEN_ITEM = /^\s*[-*+]\s+`([a-z0-9-]+)`\s*:\s*(.+?)\s*$/i;
+const TOKEN_ITEM = /^\s*[-*+]\s+`([a-z0-9-]+)`\s*:\s*(?!\s(?!$))(.*\S|.)\s*$/i;
 
 /**
  * Reads a design system note: its sections, the tokens of each section's list (`` - `token`: value ``) and the snippet
@@ -134,7 +134,7 @@ export function designSystemOf(markdown: string): DesignSystem {
       const hex = /#([0-9a-f]{6})\b/i.exec(value);
       if (hex && (DESIGN_SYSTEM_COLOURS as readonly string[]).includes(token)) system.colours[token as DesignSystemColour] = `#${hex[1]!.toLowerCase()}`;
     } else if (l.section === 'Type') {
-      const size = /(\d+(?:\.\d+)?)\s*px\b/i.exec(value);
+      const size = /(?<!\d)(\d+(?:\.\d+)?)\s*px\b/i.exec(value);
       const weight = /\bweight\s+(\d{3})\b/i.exec(value);
       if (size && weight) system.type[token] = { size: Number(size[1]), weight: Number(weight[1]) };
     } else if (l.section === 'Spacing') {
@@ -152,7 +152,7 @@ export function designSystemOf(markdown: string): DesignSystem {
       component = null;
       continue;
     }
-    const h3 = l.fenced ? null : /^### +(.+?)\s*#*\s*$/.exec(l.text)?.[1];
+    const h3 = l.fenced ? null : /^### +(?! (?!$))(.*?(?!##|\s).|.)\s*(?:#+\s*)?$/.exec(l.text)?.[1];
     if (h3 !== undefined && h3 !== null) {
       component = h3;
       snippet = null;

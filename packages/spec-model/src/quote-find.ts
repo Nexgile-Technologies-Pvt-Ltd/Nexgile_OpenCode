@@ -11,6 +11,7 @@
  *
  * The answer is the passage in the file's own words, with the headings above it. Pure and browser-safe.
  */
+import { withoutEnd } from './text-ends.ts';
 
 /** A quote is kept up to this length; a longer one is refused, since it would copy the file. */
 export const SOURCE_QUOTE_MAX_CHARS = 1_000;
@@ -153,10 +154,8 @@ function under(path: readonly string[], section: string): boolean {
 
 /** A quote as people write one: without the marks around it and the dots of a shortened one. */
 function trimQuote(quote: string): string {
-  return quote
-    .trim()
-    .replace(/^["'\u2018-\u201E\u00AB\u00BB]+|["'\u2018-\u201E\u00AB\u00BB]+$/gu, '')
-    .replace(/^(?:\u2026|\.{3})\s*|\s*(?:\u2026|\.{3})$/gu, '')
+  return withoutEnd(quote.trim().replace(/^["'\u2018-\u201E\u00AB\u00BB]+/u, ''), '"\'\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u00AB\u00BB')
+    .replace(/^(?:\u2026|\.{3})|(?:\u2026|\.{3})$/gu, '')
     .trim();
 }
 

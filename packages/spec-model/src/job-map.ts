@@ -432,7 +432,7 @@ export function withNewJobMap(markdown: string, made: string): string {
       const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
       if (mark && fence === null) fence = mark;
       else if (mark && fence !== null && mark.startsWith(fence) && line.trim() === mark) fence = null;
-      const heading = fence === null ? /^\s{0,3}##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)?.[1] : undefined;
+      const heading = fence === null ? /^\s{0,3}##[ \t]+(?![ \t])(|.*?(?![ \t]).)(?:[ \t]+#+)?[ \t]*$/.exec(line)?.[1] : undefined;
       if (heading !== undefined) out.push({ heading, lines: [] });
       out.at(-1)!.lines.push(line);
     }

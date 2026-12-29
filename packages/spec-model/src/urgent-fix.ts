@@ -11,6 +11,7 @@ import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { featureRuleSectionOf, namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { featureHeadingLanguage } from './features.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 // ── dates ───────────────────────────────────────────────────────────────────
 
@@ -280,7 +281,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The last block tagged `urgent-fix` or `json` that holds an object. */
 function answerObject(reply: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === URGENT_FIX_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === URGENT_FIX_LANGUAGE).map((b) => b.body);
   if (blocks.length === 0) blocks.push(reply);
   for (const block of blocks.reverse()) {
     try {
@@ -349,7 +350,7 @@ const splitOwnRef = (text: string, ref: string): string => {
 
 // ── the edits ───────────────────────────────────────────────────────────────
 
-const MARKER = /^(\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|\s{0,3}#{1,6}[ \t]+)?(.*)$/;
+const MARKER = /^(\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?![ \t])(?:\[[ xX]\][ \t]+(?![ \t]))?|\s{0,3}#{1,6}[ \t]+(?![ \t]))?(.*)$/;
 const ORDERED = /^(\s*)(\d{1,9})([.)])([ \t]+)/;
 
 /** A model's words as one Markdown line of a list: they cannot open a block of their own. */
@@ -358,7 +359,7 @@ const asLine = (text: string): string => text.replace(/^(#{1,6}[ \t]|>|[-*+][ \t
 const REMOVED: Readonly<Record<SpecLanguage, string>> = { en: 'Removed', de: 'Entfernt', fr: 'Supprimé' };
 
 /** The line of the feature that says what became of a removed rule: in italics, so it is no rule itself. */
-export const removedRuleNote = (why: string, language: SpecLanguage = 'en'): string => `*${REMOVED[language]}${why ? `${EARS_LANGUAGES[language].beforeColon}: ${why.replace(/[*_\\]/g, '').replace(/\.+$/, '')}` : ''}.*`;
+export const removedRuleNote = (why: string, language: SpecLanguage = 'en'): string => `*${REMOVED[language]}${why ? `${EARS_LANGUAGES[language].beforeColon}: ${why.replace(/[*_\\]/g, '').replace(/(?<!\.)\.+$/, '')}` : ''}.*`;
 
 /**
  * `markdown` with `changes` made: a changed rule keeps its list marker and its id, a removed one leaves a line in

@@ -14,12 +14,14 @@
  * (`packages/shared/src/steering/file-references.ts`) read the form here, so the three agree. Pure.
  */
 
+import { replaceBesideCode } from './text-ends.ts';
+
 /**
  * A `#[[file:path]]` or `#[[folder:path]]` reference in a text: its kind, and its target as written. The target ends at
  * the first `]]` outside brackets of its own, so a path with a folder in brackets is read whole
  * (`#[[file:app/[slug]/page.tsx]]`, `#[[folder:app/[[...slug]]]]`). Global: use it with `matchAll` or `replace`.
  */
-export const CODE_REFERENCE_PATTERN = /#\[\[(file|folder):((?:\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]|[^\]\n])+?)\]\]/g;
+export const CODE_REFERENCE_PATTERN = /#\[\[(file|folder):((?:\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]|(?!#\[\[)[^\]\n])+?)\]\]/g;
 
 /** Characters of a repository's full name at most, as the platform stores it. */
 export const REPOSITORY_NAME_CHARS = 512;
@@ -99,15 +101,15 @@ const MACHINE_DISK = '/data/';
 const MACHINE_CODE = 'workspace/';
 /** A Markdown link to a file of the agent's machine, and the space after it. */
 const MACHINE_LINK = /\[([^\]\n]{0,300})\]\((?:<(?:file:\/\/)?\/data\/([^>\n]{1,1000})>|(?:file:\/\/)?\/data\/([^)\s]{1,1000}))\)([ \t]*)/;
-/** A code span, a code reference, or a link to a file of the agent's machine. */
-const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}|${MACHINE_LINK.source}`, 'g');
-/** A code span, or a Markdown link whose address is a citation: `[line 41]([code:acme/api/src/a.ts:41])`. */
-const SPAN_OR_CITED_LINK = /(`+)([^`\n](?:[^\n]*?[^`\n])?)\1(?!`)|\[([^[\]\n]{0,300})\]\([ \t]*<?(\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\])>?[ \t]*\)/g;
+/** A code reference, or a link to a file of the agent's machine. */
+const REFERENCE_OR_LINK = new RegExp(`${CODE_REFERENCE_PATTERN.source}|${MACHINE_LINK.source}`, 'g');
+/** A Markdown link whose address is a citation: `[line 41]([code:acme/api/src/a.ts:41])`. */
+const CITED_LINK = /\[([^[\]\n]{0,300})\]\([ \t]*<?(\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\])>?[ \t]*\)/g;
 const ONE_REFERENCE = new RegExp(`^${CODE_REFERENCE_PATTERN.source}$`);
 
 function asCitation(kind: string, target: string): string | null {
   const named = repositoryReferenceOf(target);
-  const path = (named ? named.path : target.trim()).replace(/^\/+|\/+$/g, '');
+  const path = (named ? named.path : target.trim()).replace(/^\/+|(?<!\/)\/+$/g, '');
   // a path with brackets of its own cannot stand in a marker, which ends at the first one
   if (kind === 'file' && named && path && !/[[\]]/.test(path)) return `[code:${named.repository}/${path}${named.lineFrom ? `:${named.lineFrom}` : ''}]`;
   const shown = [named?.repository, path].filter(Boolean).join('/');
@@ -120,8 +122,8 @@ function asCitation(kind: string, target: string): string | null {
  */
 function linkAsCitation(words: string, target: string, space: string, after: string): string {
   const { path, lineFrom } = pathAndLines(target.replace(/:(\d+)(?:-(\d+))?$/, (_, from: string, to?: string) => (to ? `#L${from}-L${to}` : `#L${from}`)));
-  const onDisk = path.replace(/\/+$/, '');
-  const names = words.trim().replace(/^`+|`+$/g, '');
+  const onDisk = path.replace(/(?<!\/)\/+$/, '');
+  const names = words.trim().replace(/^`+|(?<!`)`+$/g, '');
   // its own guides and settings: a name, and nothing to open
   if (!onDisk.startsWith(MACHINE_CODE)) return `${words.trim() || `\`${onDisk.slice(onDisk.lastIndexOf('/') + 1)}\``}${space}`;
   const plain = onDisk.slice(MACHINE_CODE.length);
@@ -161,14 +163,13 @@ function outsideFences(text: string, written: (line: string) => string): string 
 export function citedLinksAsCitations(text: string): string {
   if (!/\]\([ \t]*<?\[/.test(text)) return text;
   return outsideFences(text, (line) =>
-    line.replace(SPAN_OR_CITED_LINK, (whole: string, _ticks: string | undefined, span: string | undefined, words: string | undefined, marker: string | undefined) => {
-      if (span !== undefined || !marker) return whole;
+    replaceBesideCode(line, CITED_LINK, ([, words, marker]) => {
       const names = (words ?? '')
         .replace(/[`*]/g, '')
-        .replace(/(?:^|[ \t,:]+|#)(?:lines?[ \t]*|L)?\d+(?:[ \t]*[-–][ \t]*L?\d+)?[ \t]*$/i, '')
+        .replace(/(?:^|(?<![ \t,:])[ \t,:]+|#)(?:lines?[ \t]*|L)?\d+(?:[ \t]*[-–][ \t]*L?\d+)?[ \t]*$/i, '')
         .trim()
         .toLowerCase();
-      return names === '' || (names.length > 1 && marker.toLowerCase().includes(names)) ? marker : `${words!.trim()} ${marker}`;
+      return names === '' || (names.length > 1 && marker!.toLowerCase().includes(names)) ? marker! : `${words!.trim()} ${marker}`;
     }),
   );
 }
@@ -185,14 +186,19 @@ export function codeReferencesAsCitations(text: string): string {
   const cited = citedLinksAsCitations(text);
   if (!cited.includes('#[[') && !cited.includes(MACHINE_DISK)) return cited;
   return outsideFences(cited, (line) =>
-    line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
-      const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];
-      const file = wide ?? narrow;
-      if (file) return linkAsCitation(words ?? '', file, space ?? '', line.slice((offset ?? 0) + whole.length));
-      const inSpan = span === undefined ? null : ONE_REFERENCE.exec(span.trim());
-      const [ofKind, at] = inSpan ? [inSpan[1], inSpan[2]] : [kind, target];
-      return ofKind && at ? (asCitation(ofKind, at) ?? whole) : whole;
-    }),
+    replaceBesideCode(
+      line,
+      REFERENCE_OR_LINK,
+      ([whole, kind, target, words, wide, narrow, space], end) => {
+        const file = wide ?? narrow;
+        if (file) return linkAsCitation(words ?? '', file, space ?? '', line.slice(end));
+        return asCitation(kind!, target!) ?? whole;
+      },
+      (code) => {
+        const reference = ONE_REFERENCE.exec(code.trim());
+        return reference ? asCitation(reference[1]!, reference[2]!) : null;
+      },
+    ),
   );
 }
 
@@ -205,10 +211,10 @@ export function codeReferencesAsCitations(text: string): string {
 export function codeReferencesAsNames(text: string, repository: string | null): string {
   if (!text.includes('#[[')) return text;
   return outsideFences(text, (line) =>
-    line.replace(SPAN_OR_REFERENCE, (whole: string, _tick?: string, _span?: string, _kind?: string, written?: string) => {
+    replaceBesideCode(line, REFERENCE_OR_LINK, ([whole, , written]) => {
       if (!written) return whole;
       const target = codeReferenceTarget(written);
-      const path = target.path.replace(/^\/+|\/+$/g, '');
+      const path = target.path.replace(/^\/+|(?<!\/)\/+$/g, '');
       if (!target.repository && !path) return whole;
       const name = [target.repository ?? repository, path].filter(Boolean).join('/') + target.anchor;
       // a code span is closed by as many backticks as opened it, so a name with backticks needs a longer run

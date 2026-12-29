@@ -51,8 +51,8 @@ export function specRunSlug(specName: string): string {
   const s = specName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `spec-${s || 'x'}`.slice(0, 64).replace(/-+$/, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
+  return `spec-${s || 'x'}`.slice(0, 64).replace(/(?<!-)-+$/, '');
 }
 
 /** A Windows path (`C:\…`, `C:/…` or `\\server\…`), whatever platform builds the prompt. */

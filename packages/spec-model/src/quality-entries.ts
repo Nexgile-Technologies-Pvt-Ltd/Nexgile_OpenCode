@@ -349,7 +349,7 @@ export function qualityEntryProblems(entry: Omit<QualityEntry, 'id'>): QualityEn
   }
   for (const usual of entry.usual) {
     if (!usual.source.title.trim() || !usual.source.url.trim()) out.push({ code: 'usual_without_source' });
-    else if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(usual.source.url)) out.push({ code: 'source_not_https' });
+    else if (!/^(?=\S+$)https:\/\/[^\s/]+\.\S/i.test(usual.source.url)) out.push({ code: 'source_not_https' });
   }
   return out;
 }

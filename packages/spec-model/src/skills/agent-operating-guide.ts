@@ -65,7 +65,7 @@ export function guideSectionsOf(markdown: string): string[] {
       continue;
     }
     if (fence !== null) continue;
-    const h = /^## +(.+?)\s*#*\s*$/.exec(line);
+    const h = /^## +(?! (?!$))(.*?(?!##|\s).|.)\s*(?:#+\s*)?$/.exec(line);
     if (h) out.push(h[1]!);
   }
   return out;
@@ -90,7 +90,7 @@ export function guideSectionBody(markdown: string, section: string): string | nu
       continue;
     }
     if (fence !== null) continue;
-    const h = /^## +(.+?)\s*#*\s*$/.exec(line)?.[1];
+    const h = /^## +(?! (?!$))(.*?(?!##|\s).|.)\s*(?:#+\s*)?$/.exec(line)?.[1];
     if (h === undefined) continue;
     if (start >= 0) return lines.slice(start, i).join('\n').trim();
     if (h === section) start = i + 1;
@@ -106,7 +106,7 @@ export function filledGuide(template: string, answers: Partial<Record<AgentOpera
   return template
     .split('\n')
     .flatMap((line) => {
-      const h = /^## +(.+?)\s*$/.exec(line)?.[1] as AgentOperatingGuideSection | undefined;
+      const h = /^## +(?! (?!$))(.*\S|.)\s*$/.exec(line)?.[1] as AgentOperatingGuideSection | undefined;
       if (h === undefined || !AGENT_OPERATING_GUIDE_SECTIONS.includes(h)) return [line];
       const given = answers[h] ?? [];
       const body = given.length > 0 ? given.map((a) => `- ${a}`) : [h === 'Not decided yet' ? 'Nothing yet.' : 'Nothing agreed yet.'];
@@ -172,7 +172,7 @@ function guideQuestionOf(text: string): GuideQuestion {
     .split('; ');
   let recommended: number | undefined;
   const options = listed.map((o, i) => {
-    const mark = /\s*\(recommend it[^)]*\)/.exec(o);
+    const mark = /(?:(?<!\s)\s+)?\(recommend it[^)]*\)/.exec(o);
     if (!mark) return o.trim();
     recommended = i;
     return o.replace(mark[0], '').trim();

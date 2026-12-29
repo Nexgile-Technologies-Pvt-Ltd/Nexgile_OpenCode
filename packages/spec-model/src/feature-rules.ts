@@ -10,6 +10,7 @@
 import { plainWords, translatedHeadingSource } from './ears-languages.ts';
 import { STABLE_REQUIREMENT_ID_SOURCE } from './requirement-ids.ts';
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
+import { linksAsWords, replaceCodeSpans, replaceBetween, withoutEnd, withoutMarks } from './text-ends.ts';
 import { isVariantLine, LINE_BREAK } from './variant-marks.ts';
 
 /** The two sections of a feature document whose lines are rules. */
@@ -50,8 +51,8 @@ const TRANSLATED_SECTION_OF: ReadonlyArray<[FeatureRuleSection, RegExp]> = [
 ];
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
-const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/;
+const HEADING = /^\s{0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?![ \t]).)(?:[ \t]+#+)?[ \t]*$/;
+const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?![ \t])(?:\[[ xX]\][ \t]+(?![ \t]))?(.*)$/;
 const LEADING_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])(?:\\*\\*|__)?[ \\t]*[:.)\\u2013\\u2014-]?(?:\\*\\*|__)?[ \\t]*`, 'i');
 
 /** The section that a heading's words name, in English, German or French. */
@@ -65,7 +66,6 @@ export function featureRuleSectionOf(line: string): FeatureRuleSection | null {
   return sectionNamed(plainRuleText(h[2]!));
 }
 
-const CODE_SPAN = /(?<!\\)(`+)([\s\S]*?[^`])\1(?!`)/g;
 const ESCAPED = /\\([\\`*_{}[\]()#+\-.!|~<>])/g;
 const HELD = /\ue010(\d+)\ue011/g;
 
@@ -74,14 +74,8 @@ export function plainRuleText(markdown: string): string {
   // code and escaped signs are not read as marks, so they are taken out first: `__init__` is a name and no bold word
   const held: string[] = [];
   const hold = (text: string): string => `\ue010${held.push(text) - 1}\ue011`;
-  return markdown
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(CODE_SPAN, (_whole, _ticks: string, code: string) => hold(code))
-    .replace(ESCAPED, (_whole, sign: string) => hold(sign))
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '$1')
+  const words = replaceCodeSpans(replaceBetween(markdown, [['<!--', '-->']], () => ' '), hold, 'first', true).replace(ESCAPED, (_whole, sign: string) => hold(sign));
+  return withoutMarks(withoutMarks(linksAsWords(linksAsWords(words, 'only'), 'no'), ['**', '__']), ['~~'])
     .replace(/(^|[^\p{L}\p{N}*])\*(?=\S)([^*]*?\S)\*(?![\p{L}\p{N}*])/gu, '$1$2')
     .replace(/(^|[^\p{L}\p{N}_])_(?=\S)([^_]*?\S)_(?![\p{L}\p{N}_])/gu, '$1$2')
     .replace(HELD, (_whole, n: string) => held[Number(n)]!)
@@ -136,7 +130,7 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
     const whole = source.replace(/\s+/g, ' ').trim();
     const { ref, rest } = splitRuleRef(whole);
     if (!ref && isItalicNote(whole)) return;
-    if (kind === 'paragraph' && !ref && /:$/.test(whole.replace(/[*_]+$/, ''))) return;
+    if (kind === 'paragraph' && !ref && withoutEnd(whole, '*_').endsWith(':')) return;
     if (/^!\[[^\]]*\]\([^)]*\)$/.test(whole)) return;
     const text = plainRuleText(rest).slice(0, FEATURE_RULE_MAX_CHARS).trim();
     if (!text && !ref) return;
@@ -455,7 +449,7 @@ export function ruleNamed(names: readonly string[], said: unknown): number | nul
   if (!words) return null;
   const exact = at((name) => name.toUpperCase() === words.toUpperCase());
   if (exact !== null || !/^\d{1,6}$/.test(words)) return exact;
-  return at((name) => Number(/\d+$/.exec(name)?.[0] ?? Number.NaN) === Number(words));
+  return at((name) => Number(/(?<!\d)\d+$/.exec(name)?.[0] ?? Number.NaN) === Number(words));
 }
 
 /** Most rules a drafting prompt lists for the agent to name (the others have no name, so none can be proposed). */

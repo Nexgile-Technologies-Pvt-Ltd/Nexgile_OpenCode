@@ -131,7 +131,7 @@ export function skillNameFrom(text: string): string | null {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+/, '')
     .slice(0, 64)
-    .replace(/-+$/, '');
+    .replace(/(?<!-)-+$/, '');
   return isProjectDocName(name) ? name : null;
 }
 
@@ -153,7 +153,7 @@ export function skillTitleFromFileName(fileName: string): string {
 export function skillTitleOf(markdown: string, fileName: string): string {
   for (const line of bodyOfMarkdown(markdown).split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) break;
-    const heading = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const heading = /^#[ \t]+(?![ \t](?!$))(.*?(?![ \t]).|.)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (!heading) continue;
     const text = heading[1]!.trim();
     if (text && text.length <= 200 && !/[\u0000-\u001f\u007f]/.test(text)) return text;
@@ -211,7 +211,7 @@ function frontMatterValues(raw: string): Record<string, unknown> | null {
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
 /** A `category:` line of front matter that does not parse as YAML (read leniently, as the steering parser reads its keys). */
-const CATEGORY_LINE = /^category:[ \t]*["']?([^"'#\r\n]*?)["']?[ \t]*(?:#.*)?$/m;
+const CATEGORY_LINE = /^category:[ \t]*(?![ \t])["']?((?:[^"'#\r\n \t]|[ \t]+(?![ \t#\r\n]|$))*)["']?[ \t]*(?:#.*)?$/m;
 
 /** SSK-2.2: a `rules:` line of front matter that does not parse as YAML: `rules: [a, b]` or `rules: a` (read leniently). */
 const RULES_LINE = /^rules:[ \t]*(?:\[([^\]\r\n]*)\]|([^\s#\[\]]+))?[ \t]*(?:#.*)?$/m;
@@ -404,7 +404,7 @@ export function withSkillFrontMatter(markdown: string, fields: SkillFrontMatterF
   doc.set('name', fields.name);
   if (!(keep.description && text(values.description) !== null)) doc.set('description', fields.description.replace(/\s+/g, ' ').trim());
   if (!(keep.category && isSkillCategory(text(values.category)))) doc.set('category', fields.category);
-  const yaml = doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  const yaml = doc.toString({ lineWidth: 0 }).replace(/(?<!\n)\n+$/, '');
   return `---\n${yaml}\n---\n\n${body}`;
 }
 
@@ -424,7 +424,7 @@ export function skillExportText(markdown: string, name: string): string {
   const current = isMap(doc.contents) ? doc.get('name', true) : undefined;
   if (current && typeof current === 'object' && 'value' in current && typeof (current as { value: unknown }).value === 'string') (current as { value: string }).value = name;
   else doc.set('name', name);
-  const yaml = doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  const yaml = doc.toString({ lineWidth: 0 }).replace(/(?<!\n)\n+$/, '');
   return `---\n${yaml}\n---\n${bodyOfMarkdown(markdown)}`;
 }
 
@@ -461,7 +461,7 @@ export function setSkillFrontMatterFields(raw: string | null, fields: { descript
   };
   put('description', fields.description.replace(/\s+/g, ' ').trim());
   put('category', fields.category);
-  return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  return doc.toString({ lineWidth: 0 }).replace(/(?<!\n)\n+$/, '');
 }
 
 /**
@@ -477,7 +477,7 @@ export function setSkillFrontMatterRules(raw: string | null, rules: readonly Ski
   if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
   const node = doc.createNode(SKILL_RULE_ACTIONS.filter((a) => rules.includes(a)), { flow: true });
   doc.set('rules', node);
-  return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  return doc.toString({ lineWidth: 0 }).replace(/(?<!\n)\n+$/, '');
 }
 
 /** CWK-7: the front matter text of a skill with its `model_word` line, or without one (null: the app decides by the work). As the others: the rest stays. */
@@ -488,5 +488,5 @@ export function setSkillFrontMatterModel(raw: string | null, word: SkillModelWor
   if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
   if (word) doc.set(SKILL_MODEL_KEY, word);
   else doc.delete(SKILL_MODEL_KEY);
-  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/, '');
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/(?<!\n)\n+$/, '');
 }

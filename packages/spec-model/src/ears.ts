@@ -103,7 +103,7 @@ function withoutWordsOf(template: string, placeholder: string, value: string): s
     if (word && out.toUpperCase().startsWith(`${word.toUpperCase()} `)) out = out.slice(word.length).trimStart();
   }
   // more of the pattern follows this part: its comma is not the person's to write
-  return at + placeholder.length < template.length ? out.replace(/\s*[,;]$/, '') : out;
+  return at + placeholder.length < template.length ? out.replace(/(?:(?<!\s)\s+)?[,;]$/, '') : out;
 }
 
 /** Fill a pattern's placeholders. Missing values keep their `<placeholder>`. */
@@ -325,13 +325,13 @@ export interface ParseRequirementsOptions {
 }
 
 const REQ_HEADING_RE = new RegExp(
-  `^#{2,4}\\s+(?:Requirement\\s+(\\d+(?:\\.\\d+)?)\\s*[:.\\-–—]?\\s*(.*)|(\\d+(?:\\.\\d+)?)[.)]?\\s+(.+)|(?:Requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])\\s*[:.\\-–—]?\\s*(.*))$`,
+  `^#{2,4}\\s+(?:Requirement\\s+(\\d+(?:\\.\\d+)?)\\s*(?:[:.\\-–—]\\s*)?(?!\\s)(.*)|(\\d+(?:\\.\\d+)?)[.)]?\\s+(?!\\s(?!$))(.+)|(?:Requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])\\s*(?:[:.\\-–—]\\s*)?(?!\\s)(.*))$`,
   'i',
 );
-const STORY_RE = /^\s*(?:[-*]\s*)?\*{0,2}User Story\*{0,2}\s*:?\s*\*{0,2}\s*(.+)$/i;
-const CRITERION_RE = /^\s*(?:(\d+)[.)]|[-*+])\s+(.+)$/;
+const STORY_RE = /^\s*(?:[-*]\s*)?\*{0,2}User Story\*{0,2}\s*(?::\s*)?(?:\*{1,2}\s*)?(?!\s(?!$))(.+)$/i;
+const CRITERION_RE = /^\s*(?:(\d+)[.)]|[-*+])\s+(?!\s(?!$))(.+)$/;
 /** GRN-9: a criterion that starts with its stable ID (`AC-CHK-003.1: WHEN …`, `**AC-CHK-003.1:** WHEN …`). */
-const LEADING_STABLE_ID_RE = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?\\s+(.+)$`, 'i');
+const LEADING_STABLE_ID_RE = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?\\s+(?!\\s(?!$))(.+)$`, 'i');
 /** GRN-9: the sections a writing standard adds around the requirements. */
 const TERMINOLOGY_HEADING_RE = /^(terminology|glossary)\b/;
 const BEHAVIOUR_HEADING_RE = /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules\b/;
@@ -349,7 +349,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
 
   for (let i = body; i < lines.length; i++) {
     const line = lines[i]!;
-    const h1 = /^#\s+(.+)$/.exec(line);
+    const h1 = /^#\s+(?!\s(?!$))(.+)$/.exec(line);
     if (h1) {
       out.title ??= h1[1]!.trim();
       continue;
@@ -363,7 +363,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       list = null;
       continue;
     }
-    const heading = /^#{2,6}\s+(.+?)\s*$/.exec(line);
+    const heading = /^#{2,6}\s+(?!\s(?!$))(.*\S|.)\s*$/.exec(line);
     if (heading) {
       const name = heading[1]!.toLowerCase();
       if (name.startsWith('introduction') || name.startsWith('overview') || isTranslatedHeading('introduction', name)) section = 'intro';
@@ -385,7 +385,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       continue;
     }
     if (section === 'glossary') {
-      const g = /^\s*[-*]?\s*\*{0,2}([^*:]+?)\*{0,2}\s*[:—–-]\s*(.+)$/.exec(line);
+      const g = /^ ?[-*]? ?\*{0,2}([^*:]+?)\*{0,2} ?[:—–-] ?(.+)$/.exec(line.replace(/\s+/g, ' '));
       if (g) out.glossary[g[1]!.trim()] = g[2]!.trim();
       continue;
     }
@@ -407,7 +407,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       if (owner && 'text' in owner && lines[i - 1]!.trim()) owner.text = owner.text.replace(LINE_BREAK, '$1').trimEnd();
       continue;
     }
-    const story = STORY_RE.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line);
+    const story = STORY_RE.exec(line)?.[1]?.replace(/(?<!\*)\*+$/, '').trim() ?? translatedUserStory(line);
     if (story) {
       req.userStory = story;
       continue;
@@ -448,7 +448,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
 
 /** `### Anforderung 3: …` and `### Exigence REQ-CHK-003 : …`, as the English heading reads. */
 function translatedRequirementHeading(line: string): RegExpExecArray | null {
-  const m = /^(#{2,4}\s+)(.*)$/.exec(line);
+  const m = /^(#{2,4}\s+)(?!\s)(.*)$/.exec(line);
   if (!m) return null;
   const english = englishRequirementHeading(m[2]!);
   return english === m[2] ? null : REQ_HEADING_RE.exec(m[1] + english);

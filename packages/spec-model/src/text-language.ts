@@ -90,7 +90,7 @@ const count = (text: string, re: RegExp): number => {
  * code (`read_all`, `S6a`) and codes such as `RE-2024-17` or `AB1DE-7`.
  */
 const NOT_PROSE =
-  /```[\s\S]*?(?:```|$)|`[^`\n]*`|#\[\[[^\]\n]*\]\]|\bhttps?:\/\/\S+|<[^>\n]{1,200}>|(?<!\S)[^\s/]*\/[^\s/]*\/\S*|\b\w+_\w*|\b(?=[a-z\d-]*\d)[a-z\d][a-z\d-]+\b/gi
+  /```[\s\S]*?(?:```|$)|`[^`\n]*`|#\[\[(?:(?!#\[\[)[^\]\n])*\]\]|\bhttps?:\/\/\S+|<[^>\n]{1,200}>|(?<!\S)[^\s/]*\/[^\s/]*\/\S*|\b\w+_\w*|\b(?<![a-z\d]-*)(?=[a-z\d-]*\d)[a-z\d][a-z\d-]+\b/gi
 
 /** The language of `text`, or null when it is not one of `TEXT_LANGUAGES` or the text does not say. */
 export function detectLanguage(text: string): TextLanguage | null {

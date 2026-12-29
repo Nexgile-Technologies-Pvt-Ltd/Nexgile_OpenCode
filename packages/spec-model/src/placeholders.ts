@@ -112,7 +112,7 @@ export function hasPlaceholder(text: string): boolean {
   const plain = withoutCodeSpans(text)
   const ofMessages = partsOfQuotedTexts(plain)
   for (const [, inside] of plain.matchAll(IN_BRACKETS)) {
-    if (!FORMATTING.test(inside!) && !/^\S+(?::\/\/|@)\S+$/.test(inside!) && !ofMessages.has(inside!)) return true
+    if (!FORMATTING.test(inside!) && !/^(?=\S+$)\S+(?::\/\/|@)\S/.test(inside!) && !ofMessages.has(inside!)) return true
   }
   return false
 }

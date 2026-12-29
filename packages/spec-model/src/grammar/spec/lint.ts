@@ -70,7 +70,7 @@ export function specVerifyFiles(command: string): string[] {
 		const value = word
 			.replace(/^--?[\w-]+=/, "")
 			.replace(/^["']|["']$/g, "")
-			.replace(/::.*$/, "")
+			.replace(/::.*$/s, "")
 			.replace(/\\/g, "/")
 			.replace(/^\.\//, "")
 		if (!value || /[*?$<>|;&(){}]/.test(value) || value.startsWith("-") || value.includes("://")) continue
