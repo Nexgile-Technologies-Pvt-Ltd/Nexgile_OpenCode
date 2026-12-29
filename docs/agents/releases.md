@@ -107,6 +107,19 @@ To run a package, the Runtime also has to read its files: when it arrives, when 
 
 Measured with 1,874 files, 13 MB and 735 tests: the release arrives in 16 seconds, and in a second area in 0.02. It becomes active in 0.04. The longest wait of somebody else was 0.09 seconds.
 
+## When an agent is gone
+
+A new version may give an agent another name or leave it out, and somebody may retire a package. Settings of the area can still name that agent. None of them fails then, so the operators read it on the page [Problems](console.md#problems), one entry for each setting, as soon as the release changes:
+
+| Code | What does not hold any more |
+| --- | --- |
+| `budget.agent_gone` | A [budget](budgets.md) for this agent or this package stops nobody. **The agent that has taken over the work runs without this limit** |
+| `alert.agent_gone` | An [alert](alerts.md) about this agent or this package never comes |
+| `quality.agent_gone` | Nobody [judges](quality.md) the work of this agent |
+| `channel.agent_gone` | The agent answers nobody in this [chat program](channels.md) |
+
+The entry goes away by itself when the setting names an agent that is there, or when a release has the agent again. A package of which there has never been an active release is no problem: somebody may write the settings before the first release comes. For a workflow that is gone, see [schedules](schedules.md) and [addresses for events](event-addresses.md).
+
 ## Its tests
 
 Every release carries the [report of its tests](test-report.md). When somebody activates it, the Runtime works the decision out again from the runs in the report, and refuses the release when they do not allow it, when a file was changed after the tests, when the tests ran with other models than this area has now, when they are older than 90 days, or when the last day of an exception is over. [All reasons](test-report.md#is-this-report-a-proof-here-and-now) have a word and a sentence. Installing asks only that there is a report.

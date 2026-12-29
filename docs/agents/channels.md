@@ -143,6 +143,7 @@ What people do in a chat program is no sign-in, so nothing there shows whether t
 | It refuses the login | The page and the problems say so. What waits goes out within a minute after there is a new one |
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
 | It asks to wait while an answer grows | The step is left out, and the last text still gets there |
+| The active release has no agent any more that the channel names, or its package is retired | The agent answers nobody here, and the others go on. The problems [say so](releases.md#when-an-agent-is-gone) (`channel.agent_gone`) |
 | Somebody deletes the message that grows | The whole answer comes as a new one |
 | A card cannot be changed after the answer, because the chat program is away | It is changed as soon as it is back. Whoever presses its old button in the meantime reads who has answered, and nothing happens |
 | A card does not get to somebody within two minutes | They get the email |

@@ -101,7 +101,7 @@ areas:
         quiet: { from: "18:00", to: "08:00", weekends: true }
 ```
 
-An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget or a connection that an alert names is gone, the page says so, because the alert never comes then.
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
 
 ## A chat in Teams or Slack
 

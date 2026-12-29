@@ -98,7 +98,7 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
           {title}
         </Link>
         {more !== '' && <span className="block text-secondary">{more}</span>}
-        {one.isGone && <Bad>{t(rule.when.kind === 'budget' ? 'alerts.gone.budget' : 'alerts.gone.connection')}</Bad>}
+        {one.isGone && <Bad>{t(goneText(rule.when))}</Bad>}
         {lacks > 0 && <Bad>{t('alerts.lacks', { count: lacks })}</Bad>}
         {one.isFailing && (
           <Bad>
@@ -130,6 +130,8 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
     </Row>
   )
 }
+
+const goneText = (when: ReturnType<typeof ruleOf>['when']) => (when.kind === 'budget' ? 'alerts.gone.budget' : when.kind === 'connection_away' ? 'alerts.gone.connection' : 'agent' in when && when.agent !== undefined ? 'alerts.gone.agent' : 'alerts.gone.package')
 
 const Bad = ({ children }: { children: ReactNode }) => <span className="mt-0.5 block font-medium text-destructive">{children}</span>
 

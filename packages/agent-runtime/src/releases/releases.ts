@@ -332,7 +332,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     const open = await this.packagesInUse(areaId)
-    return store.inArea(areaId, async (tx): Promise<RetireResult> => {
+    const result = await store.inArea(areaId, async (tx): Promise<RetireResult> => {
       await lockReleases(tx)
       const release = await releaseNamed(tx, releaseId)
       if (!release) return NOT_FOUND
@@ -344,6 +344,8 @@ export class StoredReleases implements Releases {
       await this.followUses(tx, open)
       return { kind: 'retired', release: (await getRelease(tx, releaseId))!, openRuns }
     }, 'releases.retire')
+    if (result.kind === 'retired') this.options.onChange?.(areaId)
+    return result
   }
 
   private async retireIn(tx: AreaTx, release: ReleaseRow, actor: AreaActor, reason: string): Promise<{ wasActive: boolean; openRuns: number }> {

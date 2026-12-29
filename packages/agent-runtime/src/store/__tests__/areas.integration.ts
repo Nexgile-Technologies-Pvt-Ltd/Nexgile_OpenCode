@@ -1846,6 +1846,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAgentActions: { call: (tx) => store.listAgentActions(tx, { package: 'refunds', id: 'booker' }, { since: new Date(0) }), answer: [] },
   listUsedLimits: { call: (tx) => store.listUsedLimits(tx, ['day:2026-12-02']), answer: [] },
   countActionsAtStop: { call: (tx) => store.countActionsAtStop(tx, { covers: 'area', target: '', setAt: at }), answer: { running: 0, done: 0, failed: 0, unknown: 0 } },
+  listRetiredPackages: { call: (tx) => store.listRetiredPackages(tx), answer: [] },
   listReleasesInUse: { call: (tx) => store.listReleasesInUse(tx), answer: [] },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },
   signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: undefined },

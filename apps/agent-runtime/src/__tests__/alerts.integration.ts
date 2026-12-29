@@ -115,8 +115,9 @@ describe('an administrator', () => {
     const kept = { state: 'kept', changedBy: { id: ada.id, name: 'Ada' }, changedAt: expect.any(String) }
     expect((await one('runs-fail')).secrets).toEqual([{ ...kept, oldUntil: null }, { ...kept, oldUntil: null }, { ...kept, oldUntil: null }, null])
     const began = Date.now()
-    await endRuns(w.t, 'failed', 4)
+    // the failed ones last: a look between the two would tell of four runs that all failed
     await endRuns(w.t, 'done', 60)
+    await endRuns(w.t, 'failed', 4)
     const entry = await until('all of them are told', async () => (await told()).find(({ messages }: { messages: Array<{ state: string }> }) => messages.length === 5 && messages.every(({ state }) => state === 'sent')))
     expect(Date.now() - began).toBeLessThan(120_000)
     expect(entry).toMatchObject({ alert: 'runs-fail', about: {}, asked: { when: { kind: 'runs_failed', percent: 5, atLeast: 3, withinMinutes: 60 } }, found: { failed: 4, ended: 64 }, taken: null, overAt: null })

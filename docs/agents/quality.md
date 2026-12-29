@@ -77,6 +77,8 @@ An agent of which 20 runs a day are judged, and which becomes worse by one point
 
 Each of them is one entry on the page **Problems** of the Console and in the [notices](install.md), like every other problem, as long as it lasts. The record of the area says it once (`quality.warned`). The days with a warning keep a mark.
 
+Nobody judges as long as the active release has no agent of this name, or the package is retired ([when an agent is gone](releases.md#when-an-agent-is-gone)). The page Problems says so (`quality.agent_gone`). Choose the judges for the new name. The scores under the old one stay.
+
 A new model behind the same name, or a source that changed, is no release. Then the first rule says it, or the line shows it.
 
 ## The page "Quality"

@@ -90,6 +90,8 @@ When the file has `locked: [budgets]`, nobody changes one in the Console or give
 
 At 80 % the page **Problems** of the Console says that a budget is nearly used up (`budget.near`), at 100 % that it is (`budget.used_up`). An [alert](alerts.md) sends both by email, to a chat or to a program: at the percent that it names, and once more when the budget is used up. The first run that a budget holds back stands in the [record](record.md) of the area (`budget.stopped`), and so does everything that somebody gives (`budget.given`).
 
+A budget for an agent or a package stops nobody as long as the active release has no agent of this name, or the package is retired ([when an agent is gone](releases.md#when-an-agent-is-gone)). The page Problems says so (`budget.agent_gone`). Change the budget to the name that the agent has now.
+
 ## The page
 
 The page **Cost** of the Console has the budgets below what the models cost, at `areas/<area>/cost/budgets`. Whoever sees the cost sees them. Administrators change them, when the area has the part [`settings`](area-settings.md) too.
