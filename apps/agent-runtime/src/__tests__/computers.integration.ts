@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ACCOUNT, PORTAL, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
+import { lookAtApproval } from '../inbox/cards/approval.ts'
+import { CardWriter } from '../inbox/cards/values.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { at, buyer, hasBrowser, PortalDesk, portalIn, runsWith } from './portal-desk.ts'
@@ -88,6 +90,9 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     const shown = await picture(run, asked.computer.picture.digest, paul)
     expect([shown.status, shown.headers.get('content-type')]).toEqual([200, 'image/webp'])
     expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', approval: asked.id, mayTake: true, seen: { asks: { for: 'buy', on: 'Order' } } })
+    // a card in a chat program has no picture, so it leads to the page and takes no yes, also where everything may be answered there
+    const card = await lookAtApproval(program.runtime, { areaId: 'finance', channel: 'teams', personId: paul.id, about: 'approval', id: asked.id, language: 'en', onlyName: false }, new CardWriter('en', 'Europe/Berlin', new Date()), { approvals: 'all', alsoForGood: true, questions: true, tellsWhatWaits: true }, false)
+    expect(card).toEqual({ kind: 'none', link: expect.stringContaining(asked.id) })
     expect(await runs.decide(asked.id, olga, 'yes')).toMatchObject({ outcome: 'refused', problem: { code: 'not_asked' } })
     expect(desk.portal.orders).toHaveLength(before)
 

@@ -193,6 +193,12 @@ describe('the names of things', () => {
       }
     }
   })
+  test('of a connection: those of the kind that fits, also while nothing else of the step is there', () => {
+    const portal = EXAMPLES.find((files) => files.has('workflows/prices.yaml'))!
+    const flow = new TextDecoder().decode(portal.get('workflows/prices.yaml'))
+    const begun: PackageFiles = new Map([...portal, ['workflows/prices.yaml', bytes(flow.replace('  - { id: ready', () => '  - { id: days, title: Days, kind: computer }\n  - { id: ready'))]])
+    for (const step of [0, 1]) expect(fieldAt(begun, 'workflows/prices.yaml', ['steps', step, 'browser', 'connection']).input).toEqual({ kind: 'name', names: [{ name: 'portal', title: 'The portal of the supplier' }], of: [{ part: 'connections', before: '' }] })
+  })
   test('with their titles, also when there is none yet', () => {
     const agent = fieldAt(refund, FLOW, ['steps', 0, 'agent'])
     expect(agent.input).toMatchObject({ kind: 'name', of: [{ part: 'agents', before: '' }], names: [{ name: 'letter-reader', title: 'Reads the letter of the customer' }] })

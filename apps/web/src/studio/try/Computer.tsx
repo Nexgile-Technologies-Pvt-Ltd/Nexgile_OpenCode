@@ -49,7 +49,7 @@ export function ComputerBox({ step, title, children }: { step: Pick<TryStep, 'co
   const { page, act, files } = computer
   const control = act !== null && act.on !== null && HAS_PLACE.has(act.does) ? act.on : null
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-3" data-computer="">
+    <section aria-label={title} className="flex min-w-0 max-w-2xl flex-col gap-3" data-computer="">
       <div className="flex min-w-0 items-start gap-3">
         <h4 dir="auto" className="min-w-0 grow font-medium wrap-anywhere">{title}</h4>
         <Clock computer={computer} />

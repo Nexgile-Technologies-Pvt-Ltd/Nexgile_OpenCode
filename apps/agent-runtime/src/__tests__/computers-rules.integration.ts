@@ -7,6 +7,7 @@ import { ACCOUNT, PORTAL, PRETENDER, PRICES } from '../../../../infra/dev/fake-w
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import type { Heard, Says } from './helpdesk.ts'
+import { installedRelease } from './installed-release.ts'
 import { at, buyer, hasBrowser, listOf, PortalDesk, portalFilesWith, portalIn, runsWith, uses } from './portal-desk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -42,7 +43,10 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
     desk = await PortalDesk.open()
     t = await createInstallation((text) => desk.settings()(text)
       // another area with the same connection, and one for trials
-      .replace('      portal: {', '      other: { kind: web, settings: { sites: [portal.example.test] } }\n$&'))
+      .replace('      portal: {', '      other: { kind: web, settings: { sites: [portal.example.test] } }\n$&')
+      // it has everything but the switch
+      .replace(/(name: Sales\n {4}features: \[chat), computers(.*\n)/, '$1$2    connections: { portal: { kind: web, settings: { sites: [portal.example.test], browser: true } } }\n')
+      .replace(/^ {4}finance: (\{ main: .*)$/m, '$&\n    sales: $1'))
     t.env.PORTAL_PASSWORD = ACCOUNT.password
     program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.computers })
     olga = await addPerson(program, 'Olga', { finance: ['operator'] })
@@ -299,6 +303,40 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).body.error).toMatchObject({ reason: 'over' })
       expect((await runs.post(run, 'take', { step: 'other' }, paul)).status).toBe(404)
     }, 120_000)
+
+    test('a computer that somebody took and left alone goes back by itself after half an hour, and not before', async () => {
+      const left = async (minutes: number) => {
+        let isHeld = true
+        const run = await begin([], async (heard) => {
+          while (isHeld && heard.answers.length === 1) await Bun.sleep(20)
+          return buyer(heard)
+        })
+        await until('it is on the second page', async () => (await runs.computer(run))?.seen?.title === 'Prices, page 2 of 5')
+        expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+        await t.owner.unsafe(`update computers set taken_at = taken_at - interval '${minutes} minutes' where run_id = $1`, [run])
+        isHeld = false
+        return run
+      }
+      const run = await left(31)
+      expect((await runs.ended(run)).state).toBe('done')
+      expect(await runs.events(run, 'computer.given_back')).toMatchObject([{ person: paul.id, because: 'quiet' }])
+      const other = await left(28)
+      await until('the agent wants to go on, and waits', async () => (await runs.computer(other)).state === 'taken')
+      await Bun.sleep(1_500)
+      expect(await runs.events(other, 'computer.given_back')).toEqual([])
+      expect((await runs.post(other, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
+      expect((await runs.ended(other)).state).toBe('done')
+    }, 120_000)
+
+    test('an area without the switch activates no such release, says what is missing, and answers as if there were no computers', async () => {
+      const releaseId = await installedRelease(program, { files: portalFilesWith(), models: { main: 'made-up' } }, 'sales')
+      const refused = await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+      expect(refused).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['computers'] })
+      for (const [method, path] of [['GET', ''], ['GET', `/pictures/${'0'.repeat(64)}`], ['POST', '/take'], ['POST', '/give-back'], ['POST', '/hand']] as const) {
+        const { status, body } = await call(program, sam, method, `/api/v1/areas/sales/runs/run-1/computers${path}`, method === 'POST' ? { step: 'fetch', ...(path === '/hand' && { act: { do: 'key', name: 'Tab' } }) } : undefined)
+        expect([path, status, body.error.code]).toEqual([path, 404, 'not_found'])
+      }
+    }, 60_000)
 
     test('a connection without a browser gives none, and the step says why', async () => {
       const { state, problem } = await through([['connection: portal', 'connection: other'], [/^  portal:/m, '  other:'], [/^  portal:\n    - address/m, '  other:\n    - address'], NO_SIGN_IN])

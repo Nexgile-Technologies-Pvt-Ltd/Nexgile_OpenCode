@@ -41475,6 +41475,7 @@
   "studio.computer.noPage": "There is no page yet.",
   "studio.computer.notStopped": "The try was not stopped. Try it again.",
   "studio.computer.screen": "The page on its computer",
+  "studio.computer.since": "The try that runs since {{time}}.",
   "studio.computer.state.asks": "Asks a person, {{clock}}",
   "studio.computer.state.over": "Over, {{clock}}",
   "studio.computer.state.taken": "A person works on it, {{clock}}",

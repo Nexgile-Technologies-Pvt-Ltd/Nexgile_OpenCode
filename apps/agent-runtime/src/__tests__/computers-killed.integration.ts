@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { serveBoxes } from '@nexgile/agent-runtime/box'
 import type { BoxState } from '@nexgile/agent-runtime/contracts'
+import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
 import { ACCOUNT, PORTAL, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -29,6 +30,7 @@ describe.skipIf(!hasBrowser)('computers and programs that are killed', () => {
   let t: TestInstallation
   let olga: TestCaller
   let paul: TestCaller
+  let line: Proxy
 
   beforeAll(async () => {
     desk = await PortalDesk.open()
@@ -42,9 +44,14 @@ describe.skipIf(!hasBrowser)('computers and programs that are killed', () => {
     olga = await addPerson(program, 'Olga', { finance: ['operator'] })
     paul = await addPerson(program, 'Paul', { finance: ['purchasing'] })
     await program.stop()
+    const database = new URL(t.env.DB_URL!)
+    line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
+    database.host = `127.0.0.1:${line.port}`
+    t.env.DB_URL = database.href
   }, 60_000)
   afterAll(async () => {
     killAll()
+    await line?.close()
     await t?.drop()
     await service?.stop()
     await desk?.stop()
@@ -132,4 +139,38 @@ describe.skipIf(!hasBrowser)('computers and programs that are killed', () => {
     expect(desk.outside).toBe(0)
     console.log(`${kills} programs killed, ${runs.length} runs, ${times} browsers, ${desk.portal.signIns.length} sign-ins, ${desk.portal.orders.length} orders`)
   })
+
+  test('the database is away for 30 seconds while agents work: the program stays, each run comes to its end by itself, and orders once', async () => {
+    desk.portal.isClosed = true
+    const before = desk.portal.orders.length
+    for (const one of running) await killProcess(one)
+    running.clear()
+    const program = await startProcess(t, settings)
+    running.add(program)
+    const begun = await Promise.all([0, 1, 2, 3].map((n) => ask(olga, 'POST', '/workflows/prices/runs', { input: { number: `D-${n}`, order: { article: PRICES[n]!.article, pieces: 9_000 + n } } })))
+    for (const end = Date.now() + 60_000; desk.portal.signIns.length === 0 && Date.now() < end;) await Bun.sleep(100)
+    await Bun.sleep(1_500)
+    await line.fault('not_reachable')
+    await Bun.sleep(30_000)
+    await line.fault('none')
+    let isOver = false
+    const says = (async () => {
+      while (!isOver) {
+        const { entries } = await ask(paul, 'GET', '/inbox')
+        for (const one of entries) if (one.kind === 'approval') await ask(paul, 'POST', `/approvals/${one.id}/decide`, { answer: 'yes', reason: null })
+        await Bun.sleep(500)
+      }
+    })()
+    for (const [n, { runId }] of begun.entries()) {
+      expect((await ended(runId)).state).toBe('done')
+      const { output } = (await ask(olga, 'GET', `/runs/${runId}/events?limit=500`)).events.at(-1).event
+      expect({ n, prices: output.prices.length }).toEqual({ n, prices: PRICES.length })
+      expect(desk.portal.orders.filter(({ amount }) => amount === 9_000 + n)).toMatchObject([{ number: output.order }])
+    }
+    isOver = true
+    await says
+    expect(desk.portal.orders.length - before).toBe(4)
+    expect(program.child.exitCode).toBeNull()
+    expect(desk.outside).toBe(0)
+  }, 300_000)
 })

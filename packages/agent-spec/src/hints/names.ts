@@ -188,6 +188,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
+      if (/(?:^|\.)steps\.\*\.browser\.connection$/.test(where)) return connections(here, 'web')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
@@ -198,7 +199,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'package') return offering(here, 'workflow')
       if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
       if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
-      if (last === 'connection') return connections(here, path.at(-2) === 'browser' ? 'web' : 'worker')
+      if (last === 'connection') return connections(here, 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)

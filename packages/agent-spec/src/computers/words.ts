@@ -1,7 +1,8 @@
 /**
  * Buttons that a person always looks at before an agent presses them on a computer: they cost money, delete something or accept terms. The
- * program in the box decides by the same words and by what the page would send (infra/agent-runtime/browser/words.ts, and a test holds both
- * alike). The check says it before the release, so that nobody believes a step would press "Buy" without a question.
+ * program in the box decides by the same words and by what the page would send (infra/agent-runtime/browser/words.ts, and
+ * infra/tests/agent-computer-words.test.ts holds both alike). The check says it before the release, so that nobody believes a step would press
+ * "Buy" without a question.
  */
 const PAYS = /(?<!\p{L})(?:pay|buy|purchase|donate|check ?out|order now|place (?:your |my |the )?order|(?:jetzt |kosten|zahlungs)pflichtig|jetzt bestellen|jetzt kaufen|kaufen|bezahlen|zur kasse|spenden|payer|acheter|commander|passer (?:la |ma )?commande|pagar|comprar|finalizar compra|realizar pedido|paga|pagare|acquista|ordina ora|betalen|kopen|afrekenen|bestelling plaatsen|zapłać|kup teraz|kupuję|zamawiam|betala|köp|betal|køb|zaplatit|koupit)(?!\p{L})/iu
 const ORDERS = /^(?:order|bestellen|commander|pedir|ordina|bestellen?|zamów|beställ|bestil|objednat|encomendar)(?: (?:now|this|it|all|\d+))?$/iu

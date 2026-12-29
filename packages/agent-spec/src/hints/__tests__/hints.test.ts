@@ -170,6 +170,8 @@ describe('names', () => {
   })
   test('only what fits: the connections of a program, and never the thing itself', () => {
     expect(ask(everything, 'workflows/everything.yaml', 'connection: own', 'connection: §').labels).toEqual(['own'])
+    // the browser of a computer goes through one of the web
+    expect(ask(everything, 'workflows/everything.yaml', 'browser: { connection: pages', 'browser: { connection: §').labels).toEqual(['pages'])
     expect(ask(everything, 'models.yaml', 'reserve: small', 'reserve: §').labels).toEqual(['small'])
     expect(ask(refund, REFUND, 'agent: letter-reader', 'agent: §').pick('letter-reader').title).toBe('Reads the letter of the customer')
   })
