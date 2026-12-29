@@ -182,6 +182,20 @@ export const STEP_PLACES: readonly Place[] = [
     knows: compared,
     nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'end'], because: `no agent works in them, and ${LOOKED_THROUGH}` },
   },
+  { file: `${SPEC}/step-shapes/index.ts`, what: 'The form of its `with`, and the shape of what it gives: for a run or a try that begins again at the step, and for the names of its values in Studio. The compiler asks for both.', knows: compared },
+  { file: `${SPEC}/studio-link/pins.ts`, what: 'Whether a try can keep what it gives and go on without doing it: not when it changes something. The compiler asks for it.', knows: inside('const GIVES') },
+  {
+    file: `${SPEC}/changes/references.ts`,
+    what: 'The entries that it names, each with its place: who uses an entry, what a new name of it changes, and what a change of it reaches.',
+    knows: compared,
+    nothing: { for: ['ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'remember', 'end'], because: 'they name no entry' },
+  },
+  {
+    file: `${SPEC}/scores/roles.ts`,
+    what: 'The models that it asks by itself, by their names in `models.yaml`: an area that has none for them does not take the release.',
+    knows: compared,
+    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'end'], because: 'they ask no model' },
+  },
   // --- The Runtime ---
   { file: `${RUNTIME}/interpreter/kinds.ts`, what: 'What the Runtime does for the step. What it does outside goes through the gateway.', knows: inside('const KINDS') },
   {
@@ -195,6 +209,19 @@ export const STEP_PLACES: readonly Place[] = [
     what: 'Whether the step does its steps more than once, and whether the run ends in it.',
     knows: compared,
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan'], because: 'they are done once, and the run goes on behind them' },
+  },
+  {
+    file: `${RUNTIME}/interpreter/repeat.ts`,
+    what: 'What the step says by itself, without the steps inside of it: whether a run can go on from an earlier one behind it.',
+    knows: compared,
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan'], because: 'they hold no steps but those after a failure, as every kind does' },
+  },
+  { file: `${RUNTIME}/budgets/most.ts`, what: 'The most that it can cost, which is set aside when a run begins: its own budget, that of its agent, or that of the steps inside of it. The compiler asks for it.', knows: compared },
+  {
+    file: `${RUNTIME}/releases/check.ts`,
+    what: 'In `NEEDS_FEATURE`, for a kind behind a switch: which part of the Runtime an area must have on before the release can work there.',
+    knows: compared,
+    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
   },
   {
     file: `${RUNTIME}/interpreter/workflow-run.ts`,
@@ -225,6 +252,12 @@ export const STEP_PLACES: readonly Place[] = [
     knows: has((name) => `step\\?\\.kind [!=]== ${quoted(name)}`),
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan', 'end'], because: 'they wait for nobody, or for a question or an approval, which is shown for every kind' },
   },
+  {
+    file: `${RUNTIME}/case-tests/build.ts`,
+    what: 'What a test that is made of a real case has to say in place of the step, because a test cannot do it again.',
+    knows: compared,
+    nothing: { for: ['rule', 'ask', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'classify', 'rank'], because: 'a test does them itself, or takes the answers of models and people, which are written down for every kind' },
+  },
   { file: `${RUNTIME}/interpreter/__tests__/kinds.test.ts`, what: 'The step on its own: it is done, fails, is left out, is stopped at each moment and is canceled.', knows: has((name) => `^  ${asKey(name)}: \\{`) },
   { file: `${RUNTIME}/interpreter/__tests__/random-workflows.ts`, what: 'The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.', knows: compared, nothing: { for: ['agent'], because: 'no model is asked there: what an agent does is killed in tests of its own' } },
   // --- What people see of a run ---
@@ -236,6 +269,13 @@ export const STEP_PLACES: readonly Place[] = [
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'rank', 'improve', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
   },
   {
+    file: 'apps/agent-runtime/src/agents/personal-data.ts',
+    what: 'What goes through it to an agent: which fields of a read come out of it again. Without it, the page of the agent keeps silent about personal data that the agent reads.',
+    knows: compared,
+    nothing: { for: ['rule', 'ask', 'choose', 'parallel', 'wait', 'classify', 'end'], because: 'what they give is new: an answer of a model, a rule or a person, or what an event brings' },
+  },
+  { file: 'apps/agent-runtime/src/runs/picture.ts', what: 'The field in which it names what it uses. The compiler asks for it.', knows: inside('const USED') },
+  {
     file: 'apps/agent-console/src/runs/story.ts',
     what: 'How the story of a case tells the step: in a line of its own, by another event, or as a group.',
     knows: or(compared, inside('const TOLD_BY_OTHERS')),
@@ -246,6 +286,12 @@ export const STEP_PLACES: readonly Place[] = [
     what: 'Whether the step is done more than once: its rounds are counted.',
     knows: or(compared, inside('const LOOPS')),
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'end'], because: 'they are done once' },
+  },
+  {
+    file: 'apps/agent-console/src/runs/picture/run-times.ts',
+    what: 'Whether its time is time of waiting: the picture of the times shows where the work is slow, and not where a person thinks.',
+    knows: or(compared, inside('const WAITS')),
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'end'], because: 'their time is time at work, but for an approval, which is known for every kind' },
   },
   // --- Both kits ---
   { file: 'packages/adk/src/kit/workflow.ts', what: 'A method that writes the step, with types for what it gives, a sentence and an example.', knows: has((name) => `^  ${asMethod(name)}[<(]`) },

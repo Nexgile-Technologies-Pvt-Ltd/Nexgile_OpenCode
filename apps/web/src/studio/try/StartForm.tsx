@@ -8,6 +8,7 @@ import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type 
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { Json, ObjectData, Step } from '@nexgile/agent-spec/schema'
+import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -28,7 +29,7 @@ import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
 import { chosenPins, PinChoice } from './Pins'
 import { usePinDesk } from './use-pins'
-import { areasFor, inputOfStep, keyOfStart as keyOf, NOTHING, startOfThing, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
+import { areasFor, keyOfStart as keyOf, NOTHING, startOfThing, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
 import { NOT_READY, tryProblem } from './words'
 
 /** The try before the new one, with its input and, when the new one begins at a step, what this step got. */

@@ -12,14 +12,13 @@
 import { z } from 'zod'
 import { checkData, type DataProblem } from '../schema/data-check.ts'
 import type { DataSchema } from '../schema/data.ts'
-import { formShape } from '../schema/forms.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { useOf } from '../schema/reads.ts'
 import type { StepKind } from '../schema/step-kinds.ts'
 import { ID_PATTERN } from '../schema/text.ts'
-import { outputOfClassify, outputOfImprove } from '../scores/output.ts'
 import type { Json } from '../schema/values.ts'
 import { ownWorkflowOf, type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
+import { outputOfStep } from '../step-shapes/index.ts'
 import { takeFilesOut } from './files.ts'
 
 export const PIN_LIMITS = {
@@ -37,9 +36,12 @@ export const TryPins = z.object({
 })
 export type TryPins = z.infer<typeof TryPins>
 
-/** The steps that give something and change nothing. */
-const GIVES: ReadonlySet<StepKind> = new Set<StepKind>(['agent', 'read', 'rule', 'ask', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'classify', 'rank', 'improve', 'plan', 'workflow'])
-export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES.has(step.kind) && (step.kind !== 'wait' || step.event !== undefined)
+/** The steps that give something and change nothing. A new kind says here which it is. */
+const GIVES: Readonly<Record<StepKind, boolean>> = {
+  agent: true, read: true, rule: true, ask: true, each: true, repeat: true, wait: true, data: true, script: true, code: true, classify: true, rank: true, improve: true, plan: true, workflow: true,
+  action: false, remember: false, 'write-file': false, choose: false, parallel: false, end: false,
+}
+export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES[step.kind] === true && (step.kind !== 'wait' || step.event !== undefined)
 
 /** A key of a try without how often its steps were done again: a pin holds for each time. */
 export const placeOfKey = (key: string): string => key.split('>').map((one) => one.replace(/\/back-\d+$/, '')).join('>')
@@ -76,33 +78,6 @@ function stepIn(workflow: Workflow, id: string): { step: Step; loops: number } |
   return found[0] ?? null
 }
 
-/** The shape that the package says for what a step gives. Null: it says none, because the steps inside of it make it. */
-export function shapeOfAnswer(pkg: Pick<AgentPackage, 'agents' | 'reads' | 'rules'>, step: Step): DataSchema | null {
-  switch (step.kind) {
-    case 'agent':
-      return pkg.agents[step.agent]?.output ?? null
-    case 'read':
-      return pkg.reads[step.read]?.output ?? null
-    case 'rule':
-      return pkg.rules[step.rule]?.output ?? null
-    case 'ask':
-      return formShape(step.form)
-    case 'script':
-    case 'code':
-      return step.output
-    case 'wait':
-      return step.output ?? null
-    case 'classify':
-      return outputOfClassify(step)
-    case 'improve': {
-      const agent = pkg.agents[step.agent]
-      return agent ? outputOfImprove(step, agent) : null
-    }
-    default:
-      return null
-  }
-}
-
 /**
  * Why an answer cannot be pinned in this draft. `gone`: it has no such step or read. `changes`: it changes something. `documents`: a read of
  * documents, whose sources stand beside its answer. `file`: a file is in it, and it belongs to the case that brought it. `shape`: the draft says
@@ -111,7 +86,7 @@ export function shapeOfAnswer(pkg: Pick<AgentPackage, 'agents' | 'reads' | 'rule
 export type PinProblem = { why: 'gone' | 'changes' | 'documents' | 'file' } | { why: 'shape'; problems: DataProblem[] }
 
 /** `workflow`: in which the try begins. Null: it begins with one agent or one step alone, where no pin of a step holds. */
-export function problemOfPin(pkg: Pick<AgentPackage, 'workflows' | 'agents' | 'reads' | 'rules'>, workflow: string | null, pin: TryPins['steps'][number] | TryPins['reads'][number]): PinProblem | null {
+export function problemOfPin(pkg: Pick<AgentPackage, 'workflows' | 'agents' | 'reads' | 'actions' | 'rules'>, workflow: string | null, pin: TryPins['steps'][number] | TryPins['reads'][number]): PinProblem | null {
   if ('read' in pin) {
     const read = Object.hasOwn(pkg.reads, pin.read) ? pkg.reads[pin.read]! : null
     if (!read) return { why: 'gone' }
@@ -119,7 +94,7 @@ export function problemOfPin(pkg: Pick<AgentPackage, 'workflows' | 'agents' | 'r
   }
   const step = workflow === null ? null : stepAtPlace(pkg.workflows, workflow, pin.step)
   if (!step) return { why: 'gone' }
-  return mayBePinned(step) ? problemOfAnswer(shapeOfAnswer(pkg, step), pin.output) : { why: 'changes' }
+  return mayBePinned(step) ? problemOfAnswer(outputOfStep(pkg, step), pin.output) : { why: 'changes' }
 }
 
 function problemOfAnswer(shape: DataSchema | null, output: Json): PinProblem | null {

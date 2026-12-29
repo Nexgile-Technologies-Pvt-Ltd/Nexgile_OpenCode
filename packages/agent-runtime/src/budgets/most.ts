@@ -100,7 +100,18 @@ export function mostOfRun(pkg: Parts, workflow: string, limits: LimitsOfPackages
       case 'each':
       case 'repeat':
         return each((use) => times(use, step.max))(ofSteps(pkg, step.steps, above))
-      default:
+      // they ask no model and hold no steps. A new kind that does either needs its line above, or nothing is set aside for it
+      case 'read':
+      case 'rule':
+      case 'action':
+      case 'ask':
+      case 'wait':
+      case 'data':
+      case 'script':
+      case 'write-file':
+      case 'code':
+      case 'remember':
+      case 'end':
         return NOTHING
     }
   }

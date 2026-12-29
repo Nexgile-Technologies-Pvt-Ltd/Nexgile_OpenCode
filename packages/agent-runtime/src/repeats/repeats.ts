@@ -9,12 +9,13 @@
  * - Of the runs that do the same work, one is open at a time.
  */
 import { checkData, type DataProblem, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { type BudgetStopTold, OverBudget, toldOf } from '../budgets/index.ts'
 import { heldHarms, wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
 import { fileIdsIn, filePlaces } from '../files/index.ts'
-import { type CheckedWorkflow, differsBefore, inputOf, keyOfPlace, placeOfKey } from '../interpreter/index.ts'
+import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
@@ -316,7 +317,7 @@ export class Repeats {
   }
 
   private async valuesOf(areaId: string, { checked, last, key }: LevelBefore, step: string, isForPerson: boolean): Promise<RepeatLook['values']> {
-    const form = inputOf(checked.pkg, checked.stepOf(step)!)
+    const form = inputOfStep(checked.pkg, checked.stepOf(step)!)
     if (!form || Object.keys(form.properties).length === 0) return { form: null, input: null, whyNot: 'no_values' }
     // what somebody reads with their own access is theirs
     if (isForPerson) return { form, input: null, whyNot: 'in_their_name' }

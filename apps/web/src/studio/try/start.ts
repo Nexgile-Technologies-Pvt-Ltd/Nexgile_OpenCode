@@ -31,19 +31,6 @@ export const startOfThing = (thing: Thing): StudioTryStart => (thing.kind === 's
 export const stepToBeginAt = (model: PackageModel, start: StudioTryStart, step: string): Step | null =>
   (start.kind === 'workflow' ? own(model.workflows, start.id)?.steps.find(({ id }) => id === step) : null) ?? null
 
-/** What a step gets with `with`. Null for one that has no such input: then the try goes on from it as it was. */
-export function inputOfStep(model: PackageModel, step: Step): ObjectData | null {
-  switch (step.kind) {
-    case 'agent': return own(model.agents, step.agent)?.input ?? NOTHING
-    case 'read': return own(model.reads, step.read)?.input ?? null
-    case 'action': return own(model.actions, step.action)?.input ?? null
-    case 'rule': return own(model.rules, step.rule)?.input ?? null
-    case 'workflow': return own(model.workflows, step.workflow)?.input ?? null
-    case 'script': return step.input ?? NOTHING
-    default: return null
-  }
-}
-
 export interface TryArea {
   runtimeId: string
   runtime: string

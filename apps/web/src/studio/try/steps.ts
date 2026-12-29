@@ -1,12 +1,12 @@
 /** What the page says about a step of a try, from its key and the package (STU-10). */
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
+import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import type { TryAsk, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import { inputOfStep, outputOfStep } from '@nexgile/agent-spec/step-shapes'
 import type { StudioTryStart } from '@nexgile/platform-client'
 import type { Field } from '../tests/values'
 import { standingsIn, type Standing } from './standing'
-import { inputOfStep } from './start'
 
 export interface StepName extends Pick<Standing, 'places' | 'again' | 'depth'> {
   title: string
@@ -39,7 +39,7 @@ export function namesOf(model: PackageModel, start: StudioTryStart): (step: Pick
 
 const NO_FIELDS: readonly Field[] = []
 const entry = <T,>(entries: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(entries, id) ? entries[id] : undefined)
-const placesOf = (shape: ObjectData | null | undefined): readonly Field[] => (shape ? fieldPlaces(shape) : NO_FIELDS)
+const placesOf = (shape: DataSchema | null | undefined): readonly Field[] => (shape?.type === 'object' ? fieldPlaces(shape) : NO_FIELDS)
 
 export interface ToolWords {
   title: string
@@ -63,17 +63,7 @@ export function fieldsOfStep(model: PackageModel, { step, agent }: Pick<StepName
     const alone = agent === null ? undefined : entry(model.agents, agent)
     return { input: placesOf(alone?.input), output: placesOf(alone?.output) }
   }
-  const input = placesOf(inputOfStep(model, step))
-  switch (step.kind) {
-    case 'read': return { input, output: wordsOfTool(model, { kind: 'read', id: step.read }).output }
-    case 'action': return { input, output: wordsOfTool(model, { kind: 'action', id: step.action }).output }
-    case 'rule': return { input, output: wordsOfRule(model, step.rule).output }
-    // the answers of `improve` are the ones of its agent
-    case 'agent':
-    case 'improve': return { input, output: placesOf(entry(model.agents, step.agent)?.output) }
-    case 'script': return { input, output: placesOf(step.output.type === 'object' ? step.output : null) }
-    default: return { input, output: NO_FIELDS }
-  }
+  return { input: placesOf(inputOfStep(model, step)), output: placesOf(outputOfStep(model, step)) }
 }
 
 export const isOpen = ({ state }: Pick<TryAsk, 'state'>): boolean => state === 'open'
