@@ -55,6 +55,16 @@ test('a program with a certificate names its account only where the system has o
   expect(words.part({ name: 'key', isLong: true }).label).toBe('connect.part.private_key')
 })
 
+test('an app that is installed there is no certificate, and the key that the system has made for it has no password', async () => {
+  const [github, salesforce] = [(await loadApp('github'))!, (await loadApp('salesforce'))!]
+  const form = { fields: [], account: [], signIn: [{ way: 'certificate', isOne: false, isUsual: false, fields: [{ name: 'client_id', type: 'text', isRequired: true }, { name: 'user', type: 'text', isRequired: false }] }] } as unknown as Form
+  const { signIn, secretsOf } = formOfApp(form, github)
+  expect(signIn[0]!.fields.map(({ name, isRequired }) => [name, isRequired])).toEqual([['client_id', true], ['user', true]])
+  expect(secretsOf!('certificate').map(({ name }) => name)).toEqual(['key'])
+  expect([github, salesforce].map((app) => wordsOfApp(app, 'en').way('certificate').label)).toEqual(['connect.way.app.installed', 'connect.way.app.certificate'])
+  expect(wordsOfApp(github, 'en').way('key').label).toBe('connect.way.app.key')
+})
+
 test('what a system wants only to tell by itself what is new may stay empty, and the key of its service account has no password', async () => {
   const google = (await loadApp('google-workspace'))!
   const form = { fields: [], account: [], signIn: [{ way: 'service_account', isOne: false, isUsual: false, fields: [] }] } as unknown as Form

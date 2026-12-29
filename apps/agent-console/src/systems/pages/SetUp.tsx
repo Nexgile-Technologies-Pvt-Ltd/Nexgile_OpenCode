@@ -1,6 +1,6 @@
 /** How somebody sets up another connection to this system: on a page, or with the lines that whoever looks after the Runtime writes into its settings file. */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { settingsText, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { isInstalled, settingsText, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { useId, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { freeName } from '../../connections/names.ts'
@@ -59,7 +59,7 @@ function InFile({ app, taken }: SetUpProps) {
         {ways.map((one) => (
           <label key={one} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
             <input type="radio" name={id} className="mt-0.5 size-4 shrink-0" checked={way === one} onChange={() => setWay(one)} />
-            <span className="min-w-0 break-words">{t(`connections.setUp.${one}`, { system: app.name })}</span>
+            <span className="min-w-0 break-words">{t(isInstalled(app, one) ? 'connections.setUp.installed' : `connections.setUp.${one}`, { system: app.name })}</span>
           </label>
         ))}
       </fieldset>
@@ -69,7 +69,7 @@ function InFile({ app, taken }: SetUpProps) {
           <p>{t('connections.setUp.lines')}</p>
           <CopyText text={settingsText(app, { name, way })} name={t('connections.setUp')} label={t('connections.setUp.copy')} copied="connections.setUp.copied" notCopied="connections.setUp.copied.not" />
         </li>
-        <li>{t(`connections.setUp.then.${way}`)}</li>
+        <li>{t(`connections.setUp.then.${isInstalled(app, way) ? 'program' : way}`)}</li>
       </ol>
     </>
   )

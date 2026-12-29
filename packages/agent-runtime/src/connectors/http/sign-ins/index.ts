@@ -1,6 +1,7 @@
 /** How a request over HTTP signs in, for each way that the settings can name. (docs/agents/sign-ins.md) */
+import { valueAt } from '@nexgile/agent-connectors/calls'
 import { partsFor } from '@nexgile/agent-connectors/secrets'
-import type { ToolCall } from '../../../contracts/index.ts'
+import type { Json, ToolCall } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { checkWay, readable, usableSecret } from '../../access.ts'
 import { CallFailure, SIGN_IN_NEEDED } from '../../failure.ts'
@@ -16,12 +17,12 @@ import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
-import type { SignedTokenSettings } from './settings.ts'
+import type { OfInstalledApp, SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } }
+export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void
@@ -174,9 +175,9 @@ export class SignIns {
     }
     if ('oauth' in sign_in) {
       const { signed, ...service } = sign_in.oauth
-      const make = signed && this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), audience: service.token_url }, system)
+      const make = signed && this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), ...(signed.as !== 'bearer' && { audience: service.token_url }) }, system)
       const hasSecret = signed ? service.client_in === 'header' || service.client_in === 'body' : service.client_in !== 'certificate'
-      const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: { as: signed.as, make } }) }
+      const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: signed.as === 'bearer' ? { as: 'bearer', make, answer: { token: (answer) => valueAt(answer as Json, signed.answer.token), endsAt: (answer) => valueAt(answer as Json, signed.answer.ends_at) } } : { as: signed.as, make } }) }
       const line = trusting(this.fetch, settings)
       const way = { fetch: certificate ? showing(line, certificate) : line, key: digestOf(sign_in.oauth, parts) }
       return async () => {

@@ -93,6 +93,18 @@ secret: { file: /run/secrets/crm-key }     # or { env: CRM_KEY }
 
 Each statement holds for some minutes and is used once. The access that it brings is kept in the memory of the Runtime, used for many calls, and asked for again before it ends.
 
+**An app that is installed** signs in the same way, and there is no certificate to make: a GitHub App gets its key from GitHub. `user` is then the number of its installation, and it stands in the settings as a text.
+
+```yaml
+sign_in:
+  certificate:
+    client_id: Iv23liexample               # of the app
+    user: "12345678"                       # the end of the address of the page of its installation
+secret: { file: /run/secrets/github-key }  # the file that GitHub gave out
+```
+
+The page of the system in the Console says what to do for each of them.
+
 ### A service account for the people on a list
 
 Some systems, such as [Google Workspace](google-workspace.md), let an administrator of the organisation give a program its own account that works in the name of people, without asking each of them. A shared mailbox or a calendar of a team is reached like this, and nobody has to sign in again when a person leaves.
@@ -243,7 +255,7 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access` |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
-| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it |
+| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
 `rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.
@@ -300,7 +312,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **What every request needs**, such as the version of the API, stands once at the top of the description: `headers: { Example-Version: "2.19" }`. A secret never stands there.
 
-**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands.
+**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL.
 
 ### When HTTP cannot say it
 
@@ -330,10 +342,10 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `ask(request, values, how)` | One request, written as in a description. `${input.x}` is a field of `values`, or of the input when there are none |
 | `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
 | `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |
-| `writeDown(value)`, `known` | What the next try needs to do the work once, see below |
+| `writeDown(value)`, `known` | What the next try needs to do the work once, see below. The function that looks has it too: where a system keeps no mark of ours, write down what is the newest there before the change, and only something newer can be ours |
 | `note(text)` | Something that the reader has to know about the answer |
 
-`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
 **An action can stop between any two requests.** What is known then depends on what came before:
 
@@ -391,10 +403,11 @@ refusals:
   codes: { REQUEST_LIMIT_EXCEEDED: day_used_up, INVALID_SESSION_ID: sign_in_needed }
 ```
 
-A code that is not in it counts by its status. Three fields say more, for a system that needs them:
+A code that is not in it counts by its status. Four fields say more, for a system that needs them:
 
 - `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart. `status` in place of `code` is for an answer without one, as from a gate in front of the system. With `only_changes: true` it holds only for a request that changes something: some systems answer "not found" to an account that may read a record and not change it.
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
+- `resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]`, when the system says with a header of its own until when a limit holds, and not with `Retry-After`. `in` is `seconds` or `milliseconds` since 1970. `while` is for a header that every answer has.
 - `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object. Without `says`, what stands there is the text itself: `{ at: [errorMessages, "*"] }`.
 
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.

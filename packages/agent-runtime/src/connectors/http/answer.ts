@@ -31,8 +31,10 @@ export interface Meant {
   as: number | typeof DAY_USED_UP | null
   /** The words for a person, when they do not stand where every system has them. */
   words: string | null
+  /** So long its limit still holds, when a header of its own says it and none of HTTP. */
+  waitMs?: number | null
 }
-export type Means = (answer: Json | undefined, status: number) => Meant
+export type Means = (answer: Json | undefined, status: number, headers: Headers, now: Date) => Meant
 
 /** So long a system is left alone whose calls of a day are used up, by everybody here. */
 const DAY_PAUSE_MS = 10 * 60_000
@@ -49,22 +51,22 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const root = xmlIn(text)
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
-  const { as: meant, words: more } = means?.(json, status) ?? { as: null, words: null }
+  const { as: meant, words: more, waitMs } = means?.(json, status, headers, now) ?? { as: null, words: null }
   const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)
-  if (meant !== null) return failureOf(meant, { system, headers, now, words, said: `(HTTP ${status})` })
+  if (meant !== null) return failureOf(meant, { system, headers, now, words, said: `(HTTP ${status})`, waitMs })
   // SOAP sends each of its errors with 500, also when only our message was wrong. The other numbers come from what stands in front of it
   if (fault && (status === 500 || status === 400)) return failureOfFault(fault, words, system)
   // AWS has no 401: it names the key in place of the right
   if (isNoToAwsKey(response, json, root)) return failureOf(401, { system, headers, now, words, said: `(HTTP ${status})` })
-  return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})` })
+  return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})`, waitMs })
 }
 
 export const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
 const A_PAGE = ', but a page. Often this is a page to sign in'
 
 /** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */
-export function failureOf(status: number, { system, headers, now, words, said: http }: { system: string; headers: Headers; now: Date; words: string; said: string }): CallFailure {
+export function failureOf(status: number, { system, headers, now, words, said: http, waitMs = null }: { system: string; headers: Headers; now: Date; words: string; said: string; waitMs?: number | null | undefined }): CallFailure {
   const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
   if (status < 400) {
     // these two say that the call was not done here
@@ -79,7 +81,7 @@ export function failureOf(status: number, { system, headers, now, words, said: h
     // it comes from the way there, not from the system
     case 407: return proxyRefused(headers, system)
     case 412: return refused(VERSION_CHANGED, `The record in ${system} has changed since it was read ${http}.`)
-    case 429: return refused(TOO_MANY_CALLS, `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now))
+    case 429: return refused(TOO_MANY_CALLS, `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now) ?? waitMs)
     case 408:
     case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.`, true)
   }

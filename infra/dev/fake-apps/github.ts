@@ -1,0 +1,401 @@
+/**
+ * A made-up GitHub for agents (CNX-7, #2015): the issues, files, pull requests and checks of a company, with the sign-in of a GitHub App.
+ *
+ * The GitHub itself is the one of Studio's tests (`apps/platform-api/test/fakes/fake-github-issues.ts` and what stands beside it): its lists and its
+ * search, its questions in GraphQL, its roles. Here are its people, its repositories, the ways to sign in, the limits, and the events that it sends.
+ *
+ * Its search is behind by a minute. Sources: `guide` at the end of this file.
+ */
+import { createHmac, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
+import { type ChangeGithubIssue, createFakeGithubIssues, type FakeGithubIssues, type GithubRole } from '../../../apps/platform-api/test/fakes/fake-github-issues.ts'
+import type { GithubVerdict } from '../../../apps/platform-api/test/fakes/fake-github-more.ts'
+import { type Answer, type AppCall, appAddress, type AppService, type Around, BadCommand, bearerOf, isRecord, type Input, listIn, onlyFields, PEOPLE, type Person, personOf, textIn } from './core.ts'
+import { deskToken, DeskSignIn, maybeText } from './desk.ts'
+import { readJwt, signedBy } from './oauth.ts'
+
+const API = 'api.github.com'
+const SITE = 'github.com'
+/** The app of the company, as it stands on its page and where it is installed. */
+export const DEV_GITHUB = { clientId: 'made-up-github-app', clientSecret: 'made-up-github-secret', installation: '40010001', login: 'acme-agents[bot]' } as const
+/** What the tokens of the app may do. An administrator has chosen it, and the sign-in names no scopes. */
+const WHOLE = { issues: 'write', contents: 'write', pulls: 'read', checks: 'read' } as const
+
+/** "It takes some time until the search knows what is new." How long that is, no page says. */
+const INDEX_MS = 60_000
+/** "Up to 30 requests per minute for authenticated requests" to the search. */
+const SEARCHES = 30
+/** "In general, no more than 80 content-generating requests per minute" */
+const CHANGES = 80
+const DAY = 86_400_000
+const REPOSITORIES = ['acme/shop', 'acme/handbook', 'acme/payroll', 'mia/notes'] as const
+const ROLES: readonly GithubRole[] = ['READ', 'TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN']
+const STATES = ['open', 'completed', 'not_planned', 'duplicate'] as const
+
+export const githubSignature = (secret: string, body: string): string => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
+const isOneOf = <T extends string>(all: readonly T[], value: unknown): value is T => (all as readonly unknown[]).includes(value)
+
+/** What a company has at GitHub. */
+class Company {
+  readonly hub: FakeGithubIssues
+  readonly hooks: Array<{ repository: string; url: string; secret: string }> = []
+  constructor(private readonly around: Around) {
+    const now = () => around.now().getTime()
+    const at = (days: number) => now() - days * DAY
+    const hub = createFakeGithubIssues({ now, wholeMessages: true, searchBehindMs: INDEX_MS })
+    this.hub = hub
+    for (const { key, name, outside } of PEOPLE) if (!outside) hub.person(key, { name })
+    hub.person(DEV_GITHUB.login, { bot: true })
+    hub.organisation('acme', {
+      types: ['Bug', 'Feature', 'Task'],
+      statuses: [{ name: 'Backlog', category: 'backlog' }, { name: 'Todo', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'In review', category: 'started' }, { name: 'Done', category: 'completed' }, { name: 'Not planned', category: 'not_planned' }, { name: 'Duplicate', category: 'duplicate' }],
+      fields: [{ name: 'Severity', kind: 'SingleSelect', options: ['Low', 'High', 'Critical'] }, { name: 'Customer', kind: 'Text' }, { name: 'Points', kind: 'Number' }, { name: 'Due', kind: 'Date' }, { name: 'Regions', kind: 'MultiSelect', options: ['Nord', 'Süd', 'West'] }],
+    })
+    const app: Record<string, GithubRole> = { [DEV_GITHUB.login]: 'WRITE' }
+
+    hub.repository('acme/shop', { olivia: 'ADMIN', adam: 'MAINTAIN', eddie: 'WRITE', mia: 'WRITE', grace: 'WRITE', gus: 'TRIAGE', victor: 'READ', gina: 'READ', ...app })
+    hub.labels('acme/shop', { labels: ['bug', 'checkout', 'urgent', 'good first issue', 'needs: answer'], milestones: ['Spring', 'Summer'] })
+    hub.more.commit('acme/shop', {
+      by: 'olivia', at: at(300), message: 'The shop as it was',
+      files: { 'README.md': '# Shop\n\nThe shop of Acme. See [the prices](docs/prices.csv).\n', 'src/checkout.ts': 'export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n', 'src/index.ts': "export { total } from './checkout.ts'\n", 'docs/prices.csv': 'name;price\nLaser 300;1200\n', 'docs/a page (draft).md': 'Nothing yet.\n' },
+    })
+    hub.more.commit('acme/shop', { by: 'mia', at: at(120), message: 'A logo', files: { 'docs/logo.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') } })
+    hub.add('acme/shop', { title: 'Payments for shops', type: 'Feature', status: 'In progress', by: 'olivia', at: at(90) })
+    hub.add('acme/shop', {
+      title: 'A payment over 1,000 € fails', type: 'Bug', by: 'eddie', assignees: ['mia'], parent: 1, labels: ['bug', 'checkout'], milestone: 'Spring', at: at(20),
+      body: 'The customer sees `Error 500` and tries again.\n\n- It began on **Monday**.\n- See #1.\n', fields: { Severity: 'High', Customer: 'Kunde GmbH', Regions: ['Nord', 'West'] },
+    })
+    hub.add('acme/shop', { title: 'Pay with an invoice', type: 'Feature', by: 'olivia', parent: 1, at: at(15), fields: { Points: 5 } })
+    hub.add('acme/shop', { title: 'Clean up the old checkout', type: 'Task', by: 'mia', assignees: ['mia'], closed: 'completed', at: at(60) })
+    hub.comment('acme/shop', 2, { body: 'I can see it too.', by: 'mia', at: at(19) })
+    hub.comment('acme/shop', 2, { body: 'Only with a card, @eddie?', by: 'adam', at: at(18) })
+    hub.more.commit('acme/shop', { by: 'eddie', at: at(6), branch: 'round', message: 'Round the total', files: { 'src/checkout.ts': 'export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100\n', 'src/checkout.test.ts': "import { total } from './checkout.ts'\n" } })
+    const pull = hub.more.pull('acme/shop', { title: 'Round the total', body: 'Closes #2.', from: 'round', by: 'eddie', at: at(5), labels: ['checkout'], reviewers: ['adam'], teams: ['checkout'] })
+    hub.more.review('acme/shop', pull, { by: 'adam', verdict: 'CHANGES_REQUESTED', body: 'Please add a test.', at: at(4) })
+    hub.more.remark('acme/shop', pull, { by: 'adam', path: 'src/checkout.ts', line: 1, body: 'Why 100?', at: at(4) })
+    hub.more.check('acme/shop', pull, { name: 'build', conclusion: 'success', at: at(5) })
+    hub.more.check('acme/shop', pull, { name: 'tests', conclusion: 'failure', at: at(5) })
+
+    // its main branch takes a change by a pull request only
+    hub.repository('acme/handbook', { olivia: 'ADMIN', adam: 'WRITE', eddie: 'WRITE', mia: 'READ', grace: 'WRITE', victor: 'READ', ...app })
+    hub.more.commit('acme/handbook', { by: 'olivia', at: at(200), message: 'How we work', files: { 'README.md': '# Handbook\n', 'holidays.md': '# Holidays\n\nAsk your lead two weeks before.\n' } })
+    hub.more.commit('acme/handbook', { by: 'adam', at: at(30), branch: 'drafts', message: 'A draft', files: { 'travel.md': '# Travel\n' } })
+    hub.more.guard('acme/handbook', 'main', true)
+    // whoever is not in it does not even hear that it is there
+    hub.repository('acme/payroll', { olivia: 'ADMIN', adam: 'WRITE' })
+    hub.add('acme/payroll', { title: 'Salaries of January', by: 'olivia', at: at(30) })
+    // of a person: it has no types, no statuses and no fields
+    hub.repository('mia/notes', { mia: 'ADMIN', eddie: 'WRITE' })
+    hub.labels('mia/notes', { labels: ['idea'] })
+    hub.add('mia/notes', { title: 'A better name for the shop', by: 'mia', labels: ['idea'], at: at(40) })
+    hub.messages()
+  }
+
+  async answer(call: AppCall): Promise<Answer> {
+    const url = new URL(`https://${call.host}${call.path}`)
+    url.search = call.query.toString()
+    // a smaller page than was asked for, which the documents allow
+    if (call.pageSize !== null && call.method === 'GET' && url.searchParams.has('per_page')) url.searchParams.set('per_page', String(Math.min(call.pageSize, Number(url.searchParams.get('per_page')))))
+    const answer = await this.hub.handle({ method: call.method, host: call.host, url, headers: call.headers, body: call.body })
+    this.tell()
+    return answer
+  }
+
+  /** Sends what waits to the addresses that somebody has entered for a repository. */
+  tell(): void {
+    for (const { url, headers, body } of this.hub.messages()) {
+      const secret = this.hooks.find((one) => one.url === url)?.secret ?? ''
+      const event = headers['x-github-event']!
+      const { action } = JSON.parse(body) as { action?: string }
+      // "GitHub does not automatically redeliver failed webhook deliveries." It signs no time either, so `old` changes nothing here
+      void this.around.send({ service: 'github', kind: `event/${event}${action ? `/${action}` : ''}`, url, body, timeoutMs: 10_000, again: [], headers: (signed) => ({ ...headers, 'x-hub-signature-256': githubSignature(signed === 'wrong' ? 'another secret' : secret, body) }) }).catch(() => {})
+    }
+  }
+
+  state(): Record<string, unknown> {
+    const { hub } = this
+    return {
+      issues: REPOSITORIES.flatMap((repository) => hub.all(repository).map(({ number, isPull, title, body, ...one }) => ({ issue: `${repository}#${number}`, ...(isPull && { is_pull: true }), title, text: body, ...one }))),
+      files: Object.fromEntries(REPOSITORIES.filter((repository) => repository !== 'mia/notes' && repository !== 'acme/payroll').map((repository) => [repository, Object.fromEntries(Object.entries(hub.more.files(repository)).map(([path, text]) => [path, text.length > 2_000 ? `${text.length} signs` : text]))])),
+      commits: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.commits(repository)])),
+      changes: [...hub.writes],
+      webhooks: this.hooks.map(({ repository, url }) => ({ repository, url })),
+    }
+  }
+}
+
+export function createGithub(around: Around): AppService {
+  const { limits, now } = around
+  const signIn = new DeskSignIn(now, { system: 'github', title: 'GitHub', clientId: DEV_GITHUB.clientId, clientSecret: DEV_GITHUB.clientSecret, scopes: ['repo', 'read:org'], between: ' ', lasts: 28_800, replacesRefresh: true, itself: null })
+  const searches = new Map<string, { until: number; count: number }>()
+  /** Null: this account may search again in this minute. Otherwise when the minute is over. */
+  const searchesEnd = (token: string | null): number | null => {
+    const at = now().getTime()
+    const before = searches.get(token ?? '')
+    const minute = before && before.until > at ? before : { until: at + 60_000, count: 0 }
+    searches.set(token ?? '', minute)
+    return limits.on && ++minute.count > SEARCHES ? minute.until : null
+  }
+  // most tests never ask it
+  let company: Company | null = null
+  const here = () => (company ??= new Company(around))
+  let may: { [part in keyof typeof WHOLE]: 'read' | 'write' | 'none' } = { ...WHOLE }
+  /** The keys of the app, as an administrator has made them on its page. */
+  const appKeys: KeyObject[] = []
+  /** The tokens of the installed app, and when each ends. */
+  const installed = new Map<string, number>()
+  const problem = (status: number, message: string, headers: Record<string, string> = {}): Answer => ({ status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers }, body: { message, documentation_url: 'https://docs.github.com/rest', status: String(status) } })
+  const inSeconds = (ms: number) => String(Math.ceil(ms / 1000))
+
+  /** The page and the tokens of the sign-in. GitHub says no with the status 200 and words of its own, and as a form unless somebody asks for JSON. */
+  async function atSignIn(call: AppCall): Promise<Answer> {
+    // GitHub does not ask for "response_type", and takes no notice of the scope that an app of its kind sends
+    if (call.path === '/login/oauth/authorize' && call.method === 'GET') {
+      call.query.set('response_type', 'code')
+      call.query.set('scope', 'repo read:org')
+      return signIn.authorize(call)
+    }
+    if (call.path !== '/login/oauth/access_token' || call.method !== 'POST') return { status: 404, body: 'Not Found' }
+    const given = new URLSearchParams(Buffer.from(call.body).toString())
+    // the documents name no "grant_type" for a code
+    if (!given.has('grant_type')) given.set('grant_type', 'authorization_code')
+    const { body } = await signIn.token({ ...call, body: Buffer.from(given.toString()) })
+    const said = isRecord(body) ? body : {}
+    const isRenewal = given.get('grant_type') === 'refresh_token'
+    const answer: Record<string, unknown> = typeof said.error !== 'string' ? { ...said, scope: '', refresh_token_expires_in: 15_811_200 }
+      : said.error === 'invalid_client' ? { error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' }
+        : said.error === 'invalid_grant' ? { error: isRenewal ? 'bad_refresh_token' : 'bad_verification_code', error_description: `The ${isRenewal ? 'refresh token' : 'code'} passed is incorrect or expired.` } : { error: said.error, error_description: said.error_description }
+    const asJson = (call.headers.accept ?? '').includes('application/json')
+    return asJson ? { status: 200, headers: { 'cache-control': 'no-store' }, body: answer } : { status: 200, headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' }, body: new URLSearchParams(Object.entries(answer).map(([name, value]): [string, string] => [name, String(value)])).toString() }
+  }
+
+  /** A token of the installed app: with a statement that the app has signed. */
+  function atInstallation(call: AppCall, installation: string): Answer {
+    const jwt = readJwt(bearerOf(call.headers.authorization) ?? '')
+    const seconds = now().getTime() / 1000
+    if (!jwt) return problem(401, 'A JSON web token could not be decoded')
+    const { iss, iat, exp } = jwt.claims
+    if (jwt.header.alg !== 'RS256' || !appKeys.some((key) => signedBy(jwt, key))) return problem(401, 'A JSON web token could not be decoded')
+    if (iss !== DEV_GITHUB.clientId) return problem(401, "'Issuer' claim ('iss') must be an Integer or the client ID")
+    if (typeof exp !== 'number' || exp <= seconds) return problem(401, "'Expiration time' claim ('exp') must be a numeric value representing the future time at which the assertion expires")
+    if (exp > seconds + 600) return problem(401, "'Expiration time' claim ('exp') is too far in the future")
+    if (typeof iat !== 'number' || iat > seconds) return problem(401, "'Issued at' claim ('iat') must be an Integer representing the time that the assertion was issued")
+    if (installation !== DEV_GITHUB.installation) return problem(404, 'Not Found')
+    const token = `ghs_made-up-${around.next()}`
+    const ends = now().getTime() + 3_600_000
+    installed.set(token, ends)
+    return { status: 201, body: { token, expires_at: new Date(ends).toISOString().replace(/\.\d{3}Z$/, 'Z'), permissions: { ...may, metadata: 'read' }, repository_selection: 'selected' } }
+  }
+
+  /** Whose call it is now: the hub knows a token from the first call that brings it. */
+  function knows(call: AppCall): boolean {
+    const token = bearerOf(call.headers.authorization)
+    if (!token) return false
+    const { hub } = here()
+    const ends = installed.get(token)
+    if (ends !== undefined) {
+      if (ends <= now().getTime()) return false
+      hub.token(token, { person: DEV_GITHUB.login, ...may, pulls: may.pulls === 'none' ? 'none' : 'read', checks: may.checks === 'none' ? 'none' : 'read', isInstalled: true })
+      return true
+    }
+    const who = signIn.who(call)
+    if (typeof who === 'string') return false
+    hub.token(token, { person: who.person.key, ...may, pulls: may.pulls === 'none' ? 'none' : 'read', checks: may.checks === 'none' ? 'none' : 'read' })
+    return true
+  }
+
+  const repositoryIn = (input: Input): (typeof REPOSITORIES)[number] => {
+    const path = textIn(input, 'repository', 'acme/shop')
+    if (!isOneOf(REPOSITORIES, path)) throw new BadCommand(`repository is one of ${REPOSITORIES.join(', ')}`)
+    return path
+  }
+  /** `acme/shop#2`, or `2` in `acme/shop`. */
+  const numbered = (input: Input, field: 'issue' | 'pull'): [string, number] => {
+    const [, path = 'acme/shop', number] = /^(?:([^#]+)#)?(\d+)$/.exec(String(input[field])) ?? []
+    if (!isOneOf(REPOSITORIES, path) || !here().hub.all(path).some((one) => one.number === Number(number) && (field === 'issue' || one.isPull))) throw new BadCommand(`${field} is one that is there, such as acme/shop#2`)
+    return [path, Number(number)]
+  }
+  const who = (input: Input, usual: string): string => {
+    const { key, outside } = personOf(input.person ?? usual)
+    if (outside) throw new BadCommand(`${key} has no account here`)
+    return key
+  }
+  const changeIn = (input: Input): ChangeGithubIssue => {
+    const [title, body, type, status, milestone] = [maybeText(input, 'title'), maybeText(input, 'text'), maybeText(input, 'kind'), maybeText(input, 'status'), maybeText(input, 'milestone')]
+    return {
+      ...(title !== undefined && { title }), ...(body !== undefined && { body }), ...(type !== undefined && { type: type || null }), ...(status !== undefined && { status }), ...(milestone !== undefined && { milestone: milestone || null }),
+      ...(input.assignees !== undefined && { assignees: listIn(input, 'assignees').map((one) => personOf(one).key) }), ...(input.labels !== undefined && { labels: listIn(input, 'labels') }), ...(isRecord(input.fields) && { fields: input.fields as Record<string, string> }),
+    }
+  }
+  /** What a command does, and then its events. */
+  const does = (run: (company: Company, input: Input) => unknown) => (input: Input) => {
+    const done = run(here(), input)
+    here().tell()
+    return done
+  }
+  const DOCS = 'https://docs.github.com/en'
+
+  return {
+    name: 'github',
+    label: 'GitHub',
+    hosts: [API, SITE],
+    async handle(call) {
+      if (call.host === SITE) return atSignIn(call)
+      const installation = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(call.path)?.[1]
+      if (installation !== undefined && call.method === 'POST') return atInstallation(call, installation)
+      if ((call.headers['user-agent'] ?? '') === '') return { status: 403, body: 'Request forbidden by administrative rules. Please make sure your request has a User-Agent header.' }
+      const token = bearerOf(call.headers.authorization)
+      if (!knows(call)) {
+        if (token) here().hub.revoke(token)
+        return here().answer(call)
+      }
+      const endsAt = call.path === '/search/issues' ? searchesEnd(token) : null
+      // the limit of the search says when it ends, and "retry-after" is not there
+      if (endsAt !== null) return problem(403, 'API rate limit exceeded for user ID 1.', { 'x-ratelimit-limit': String(SEARCHES), 'x-ratelimit-remaining': '0', 'x-ratelimit-resource': 'search', 'x-ratelimit-reset': inSeconds(endsAt) })
+      const changes = call.method !== 'GET' && call.path !== '/graphql' ? limits.take(`github/${token}/changes`, CHANGES, CHANGES / 60) : null
+      if (changes !== null) return problem(403, 'You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later.', { 'retry-after': String(changes) })
+      return here().answer(call)
+    },
+    failure(kind, call, retryAfter) {
+      if (kind === 'limit_429') return problem(call.host === SITE ? 429 : 403, 'API rate limit exceeded for user ID 1.', call.host === SITE ? { 'retry-after': String(retryAfter) } : { 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': inSeconds(now().getTime() + retryAfter * 1000) })
+      if (kind === 'token_ended') {
+        const token = bearerOf(call.headers.authorization) ?? ''
+        signIn.end(call)
+        installed.delete(token)
+        return problem(401, 'Bad credentials')
+      }
+      return problem(502, 'Server Error')
+    },
+    state: () => ({ ...here().state(), sign_ins: signIn.state() }),
+    signIns: () => ({ ...signIn.signIns(), app: { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, login: DEV_GITHUB.login, key: 'POST /_dev/github/app_key' } }),
+    guide: {
+      follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
+      read: '2026-12-28',
+      notPlayed: ['discussions, projects, releases, workflows and packages', 'a review or a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'a commit with several files by a call', 'GitHub Enterprise Server, which an address of its own has'],
+      refusals: [
+        { what: 'A token that ended or is unknown', answer: '401 Bad credentials', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api` },
+        { what: 'A call without the header "User-Agent"', answer: '403', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#user-agent-required` },
+        { what: 'A call outside the rights of the token', answer: '403 Resource not accessible', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#resource-not-accessible` },
+        { what: 'A repository that this account may not see, or a file that it may not change', answer: '404 Not Found', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#404-not-found-for-an-existing-resource` },
+        { what: 'Labels, people, a milestone, a type or a status of an account that may only read', answer: 'nothing: the answer is a success, and they are left out', document: `${DOCS}/rest/issues/issues#create-an-issue` },
+        { what: 'A type, a milestone, a status or the value of a field that is not there', answer: '422 Validation Failed', document: `${DOCS}/rest/issues/issues#create-an-issue` },
+        { what: 'A file that somebody has changed since, or a change that does not say which one it replaces', answer: '409, 422', document: `${DOCS}/rest/repos/contents#create-or-update-file-contents` },
+        { what: 'A file in a branch that takes a change by a pull request only', answer: '409', document: `${DOCS}/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets` },
+        { what: 'A search with more than 256 characters, more than five AND, OR and NOT, or in a repository that this account may not see', answer: '422', document: `${DOCS}/rest/search/search#limitations-on-query-length` },
+        { what: 'More than 30 searches in a minute', answer: '403 with X-RateLimit-Reset', document: `${DOCS}/rest/search/search#rate-limit` },
+        { what: 'More than 80 changes in a minute', answer: '403 with Retry-After', document: `${DOCS}/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits` },
+        { what: 'A code or a refresh token that was used before, or a wrong secret', answer: '200 with "error"', document: `${DOCS}/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors` },
+        { what: 'A statement of the app with a wrong key, or that holds longer than ten minutes', answer: '401', document: `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app` },
+        { what: 'The list of the repositories of a person, for the installed app', answer: '403', document: `${DOCS}/rest/repos/repos#list-repositories-for-the-authenticated-user` },
+      ],
+    },
+    commands: {
+      issue: {
+        takes: `{ "title": "…", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "kind"?: "Bug", "status"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: {}, "parent"?: "acme/shop#1" } makes an issue as a person. A repository is one of ${REPOSITORIES.join(', ')}`,
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'repository', 'title', 'text', 'person', 'kind', 'status', 'assignees', 'labels', 'milestone', 'fields', 'parent')
+          const [repository, parent] = [repositoryIn(input), input.parent === undefined ? undefined : numbered({ issue: input.parent }, 'issue').join('#')]
+          return { issue: `${repository}#${hub.add(repository, { ...changeIn(input), title: textIn(input, 'title'), by: who(input, 'eddie'), ...(parent !== undefined && { parent }) } as Parameters<FakeGithubIssues['add']>[1])}` }
+        }),
+      },
+      change: {
+        takes: `{ "issue": "acme/shop#2", "person"?: "eddie", "title"?, "text"?, "state"?: "${STATES.join('" or "')}", "status"?: "In review", "kind"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: { "Points": 3, "Customer": null } } changes an issue as a person`,
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'issue', 'person', 'title', 'text', 'state', 'status', 'kind', 'assignees', 'labels', 'milestone', 'fields')
+          const state = maybeText(input, 'state')
+          if (state !== undefined && !isOneOf(STATES, state)) throw new BadCommand(`state is one of ${STATES.join(', ')}`)
+          hub.change(...numbered(input, 'issue'), { ...changeIn(input), ...(state !== undefined && { closed: state === 'open' ? null : state }) }, who(input, 'eddie'))
+        }),
+      },
+      comment: {
+        takes: '{ "issue": "acme/shop#2", "text": "…", "person"?: "mia" } comments on an issue or a pull request as a person',
+        run: does(({ hub }, input) => (onlyFields(input, 'issue', 'text', 'person'), { comment: hub.comment(...numbered(input, 'issue'), { body: textIn(input, 'text'), by: who(input, 'mia') }) })),
+      },
+      delete: { takes: '{ "issue": "acme/shop#3" } deletes an issue', run: does(({ hub }, input) => (onlyFields(input, 'issue'), hub.remove(...numbered(input, 'issue')), undefined)) },
+      file: {
+        takes: '{ "path": "README.md", "text": "…" or null, "repository"?: "acme/shop", "branch"?, "person"?: "eddie", "times"?: 5000 } writes a file as a person, or deletes it. "times" repeats the text',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'repository', 'path', 'text', 'branch', 'person', 'times')
+          const [branch, times] = [maybeText(input, 'branch'), Number(input.times ?? 1)]
+          return { commit: hub.more.commit(repositoryIn(input), { files: { [textIn(input, 'path')]: input.text === null ? null : textIn(input, 'text').repeat(Math.min(times, 200_000)) }, by: who(input, 'eddie'), message: 'By hand', ...(branch !== undefined && { branch }) }) }
+        }),
+      },
+      pull: {
+        takes: '{ "title": "…", "from": "round", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "draft"?: true } asks to take a branch over',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'repository', 'title', 'text', 'from', 'person', 'draft')
+          return { pull: `${repositoryIn(input)}#${hub.more.pull(repositoryIn(input), { title: textIn(input, 'title'), body: maybeText(input, 'text') ?? '', from: textIn(input, 'from'), by: who(input, 'eddie'), isDraft: input.draft === true })}` }
+        }),
+      },
+      merge: { takes: '{ "pull": "acme/shop#5", "person"?: "adam" } takes a pull request over', run: does(({ hub }, input) => (onlyFields(input, 'pull', 'person'), hub.more.merge(...numbered(input, 'pull'), who(input, 'adam')), undefined)) },
+      review: {
+        takes: '{ "pull": "acme/shop#5", "verdict": "APPROVED", "text"?, "person"?: "adam" } says what somebody thinks of a pull request: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or PENDING',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'pull', 'verdict', 'text', 'person')
+          const verdict = textIn(input, 'verdict')
+          if (!isOneOf<GithubVerdict>(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'], verdict)) throw new BadCommand('verdict is one of APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING')
+          hub.more.review(...numbered(input, 'pull'), { by: who(input, 'adam'), verdict, body: maybeText(input, 'text') ?? '' })
+        }),
+      },
+      check: {
+        takes: '{ "pull": "acme/shop#5", "name": "tests", "result": "success" or null } says how a check of the last commit went. null: it runs',
+        run: does(({ hub }, input) => (onlyFields(input, 'pull', 'name', 'result'), hub.more.check(...numbered(input, 'pull'), { name: textIn(input, 'name'), conclusion: input.result === null ? null : textIn(input, 'result') }), undefined)),
+      },
+      guard: {
+        takes: '{ "repository": "acme/shop", "branch"?: "main", "on"?: false }: the branch takes a change by a pull request only',
+        run: (input) => (onlyFields(input, 'repository', 'branch', 'on'), here().hub.more.guard(repositoryIn(input), textIn(input, 'branch', 'main'), input.on !== false), undefined),
+      },
+      role: {
+        takes: `{ "person": "mia", "role": "${ROLES.join('" or "')}" or null, "repository"?: "acme/shop" } gives a person a role in a repository, or takes it away`,
+        run(input) {
+          onlyFields(input, 'person', 'repository', 'role')
+          if (input.role !== null && !isOneOf(ROLES, input.role)) throw new BadCommand(`role is one of ${ROLES.join(', ')}, or null`)
+          here().hub.role(repositoryIn(input), who(input, 'mia'), input.role)
+        },
+      },
+      rights: {
+        takes: '{ "issues"?: "read", "contents"?: "none", "pulls"?, "checks"? }: what the tokens of the app may do from now on. What is not named may be done',
+        run(input) {
+          onlyFields(input, 'issues', 'contents', 'pulls', 'checks')
+          for (const value of Object.values(input)) if (value !== 'read' && value !== 'write' && value !== 'none') throw new BadCommand('a right is one of read, write, none')
+          may = { ...WHOLE, ...input }
+        },
+      },
+      app_key: {
+        takes: 'nothing: an administrator makes a private key of the app, and the answer has it',
+        run() {
+          const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+          appKeys.push(createPublicKey(publicKey.export({ type: 'spki', format: 'pem' })))
+          // GitHub gives it in the older form (PKCS#1)
+          return { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, private_key: privateKey.export({ type: 'pkcs1', format: 'pem' }) }
+        },
+      },
+      webhook: {
+        takes: '{ "request_url": "http://127.0.0.1:…", "secret": "…", "repository"?: "acme/shop" }: an administrator enters a webhook. An empty address: there is none any more',
+        run(input) {
+          onlyFields(input, 'request_url', 'secret', 'repository')
+          const { hub, hooks } = here()
+          const repository = repositoryIn(input)
+          hub.unhook(repository)
+          hooks.splice(0, hooks.length, ...hooks.filter((one) => one.repository !== repository))
+          if (input.request_url === '') return
+          const [url, secret] = [appAddress(input.request_url, 'request_url'), textIn(input, 'secret')]
+          hub.hook(repository, { url, secret })
+          hooks.push({ repository, url, secret })
+        },
+      },
+      ...signIn.commands,
+    },
+    account: (person: Person) => signIn.account(person),
+    reset() {
+      company = null
+      searches.clear()
+      may = { ...WHOLE }
+      appKeys.length = 0
+      installed.clear()
+      signIn.reset()
+    },
+  }
+}
+
+/** The fine-grained personal access token of a person. */
+export const githubToken = (person: string): string => deskToken('github', person)

@@ -3,9 +3,9 @@
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
-import { secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { isInstalled, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
-import { type FormWords, OF_APP, partWords } from '../http-services/words.ts'
+import { type FormWords, INSTALLED, OF_APP, partWords } from '../http-services/words.ts'
 
 /** Of the settings, what only the description has a name for. */
 const OF_SYSTEM = 'fields'
@@ -23,15 +23,17 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts'].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
     // the key of a service account is a file that nobody locks with a password
-    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => way !== 'service_account' || name !== 'key_password') : []),
+    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isInstalled(app, way as SignInWay))) : []),
   }
 }
 export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
 
-export function wordsOfApp({ settings = {}, sign_in: { key, certificate, service_account } }: AppDescription, language: 'en' | 'de'): FormWords {
+export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWords {
+  const { settings = {}, sign_in: { key, certificate, service_account } } = app
   const say = (words: Said, hint: string | null = null) => ({ label: null, hint: null, said: { label: words[language], hint } })
   return {
     ...OF_APP,
+    way: (way) => (isInstalled(app, way as SignInWay) ? INSTALLED : OF_APP.way(way)),
     more: (place) => (place === OF_SYSTEM ? 'connect.app.tells' : null),
     field(place) {
       const own = place.startsWith(`${OF_SYSTEM}.`) ? settings[place.slice(OF_SYSTEM.length + 1)] : undefined

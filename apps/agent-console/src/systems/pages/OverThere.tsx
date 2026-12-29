@@ -1,7 +1,7 @@
 /** What somebody does in the system before anything can be filled in here: they make a key, or register the Runtime as a program. */
 import { type Chosen, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
+import { isInstalled, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
 import type { ReactNode } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -20,7 +20,7 @@ interface OverThereProps {
 type PropsOfWay = Omit<OverThereProps, 'way'>
 
 export function OverThere({ way, ...props }: OverThereProps) {
-  return way === 'service_account' ? <ServiceAccount {...props} /> : way === 'certificate' ? <Certificate {...props} /> : <InSystem way={way} {...props} />
+  return way === 'service_account' ? <ServiceAccount {...props} /> : way !== 'certificate' ? <InSystem way={way} {...props} /> : isInstalled(props.app, way) ? <Installed {...props} /> : <Certificate {...props} />
 }
 
 function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: ReactNode }) {
@@ -63,6 +63,19 @@ function Certificate({ as, app, own }: PropsOfWay) {
         {t('connections.setUp.certificate.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
       </Step>
       {account && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
+    </>
+  )
+}
+
+/** The system makes the key of its app, and gives it out once. */
+function Installed({ as, app, own }: PropsOfWay) {
+  const { t, language } = useTexts()
+  return (
+    <>
+      <Step as={as}>
+        {t('connections.setUp.installed.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
+      </Step>
+      <Step as={as}>{t('connections.setUp.installed.install', { account: app.sign_in.certificate!.account!.title[language] })}</Step>
     </>
   )
 }
