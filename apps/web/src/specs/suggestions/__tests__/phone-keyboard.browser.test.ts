@@ -100,15 +100,19 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
     ['Enter over marked text', 14, 24, ['Enter'], 'It ends after [15 minutes]+\n+ of rest.'],
     ['Enter behind a changed word', 24, 24, [[0, 17, 24, 'minute', 'minut'], 'Enter'], 'It ends after 15 +minut\n+[minutes] of rest.'],
   ]
+  /** The same, and a colleague's caret moves in the first line from the last step on: the line is drawn anew under the word. */
+  const besideColleague = ([what, from, to, steps, shown]: Case): Case => [what, from, to, [...steps.slice(0, -1), 'colleague', ...steps.slice(-1)], shown]
+  const BESIDE = "while a colleague's caret moves in the line"
   test.each(suggesting.map((one) => [one[0], one] as const))('in Suggesting %s', async (_, one) => {
     expect(await after(one)).toBe(one[4])
+    expect(await after(besideColleague(one)), BESIDE).toBe(one[4])
   }, 30_000)
 
   /** The draft of somebody who may only comment stands behind what it strikes; a keyboard cannot take the word of a draft back, which is no text. */
   const asDraft = (shown: string) => shown.replace(/(\+[^+]*\+)(\[[^\]]*\])/, '$2$1')
   test.each(suggesting.filter(([what]) => !what.startsWith('a new word is taken back')).map((one) => [one[0], one] as const))('for who may only comment, in Suggesting %s', async (_, [what, from, to, steps, shown]) => {
     expect(await after([what, from, to, ['comment', ...steps], shown])).toBe(asDraft(shown))
-    expect(await after([what, from, to, ['comment', 'colleague', ...steps], shown]), "while a colleague's caret moves in the first line").toBe(asDraft(shown))
+    expect(await after(besideColleague([what, from, to, ['comment', ...steps], shown])), BESIDE).toBe(asDraft(shown))
   }, 30_000)
 
   const editing: readonly Case[] = [
@@ -121,6 +125,7 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
   ]
   test.each(editing.map((one) => [one[0], one] as const))('in Editing %s', async (_, one) => {
     expect(await after(one)).toBe(one[4])
+    expect(await after(besideColleague(one)), BESIDE).toBe(one[4])
   }, 30_000)
 
   test('in Editing the word of a link stays in the link', async () => {

@@ -20,7 +20,10 @@ export interface InputMethodPage {
   edit(): void
   /** Goes on in Suggesting as somebody who may only comment: what they write is a draft beside the text. */
   comment(): void
-  /** From now on a colleague's caret moves to and fro in the first paragraph, which is drawn anew each time. */
+  /**
+   * From now on a colleague's caret moves to and fro in the first paragraph, which is drawn anew each time. It keeps away from the person's
+   * own: one that goes over the very word that is put together still ends the word in Chromium.
+   */
   colleague(): void
   /** A colleague writes `text` into the first paragraph, or a paragraph above it. */
   colleagueWrites(at: number | 'above', text: string): void
@@ -79,7 +82,8 @@ const page: InputMethodPage = {
   },
   colleague() {
     let at = 0
-    const caret = (state: EditorState) => DecorationSet.create(state.doc, [Decoration.widget(start + (at % 6), () => document.createElement('i'), { key: `caret-${at}` })])
+    const away = (state: EditorState) => (state.selection.from < start + 10 ? 12 : 0)
+    const caret = (state: EditorState) => DecorationSet.create(state.doc, [Decoration.widget(start + away(state) + (at % 6), () => document.createElement('i'), { key: `caret-${at}`, side: 10 })])
     setInterval(() => {
       at += 1
       view.setProps({ decorations: caret })

@@ -63,8 +63,11 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
     ['behind struck text', 24, 24, [...BACK_2, 'ArrowRight', 'ArrowRight'], 'It ends after 15 minut[es]+30分です+ of rest.'],
     ['before a link', 52, 52, [], '+30分です+Rules hold.'],
   ]
+  /** The page draws the line of a word anew when a colleague's caret moves in it. The browser ends the word when its text is moved in the page. */
+  const BESIDE = "while a colleague's caret moves in the line"
   test.each(suggesting.map((one) => [one[0], one] as const))('in Suggesting %s is one suggestion', async (_, one) => {
     expect(await written(one, false, words)).toBe(one[4])
+    expect(await written([one[0], one[1], one[2], [...one[3], 'colleague'], one[4]], false, words), BESIDE).toBe(one[4])
   }, 30_000)
 
   const editing: readonly Case[] = [
@@ -84,6 +87,7 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
   ]
   test.each(editing.map((one) => [one[0], one] as const))('in Editing %s stands where letters stand', async (_, one) => {
     expect(await written(one, true, words)).toBe(one[4])
+    expect(await written([one[0], one[1], one[2], [...one[3], ...(one[3].includes('edit') ? [] : ['edit']), 'colleague'], one[4]], true, words), BESIDE).toBe(one[4])
     expect(await written(one, true, (page) => page.keyboard.type('abc'))).toBe(one[4].replace('30分です', 'abc'))
   }, 30_000)
 
