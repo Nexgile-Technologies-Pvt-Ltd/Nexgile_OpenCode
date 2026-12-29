@@ -39,8 +39,9 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   // also when no answer came: it may have been done
   const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask(id, ...rest) : ask(id, ...rest).finally(() => answers.changed()))
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  const answers = new Answers(client, options.connection?.now, isStranger)
-  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice: new Voice() }
+  const voice = new Voice()
+  const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
+  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */

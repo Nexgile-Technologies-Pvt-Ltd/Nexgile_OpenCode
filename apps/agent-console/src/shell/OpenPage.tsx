@@ -19,10 +19,6 @@ function Opened<Props extends object>({ page, ...rest }: Opens<Props>) {
   const props = rest as unknown as Props
   const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(() => (loaded.get(page.path) as ComponentType<Props> | undefined) ?? null)
   const [hasFailed, setFailed] = useState(false)
-  const { voice } = useConsole()
-  // its heading takes the focus then, and would cut off what is said about the press that led here
-  const isComing = Loaded === null && !hasFailed
-  useEffect(() => (isComing ? voice.hold() : undefined), [isComing, voice])
   useEffect(() => {
     if (Loaded) return
     let isGone = false

@@ -6,6 +6,7 @@ import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
+import { useHeldVoice } from './Voice.tsx'
 
 /** Whose pages stand below it, in the title of the window. */
 const Whose = createContext(PRODUCT)
@@ -113,6 +114,8 @@ export function Waiting({ label, isLost = false }: { label?: string; isLost?: bo
   const { t } = useTexts()
   const { awaySince } = useConnection()
   const isOnTheWay = awaySince === null && !isLost
+  // with words of its own it is an answer that somebody has asked for on this page, such as a search. That takes long, and leaves the keyboard where it is
+  useHeldVoice(isOnTheWay && label === undefined)
   return (
     <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
       {isOnTheWay && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}

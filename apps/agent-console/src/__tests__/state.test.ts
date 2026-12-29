@@ -192,6 +192,48 @@ describe('what the Runtime answered last', () => {
     await first
     expect(answers.get(key)).toEqual({ data: 'new', at: 77, heardAt: 77, error: null, isLoading: false, isLost: false })
   })
+  test('the voice waits for what the page asks right after a change, and for nothing else', async () => {
+    let [now, held] = [0, 0]
+    const open: Array<() => void> = []
+    const answers = new Answers((() => new Promise<void>((answer) => open.push(answer))) as unknown as Client, () => now, false, () => {
+      held += 1
+      return () => void (held -= 1)
+    })
+    const asks = [answers.ask('me.get', undefined)]
+    expect(held).toBe(0)
+    answers.changed()
+    now = 1000
+    asks.push(answers.ask('me.get', undefined), answers.ask('me.get', undefined))
+    // a test of another system takes long, and says itself what came of it
+    asks.push(answers.ask('me.get', undefined, 60_000))
+    expect(held).toBe(2)
+    now = 1001
+    asks.push(answers.ask('me.get', undefined))
+    expect(held).toBe(2)
+    for (const answer of open) answer()
+    await Promise.all(asks)
+    expect(held).toBe(0)
+  })
+  test('whoever asked first waits for the answer to the later question too', async () => {
+    const { answers, open, key } = asked()
+    const went: string[] = []
+    const first = answers.ask('me.get', undefined).then(() => went.push('first'))
+    const second = answers.ask('me.get', undefined).then(() => went.push('second'))
+    open[0]!.answer('old')
+    await new Promise((done) => setTimeout(done))
+    expect(went).toEqual([])
+    expect(answers.get(key).data).toBeUndefined()
+    open[1]!.answer('new')
+    await Promise.all([first, second])
+    expect(answers.get(key).data).toBe('new')
+    // nobody waits for an answer that was there before
+    const [third, fourth] = [answers.ask('me.get', undefined), answers.ask('me.get', undefined)]
+    open[3]!.fail(new Error('cut off'))
+    await fourth
+    open[2]!.answer('late')
+    await third
+    expect(answers.get(key)).toMatchObject({ data: 'new', isLost: true })
+  })
   test('a page that nobody signs in to hears that its session is over, and keeps what it had; every other page stays behind the question to sign in', async () => {
     const isOver = new ApiError(401, 'not_signed_in', 'Ask for a code first.', [], 'r-1')
     for (const saysItIsOver of [true, false]) {

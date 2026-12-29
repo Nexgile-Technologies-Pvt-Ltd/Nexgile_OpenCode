@@ -124,14 +124,16 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
     setState('sends')
     try {
       await client('sources.end_not_right', { params: { area, package: name, kind, entry: id }, body: { upTo: lastAt } })
-      voice.say(t('sources.notRight.seen.said'))
-      setState('idle')
     } catch (error) {
       const failure = failureOf(error)
       if (failure instanceof Lost) onLost()
       setState(failure)
+      return refresh()
     }
+    voice.say(t('sources.notRight.seen.said'))
+    // the entry goes away then. Until that, the button stays pressed
     await refresh()
+    setState('idle')
   }
   return (
     <li className="px-4 py-3" data-entry={`${kind}/${id}`}>

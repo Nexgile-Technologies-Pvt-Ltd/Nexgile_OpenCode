@@ -549,7 +549,7 @@ An answer can get lost, a request may never arrive, and a session can be over at
 
 ### What is read out
 
-The Console has one voice: a box with `role="status"` that stands in it from the first moment (`VoiceBox`). A box of a page's own is not enough. Firefox reads nothing out of a box that was hidden while it was empty, or that comes together with its sentence, and in each browser the screen reader breaks off when the keyboard goes to another place in the same moment, as it does after most buttons. So the voice waits until the keyboard has rested for a third of a second, and until no dialog is open.
+The Console has one voice: a box with `role="status"` that stands in it from the first moment (`VoiceBox`). A box of a page's own is not enough. Firefox reads nothing out of a box that was hidden while it was empty, or that comes together with its sentence, and in each browser the screen reader breaks off when the keyboard goes to another place in the same moment, as it does after most buttons. So the voice waits until the keyboard has rested for a third of a second, and until no dialog is open. It also waits as long as a page or a card says that it is loading (`Waiting`), and as long as an answer is on its way that a page asked for within a second after it changed something: over a slow line a page comes in steps, its code, a list and then the one entry, and with each the keyboard goes to another heading. Each step has five seconds. A `Waiting` with words of its own (`label`) stands for an answer that somebody asked for on the page, such as a search, and holds nothing back.
 
 | What | How |
 | --- | --- |

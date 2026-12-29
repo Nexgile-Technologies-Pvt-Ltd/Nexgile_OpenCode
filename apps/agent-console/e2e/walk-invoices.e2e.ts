@@ -42,7 +42,8 @@ test('company E: 50 invoices, each right to the cent, none twice, and every doub
     const all = new Map<string, Stand>()
     await expect.poll(async () => {
       await Promise.all(cases.map(async ({ mark }) => all.set(mark, await runOf(mark))))
-      return [...all.values()].filter(({ state }) => state === 'running' || state === 'queued').length
+      // for a moment after an answer nothing is waited for any more, and the run has not gone on yet
+      return [...all.values()].filter(({ state, waitsFor }) => state === 'running' || state === 'queued' || (state === 'waiting' && waitsFor.length === 0)).length
     }, { timeout: 240_000, intervals: [1000] }).toBe(0)
     return all
   }

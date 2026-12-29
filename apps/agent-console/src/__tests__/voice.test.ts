@@ -107,6 +107,33 @@ describe('the voice of the Console', () => {
     expect(heard).toEqual(['850: It is done.'])
   })
 
+  test('comes after a page that takes four steps, and longer than five seconds', () => {
+    voice.say('It is done.')
+    let isThere = voice.hold()
+    for (let step = 0; step < 4; step += 1) {
+      goOn(2000)
+      // the next part begins to come before the last one has said that it is there, as on the page
+      const isNextThere = voice.hold()
+      isThere()
+      voice.moved()
+      isThere = isNextThere
+    }
+    expect(heard).toEqual([])
+    isThere()
+    goOn(350)
+    expect(heard).toEqual(['8350: It is done.'])
+  })
+
+  test('waits no longer than 15 seconds for a page that goes on and on to ask', () => {
+    voice.say('It is done.')
+    for (let ms = 0; ms < 20_000; ms += 1000) {
+      const isThere = voice.hold()
+      goOn(1000)
+      isThere()
+    }
+    expect(heard).toEqual(['15000: It is done.'])
+  })
+
   test('says it after two seconds also to somebody who goes on and on', () => {
     voice.say('It is done.')
     for (let ms = 0; ms < 5000; ms += 100) {

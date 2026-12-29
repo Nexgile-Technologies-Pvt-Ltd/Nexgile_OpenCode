@@ -3,7 +3,7 @@
  * else, because a box that is hidden while it is empty, or that comes with its sentence, is not read out in every browser (docs/agents/console.md). What went wrong stands in
  * a box with `role="alert"`, which is read out at once.
  */
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useConsole } from '../state/console.tsx'
 
 /** It outlives every page: a sentence about the last page is read out on the next one. */
@@ -68,6 +68,27 @@ export function useHeard(words: () => string | null, { when, isAside = false, is
     if (before === null ? !isAnswer || key === null : before.key === key || before.language !== language) return
     if (text !== '' || isAside) voice.say(text, { from: from.current, isAside })
   })
+}
+
+/**
+ * As long as this holds, something is on its way that the page draws anew when it is there, with its heading, and the keyboard goes to that. So a sentence about the press
+ * that led here waits for it: a screen reader breaks off when the keyboard goes elsewhere.
+ */
+export function useHeldVoice(isComing: boolean): void {
+  const { voice } = useConsole()
+  const letGo = useRef<(() => void) | null>(null)
+  // together with the drawing: on a busy computer the time that a sentence waits would run out between the drawing and an effect after it
+  useLayoutEffect(() => {
+    if (isComing) letGo.current ??= voice.hold()
+  }, [isComing, voice])
+  // together with the heading that takes the keyboard, and when the next part is on its way already, after that has begun to hold
+  useEffect(() => {
+    if (!isComing) return
+    return () => {
+      letGo.current?.()
+      letGo.current = null
+    }
+  }, [isComing, voice])
 }
 
 /** Each line as a sentence of its own: a title has no full stop, and would run into what follows. */

@@ -177,6 +177,54 @@ test('a reason that never arrived, and that the person deletes again, is not tak
   expect(await count()).toBe(1)
 })
 
+// Its code, the list and the entry come one after the other, or the card asks the Runtime what holds now, and with each the keyboard goes to another place
+for (const name of ['a database that is kept', 'yes on a card in a conversation', 'the answer to a question in a conversation'] as const) {
+  test(`over a slow line, what became of it is read out when all has come: ${name}`, async ({ bench, context }) => {
+    await listen(context)
+    const button = BUTTONS[name]!
+    const opened = await button.open(bench, context)
+    let isSent = false
+    await opened.page.route(/\/api\/|\/assets\/[^/]*\.js$/, async (route) => {
+      isSent ||= isOf(button.route, route.request().method(), route.request().url())
+      if (isSent) await new Promise((done) => setTimeout(done, 450))
+      return route.fallback()
+    })
+    const before = await opened.count()
+    await opened.button().press('Enter')
+    await opened.shows()
+    expect(await opened.count()).toBe(before + 1)
+    await expectHeard(opened.page, button.hears!)
+  })
+}
+
+test('the keyboard is on the button again when the question to sign in goes and the button comes back in the same moment', async ({ bench, context }) => {
+  const button = BUTTONS['a release that is retired']!
+  // the page hears that the session is over, and the rest of the answer comes when the question is gone, before the browser has drawn that
+  await context.addInitScript(() => {
+    const [ask, gone] = [globalThis.fetch, new Promise((done) => document.addEventListener('close', ({ target }) => (target as Element).getAttribute('aria-labelledby') === 'signed-out' && done(null), true))]
+    globalThis.fetch = (async (...asked: Parameters<typeof fetch>) => {
+      const answer = await ask(...asked)
+      if (answer.status !== 401 || (asked[1]?.method ?? 'GET') === 'GET') return answer
+      const words = await answer.text()
+      return Object.assign(new Response(null, answer), { json: () => gone.then(() => JSON.parse(words)), text: () => gone.then(() => words) })
+    }) as typeof fetch
+  })
+  const { page, button: its } = await button.open(bench, context)
+  let isOver = false
+  await page.route(/\/api\//, (route) => {
+    isOver ||= isOf(button.route, route.request().method(), route.request().url())
+    return isOver ? route.fulfill(SIGNED_OUT) : route.fallback()
+  })
+  await its().press('Enter')
+  const question = page.getByRole('dialog', { name: 'You are signed out' })
+  await expect(question).toBeVisible()
+  await expect(its()).toBeDisabled()
+  await page.unroute(/\/api\//)
+  await expect(question).toBeHidden({ timeout: 40_000 })
+  await expect(its()).toBeEnabled()
+  await expect(its()).toBeFocused()
+})
+
 test('on a phone, the button of a dialog stays under the finger while it is sent: a second tap must not hit "Go back"', async ({ bench, context }) => {
   const wrong = await pressed(BUTTONS['a release that is retired']!, 'slow', bench, context, { width: 360, height: 740 })
   const place = wrong.place!

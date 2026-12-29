@@ -8,8 +8,10 @@
 const REST_MS = 350
 /** Nobody waits longer than that for a sentence, not even somebody who goes on and on with the keyboard. While a dialog is open, this time does not run. */
 const LONGEST_MS = 2000
-/** So long a sentence waits for a page that is on its way. Over a slow network its code takes more than a moment. */
+/** So long a sentence waits for the next step of a page that is on its way. Over a slow network its code takes more than a moment. */
 const LONGEST_HELD_MS = 5000
+/** However many steps a page takes, and whatever it goes on to ask. */
+const LONGEST_OF_ALL_MS = 15_000
 /** After that, whoever goes through the page finds the sentence only in its own place. */
 const GONE_MS = 10_000
 
@@ -37,8 +39,10 @@ export interface VoiceOptions {
 interface Waiting extends Required<Pick<SayOptions, 'isAside'>> {
   text: string
   from: unknown
-  /** When it was given. */
+  /** When it was given, or the last step of the page came for which it waits. */
   at: number
+  /** When it was given, or the last dialog closed. */
+  since: number
 }
 
 export class Voice {
@@ -63,7 +67,8 @@ export class Voice {
   /** Reads it out as soon as the focus rests, also when the same was said before. An empty text takes back what the same place wanted to say. */
   say(text: string, { from = {}, isAside = false }: SayOptions = {}): void {
     this.#waiting = this.#waiting.filter((one) => one.from !== from)
-    if (text !== '') this.#waiting.push({ text, from, isAside, at: this.#options.now() })
+    const at = this.#options.now()
+    if (text !== '') this.#waiting.push({ text, from, isAside, at, since: at })
     this.#wait()
   }
 
@@ -76,18 +81,23 @@ export class Voice {
 
   /**
    * Something is on its way that takes the focus when it is there, such as a page whose code is being loaded. A sentence waits for it, because it would be cut
-   * off. Answers with what says that it is there: from then on the sentence waits as if it had just been said.
+   * off. Answers with what says that it is there: from then on the sentence waits as if it had just been said. A page often comes in several steps, its code, a
+   * list, and then the one entry of it, and with each step the time begins anew.
    */
   hold(): () => void {
     const hold = {}
     this.#holds.add(hold)
-    if (this.#waiting.length > 0) this.#wait()
+    this.#beginAnew()
     return () => {
-      if (!this.#holds.delete(hold) || this.#holds.size > 0 || this.#waiting.length === 0) return
-      const at = this.#options.now()
-      this.#waiting = this.#waiting.map((one) => ({ ...one, at }))
-      this.#wait()
+      if (this.#holds.delete(hold)) this.#beginAnew()
     }
+  }
+
+  #beginAnew(): void {
+    if (this.#waiting.length === 0) return
+    const at = this.#options.now()
+    this.#waiting = this.#waiting.map((one) => ({ ...one, at }))
+    this.#wait()
   }
 
   readonly get = (): Said | null => this.#said
@@ -101,7 +111,7 @@ export class Voice {
     const { now } = this.#options
     const first = this.#waiting[0]
     const [rest, longest] = this.#holds.size > 0 ? [LONGEST_HELD_MS, LONGEST_HELD_MS] : [REST_MS, LONGEST_MS]
-    if (first) this.#in(Math.max(0, Math.min(rest, first.at + longest - now())), () => this.#read())
+    if (first) this.#in(Math.max(0, Math.min(rest, first.at + longest - now(), first.since + LONGEST_OF_ALL_MS - now())), () => this.#read())
     else if (this.#said) this.#in(GONE_MS, () => this.#show(null))
   }
 
@@ -109,7 +119,7 @@ export class Voice {
     // a dialog shuts the rest of the page off, and the box of the voice with it
     if (this.#options.isShut()) {
       const at = this.#options.now()
-      this.#waiting = this.#waiting.map((one) => ({ ...one, at }))
+      this.#waiting = this.#waiting.map((one) => ({ ...one, at, since: at }))
       return this.#in(REST_MS, () => this.#read())
     }
     const own = this.#waiting.filter(({ isAside }) => !isAside)
