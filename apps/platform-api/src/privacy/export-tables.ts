@@ -677,6 +677,17 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     question_asks: ['id', 'org_id', 'set_id', 'state', 'chosen', 'other', 'number', 'words', 'note', 'passed_to', 'passed_to_user', 'answered_at', 'created_at'],
     question_set_questions: ['body', 'options', 'unit'],
     question_sets: ['project_id', 'title'],
+    // plan-words.json (specs/plan-words-export.ts): what the person said while a project was planned
+    goal_changes: ['was', 'now', 'reason', 'reason_at', 'reason_by'],
+    demand_answers: ['demand_id', 'state', 'answer', 'reason', 'updated_at', 'updated_by'],
+    demands: ['number', 'body'],
+    control_proofs: ['demand_id', 'kind', 'title', 'url', 'created_at', 'created_by'],
+    requirement_scope: ['anchor', 'importance', 'value', 'cut_from', 'decided_at', 'decided_by'],
+    product_merge_rows: ['name', 'choice', 'side', 'reason', 'decided_at', 'decided_by', 'difference', 'difference_at', 'difference_by'],
+    project_requests: ['to_project_name', 'title', 'need', 'needed_by', 'sent_at', 'created_by', 'refusal_reason', 'answered_at', 'answered_by'],
+    project_topics: ['topic', 'excluded_reason', 'excluded_at', 'excluded_by'],
+    question_outcomes: ['kind', 'note', 'created_at', 'created_by'],
+    shared_requirement_versions: ['title', 'version', 'note', 'published_at', 'published_by'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

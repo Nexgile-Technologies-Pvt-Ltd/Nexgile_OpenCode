@@ -200,6 +200,7 @@ app's name), and what they wrote and chose in Specs, in every organisation:
 | Their chats with the agent, with the files they gave it | `agent-chats.json`, `agent-chat-files.json` |
 | The feedback they sent from their account, a token or an MCP client | `feedback.json` |
 | What they answered to questions that somebody asked them, also from outside | `question-answers.json` |
+| What they said while a project was planned: why a goal changed, their answers to demands and proofs of controls, what they asked of other projects or refused, how two products become one | `plan-words.json` |
 | What they wrote while they tested, and their reasons for exceptions, urgent fixes and what was left out | `test-comments.json`, `test-results.json`, `test-bugs.json`, `work-reasons.json` |
 | Their words about knowledge files, and which of their meetings they let come | `knowledge-words.json`, `arriving-meetings.json` |
 | What they decided and noted while an old system was replaced | `replacement-words.json` |

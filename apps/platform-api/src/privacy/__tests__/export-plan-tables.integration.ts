@@ -13,8 +13,9 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { questionAnswersPart } from '../../specs/question-sets/export.ts'
+import { planWordsPart } from '../../specs/plan-words-export.ts'
 import { createProject } from '../../specs/store.ts'
-import type { ExportPartContext } from '../export-job.ts'
+import type { ExportPartContext, ExportPartFn } from '../export-job.ts'
 import { PLAN_TABLE_FILES } from '../export-plan-tables.ts'
 import { tablesPart } from '../export-tables.ts'
 
@@ -285,15 +286,65 @@ describe('demands, questions and plans in the export of an organisation', () => 
   })
 })
 
+/** What a part of the personal export writes for `userId`, into its one file. */
+async function ownWords(part: ExportPartFn, file: string, userId: string): Promise<Row[]> {
+  const files: Record<string, Row[]> = {}
+  const ctx = { kind: 'personal', orgId: null, userId, db: t.db, archive: { addRedactedJson: (path: string, rows: Row[]) => void (files[path] = rows) }, count: () => {} } as unknown as ExportPartContext
+  await part(ctx)
+  expect(Object.keys(files)).toEqual([file])
+  return files[file]!
+}
+
+describe('what a person said while a project was planned, in their own export', () => {
+  /** Of each table, who said it, and the columns of `plan-words.json` that hold words. */
+  const SAID: Array<[table: string, by: string, list: string, words: string[]]> = [
+    ['goal_changes', 'reason_by', 'goals', ['was', 'now', 'reason']],
+    ['demand_answers', 'updated_by', 'demands', ['answer', 'reason']],
+    ['control_proofs', 'created_by', 'proofs', ['title']],
+    ['requirement_scope', 'decided_by', 'scope', ['anchor']],
+    ['product_merge_rows', 'decided_by', 'merges', ['name', 'reason']],
+    ['product_merge_rows', 'difference_by', 'differences', ['difference']],
+    ['project_requests', 'created_by', 'requests', ['title', 'need']],
+    ['project_requests', 'answered_by', 'refusals', ['refusal_reason']],
+    ['project_topics', 'excluded_by', 'topics', ['excluded_reason']],
+    ['question_outcomes', 'created_by', 'answers', ['note']],
+    ['shared_requirement_versions', 'published_by', 'sharedRequirements', ['title', 'note']],
+  ]
+  const wordsOf = (userId: string) => ownWords(planWordsPart, 'plan-words.json', userId)
+
+  test('each word that they typed is there, and none of somebody else', async () => {
+    const [mine, theirs] = [f.people.commenter.userId, f.people.viewer.userId]
+    expect(await wordsOf(mine)).toEqual([])
+    // the first project's rows are what one person said, the second's what another did; both may read both lists of demands
+    for (const [table, by] of SAID) {
+      await t.admin.unsafe(`update ${table} t set ${by} = case when t::text like '%Zwickel one %' then $1::uuid else $2::uuid end where org_id = $3`, [mine, theirs, f.orgA.id])
+    }
+    await t.admin`insert into demand_list_members (org_id, list_id, user_id) select org_id, id, u from demand_lists, unnest(${`{${mine},${theirs}}`}::uuid[]) u where org_id = ${f.orgA.id} on conflict do nothing`
+    for (const [userId, mark, other] of [[mine, 'one', 'two'], [theirs, 'two', 'one']] as const) {
+      const [org, ...more] = await wordsOf(userId)
+      expect(more).toEqual([])
+      expect(org!.orgId).toBe(f.orgA.id)
+      const text = JSON.stringify(org)
+      for (const [table, , list, words] of SAID) {
+        expect({ list, rows: (org![list] as Row[]).length > 0 }).toEqual({ list, rows: true })
+        for (const column of words) expect({ said: `${table}.${column}`, isThere: JSON.stringify(org![list]).includes(word(mark, table, column)) }).toEqual({ said: `${table}.${column}`, isThere: true })
+      }
+      expect(text).toContain(word(mark, 'demands', 'body'))
+      expect(text).not.toContain(`Zwickel ${other} `)
+      expect(text).not.toContain('Zwickel foreign')
+    }
+  })
+
+  test('SCP-2: who is not on the list of the demands any more gets the rest', async () => {
+    await t.admin`delete from demand_list_members where org_id = ${f.orgA.id} and user_id = ${f.people.commenter.userId}`
+    const [org] = await wordsOf(f.people.commenter.userId)
+    expect([org!.demands, org!.proofs]).toEqual([[], []])
+    expect(org!.goals).not.toEqual([])
+  })
+})
+
 describe('what a person answered to questions, in their own export', () => {
-  /** What the part writes for `userId`. */
-  const answersOf = async (userId: string) => {
-    const files: Record<string, Row[]> = {}
-    const ctx = { kind: 'personal', orgId: null, userId, db: t.db, archive: { addRedactedJson: (path: string, rows: Row[]) => void (files[path] = rows) }, count: () => {} } as unknown as ExportPartContext
-    await questionAnswersPart(ctx)
-    expect(Object.keys(files)).toEqual(['question-answers.json'])
-    return files['question-answers.json']!
-  }
+  const answersOf = (userId: string) => ownWords(questionAnswersPart, 'question-answers.json', userId)
 
   test('a member and somebody from outside have their own answers with the question to each, and nobody else\'s', async () => {
     const setId = Bun.randomUUIDv7()

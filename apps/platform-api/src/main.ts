@@ -209,6 +209,7 @@ import { registerAutomationDeletionStep, registerAutomationExportParts } from '.
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
+import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
@@ -1226,8 +1227,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeWordsExportPart()
     registerRunChangesExportPart()
     registerTestsExportPart()
-    // SCP-6: what the person answered to questions
+    // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
+    registerPlanWordsExportPart()
     registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
