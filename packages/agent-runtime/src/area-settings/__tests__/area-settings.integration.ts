@@ -231,6 +231,43 @@ describe('a run', () => {
   })
 })
 
+describe('a value that another one fills', () => {
+  test('one of the file and one of a page, in both directions; what is written down stays as somebody wrote it', async () => {
+    const files = { finance: { known: { wall: 'white' }, things: { wall: '', door: 'red' } } }
+    const [one, two] = [await start(files), await start(files)]
+    expect(one.live.of('finance', 'things')).toEqual({ wall: 'white', door: 'red' })
+    // nobody makes the same value anew at each call
+    expect(one.live.of('finance', 'things')).toBe(one.live.of('finance', 'things'))
+    await change(one, 'known.door', 'blue')
+    await change(one, 'known.roof', 'grey')
+    await change(one, 'things.roof', '')
+    await two.live.look()
+    for (const { live, desk } of [one, two]) {
+      expect(live.of('finance', 'things')).toEqual({ wall: 'white', door: 'red', roof: 'grey' })
+      expect(live.ownOf('finance', 'things')).toEqual({ wall: '', door: 'red', roof: '' })
+      expect(desk.one('finance', 'things.roof').value).toBe('')
+    }
+    // whoever saves it once more saves nothing of what another one knows
+    await change(one, 'known.roof', 'black', 2)
+    expect(one.live.of('finance', 'things').roof).toBe('black')
+    expect(one.live.of('support', 'things')).toEqual({})
+  })
+
+  test('a run keeps both as they were when it began', async () => {
+    const [one, two] = [await start({ finance: { things: { wall: '' } } }), await start({ finance: { things: { wall: '' } } })]
+    await change(one, 'known.wall', 'white')
+    const first = await addTestRun(t.store, 'finance')
+    await change(one, 'known.wall', 'black', 1)
+    const second = await addTestRun(t.store, 'finance')
+    await change(one, 'things.wall', 'red')
+    for (const program of [one, two]) {
+      await program.live.look()
+      const seen = await Promise.all([first, second, undefined].map(async (run) => (await program.live.ofRun('finance', run, 'things')).wall))
+      expect(seen).toEqual(['white', 'black', 'red'])
+    }
+  })
+})
+
 describe('the desk', () => {
   test('refuses what cannot be, with the field and without the value', async () => {
     const program = await start({ finance: { most: 50, locked: ['colours.roof'], colours: { door: 'blue' } } })

@@ -294,6 +294,58 @@ models:
 
 A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away.
 
+### What the area knows about a model
+
+The program comes with a list of models: price, sizes, what each one can do. It has the day on which it was made, and it knows neither the prices of your contract nor a model in your own network. What it does not say, or says wrongly, an administrator writes down once for a model of a connection, and it holds in every role of that model:
+
+```yaml
+areas:
+  finance:
+    features: [models]
+    modelFacts:
+      large-by-contract:
+        connection: azure-eu
+        model: large
+        prices: { input: "2.40", output: "12.00" }
+        ends: "2027-06-30"
+        instead: larger
+      own-machine:
+        connection: gpu-cellar
+        model: qwen-3-32b
+        prices: { input: "0", output: "0" }
+        contextTokens: 131072
+        tools: true
+models:
+  connections:
+    azure-eu: { kind: azure-openai, address: https://example.openai.azure.com, access: machine }
+    gpu-cellar: { kind: openai-compatible, address: https://models.internal.example.com/v1, key: none }
+  areas:
+    finance:
+      main: { connection: azure-eu, model: large }   # its price comes from "large-by-contract"
+```
+
+| Entry | What it says |
+| --- | --- |
+| `connection`, `model` | The model, by the name that the role has for it. In Azure that is the name of the deployment |
+| `prices` | As in a role: US dollars for one million tokens |
+| `contextTokens`, `maxOutputTokens` | How much it reads at once, and how much it writes at most |
+| `sees`, `tools`, `streams` | It takes pictures, it calls tools, its answer comes piece by piece |
+| `ends`, `instead` | The last day on which it works, and the model that takes its place |
+
+**Which one holds:** what the role itself says, then this entry, then the list. So a run, a limit, a budget, the page of cost and the catalogue compute with one and the same price. A run that has begun keeps its prices.
+
+With the parts `models` and `settings` it is changed on the page too, as `modelFacts.<name>`, with a reason and the way back.
+
+### When a model ends
+
+Vendors switch models off on a day that they say months before. From then on the model answers nobody, and its agents stand still.
+
+- **The Runtime knows these days** for models of Anthropic, OpenAI, Azure, Amazon Bedrock and Google, as their own pages said them on the day of the list (`END_OF_LIFE` in `packages/agent-runtime/src/models/end-of-life.ts`, with the address of each page). It does not look them up, because nothing leaves your network for that. A day that is missing or has moved stands in the entry `modelFacts`, which always wins.
+- **Azure and Amazon Bedrock have days of their own** for the same model. A deployment in Azure needs `knownAs`, because its name says nothing about its model.
+- **90 days before**, the operators get an entry (`model.ends_soon`) with the day, the roles that the model has and the model that its vendor names in its place. It goes away when no role has the model any more. Whoever wants to hear of it by mail makes [an alert](alerts.md) of the kind `ends_soon`.
+- **"Works at least until"** is a promise of the vendor and no end. The catalogue shows it, and nobody is warned.
+- **Another model needs its tests first:** [whose tests have to run again](#whose-tests-have-to-run-again).
+
 ### The test of a model
 
 A model steps in only when its last test was good. What counts for that is one small question, "Call the tool “note” with the word “ready”", with the connection, the key and the values that the model has in its role. No word of a case and nothing of a package is in it, and it costs what a few hundred tokens cost.

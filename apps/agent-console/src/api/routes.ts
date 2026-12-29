@@ -10211,6 +10211,155 @@ export interface ApiRoutes {
       }
     }
   }
+  /** Every model that the connections of the area lead to, for whoever chooses one: its price, its sizes, what it can, when it ends, which roles have it, and what the test reports of the area say about it. Those in use come first. Never a key. */
+  'models.catalogue': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      canChange: boolean
+      connections: Array<{
+        name: string
+        kind: string
+        labels: Array<string>
+        at: string | null
+      }>
+      agents: Array<{
+        package: string
+        packageTitle: string
+        id: string
+        title: string
+        role: string
+        labels: Array<string>
+        tools: boolean
+      }>
+      reports: number
+      models: Array<{
+        connection: string
+        model: string
+        knownAs: string | null
+        title: string | null
+        writes: "writes" | "vectors" | "sorts"
+        price: {
+          input: string
+          output: string
+          from: "settings" | "list"
+          changed: {
+            at: string
+            by: {
+              id: string
+              name: string | null
+            }
+          } | null
+        } | null
+        listed: {
+          input: string
+          output: string
+        } | null
+        reads: number | null
+        answers: number | null
+        tools: {
+          yes: boolean
+          from: "test" | "settings" | "list"
+        } | null
+        pictures: {
+          yes: boolean
+          from: "test" | "settings" | "list"
+        } | null
+        streams: {
+          yes: boolean
+          from: "test" | "settings" | "list"
+        } | null
+        profile: string | null
+        ends: {
+          day: string
+          isFixed: boolean
+          instead: string | null
+          from: "settings" | "list"
+          state: "over" | "soon" | "later"
+        } | null
+        usedIn: Array<{
+          role: string
+          as: "first" | "next" | "easy" | "hard" | "decides"
+          price: {
+            input: string
+            output: string
+            from: "settings" | "list"
+            changed: {
+              at: string
+              by: {
+                id: string
+                name: string | null
+              }
+            } | null
+          } | null
+        }>
+        notAllowed: {
+          labels: Array<string>
+        } | null
+        lacks: Array<string>
+        facts: {
+          key: string
+          value: unknown
+          isOfFile: boolean
+          isLocked: boolean
+          change: number | null
+          waits: {
+            at: string
+            by: {
+              id: string
+              name: string | null
+            }
+          } | null
+        } | null
+        headline: {
+          tests: number
+          right: number
+          packages: number
+          isPart: boolean
+        } | null
+        results: Array<{
+          package: string
+          title: string
+          release: string | null
+          releaseVersion: string
+          isActive: boolean
+          version: string | null
+          role: string
+          as: "role" | "reserve" | "easy" | "hard"
+          at: string
+          numbers: {
+            tests: number
+            right: number
+            runs: number | null
+            costUsd: number | null
+            ms: number | null
+          }
+          agents: Array<{
+            id: string
+            title: string
+            numbers: {
+              tests: number
+              right: number
+              runs: number | null
+              costUsd: number | null
+              ms: number | null
+            }
+          }>
+        }>
+      }>
+      more: number
+      list: {
+        version: string
+        day: string
+        endsRead: string
+      }
+    }
+  }
   /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
   'models.test': {
     params: {
@@ -17295,6 +17444,7 @@ settings.proposals GET ~/settings/proposals administrator,auditor
 settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
+models.catalogue GET ~/models/catalogue builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
 models.run_tests POST ~/models/release-tests operator,administrator
 models.test_search POST ~/models/roles/{role}/test operator,administrator

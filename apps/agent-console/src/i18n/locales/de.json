@@ -1305,8 +1305,8 @@
   "alerts.kind.connection_away.does": "Die Runtime fragt jede Verbindung jede Minute. Es zählt auch, wenn die andere Seite unsere Anmeldung nicht annimmt.",
   "alerts.kind.cost": "Modelle kosten zu viel",
   "alerts.kind.cost.does": "Was die Modelle an einem Tag oder in einem Monat gekostet haben, nach der Uhr des Bereichs.",
-  "alerts.kind.ends_soon": "Ein Zertifikat, ein Geheimnis oder ein Schlüssel endet",
-  "alerts.kind.ends_soon.does": "Von einer Verbindung, ein Zugangsschlüssel, ein Schlüssel für Versionen oder die Zeit eines Agenten.",
+  "alerts.kind.ends_soon": "Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet",
+  "alerts.kind.ends_soon.does": "Von einer Verbindung, ein Zugangsschlüssel, ein Schlüssel für Versionen, ein Modell, mit dem Agenten arbeiten, oder die Zeit eines Agenten.",
   "alerts.kind.queue_long": "Viele Läufe warten, bis sie an der Reihe sind",
   "alerts.kind.queue_long.does": "Es kommen mehr Läufe, als die Runtime bearbeiten kann.",
   "alerts.kind.run_slow": "Ein Lauf dauert zu lange",
@@ -1481,7 +1481,7 @@
   "alerts.when.connection_away.one": "{{connection}} antwortet nicht",
   "alerts.when.cost.day": "Modelle kosten mehr als {{amount}} am Tag",
   "alerts.when.cost.month": "Modelle kosten mehr als {{amount}} im Monat",
-  "alerts.when.ends_soon": "Ein Zertifikat, ein Geheimnis oder ein Schlüssel endet bald",
+  "alerts.when.ends_soon": "Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald",
   "alerts.when.queue_long_one": "Mehr als {{count}} Lauf wartet, bis er an der Reihe ist",
   "alerts.when.queue_long_other": "Mehr als {{count}} Läufe warten, bis sie an der Reihe sind",
   "alerts.when.run_slow": "Ein Lauf dauert länger als {{time}}",
@@ -9680,5 +9680,8 @@
   "written.version": "Version {{version}}",
   "written.version.at": "Version {{version}}, {{time}}",
   "written.version.choose": "Version",
-  "written.version.of": "Version {{version}} von {{count}}"
+  "written.version.of": "Version {{version}} von {{count}}",
+  "problems.about.model.ends_soon": "Ein Modell endet bald oder ist beendet",
+  "alerts.thing.model": "Das Modell {{name}}",
+  "setting.modelFacts": "Angaben zu einem Modell, Eintrag „{{key}}“"
 }

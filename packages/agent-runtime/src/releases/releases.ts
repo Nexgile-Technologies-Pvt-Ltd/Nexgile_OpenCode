@@ -19,7 +19,7 @@ import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
-import { type LevelsAnswer, type LevelsHere, type ModelHere, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
+import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
@@ -36,9 +36,25 @@ import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missi
 const MOST_KEPT = 100
 /** One is a yes or a no. The page of the models asks about each model and each active release. */
 const MOST_KEPT_ANSWERS = 5_000
+/** The tests of so many releases say how good a model is: the active one of each package, and the newest ones. */
+const TESTS_OF_PACKAGE = 5
+const TESTS_OF_AREA = 60
 const LONGEST_REASON = 1_000
 /** While the database or the store of the archives is away, a run waits for its package. */
 const PAUSES_MS = [200, 1_000, 5_000]
+
+/** What the test report of a release says about each model that worked in its tests. */
+export interface ReleaseTests {
+  release: string
+  digest: string
+  package: string
+  title: string
+  version: string
+  isActive: boolean
+  /** When the report was made. */
+  at: string
+  models: ModelInTests[]
+}
 
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 
@@ -56,6 +72,7 @@ export class StoredReleases implements Releases {
   private readonly keptReserves = new Map<string, Promise<boolean>>()
   private readonly keptForModels = new Map<string, Promise<TestsForModels | null>>()
   private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
+  private readonly keptModels = new Map<string, Promise<ReleaseTests | null>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
 
@@ -349,6 +366,34 @@ export class StoredReleases implements Releases {
       const opened = await this.opened(areaId, digest)
       return opened && testsForModels({ report: opened.report, package: opened.model, digest, models, now })
     })
+  }
+
+  /** What the tests of this area say about each model that worked in them (MDL-4), the newest releases first. A release without tests, or whose signature nobody trusts any more, says nothing. */
+  async testedModels(areaId: string): Promise<ReleaseTests[]> {
+    const { active, newest } = await this.options.store.inArea(areaId, async (tx) => ({ active: await listReleases(tx, { isActive: true, limit: 200 }), newest: await listReleases(tx, { limit: 200 }) }), 'releases.with_tests')
+    const isActive = new Set(active.map(({ id }) => id))
+    const all = [...active, ...newest.filter(({ id }) => !isActive.has(id))].filter(({ state }) => state !== 'revoked')
+    const some = [...Map.groupBy(all, (one) => one.package).values()].flatMap((ofPackage) => ofPackage.slice(0, TESTS_OF_PACKAGE).map((release, index) => ({ release, index })))
+    // each package has its turn before any has a second one
+    const read = some.toSorted((a, b) => a.index - b.index).slice(0, TESTS_OF_AREA)
+    const found: ReleaseTests[] = []
+    // an archive is read whole, so only a few of them at a time
+    for (let from = 0; from < read.length; from += 4) {
+      const tests = await Promise.all(read.slice(from, from + 4).map(async ({ release }) => {
+        const known = await keep(this.keptModels, JSON.stringify([areaId, release.digest, release.archive.digest]), () => this.testsWithModels(areaId, release))
+        return known && { ...known, isActive: isActive.has(release.id) }
+      }))
+      found.push(...tests.filter((one) => one !== null))
+    }
+    return found.toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  }
+
+  private async testsWithModels(areaId: string, { digest, id, version }: Pick<ReleaseRow, 'digest' | 'id' | 'version'>): Promise<ReleaseTests | null> {
+    const opened = await this.opened(areaId, digest)
+    const read = opened?.report && readReport(opened.report)
+    if (!opened || !read || !read.ok || read.report.package.digest !== digest) return null
+    const { name, title } = opened.model.manifest
+    return { release: id, digest, package: name, title, version, isActive: false, at: read.report.made_at, models: modelsInTests(read.report, opened.model) }
   }
 
   /** The roles whose models are other ones now than those with which these tests ran, or have other values. */

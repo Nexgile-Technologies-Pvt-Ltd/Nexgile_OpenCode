@@ -4,8 +4,9 @@
  */
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { fromNumber, perMillion } from './decimal.ts'
+import { profileOf } from './end-of-life.ts'
 import type { ModelPrices, TokenRates } from './prices.ts'
-import { isClaude, vertexModel, type WritingConnection } from './settings.ts'
+import { type ConnectionSettings, isClaude, vertexModel, type WritingConnection } from './settings.ts'
 
 /**
  * Which list this is: the version of `@earendil-works/pi-ai` that the program comes with, and the day on which it was published
@@ -29,16 +30,67 @@ export async function listedModel(connection: WritingConnection, name: string, m
   if (connection.kind !== 'anthropic' && connection.kind !== 'amazon-bedrock' && isClaude(connection, model)) return claudeElsewhere(connection, name)
   const candidates = await modelsOf(connection)
   const found = candidates.find(model => model.id === name)
-  if (!found) return null
-  return {
-    prices: pricesOf(found),
-    contextTokens: found.contextWindow,
-    maxOutputTokens: found.maxTokens,
-    sees: found.input.includes('image'),
-    reasoning: found.reasoning,
-    thinkingLevelMap: found.thinkingLevelMap,
-    compat: found.compat,
-  }
+  return found ? listedOf(found) : null
+}
+
+const listedOf = (found: Model<Api>): ListedModel => ({
+  prices: pricesOf(found),
+  contextTokens: found.contextWindow,
+  maxOutputTokens: found.maxTokens,
+  sees: found.input.includes('image'),
+  reasoning: found.reasoning,
+  thinkingLevelMap: found.thinkingLevelMap,
+  compat: found.compat,
+})
+
+/**
+ * A model that this connection leads to, as far as the list knows. The list holds only models that call tools, and each way in which it asks them
+ * brings the answer piece by piece (https://www.npmjs.com/package/@earendil-works/pi-ai).
+ */
+export interface ModelOfList extends Pick<ListedModel, 'prices' | 'contextTokens' | 'maxOutputTokens' | 'sees'> {
+  /** The name that goes to the vendor, and in Azure the name of the model behind a deployment. */
+  model: string
+  /** For people, such as `Claude Opus 5.6`. */
+  title: string
+}
+
+/** A version of a model that has its own date, where the list has the same model without it too. */
+const DATED = /[-@]\d{8}$/
+
+/** Every model of the list that a connection leads to, by its name. */
+export async function listedModels(connection: ConnectionSettings): Promise<ModelOfList[]> {
+  if (connection.kind === 'on-this-machine') return []
+  // Claude in Azure and at Google has the prices of `claudeElsewhere`
+  const isClaudeAlone = connection.kind === 'azure-openai' && isClaude(connection, '')
+  const own = isClaudeAlone ? [] : (await modelsOf(connection)).filter(({ id }) => connection.kind !== 'amazon-bedrock' || isInReach(connection.region, id)).map((one) => ofList(one.id, one.name, listedOf(one)))
+  const claude = isClaudeAlone ? await claudeIn(connection, '') : connection.kind === 'google-vertex' ? await claudeIn(connection, 'anthropic/') : []
+  // of two with one name, `listedModel` takes the first one too
+  const byName = new Map([...own, ...claude].toReversed().map((one) => [one.model, one]))
+  return [...byName.values()].toSorted((a, b) => (a.model < b.model ? -1 : 1))
+}
+
+const ofList = (model: string, title: string, { prices, contextTokens, maxOutputTokens, sees }: ListedModel): ModelOfList => ({ model, title, prices, contextTokens, maxOutputTokens, sees })
+
+/** `before`: what stands before the name there. */
+async function claudeIn(connection: WritingConnection, before: string): Promise<ModelOfList[]> {
+  const list = await import('@earendil-works/pi-ai/providers/all')
+  const found = await Promise.all(list.getBuiltinModels('anthropic').filter(({ id }) => !DATED.test(id)).map(async ({ id, name }) => ({ id, name, listed: await listedModel(connection, `${before}${id}`) })))
+  return found.flatMap(({ id, name, listed }) => (listed ? [ofList(`${before}${id}`, name, listed)] : []))
+}
+
+/**
+ * Whether a region of AWS can ask a profile: `eu.` takes requests of the regions of the EU alone, and `global.` those of every one but the government's
+ * (https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html). Whether the model is there is another question, and its test answers it.
+ */
+export function isInReach(region: string, model: string): boolean {
+  const profile = profileOf(model)
+  if (profile === null) return true
+  if (region.startsWith('us-gov-')) return profile === 'us-gov'
+  if (profile === 'global') return true
+  const here = [
+    [/^us-/, ['us']], [/^ca-/, ['ca', 'us']], [/^eu-/, ['eu']], [/^ap-northeast-[13]$/, ['jp', 'apac']], [/^ap-southeast-[246]$/, ['au', 'apac']], [/^ap-south-/, ['in', 'apac']], [/^ap-/, ['apac']],
+  ] as const satisfies ReadonlyArray<readonly [RegExp, readonly string[]]>
+  return (here.find(([regions]) => regions.test(region))?.[1] as readonly string[] | undefined)?.includes(profile) ?? false
 }
 
 /**

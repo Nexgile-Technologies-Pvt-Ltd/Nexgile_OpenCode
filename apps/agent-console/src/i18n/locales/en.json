@@ -1305,8 +1305,8 @@
   "alerts.kind.connection_away.does": "The Runtime asks each connection every minute. It also counts when the other side does not take our sign-in.",
   "alerts.kind.cost": "Models cost too much",
   "alerts.kind.cost.does": "What the models have cost on one day or in one month, by the clock of the area.",
-  "alerts.kind.ends_soon": "A certificate, a secret or a key ends",
-  "alerts.kind.ends_soon.does": "Of a connection, an access key, a release key, or the time of an agent.",
+  "alerts.kind.ends_soon": "A certificate, a secret, a key or a model ends",
+  "alerts.kind.ends_soon.does": "Of a connection, an access key, a release key, a model that agents work with, or the time of an agent.",
   "alerts.kind.queue_long": "Many runs wait for their turn",
   "alerts.kind.queue_long.does": "More runs come than the Runtime can work on.",
   "alerts.kind.run_slow": "A run takes too long",
@@ -1481,7 +1481,7 @@
   "alerts.when.connection_away.one": "{{connection}} does not answer",
   "alerts.when.cost.day": "Models cost more than {{amount}} a day",
   "alerts.when.cost.month": "Models cost more than {{amount}} a month",
-  "alerts.when.ends_soon": "A certificate, a secret or a key ends soon",
+  "alerts.when.ends_soon": "A certificate, a secret, a key or a model ends soon",
   "alerts.when.queue_long_one": "More than {{count}} run waits for its turn",
   "alerts.when.queue_long_other": "More than {{count}} runs wait for their turn",
   "alerts.when.run_slow": "A run takes longer than {{time}}",
@@ -9680,5 +9680,8 @@
   "written.version": "version {{version}}",
   "written.version.at": "Version {{version}}, {{time}}",
   "written.version.choose": "Version",
-  "written.version.of": "Version {{version}} of {{count}}"
+  "written.version.of": "Version {{version}} of {{count}}",
+  "problems.about.model.ends_soon": "A model ends soon, or has ended",
+  "alerts.thing.model": "The model {{name}}",
+  "setting.modelFacts": "Details of a model, entry “{{key}}”"
 }

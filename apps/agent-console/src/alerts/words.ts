@@ -153,7 +153,7 @@ export const againWords = (texts: Texts, minutes: number | null): string => (min
 
 type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
 
-const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', agent: 'agent' } as const
+const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
 const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
 
 /** What was wrong, in one sentence without its end: `orders-old does not answer`, `6.1 % of the runs failed`. */
@@ -211,7 +211,7 @@ export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'as
 
 /** The one name for what a cause is about, on a small mark. Null: it is about the area. */
 export const shortAbout = (about: Told['about']): string | null => {
-  const name = about.connection ?? about.budget ?? about.schedule ?? about.role ?? about.agent ?? about.workflow ?? about.package ?? about.key ?? about.name
+  const name = about.model ?? about.connection ?? about.budget ?? about.schedule ?? about.role ?? about.agent ?? about.workflow ?? about.package ?? about.key ?? about.name
   return name === undefined ? null : visible(name)
 }
 

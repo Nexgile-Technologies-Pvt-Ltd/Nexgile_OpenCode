@@ -14,6 +14,7 @@ export const SETTINGS_OF_PAGES = {
   improvesIn: 'one',
   memoryServices: 'many',
   modelConnections: 'many',
+  modelFacts: 'many',
   models: 'many',
   observationDays: 'one',
   pageOwners: 'one',

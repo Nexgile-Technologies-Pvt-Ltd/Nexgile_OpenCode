@@ -6,7 +6,7 @@ export { agentsWithTools, basesOf, connectionsOf, featuresOf, FILE_LINKS, isByMe
 export { ReleaseFolder } from './folder.ts'
 export { holdRunThatGoesOn } from './held-runs.ts'
 export { type ConnectionNeed, sayNeeds } from './needed.ts'
-export { openByDigest, StoredReleases } from './releases.ts'
+export { openByDigest, type ReleaseTests, StoredReleases } from './releases.ts'
 export { type AreaModels, type TestsForModels, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 export { LARGEST_RELEASE } from './types.ts'
 export type { ActivateResult, By, ChangeRefusal, InstallRefusal, InstallResult, Missing, Refused, ReleaseProblem, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
