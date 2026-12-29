@@ -80,13 +80,28 @@ function whole(value: unknown): unknown {
  */
 const storable = (value: unknown): unknown => (hasHalf(value) ? whole(value) : value)
 
+const TO_JSON = /^::(?:text::)?jsonb?\b/
+const HALF_IN_JSON = /\\u[dD][89a-fA-F]/
+/** Each escape of a JSON text, so that `\\ud83d` (a backslash and five letters) is not taken for one; a whole pair is one. */
+const JSON_ESCAPES = /\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[^])/g
+const LONE_HALF = /^\\u[dD][89a-fA-F][0-9a-fA-F]{2}$/
+
+/**
+ * The same for a value that the query's author made a JSON text of (`${JSON.stringify(v)}::text::jsonb`):
+ * `JSON.stringify` writes the half as an escape, so the text itself is whole, and only the cast refuses it.
+ */
+function storableAt(strings: TemplateStringsArray, i: number, value: unknown): unknown {
+  if (typeof value !== 'string' || !HALF_IN_JSON.test(value) || !TO_JSON.test(strings[i + 1] as string)) return storable(value)
+  return value.toWellFormed().replace(JSON_ESCAPES, (escape) => (LONE_HALF.test(escape) ? '\ufffd' : escape))
+}
+
 /** Wrap a Bun connection or transaction in a named tag. */
 export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
   if (!QUERY_NAME.test(name)) throw new TypeError(`db: query name must match ${QUERY_NAME}: ${JSON.stringify(name)}`)
   const tag = (first: unknown, ...rest: unknown[]): unknown => {
     if (isTemplateStrings(first)) {
       const started = performance.now()
-      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest.map(storable))
+      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest.map((value, i) => storableAt(first, i, value)))
       watch?.asked()
       return Promise.resolve(query).then(
         (rows) => {
@@ -120,6 +135,6 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
 export function createFragmentTag(raw: SQL): FragmentTag {
   return ((first: unknown, ...values: unknown[]) => {
     if (!isTemplateStrings(first)) throw new TypeError('db: a fragment is a tagged template (tx.fragment`...`)')
-    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values.map(storable))
+    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values.map((value, i) => storableAt(first, i, value)))
   }) as FragmentTag
 }

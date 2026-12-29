@@ -2098,9 +2098,15 @@ The base tables:
   `work_item_events.old_words`: what Purpose, Acceptance or Out of scope said before the change, so that what a program wrote over it can be
   given back. The newest 50 of an item keep it. The routes of the history do not send it. Expand only: a nullable column, empty for the
   changes of before.
+- `0560_deletion_of_large_organisations.sql` (QAL, [../runbooks/privacy-requests.md](../runbooks/privacy-requests.md)) lets
+  `deletion_requests.targets` hold 64 MB: the volume of each workspace of an organisation with a hundred thousand of them. With the 64 KB of before,
+  one with more than about 420 workspaces could not be deleted. Expand only: a wider check.
 - `0561_version_text_at.sql` (QAL-1, [../specs/versions.md](../specs/versions.md#restore)) adds the column `spec_document_versions.text_at`: when
   the text that the version holds was written. An automatic version is saved minutes later, and a spec is restored to what its documents said at
   a time. Expand only: a nullable column, empty for the versions of before, which count by when they were saved.
+- `0562_history_of_long_values.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `old` and `new` of `work_item_events`,
+  `test_case_events` and `test_bug_events` hold 128 KB instead of 4: a reason of 2,000 characters has 6 KB in Japanese, and the names of 100
+  criteria up to 10 KB. Expand only: wider checks, added `not valid` and validated afterwards.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

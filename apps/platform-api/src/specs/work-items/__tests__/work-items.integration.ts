@@ -262,6 +262,23 @@ describe('changes', () => {
     expect((await api(P.editor, 'POST', `${item(b2.body.key)}/restore`, {})).body).toMatchObject({ status: 'ready', blockedReason: null })
   })
 
+  test('a reason as long as it may be is saved and kept in the history, in Japanese and with an emoji where the history cuts it', async () => {
+    const p = await aProject()
+    // 1,999 signs and then emoji: the first 2,000 units end in the middle of one
+    const emoji = `${'a'.repeat(1_999)}😀`
+    for (const [reason, kept] of [['語'.repeat(2_000), '語'.repeat(2_000)], [emoji, `${'a'.repeat(1_999)}…`], ['😀'.repeat(2_000), `${'😀'.repeat(1_000)}…`]] as const) {
+      const made = await create(P.editor, p.id, { title: 'Blocked for long' })
+      const blocked = await api(P.editor, 'PATCH', item(made.body.key), { version: 1, status: 'blocked', blockedReason: reason })
+      expect([blocked.status, blocked.body.blockedReason === reason]).toEqual([200, true])
+      const next = await api(P.editor, 'PATCH', item(made.body.key), { version: 2, blockedReason: 'The warehouse is closed' })
+      expect(next.status).toBe(200)
+      const history = await api(P.viewer, 'GET', `${item(made.body.key)}/events`)
+      const rows = (history.body.items as Array<{ field: string; old: unknown; new: unknown }>).filter((e) => e.field === 'blockedReason')
+      expect(rows.map((e) => [e.old, e.new])).toEqual(expect.arrayContaining([[null, kept], [kept, 'The warehouse is closed']]))
+    }
+    expect((await create(P.editor, p.id, { title: 'x', status: 'blocked', blockedReason: '語'.repeat(2_001) })).status).toBe(400)
+  })
+
   test('assignees may edit the project; parents of the project only, never below the item; due dates not before start', async () => {
     const p = await aProject()
     const parent = await create(P.editor, p.id, { title: 'Parent' })

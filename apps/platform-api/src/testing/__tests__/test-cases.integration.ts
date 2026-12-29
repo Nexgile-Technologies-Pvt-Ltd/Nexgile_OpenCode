@@ -333,6 +333,18 @@ describe('changing a case', () => {
     expect(all.some((r) => r.d.includes('secret words') || r.d.includes('Do step'))).toBe(false)
   })
 
+  test('a case takes 100 criteria with the longest ids, and the history names all of them', async () => {
+    const p = await project()
+    const refs = (part: string) => Array.from({ length: 100 }, (_, i) => `${p.specSlug}:${part}.${String(i).padStart(3, '0')}${'x'.repeat(26)}`)
+    const tc = (await create(P.editor, p, { title: 'Everything at once', steps: steps2, criteria: refs('1') })).body.testCase
+    expect(tc.criteria).toHaveLength(100)
+    const changed = await patch(P.editor, tc.id, { version: 1, criteria: refs('2') })
+    expect(changed.status).toBe(200)
+    const history = await call(P.viewer, 'GET', `${casePath(tc.id)}/history`)
+    const row = history.body.items.find((e: { field: string }) => e.field === 'criteria')
+    expect([row.old, row.new].map((names: string[]) => [...names].sort())).toEqual([refs('1'), refs('2')])
+  })
+
   test('labels by name (a new one joins the project, case-insensitive reuse), work items and criteria of the project only', async () => {
     const p = await project()
     const other = await project()

@@ -26,7 +26,7 @@ import { createLogger } from '../../../observability/logger.ts'
 import { READS, WRITES } from '../../http.ts'
 import { EXPORTS } from '../view-routes.ts'
 import type { SpecsSource } from '../../authz.ts'
-import { chars, historyValue, labelColour, LABEL_COLOURS, OPEN_STATUSES, PROGRAM_STATUSES, sameValue, statusRefusal, textArray, uuidArray } from '../rules.ts'
+import { chars, historyValue, isTooLongForSection, labelColour, LABEL_COLOURS, OPEN_STATUSES, PROGRAM_STATUSES, sameValue, sectionThatFits, statusRefusal, textArray, uuidArray } from '../rules.ts'
 import { workItemHandlers } from '../routes.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -184,6 +184,24 @@ describe('history values and helpers', () => {
     expect(historyValue('status', 'done')).toBe('done')
     expect(historyValue('assignee', undefined)).toBeNull()
     expect((historyValue('title', 'x'.repeat(2500)) as string).length).toBe(2001)
+    // never half of an emoji
+    expect(historyValue('blockedReason', `${'x'.repeat(1999)}😀😀`)).toBe(`${'x'.repeat(1999)}…`)
+    expect(historyValue('blockedReason', `${'x'.repeat(1998)}😀😀`)).toBe(`${'x'.repeat(1998)}😀…`)
+  })
+
+  test('a section that the platform writes itself is cut to its room in bytes, at a whole character', () => {
+    const max = WORK_ITEM_LIMITS.sectionBytes
+    for (const text of ['', 'Short.', 'x'.repeat(max), '語'.repeat(5_461)]) expect([sectionThatFits(text) === text, isTooLongForSection(text)]).toEqual([true, false])
+    for (const sign of ['x', 'é', '語', '😀']) for (const before of ['', 'a', 'ab', 'abc']) {
+      const text = before + sign.repeat(max + 1)
+      const cut = sectionThatFits(text)
+      expect(isTooLongForSection(text)).toBe(true)
+      expect(Buffer.byteLength(cut)).toBeLessThanOrEqual(max)
+      expect(Buffer.byteLength(cut)).toBeGreaterThan(max - 5)
+      expect(cut.endsWith(`${sign}…`)).toBe(true)
+      expect(text.startsWith(cut.slice(0, -1))).toBe(true)
+    }
+    for (const none of [undefined, null]) expect(isTooLongForSection(none)).toBe(false)
   })
 
   test('sameValue compares arrays element by element and null with undefined', () => {

@@ -68,7 +68,7 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
 import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
-import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
+import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, isTooLongForSection, labelColour, OPEN_STATUSES, sameValue, sectionThatFits, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 import { sendSoon } from '../../trackers/send/queue.ts'
@@ -413,6 +413,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     const purpose = template !== undefined && renderedTemplateBytes(template, values) <= WORK_ITEM_LIMITS.sectionBytes ? renderTemplate(template, values) : ''
     if (purpose.trim()) d.purpose = purpose
   }
+  for (const key of ['purpose', 'outOfScope'] as const) if (d[key]) d[key] = sectionThatFits(d[key])
   const type = body.type ?? (specType === 'bugfix' ? 'bug' : 'feature')
   const source = opts.source ?? by.source
   await tx.named('specs.work_items.insert')`
@@ -522,6 +523,9 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (claim.assigneeId && !inTicket.has('assignee')) patch = { ...patch, assigneeId: claim.assigneeId }
   }
   if (patch.title !== undefined && chars(patch.title) > WORK_ITEM_LIMITS.titleChars) throw invalid('body.title', `must be at most ${WORK_ITEM_LIMITS.titleChars} characters`)
+  for (const key of ['purpose', 'outOfScope'] as const) {
+    if (isTooLongForSection(patch.description?.[key])) throw invalid(`body.description.${key}`, `must be at most ${WORK_ITEM_LIMITS.sectionBytes} bytes`)
+  }
   const reasonGiven = patch.blockedReason !== undefined ? nonEmpty(patch.blockedReason) : undefined
   const blockedReason = to === 'blocked' ? (reasonGiven !== undefined ? reasonGiven : row.status === 'blocked' ? row.blockedReason : null) : null
   if (to !== row.status || (to === 'blocked' && reasonGiven !== undefined)) {

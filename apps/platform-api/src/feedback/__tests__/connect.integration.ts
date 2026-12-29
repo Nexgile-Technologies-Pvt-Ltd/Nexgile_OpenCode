@@ -351,6 +351,25 @@ describe('the work item for an agent', () => {
     expect(now.description.acceptance).toEqual(before.description.acceptance)
   })
 
+  test('an item whose purpose is full has no room for a longer look: it says so, and nothing in it changes', async () => {
+    const p = await project()
+    const s = await sender(p.id)
+    const id = (await makeItem(s)).body.workItem.id as string
+    const { version, description } = await itemOf(id)
+    const purpose = `${description.purpose}\n\n${'x'.repeat(16_384 - Buffer.byteLength(description.purpose) - 2)}`
+    expect((await call(P.owner, 'PATCH', `${org()}/work-items/${id}`, { version, description: { purpose } })).status).toBe(200)
+    await change(s, { look: { label: 'What would you like to be better here?' } })
+    const refused = await makeItem(s)
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([400, 'validation_failed', [{ path: 'body.description.purpose', message: 'must be at most 16384 bytes' }]])
+    expect((await itemOf(id)).description.purpose).toBe(purpose)
+    await change(s, { look: { label: 'Hi' } })
+    expect((await makeItem(s)).status).toBe(400)
+    // somebody makes room in it
+    expect((await call(P.owner, 'PATCH', `${org()}/work-items/${id}`, { version: version + 1, description: { purpose: purpose.slice(0, 12_000) } })).status).toBe(200)
+    expect((await makeItem(s)).body.made).toBe(false)
+    expect((await itemOf(id)).description.purpose).toContain('Hi')
+  })
+
   test('made before anybody said where the application runs: asked for again, it has the address', async () => {
     const p = await project()
     const s = await sender(p.id, { addresses: [] })

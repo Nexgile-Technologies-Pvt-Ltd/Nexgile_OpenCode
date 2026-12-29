@@ -54,6 +54,7 @@ import { partRoleOn } from '../specs/areas/reach.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { findItem } from '../specs/work-items/records.ts'
+import { historyText } from '../specs/work-items/rules.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
 import { markOf } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
@@ -112,8 +113,7 @@ function historyValue(field: Change['field'], value: unknown): unknown {
   if (value === undefined || value === null) return null
   if (field === 'description' || field === 'preconditions') return { chars: [...String(value)].length }
   if (field === 'steps') return { count: Array.isArray(value) ? value.length : 0 }
-  if (typeof value === 'string' && value.length > 2000) return `${value.slice(0, 2000)}…`
-  return value
+  return typeof value === 'string' ? historyText(value) : value
 }
 
 async function writeEvents(tx: OrgTx, row: Pick<CaseRow, 'id' | 'projectId'>, actor: { source: TestEventSource; userId: string | null; sourceRef: string | null }, changes: readonly Change[], at: Date): Promise<void> {

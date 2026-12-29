@@ -88,6 +88,24 @@ describe('createSqlTag', () => {
     expect(calls[3]![0]).toBe(list)
   })
 
+  test('half of an emoji becomes U+FFFD in a JSON text too, where the query casts it to jsonb, and nowhere else', () => {
+    const calls: unknown[][] = []
+    const raw = ((...args: unknown[]) => (calls.push(args), Promise.resolve([]))) as never
+    const sql = createSqlTag(raw, 'x')
+    const cut = JSON.stringify(['👍👍'.slice(0, 3), 'a\\ud83d', '👍', 'é'])
+    expect(cut).toContain('\\ud83d')
+    void sql`select ${cut}::text::jsonb, ${cut}::jsonb, ${cut}, ${cut}::text, jsonb_array_length(${cut}::text::jsonb)`
+    const [, ...given] = calls[0]!
+    const kept = ['👍\ufffd', 'a\\ud83d', '👍', 'é']
+    expect([given[0], given[1], given[4]].map((v) => JSON.parse(v as string))).toEqual([kept, kept, kept])
+    expect([given[2], given[3]]).toEqual([cut, cut])
+    // pairs that another program wrote as escapes stay what they are, also behind a half
+    void sql`select ${'["\\ud83d\\ude00", "\\ud83d\\ud83d\\ude00", "\\ude00\\ud83d", "\\\\\\ud83d"]'}::text::jsonb`
+    expect(JSON.parse(calls[1]![1] as string)).toEqual(['😀', '\ufffd😀', '\ufffd\ufffd', '\\\ufffd'])
+    void createFragmentTag(raw)`x = ${cut}::text::jsonb`
+    expect(JSON.parse(calls[2]![1] as string)).toEqual(kept)
+  })
+
   test('the observer gets the name, a duration and the outcome', async () => {
     const seen: Array<[string, number, boolean]> = []
     const observer = { onQuery: (n: string, ms: number, failed: boolean) => seen.push([n, ms, failed]) }
