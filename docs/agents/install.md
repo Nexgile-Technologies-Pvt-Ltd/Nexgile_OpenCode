@@ -91,6 +91,8 @@ grant agents_owner to current_user;
 create database nexgile_agents owner agents_owner;
 ```
 
+On a server of your own, the new database takes its character set and its language from that machine. When they are the wrong ones, step 7 ends with the commands that make it right ([why](database.md#the-letters-of-the-database)).
+
 Both addresses end in `?sslmode=verify-full`, so that the certificate of the database is checked. Azure has one that is publicly known. For Amazon RDS take [the certificates of Amazon](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), and for a server of your own the certificate of your authority: step 5 has a place for them.
 
 ### 3. Give it a place for files
@@ -273,6 +275,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | "objects.s3: is not the object store of this database" | The bucket, container or `prefix` is another one than at the last start, or it was emptied | Name the one of before. [The other cases](restore.md#the-object-store-is-another-one) |
 | "areas.sales: is missing, and 3 of its runs are not over" | The new file does not name an area in which cases are open | Put the area back, or end its cases first ([what a changed file does](runtime.md#when-the-settings-change-while-cases-are-open)) |
 | "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
+| "The database … cannot hold the texts of the Runtime" | Your server gave it another character set than UTF-8, or the Turkish language | The two commands in the message, as an administrator of the server ([why](database.md#the-letters-of-the-database)) |
 | "… certificate …" | The authority of the database is not known | Step 5: the ConfigMap with `ca.pem`, and `extraAuthorities` in step 7 |
 | "The database did not answer in 60 seconds" | Mostly the rules of the network | `network.targets` of step 7: the address and the port of the database |
 | "… a pooler that gives each transaction another connection" | The address is that of PgBouncer or the like, on Azure the one with port 6432 | The address of the server itself, on Azure with port 5432: in step 5, and in `network.targets` of step 7 |
@@ -331,21 +334,7 @@ The Runtime works with PostgreSQL 16, 17, 18 and 19. Cases that are open go on a
 1. Stop the Runtime: `kubectl scale deployment/agents --replicas 0`. **Copy only what stands still.** With a copy from before that, the Runtime would do what it does [after a restore](restore.md#what-the-runtime-does), because work is missing in it.
 2. Bring the database to the newer version, in one of two ways:
    - **In its place**, with the major version upgrade of Amazon RDS or Azure, or with `pg_upgrade` on a server of your own. Make a copy first.
-   - **On another server.** Make the roles and the empty database of [step 2](#2-make-two-logins-for-the-database) there. On the old server, an administrator makes a login that may read every row. The login of the owner cannot do it: the rules about rows hold for the owner too, and `pg_dump` ends with "query would be affected by row-level security policy".
-
-     ```sql
-     create role agents_copies login bypassrls password '…';
-     grant pg_read_all_data to agents_copies;
-     ```
-
-     Then copy with the programs of the newer version, and read the copy back as an administrator of the new server:
-
-     ```sh
-     pg_dump --format=custom --file=agents.dump --dbname="postgres://agents_copies@old.example.com/nexgile_agents?sslmode=verify-full"
-     pg_restore --exit-on-error --dbname="postgres://administrator@new.example.com/nexgile_agents?sslmode=verify-full" agents.dump
-     ```
-
-     Everything in the database is in this file. Delete it when the Runtime works, and put the new address into the two Secrets `agents-env` and `agents-owner` and into the rules of the network in `my-values.yaml`.
+   - **On another server.** Make the roles and the empty database of [step 2](#2-make-two-logins-for-the-database) there. Then copy with the programs of the newer version, with [the two commands for a copy](restore.md#a-copy-with-pg_dump) and the login of the owner. Everything in the database is in this file: delete it when the Runtime works. Put the new address into the two Secrets `agents-env` and `agents-owner` and into the rules of the network in `my-values.yaml`.
 3. Start the Runtime with the command of an update: `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`. Do not leave it out after an upgrade in its place: its task also has PostgreSQL look at the tables (`analyze`), of which it knows nothing or little after the change. Until then a page can take many seconds.
 
 Both ways were tried on 29 December 2026 from 16 to 18 and to 19, with the two logins of step 2, but not at Amazon or Azure. A [test](../../infra/agent-runtime/__tests__/upgrade.test.ts) moves a database while a case stands at every place at which one can wait.

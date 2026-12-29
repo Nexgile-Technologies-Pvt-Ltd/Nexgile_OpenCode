@@ -27,6 +27,19 @@ create database nexgile_agents owner agents_owner;
 - The first migration makes the role when it is missing. For that the owner needs `createrole`.
 - Two programs may start at the same moment, also on an empty database: one migrates, the other waits.
 
+## The letters of the database
+
+The database has to have the character set UTF-8, and a language in which `i` is the small letter of `I`. On Amazon RDS and on Azure, a new one has both by itself. On a server of your own it takes them from the machine on which the server was set up: a machine without a language gives `SQL_ASCII`, which cuts texts in the middle of a letter, and a Turkish or an Azerbaijani one takes `INFO@…` and `info@…` for two people.
+
+The migration looks at it first. It refuses an empty database with the wrong letters, changes nothing there, and says the two commands that make a good one. Your server knows its languages: `select collname from pg_collation where collprovider = 'c'`. Take any other one of them if you like, such as `de_DE.utf8`: it decides in which order lists show names.
+
+```sql
+drop database nexgile_agents;
+create database nexgile_agents owner agents_owner template template0 encoding 'UTF8' locale_provider libc locale 'en_US.utf8';
+```
+
+A database that is in use is brought up to date all the same. The log says `database_letters` and the command `migrate` says it too, each time. Move it when you have a quiet hour: stop the Runtime, make a new database with another name as above, and move everything with [the two commands for a copy](restore.md#a-copy-with-pg_dump). Name the new one in the settings, and start the Runtime again.
+
 ## Versions
 
 The table `schema_migrations` holds the migrations that ran, and `program_versions` the version of the Runtime that brought each. At the start, the program compares them with its own:
@@ -297,6 +310,7 @@ Errors of the store have a code. Their text holds no address, no password and no
 | `newer_database`, `older_database` | The database and the program do not fit | See "Versions" |
 | `wrong_login` | The program's login may do too much or too little | See "Two logins" |
 | `shared_connections` | The address leads to a pooler that gives each transaction another connection | Take the address of the server itself. See below |
+| `wrong_letters` | The database was made with a character set or a language that cannot hold the texts of the Runtime | [Make it again](#the-letters-of-the-database), as the message says |
 | `refused` | A rule of a table refused a row | A fault of the program. The code names the rule |
 | `value_lost` | Bytes of the object store are gone or were changed | Take them from a copy |
 

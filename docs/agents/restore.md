@@ -3,6 +3,7 @@
 A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
 
 - [What to keep](#what-to-keep)
+  - [A copy with pg_dump](#a-copy-with-pg_dump)
 - [Bring it back](#bring-it-back)
   - [When something is missing](#when-something-is-missing)
   - [The object store is another one](#the-object-store-is-another-one)
@@ -18,7 +19,7 @@ These belong together. One without the others is not enough:
 
 | What | How | Without it |
 | --- | --- | --- |
-| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is. It needs [a login that may read every row](install.md#a-newer-postgresql), which that of the owner may not | Nothing comes back |
+| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, [as below](#a-copy-with-pg_dump) | Nothing comes back |
 | The object store (`objects`) | Keep every version of an object, for as long as you keep copies of the database. Do not take the bucket back when you bring the database back | Large values, files and what agents read are gone (`value_lost`) |
 | `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data, and the Runtime does not start when it knows actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) with one of them. Whoever has both can read everything |
 | The settings file and the Secrets of the cluster | With your other configuration | The Runtime does not start |
@@ -27,6 +28,26 @@ These belong together. One without the others is not enough:
 Make the copy of the object store after that of the database, so that no row names bytes which the copy lacks. With versions of objects this is always so.
 
 Keep an old key of `encryptionKeys` as long as there is a copy of the database from its time, also when [nothing in the database needs it any more](change-secrets.md#the-encryption-key).
+
+### A copy with pg_dump
+
+Take the login of the owner, and the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is.
+
+```sh
+PGOPTIONS='-c agent_runtime.area_id=*' pg_dump --enable-row-security --format custom --file agents.dump "$OWNER_URL"
+```
+
+PostgreSQL shows a login only the rows of the area that it names ([Areas](database.md#areas)), and `*` names all. Without `--enable-row-security`, `pg_dump` stops with an error. **Without `PGOPTIONS`, it ends well, and the copy lacks every case.** Only a superuser, or a login that may `bypassrls`, needs neither of the two. The administrator of Amazon RDS is no such login, and cannot make one.
+
+It is brought back into a new, empty database that belongs to the same login:
+
+```sh
+pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+```
+
+The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
+
+The file holds everything that is in the database. Delete it when nobody needs it any more.
 
 ## Bring it back
 

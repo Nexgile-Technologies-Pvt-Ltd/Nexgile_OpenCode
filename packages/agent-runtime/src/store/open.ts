@@ -20,6 +20,7 @@ import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, t
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
+import { lettersProblem } from './letters.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { assertOwnConnections } from './own-connections.ts'
@@ -114,6 +115,10 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   }
   // before the lock that keeps two programs from doing this at once
   await assertOwnConnections(options.url)
+  const letters = await lettersProblem(options.url)
+  // a company works with the other ones already, and most of it goes well there
+  if (letters?.isEmpty) throw new StoreError('wrong_letters', letters.message)
+  if (letters) options.report?.({ level: 'warn', event: 'database_letters', msg: letters.message })
   const problems: string[] = []
   const report = (event: MigrationEvent): void => {
     // that is said below, about the tables of the Runtime

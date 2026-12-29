@@ -183,6 +183,8 @@ export interface MigrationEvent {
     | 'vector_index_created'
     | 'vector_index_failed'
     | 'vector_index_left'
+    // from the Runtime alone, whose database a company makes itself
+    | 'database_letters'
     | 'vector_missing'
     | 'migrate_error'
   msg: string

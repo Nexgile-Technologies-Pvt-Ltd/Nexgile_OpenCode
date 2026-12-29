@@ -1,6 +1,7 @@
 /** A database for one run of tests, beside the one that the settings name, and deleted when the run is over (#1470). */
 import { SQL } from 'bun'
 import { randomBytes } from 'node:crypto'
+import { withSameLetters } from '@nexgile/agent-runtime/store'
 
 /** The tests cannot run here. The text is for the person who started them: no secret, and nothing of the real work. */
 export class NoTestsHere extends Error {
@@ -37,7 +38,8 @@ export async function newDatabase({ url, ownerUrl }: Addresses, now: () => numbe
       // one that is in use stays, and so does that of another login
       if (made && seconds - Number(made[1]) > LEFT_AFTER_S) await server.unsafe(`drop database if exists "${left}"`).catch(() => {})
     }
-    await server.unsafe(`create database "${name}"`)
+    // the server may give a new one other letters than its administrator gave to the one of the Runtime
+    await server.unsafe(`create database "${name}" ${await withSameLetters(server)}`)
   } catch (err) {
     if (codeOf(err) === '42501') throw new NoTestsHere('The login of "studio.testDatabase.ownerUrl" may not make a database. As an administrator of that server: alter role <login> createdb.', { cause: err })
     if (/^(?:28|3D000)/.test(codeOf(err))) throw new NoTestsHere('The login of "studio.testDatabase.ownerUrl" is wrong, or its database is not there.', { cause: err })
