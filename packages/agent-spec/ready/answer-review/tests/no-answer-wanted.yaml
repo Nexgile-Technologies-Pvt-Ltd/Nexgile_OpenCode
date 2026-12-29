@@ -4,7 +4,6 @@ workflow: review
 input:
   reviewId: w-8
   stars: 1
-  order: ""
   review: bla bla bla
 answers:
   - { step: ask-team, by: "role:service-team", value: { decision: "no" }, after: 1h }

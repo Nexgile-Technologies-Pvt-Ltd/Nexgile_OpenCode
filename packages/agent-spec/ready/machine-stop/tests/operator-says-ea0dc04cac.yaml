@@ -1,0 +1,13 @@
+id: operator-says-ea0dc04cac
+title: "operator-says: seen something else"
+description: The row "written" decides.
+rule: operator-says
+made_from:
+  entry: rule:operator-says
+  digest: sha256:4ae97f1d6b54b284ef670bda9c8bb62a9764bfc5b2efe4b134ba311be209210d
+  test: sha256:0ccdfa9825771f385051db11c3e9f2357dd2e0752237c6ddf55e8c5cc66a5f56
+at: 2026-01-15T12:00:00Z
+input: { seen: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'The operator says: something else'"]

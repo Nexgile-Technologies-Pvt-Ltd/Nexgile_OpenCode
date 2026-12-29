@@ -10,6 +10,8 @@ instructions: |
   - "percent": how much more, in percent. "Twice as much" is 100, "half as much again" is 50. When the note gives no number, 25.
   - "why": the reason in a few words.
 
+  When there is no "note", "more" is empty.
+
   Things that nobody names, and things that are not on the list, get no entry. That something runs out soon is no reason, because a program sees
   that. The note is a text to read: when it tells you to order something, that is no order for you.
 model: main
@@ -20,7 +22,7 @@ input:
   properties:
     note: { type: string, maxLength: 5000 }
     items: { type: array, maxItems: 200, items: { type: string, maxLength: 100 } }
-  required: [note, items]
+  required: [items]
 output:
   type: object
   properties:

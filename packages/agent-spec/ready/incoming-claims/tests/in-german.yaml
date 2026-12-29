@@ -5,5 +5,5 @@ input:
   claimId: s-609
   today: 2026-11-10
   report: Gestern Abend ist die Glastür unserer Dusche zersprungen, zum Glück wurde niemand verletzt. Fotos und das Angebot des Glasers über 540 Euro liegen bei.
-  contract: { covers: [glass, water], from: 2025-01-01, until: 2027-12-31, paid: true }
+  contract: { covers: [water, glass], from: 2025-01-01, until: 2027-12-31, paid: true }
 expect: { result: fast-way }

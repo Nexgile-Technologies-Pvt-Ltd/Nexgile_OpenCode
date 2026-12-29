@@ -4,6 +4,5 @@ workflow: review
 input:
   reviewId: w-11
   stars: 5
-  order: ""
   review: Sehr schöne Vase, danke!
 expect: { result: answered }

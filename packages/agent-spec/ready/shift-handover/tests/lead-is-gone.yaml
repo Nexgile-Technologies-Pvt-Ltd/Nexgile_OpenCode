@@ -3,7 +3,7 @@ title: The lead has gone home, and the page says that nobody knows it
 workflow: handover
 input:
   shiftId: s-1605
-  notes: [{ by: Line 2, at: "", text: "Do not forget the blue one!" }]
+  notes: [{ by: Line 2, text: "Do not forget the blue one!" }]
 answers:
   - { step: ask-lead, answer: none }
   - { step: ask-read, by: "role:next-shift-lead", value: { read: "yes" }, after: 15m }

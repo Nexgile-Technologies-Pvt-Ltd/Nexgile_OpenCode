@@ -4,7 +4,6 @@ workflow: product-text
 input:
   textId: t-5
   product: Lamp Ufer
-  for: ""
   language: English
   facts: [{ name: Colour, value: white }, { name: Height, value: "40 cm" }]
 answers:

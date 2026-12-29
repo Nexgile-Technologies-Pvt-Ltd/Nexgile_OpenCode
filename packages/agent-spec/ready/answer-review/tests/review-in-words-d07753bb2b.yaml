@@ -1,0 +1,11 @@
+id: review-in-words-d07753bb2b
+title: "review-in-words: stars 10, review something else, order something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: review-in-words
+made_from:
+  entry: rule:review-in-words
+  digest: sha256:4a9b29e9dac0993b89253d726208c368c5635cbb54f3b92a769353f2e2132637
+  test: sha256:aa4e8ada8bb87dfc9d8976341bc0fa011ec418144051b2ab48aac68c00c08a73
+at: 2025-12-31T12:00:00Z
+input: { stars: 10, review: something else, order: something else }
+expect: { state: failed }

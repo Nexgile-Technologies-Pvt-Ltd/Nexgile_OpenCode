@@ -15,7 +15,7 @@ input:
     log: { type: string, minLength: 1, maxLength: 20000, title: The last lines of its log }
     seen: { type: string, maxLength: 2000, title: What the operator sees and hears }
     again: { type: integer, minimum: 0, maximum: 1000, title: How often the same message came in the last seven days }
-  required: [stopId, machine, log, seen, again]
+  required: [stopId, machine, log, again]
 steps:
   - id: find
     title: Look for the reason
@@ -34,6 +34,7 @@ steps:
     rule: steps-in-words
     with:
       steps: ${steps.find.output.steps}
+  - { id: seen, title: What the operator says, kind: rule, rule: operator-says, with: { seen: "${input.seen}" } }
   - id: alone
     title: Can the operator do it alone?
     kind: choose
@@ -85,7 +86,7 @@ steps:
     title: A mechanic looks at it
     kind: ask
     to: role:mechanic
-    question: "${input.machine} stands still, ${steps.find.output.message}. ${steps.who.output.why} ${steps.find.output.reason} What the texts say: ${steps.steps.output.words}. (${steps.find.output.place}) The operator says: ${input.seen}"
+    question: "${input.machine} stands still, ${steps.find.output.message}. ${steps.who.output.why} ${steps.find.output.reason} What the texts say: ${steps.steps.output.words}. (${steps.find.output.place}) ${steps.seen.output.words}"
     form:
       - id: result
         label: What came out?

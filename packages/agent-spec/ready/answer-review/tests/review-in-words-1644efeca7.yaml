@@ -1,0 +1,13 @@
+id: review-in-words-1644efeca7
+title: "review-in-words: stars 10, review something else, order something else, on the first day"
+description: The row "both" decides. This is the first day on which the rule holds.
+rule: review-in-words
+made_from:
+  entry: rule:review-in-words
+  digest: sha256:4a9b29e9dac0993b89253d726208c368c5635cbb54f3b92a769353f2e2132637
+  test: sha256:d0a3b7f24f5d7a13373344bebac7798d12ea25df77b05f32e339b78b859982eb
+at: 2026-01-01T12:00:00Z
+input: { stars: 10, review: something else, order: something else }
+expect:
+  state: done
+  output: ["${output.words} == '10 stars for the order something else. The review: something else'"]

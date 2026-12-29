@@ -4,7 +4,7 @@ description: The row "money" decides.
 rule: may-be-public
 made_from:
   entry: rule:may-be-public
-  digest: sha256:0aa46a3b471098a0abc050177796edceddcb488e550610f1ab76f715d173c23d
+  digest: sha256:b6163e7dc831d4f27c563ed125684ef9e1300d08742296e11ea7ed587405fee5
   test: sha256:aab37d9a1536abbbe16c77794f4c3a358e2bf969a75c71cf80fd453226147471
 at: 2026-01-15T12:00:00Z
 input: { answer: voucher, order: something else }

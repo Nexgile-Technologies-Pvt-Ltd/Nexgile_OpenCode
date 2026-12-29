@@ -1,0 +1,13 @@
+id: review-in-words-a70105a0b7
+title: "review-in-words: stars 10, review missing, order something else"
+description: "The row \"only-order\" decides. review: missing."
+rule: review-in-words
+made_from:
+  entry: rule:review-in-words
+  digest: sha256:4a9b29e9dac0993b89253d726208c368c5635cbb54f3b92a769353f2e2132637
+  test: sha256:94db33be75e7e8a5af0ec227fb578ab7569a517a2a7c018a6d5463b6d0261980
+at: 2026-01-15T12:00:00Z
+input: { stars: 10, order: something else }
+expect:
+  state: done
+  output: ["${output.words} == '10 stars without a word, for the order something else.'"]

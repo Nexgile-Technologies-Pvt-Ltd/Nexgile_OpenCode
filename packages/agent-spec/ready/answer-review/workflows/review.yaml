@@ -14,7 +14,7 @@ input:
     stars: { type: integer, minimum: 1, maximum: 5, title: Stars }
     review: { type: string, maxLength: 5000, title: What the person wrote }
     order: { type: string, maxLength: 80, title: Number of the order when we know it }
-  required: [reviewId, stars, review, order]
+  required: [reviewId, stars]
 steps:
   - id: read
     title: What is it about?
@@ -22,6 +22,11 @@ steps:
     agent: review-reader
     with: { stars: "${input.stars}", review: "${input.review}" }
     retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: words
+    title: The review in one text
+    kind: rule
+    rule: review-in-words
+    with: { stars: "${input.stars}", review: "${input.review}", order: "${input.order}" }
   - id: who
     title: Does a person look first?
     kind: rule
@@ -53,7 +58,7 @@ steps:
             title: Answer it yourself
             kind: ask
             to: role:service-lead
-            question: "${steps.who.output.why} ${input.stars} stars, order ${input.order}. The review: ${input.review} Please speak with the customer, and write here what we answer in public."
+            question: "${steps.who.output.why} ${steps.words.output.words} Please speak with the customer, and write here what we answer in public."
             form:
               - { id: answer, label: What do we answer in public?, kind: text, required: true, max_length: 1200 }
             deadline: 2h
@@ -99,7 +104,7 @@ steps:
     title: Read the draft
     kind: ask
     to: role:service-team
-    question: "May this answer go out in public? ${steps.who.output.why} ${steps.public.output.why} The review with ${input.stars} stars: ${input.review} The answer: ${steps.write.output.answer}"
+    question: "May this answer go out in public? ${steps.who.output.why} ${steps.public.output.why} ${steps.words.output.words} The answer: ${steps.write.output.answer}"
     form:
       - id: decision
         label: May it go out?

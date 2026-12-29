@@ -5,7 +5,6 @@ input:
   stopId: h-1306
   machine: P-20
   again: 0
-  seen: ""
   log: "16:59:58 E60 / 16:59:58 stop"
 answers:
   - { step: ask-operator, answer: none }

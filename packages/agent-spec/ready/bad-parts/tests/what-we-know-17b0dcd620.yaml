@@ -1,0 +1,13 @@
+id: what-we-know-17b0dcd620
+title: "what-we-know: delivery missing"
+description: "No row fits, so the output for all other cases is given. delivery: missing."
+rule: what-we-know
+made_from:
+  entry: rule:what-we-know
+  digest: sha256:06c87796ebe6a8160b2b403652efc82f4a8748115fc43bea48ccfb9697911a6f
+  test: sha256:a8fed2346c36759fea9c23ce7c77b5af2e85623319d5caa98729637351d416fa
+at: 2026-01-15T12:00:00Z
+input: {}
+expect:
+  state: done
+  output: ["${output.words} == 'Nobody has written what we know about the delivery.'"]

@@ -1,0 +1,33 @@
+id: review-in-words
+title: The review in one text
+input:
+  type: object
+  properties:
+    stars: { type: integer }
+    review: { type: string }
+    order: { type: string }
+  required: [stars]
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - id: both
+      when:
+        review: { expr: "not is_missing(${input.review}) and ${input.review} != ''" }
+        order: { expr: "not is_missing(${input.order}) and ${input.order} != ''" }
+      then: { words: "${input.stars} stars for the order ${input.order}. The review: ${input.review}" }
+    - id: only-review
+      when: { review: { expr: "not is_missing(${input.review}) and ${input.review} != ''" } }
+      then: { words: "${input.stars} stars. We do not know the order. The review: ${input.review}" }
+    - id: only-order
+      when: { order: { expr: "not is_missing(${input.order}) and ${input.order} != ''" } }
+      then: { words: "${input.stars} stars without a word, for the order ${input.order}." }
+  otherwise: { words: "${input.stars} stars without a word. We do not know the order." }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-reviews.md }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

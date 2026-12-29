@@ -1,0 +1,11 @@
+id: note-in-words-c86e4ce53d
+title: "note-in-words: note something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: note-in-words
+made_from:
+  entry: rule:note-in-words
+  digest: sha256:f4fcacb3f75010302bfaf3ccfb01596f511ae577900a7e527a25b0c97a19c08e
+  test: sha256:6251f190e8dcde7a7d53fb9b6afad5d4bf39ea7bdfae638afbeba69f9fa7ec7a
+at: 2025-12-31T12:00:00Z
+input: { note: something else }
+expect: { state: failed }

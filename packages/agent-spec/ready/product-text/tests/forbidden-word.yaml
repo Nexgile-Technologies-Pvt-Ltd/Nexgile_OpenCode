@@ -4,7 +4,6 @@ workflow: product-text
 input:
   textId: t-3
   product: Tea Abend
-  for: ""
   language: English
   facts: [{ name: Contents, value: "camomile, mint" }, { name: Weight, value: "100 grams" }]
 answers:

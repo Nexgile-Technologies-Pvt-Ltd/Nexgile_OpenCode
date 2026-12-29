@@ -6,7 +6,7 @@ instructions: |
   A machine stopped. Find the reason and say what to do.
 
   Look for the message of the log in the manual with the tool read:search-documents, and then for earlier stops with the same message. Use only what these
-  texts say.
+  texts say. "seen" is what the operator saw and heard, when somebody wrote it down.
 
   1. "message": the message of the machine that stopped it, such as "E12", or "none". When there are several, the first one before the stop: those
      behind it often only follow from it.
@@ -28,7 +28,7 @@ input:
     machine: { type: string, maxLength: 80 }
     log: { type: string, maxLength: 20000 }
     seen: { type: string, maxLength: 2000 }
-  required: [machine, log, seen]
+  required: [machine, log]
 output:
   type: object
   properties:

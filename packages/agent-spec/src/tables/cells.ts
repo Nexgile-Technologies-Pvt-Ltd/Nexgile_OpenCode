@@ -3,12 +3,14 @@ import type { DataSchema } from '../schema/data.ts'
 import type { Cell, Range } from '../schema/rules.ts'
 import { dateProblem, decimalProblem, momentProblem } from '../schema/values.ts'
 import { checkExpression, checkTree, sayType, typeOfData } from '../expr/index.ts'
-import type { CheckedExpression, Expr, ExprProblem, ExprType, ExprTypes } from '../expr/index.ts'
+import type { CheckedExpression, Expr, ExprCheck, ExprProblem, ExprType, ExprTypes } from '../expr/index.ts'
 
 export interface CellCheck {
   condition: CheckedExpression | null
   errors: ExprProblem[]
   warnings: ExprProblem[]
+  /** The values that are surely there where the cell fits, and where it does not. */
+  known: ExprCheck['known']
 }
 
 class CellError extends Error {}
@@ -57,15 +59,15 @@ const isExpression = (cell: Cell): cell is { expr: string } => typeof cell === '
 /** Checks one cell. `types` are those of the rule: its input. */
 export function checkCell(name: string, cell: Cell, schema: DataSchema, types: ExprTypes): CellCheck {
   if (isExpression(cell)) {
-    const { expression, errors, warnings } = checkExpression(cell.expr, types, { result: 'boolean' })
-    return { condition: expression, errors, warnings }
+    const { expression, errors, warnings, known } = checkExpression(cell.expr, types, { result: 'boolean' })
+    return { condition: expression, errors, warnings, known }
   }
   try {
-    const { expression, errors, warnings } = checkTree(treeOf(name, cell, typeOfData(schema)), sayCell(cell), types, { result: 'boolean' })
+    const { expression, errors, warnings, known } = checkTree(treeOf(name, cell, typeOfData(schema)), sayCell(cell), types, { result: 'boolean' })
     const message = `The input "${name}" may be missing, and then the rule stops with an error. Name it under "required" of the input, or ask with { expr: "not is_missing(\${input.${name}}) and …" }.`
-    return { condition: expression, errors, warnings: warnings.map((warning) => (warning.code === 'may_be_missing' ? { ...warning, message } : warning)) }
+    return { condition: expression, errors, warnings: warnings.map((warning) => (warning.code === 'may_be_missing' ? { ...warning, message } : warning)), known }
   } catch (error) {
-    if (error instanceof CellError) return { condition: null, errors: [{ code: 'wrong_type', message: error.message, ...nowhere }], warnings: [] }
+    if (error instanceof CellError) return { condition: null, errors: [{ code: 'wrong_type', message: error.message, ...nowhere }], warnings: [], known: { whenTrue: new Set(), whenFalse: new Set() } }
     throw error
   }
 }

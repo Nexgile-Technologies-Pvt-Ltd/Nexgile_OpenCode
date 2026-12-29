@@ -4,7 +4,6 @@ workflow: product-text
 input:
   textId: t-8
   product: Soap Bucht
-  for: ""
   language: English
   facts:
     - { name: Smell, value: lemon }

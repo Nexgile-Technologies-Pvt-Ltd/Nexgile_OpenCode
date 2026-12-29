@@ -1,0 +1,22 @@
+id: what-we-know
+title: What we know about the delivery
+input:
+  type: object
+  properties:
+    delivery: { type: string }
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - id: written
+      when: { delivery: { expr: "not is_missing(${input.delivery}) and ${input.delivery} != ''" } }
+      then: { words: "What we know: ${input.delivery}" }
+  otherwise: { words: Nobody has written what we know about the delivery. }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-quality.md }
+owner: role:quality-lead
+valid: { from: 2026-01-01, until: null }

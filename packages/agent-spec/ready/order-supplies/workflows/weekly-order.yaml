@@ -27,7 +27,7 @@ input:
           price: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: Price of a pack }
           days: { type: integer, minimum: 0, maximum: 120, title: Days until a delivery comes }
         required: [item, left, per_week, pack, price, days]
-  required: [listId, note, stock]
+  required: [listId, stock]
 steps:
   - { id: names, title: The names on the list, kind: rule, rule: names, with: { stock: "${input.stock}" } }
   - id: note
@@ -65,6 +65,7 @@ steps:
     kind: rule
     rule: who-agrees
     with: { sum: "${steps.total.output.sum}", words: "${steps.total.output.words}" }
+  - { id: told, title: The note in words, kind: rule, rule: note-in-words, with: { note: "${input.note}" } }
   - id: clear
     title: Is it clear?
     kind: choose
@@ -92,7 +93,7 @@ steps:
     title: The supplies lead agrees
     kind: ask
     to: role:supplies-lead
-    question: "The order ${input.listId} costs ${steps.total.output.sum} euros: ${steps.total.output.words}. Note of the team: ${input.note}"
+    question: "The order ${input.listId} costs ${steps.total.output.sum} euros: ${steps.total.output.words}. ${steps.told.output.words}"
     form:
       - id: decision
         label: Do we order this?

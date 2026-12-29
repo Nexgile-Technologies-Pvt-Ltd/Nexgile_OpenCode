@@ -4,7 +4,6 @@ workflow: review
 input:
   reviewId: w-4
   stars: 4
-  order: ""
   review: Good tea. The bag was open.
 answers:
   - step: ask-team

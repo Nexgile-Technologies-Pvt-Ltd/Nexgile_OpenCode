@@ -1,0 +1,13 @@
+id: review-in-words-82b7ffbeaa
+title: "review-in-words: stars 10, review something else, order \"\""
+description: The row "only-review" decides.
+rule: review-in-words
+made_from:
+  entry: rule:review-in-words
+  digest: sha256:4a9b29e9dac0993b89253d726208c368c5635cbb54f3b92a769353f2e2132637
+  test: sha256:96b34f12a2a36225c7de41889328ef05cf519cda1a392a76d4eafcdbe0254a0b
+at: 2026-01-15T12:00:00Z
+input: { stars: 10, review: something else, order: "" }
+expect:
+  state: done
+  output: ["${output.words} == '10 stars. We do not know the order. The review: something else'"]

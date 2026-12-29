@@ -39,8 +39,8 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
   const add = (list: RuleProblem[], problems: readonly (ExprProblem & { path?: (string | number)[] })[], path: (string | number)[]) =>
     list.push(...problems.map((problem) => ({ ...problem, path: [...path, ...(problem.path ?? [])] })))
   const given = rowOf(rule)
-  const value = (json: Record<string, Json>, path: (string | number)[]): CheckedValue | null => {
-    const check = checkValue(json, types, given)
+  const value = (json: Record<string, Json>, path: (string | number)[], there: ReadonlySet<string>): CheckedValue | null => {
+    const check = checkValue(json, { ...types, there }, given)
     add(errors, check.errors, path)
     add(warnings, check.warnings, path)
     return check.value
@@ -65,9 +65,13 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
     }
     way = { by: 'expressions', fields }
   } else if (rule.table) {
+    // a row gives something only where all its cells fit, and "otherwise" counts only where of each row one does not
+    const thereOtherwise = new Set<string>()
     const rows = rule.table.rows.map((row, index) => {
       const path = ['table', 'rows', index]
       const conditions: CheckedExpression[] = []
+      const there = new Set<string>()
+      let thereWithout: string[] | null = null
       for (const [name, cell] of Object.entries(row.when)) {
         const schema: DataSchema | undefined = Object.hasOwn(rule.input.properties, name) ? rule.input.properties[name] : undefined
         if (!schema) continue
@@ -75,8 +79,11 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
         add(errors, check.errors, [...path, 'when', name])
         add(warnings, check.warnings, [...path, 'when', name])
         if (check.condition) conditions.push(check.condition)
+        for (const one of check.known.whenTrue) there.add(one)
+        thereWithout = thereWithout === null ? [...check.known.whenFalse] : thereWithout.filter((one) => check.known.whenFalse.has(one))
       }
-      return { id: row.id, when: conditions, gives: value(row.then, [...path, 'then']) ?? { kind: 'fixed' as const, json: null } }
+      for (const one of thereWithout ?? []) thereOtherwise.add(one)
+      return { id: row.id, when: conditions, gives: value(row.then, [...path, 'then'], there) ?? { kind: 'fixed' as const, json: null } }
     })
     const { fits = 'one', order = {} } = rule.table
     const gives = givesOf(rule)
@@ -99,7 +106,7 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
         }
       })
     }
-    way = { by: 'table', table: { fits, rows }, otherwise: rule.table.otherwise ? value(rule.table.otherwise, ['table', OTHERWISE]) : null }
+    way = { by: 'table', table: { fits, rows }, otherwise: rule.table.otherwise ? value(rule.table.otherwise, ['table', OTHERWISE], thereOtherwise) : null }
   } else if (rule.decided_by !== undefined) way = { by: 'person', role: rule.decided_by }
 
   const { id, input, output, table } = rule

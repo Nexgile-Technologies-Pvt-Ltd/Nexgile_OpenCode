@@ -79,6 +79,26 @@ describe('a decision table', () => {
     expect(decide(rule({ input, table: asked }), { status: 'paid' })).toMatchObject({ ok: true, row: 'paid' })
   })
 
+  test('what a row gives may use what the row asked about, and "otherwise" what no row left open', () => {
+    const input = { type: 'object' as const, properties: { status: { type: 'string' as const }, note: { type: 'string' as const }, place: { type: 'string' as const } }, required: ['status'] }
+    const output = { type: 'object' as const, properties: { words: { type: 'string' as const } }, required: ['words'] }
+    const [note, place] = ['${input.note}', '${input.place}']
+    const warned = (rows: Row[], otherwise: string) => checkRule({ id: 'words', input, output, table: { fits: 'first', rows, otherwise: { words: otherwise } } }).warnings.map(({ path, code }) => [path.join('.'), code])
+    const row = (when: Record<string, string>, words: string): Row => ({ id: 'one', when: Object.fromEntries(Object.entries(when).map(([name, expr]) => [name, { expr }])), then: { words } })
+    const [isNote, isPlace, noNote, noPlace] = [`not is_missing(${note})`, `not is_missing(${place})`, `is_missing(${note})`, `is_missing(${place})`]
+
+    expect(warned([row({ note: isNote }, `They say ${note}`)], 'Nobody says anything')).toEqual([])
+    expect(warned([row({ note: isNote }, `At ${place}`)], '')).toEqual([['table.rows.0.then.words', 'may_be_missing']])
+    expect(warned([row({ note: isNote, place: isPlace }, `${note} at ${place}`)], '')).toEqual([])
+    // the question of one row says nothing about another one
+    expect(warned([row({ note: isNote }, ''), { ...row({}, note), id: 'two' }], '')).toEqual([['table.rows.1.then.words', 'may_be_missing']])
+    // "otherwise" comes where the row did not fit: with one cell this one did not, and with two nobody knows which
+    expect(warned([row({ note: noNote }, '')], `They say ${note}`)).toEqual([])
+    expect(warned([row({ note: isNote }, '')], `They say ${note}`)).toEqual([['table.otherwise.words', 'may_be_missing']])
+    expect(warned([row({ note: noNote, place: noPlace }, '')], `They say ${note}`)).toEqual([['table.otherwise.words', 'may_be_missing']])
+    expect(warned([row({ note: noNote }, ''), { ...row({ place: noPlace }, ''), id: 'two' }], `${note} at ${place}`)).toEqual([])
+  })
+
   test('each mistake is found at its place, before anything runs', () => {
     const { errors, checked } = checkRule(
       rule({
