@@ -2490,9 +2490,16 @@ Channels in use:
 - `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
   `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
 
-Connection budget: Bun's pool opens connections ahead of need. One instance can hold up to
-`2 × DATABASE_POOL_MAX + 2` connections: the app pool, the system pool, the readiness connection and the LISTEN
-connection. PostgreSQL's `max_connections` must cover every instance, the migration task and on-call sessions.
+Connection budget: one instance can hold up to `2 × DATABASE_POOL_MAX + 2` connections: the app pool, the system pool, the
+readiness connection and the LISTEN connection. PostgreSQL's `max_connections` must cover every instance, the migration task and
+on-call sessions.
+
+It opens them only as they are needed, and as few as work at the same time: the first connection that is free does the work, and one
+that nobody needed for 30 s ends (`packages/db/src/pool.ts`; [#1979](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1979)).
+That saves memory of the database: PostgreSQL keeps each query of a connection ready, with its plan, for as long as the connection
+lives, and platform-api has more than 1,300 of them. When 20 connections took turns, each had learnt nearly all of them after 25 minutes
+and used 178 to 270 MB, 4.4 to 4.6 GB together. So plan with up to 270 MB for each connection that works all the time, beside
+`shared_buffers`: a server with 4 GB has room for about ten of them.
 
 ## Tests
 

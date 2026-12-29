@@ -45,6 +45,8 @@ export interface CreateDbOptions {
   acquireTimeoutMs?: number
   /** How long the database may be silent on a question before its pool is replaced (default: the statement timeout and 5 s). */
   silenceMs?: number
+  /** After how many seconds a connection that nobody needs ends (default 30). Shorter in a test. */
+  idleSeconds?: number
   /** How long the server keeps the locks of a transaction in which nothing is asked (default: STILL_MS). Shorter in a test. */
   letGoMs?: number
   /** How often the listening connection is asked for a sign of life, and how long the answer may take (listen.ts). */
@@ -124,7 +126,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     appUrl = withCredentials(options.url, { user: DEV_APP_ROLE, password: DEV_APP_PASSWORD })
   }
 
-  const poolOptions = { max: poolMax, idleTimeout: 30, connectionTimeout: 5, maxLifetime: 1800 }
+  const poolOptions = { max: poolMax, idleTimeout: options.idleSeconds ?? 30, connectionTimeout: 5, maxLifetime: 1800 }
   const observer = options.observer
   const appPool = new ReplaceablePool(appUrl, poolOptions, (why) => observer?.onPoolReplaced?.('app', why))
   const systemPool = new ReplaceablePool(systemUrl, poolOptions, (why) => observer?.onPoolReplaced?.('system', why))
