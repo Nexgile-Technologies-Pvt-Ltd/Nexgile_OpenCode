@@ -116,6 +116,9 @@ Beside the text stand four tabs:
 
 At the top right of every page stand the bell with your notifications, **Help**, and your own menu.
 
+The pages are light or dark as your device is. A choice of your own under **Appearance**, in the settings of **Cowork**,
+counts here too.
+
 **Account** in your own menu holds what is yours, in every organisation: **Profile and sessions**, **Notifications**
 (what you are told about in the app and by email: [Notifications](./cloud-notifications.md)), **Deputies** (who approves
 for you while you are away), **API tokens**, **Connected apps**, **Git accounts**, and **Data and privacy**.
