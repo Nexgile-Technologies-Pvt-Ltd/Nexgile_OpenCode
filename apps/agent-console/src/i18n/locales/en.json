@@ -390,6 +390,7 @@
   "agents.change.call.version": "Version",
   "agents.change.call.when_there": "When a file of this name is there",
   "agents.change.call.where": "Which rows",
+  "agents.change.call.whole_table": "Whether it may go through the whole table",
   "agents.change.call.xml": "XML that is sent",
   "agents.change.called": "{{thing}} “{{name}}”",
   "agents.change.check.expect": "How it is known that it happened",

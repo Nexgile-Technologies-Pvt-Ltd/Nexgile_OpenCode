@@ -50,7 +50,7 @@ export interface AskedQuestion {
 }
 
 /** The ports of the four warehouses, of the services of AWS and of DynamoDB, each so many after the one of the page (`../fake-warehouses.ts`). */
-export const PORTS_AFTER_PAGE: readonly number[] = [1, 2, 3, 4, 5, 7]
+export const PORTS_AFTER_PAGE: readonly number[] = [1, 2, 3, 4, 5, 11]
 
 export const isOver = ({ state }: Pick<AskedQuestion, 'state'>): boolean => state !== 'waiting' && state !== 'running'
 

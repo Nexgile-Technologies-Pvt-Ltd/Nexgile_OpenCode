@@ -219,8 +219,8 @@ describe('the ports', () => {
   test('two parts cannot have one port, wherever the two values come from', () => {
     expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4150' })).toThrow('NEXGILE_DEV_AGENT_RUNTIME_PORT and NEXGILE_DEV_BUSINESS_PORT are both 4150: each part needs a port of its own')
     expect(() => agentsPorts({ NEXGILE_DEV_AGENT_CONSOLE_PORT: '7000' }, 'NEXGILE_DEV_AGENTS_PG_PORT=7000\n')).toThrow('are both 7000')
-    // the made-up warehouses take more than one, and the website stands between them
-    expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4167' })).toThrow('NEXGILE_DEV_BUSINESS_PORT is 4167, and NEXGILE_DEV_WAREHOUSES_PORT takes the ports 4160, 4161, 4162, 4163, 4164, 4165, 4167: each part needs ports of its own')
+    // the made-up warehouses take more than one, and the website and the indexes stand between them
+    expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4171' })).toThrow('NEXGILE_DEV_BUSINESS_PORT is 4171, and NEXGILE_DEV_WAREHOUSES_PORT takes the ports 4160, 4161, 4162, 4163, 4164, 4165, 4171: each part needs ports of its own')
   })
 
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {

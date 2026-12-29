@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 /**
- * The made-up warehouses of the agent stack (DAT-2, #2004; ports 4160 to 4165 and 4167): a Snowflake, a Databricks, a BigQuery, a Redshift and, beside
+ * The made-up warehouses of the agent stack (DAT-2, #2004; ports 4160 to 4165 and 4171): a Snowflake, a Databricks, a BigQuery, a Redshift and, beside
  * them, a DynamoDB (DAT-3, #2005), with one small shop in each. Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nobody.
  *
  *   4160  /_dev              what to type into the page "Add a database" for each of them, as a page; for a program the same as JSON
  *   4161  Snowflake          4162  Databricks    4163  BigQuery    4164  Redshift    4165  the services of AWS that give a password for Redshift
- *   4167  DynamoDB           4166 is the made-up website of `agents:dev`
+ *   4171  DynamoDB           between them stand the made-up website and the made-up indexes of `agents:dev`
  *
  * A warehouse refuses what the real one refuses: the parts of `infra/dev/fake-warehouses/` name the documents of the vendors. Its rows are in a database
  * of a PostgreSQL, which it makes at each start and takes away at the end. A test or a developer orders a fault and looks at what was asked:

@@ -390,6 +390,7 @@
   "agents.change.call.version": "Version",
   "agents.change.call.when_there": "Wenn dort eine Datei mit diesem Namen liegt",
   "agents.change.call.where": "Welche Zeilen",
+  "agents.change.call.whole_table": "Ob die ganze Tabelle durchgesehen werden darf",
   "agents.change.call.xml": "XML, das gesendet wird",
   "agents.change.called": "{{thing}} „{{name}}“",
   "agents.change.check.expect": "Woran erkannt wird, dass es geschehen ist",

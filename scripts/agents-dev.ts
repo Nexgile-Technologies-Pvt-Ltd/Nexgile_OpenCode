@@ -10,7 +10,7 @@
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
  *   MCP servers       infra/dev/fake-oauth-mcp.ts on 4156: made-up servers with tools, texts and prompts, one for each way to sign in
- *   warehouses        infra/dev/fake-warehouses.ts on 4160 to 4165 and 4167, with --features=connections: a made-up Snowflake, Databricks, BigQuery, Redshift and DynamoDB
+ *   warehouses        infra/dev/fake-warehouses.ts on 4160 to 4165 and 4171, with --features=connections: a made-up Snowflake, Databricks, BigQuery, Redshift and DynamoDB
  *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   indexes           infra/dev/fake-indexes.ts on 4167 to 4170, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search and OpenSearch, with the index that a company has already
