@@ -531,6 +531,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           toStart={toStart}
           onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
           onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
+          onFits={(key) => run(() => client.call('specs.workItems.stillFits', { params, body: { key } }))}
           onRead={() => {
             void load()
             void eventList.refresh()

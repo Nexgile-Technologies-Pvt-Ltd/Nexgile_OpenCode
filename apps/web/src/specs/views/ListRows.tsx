@@ -12,6 +12,7 @@ import { inLetters } from '../components/text-scale'
 import { initialsOf, assigneeWords, setInJira } from '../items/model'
 import { workItemPath } from '../paths'
 import { Cell, CellActionsContext, projectKeyOf } from './cells'
+import { RewordedMark } from './RewordedMark'
 import { attentionOf, type ListGroup, type ListLine } from './model/by-phase'
 import { COLUMNS, type CellEdit, type ColumnChoice, type TableColumnId } from './model/columns'
 
@@ -320,6 +321,7 @@ export const ItemRow = memo(function ItemRow(props: ItemRowProps) {
 function Attention({ attention }: { attention: NonNullable<ReturnType<typeof attentionOf>> }) {
   const { t, i18n } = useTranslation()
   if (attention.kind === 'blocked') return <span className="work-chip" data-tone="bad" title={attention.why ?? undefined} data-attention="blocked">{t('specs.workItems.status.blocked')}</span>
+  if (attention.kind === 'reworded') return <RewordedMark criteria={attention.criteria} className="work-chip" />
   if (attention.kind === 'overdue') return <span className="work-chip" title={formatDay(attention.day, { locale: i18n.language })} data-attention="overdue">{t('specs.views.list.overdue')}</span>
   return <span className="work-chip" title={attention.keys.join(', ')} data-attention="waits">{attention.keys.length === 1 ? t('specs.views.list.waitsFor', { key: attention.keys[0] }) : t('specs.views.list.waitsForMany', { count: attention.keys.length })}</span>
 }

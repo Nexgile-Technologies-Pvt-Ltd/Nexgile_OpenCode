@@ -28,6 +28,7 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { ApiError } from '../../http/errors.ts'
 import { ticketAddress } from '../../trackers/client.ts'
 import { ownersOf, sendsOf, setsOf } from '../../trackers/sync/rules.ts'
+import { rewordedIds } from './begun-with.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
 import { HAS_LEFT } from '../guests/former.ts'
@@ -143,6 +144,8 @@ export interface WorkItemRow {
   ticket: { trackerId: string; kind: string; key: string; address: string; state: string; owners: Record<string, unknown>; sending: boolean; problems: WorkItemTicket['problems']; sendProblems: WorkItemTicket['problems'] } | null
   /** CWK-7: the word that names its model; null while nobody chose one. */
   model?: 'strong' | 'quick' | null
+  /** The criteria with other words than when the work on it began. */
+  reworded?: string[] | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -170,7 +173,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink",
   (select json_build_object('trackerId', tl.tracker_id, 'kind', tp.kind, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
    from ${pairsNow(tx)} where tl.org_id = w.org_id and tl.item_id = w.id) as ticket,
-  w.model_word as model, w.created_by as "createdBy",
+  w.model_word as model, case when w.status <> 'canceled' then array(${rewordedIds(tx)}) end as reworded, w.created_by as "createdBy",
   w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
 
 const ITEM_FROM = (tx: OrgTx) => tx.fragment`
@@ -263,6 +266,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     pendingLink: r.pendingLink,
     ...(ticket ? { ticket } : {}),
     ...(r.model ? { model: r.model } : {}),
+    ...(r.reworded?.length ? { rewordedCriteria: r.reworded } : {}),
     createdBy: r.createdBy,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),

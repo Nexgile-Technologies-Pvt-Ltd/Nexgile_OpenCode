@@ -98,7 +98,7 @@ const MY_WORK_EDITS: ReadonlySet<CellEdit> = new Set(['status', 'priority', 'typ
 const NOTHING_EDITED: ReadonlySet<CellEdit> = new Set()
 
 /** WRK-4: what a row of the list says besides its columns. */
-const LIST_FIELDS = ['title', 'status', 'blockedReason', 'dueDate', 'waitsFor', 'agentRun', 'phaseId'] as const
+const LIST_FIELDS = ['title', 'status', 'blockedReason', 'dueDate', 'waitsFor', 'agentRun', 'phaseId', 'rewordedCriteria'] as const
 /** The counts of the phases are read again this long after the last change. */
 const PHASES_AFTER_MS = 250
 const NO_PHASES: readonly WorkItemPhase[] = []

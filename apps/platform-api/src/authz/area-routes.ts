@@ -150,6 +150,7 @@ const ROUTES = [
   'specs.workItems.addLink',
   'specs.workItems.removeLink',
   'specs.workItems.tick',
+  'specs.workItems.stillFits',
   'specs.workItemStatuses.list',
   'specs.phases.list',
   'specs.signatures.list',

@@ -21,6 +21,7 @@
  * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
  * PUT    /api/v1/orgs/:orgId/work-items/:key/ticks                          specs.workItems.tick              specs.workItem.write (a person's session only)
+ * POST   /api/v1/orgs/:orgId/work-items/:key/still-fits                     specs.workItems.stillFits         specs.workItem.write (a person's session only)
  * GET    /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.context           specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.addContext        specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
@@ -152,6 +153,8 @@ export const WORK_ITEM_FIELDS = [
   'ticked',
   // CWK-7: the word that names its model
   'model',
+  // QAL: a person read what a requirement says since the work began, and said that the item still fits
+  'stillFits',
 ] as const
 export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
 
@@ -180,6 +183,8 @@ export const WORK_ITEM_LIMITS = {
   acceptanceLines: 100,
   blockedReasonChars: 2000,
   requirementIds: 100,
+  /** Criteria that an item in a list names of those with other words. */
+  rewordedNamed: 20,
   labelsPerItem: 20,
   labelsPerProject: 500,
   labelChars: 50,
@@ -401,6 +406,8 @@ export const WorkItem = z.strictObject({
   ticket: WorkItemTicket.optional(),
   /** CWK-7: which model works on it, as a word; absent while nobody chose one (Recommended). */
   model: ModelWordChoice.optional(),
+  /** The criteria that say something else than when the work on it began, the first of them; absent without any, and before anybody begins. */
+  rewordedCriteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -490,6 +497,23 @@ export const WorkItemTick = z.strictObject({
 })
 export type WorkItemTick = z.infer<typeof WorkItemTick>
 
+/** The criteria of an item that say something else than when the work on it began; `isBegun` false: than when the item got them, and nobody began yet. */
+export const WorkItemReworded = z.strictObject({
+  isBegun: z.boolean(),
+  /** Of the words that they have now, for `specs.workItems.stillFits`. */
+  key: z.string().max(100),
+  lines: z.array(z.strictObject({
+    criterion: z.string().max(64),
+    /** Null: it came to the whole requirement since. */
+    then: z.string().max(4000).nullable(),
+    /** Null: it is in the document no more. */
+    now: z.string().max(4000).nullable(),
+    since: Timestamp,
+  })).min(1).max(500),
+})
+export type WorkItemReworded = z.infer<typeof WorkItemReworded>
+export const WorkItemStillFitsBody = z.strictObject({ key: z.string().min(1).max(100) })
+
 export const TickWorkItemLineBody = z.strictObject({ line: WorkItemLine, ticked: z.boolean() })
 export type TickWorkItemLineBody = z.input<typeof TickWorkItemLineBody>
 
@@ -541,6 +565,8 @@ export const WorkItemDetail = WorkItem.extend({
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
   /** WRK-3: the lines of Done when that somebody ticked; absent without any. */
   ticks: z.array(WorkItemTick).max(WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requirementIds).optional(),
+  /** What its requirements say that they did not say when the work on it began; absent while they say the same. */
+  reworded: WorkItemReworded.optional(),
   /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
@@ -637,6 +663,7 @@ export const WORK_ITEM_QUERY_FIELDS = [
   'pullRequests',
   'waitsFor',
   'agentRun',
+  'rewordedCriteria',
 ] as const
 export type WorkItemQueryField = (typeof WORK_ITEM_QUERY_FIELDS)[number]
 
@@ -1697,6 +1724,17 @@ export const SPECS_WORK_ITEM_ROUTES = {
     body: TickWorkItemLineBody,
     response: WorkItemDetail,
     // a person says that a line holds: no token and no agent does
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.stillFits': defineRoute({
+    id: 'specs.workItems.stillFits',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/still-fits',
+    params: ItemParams,
+    body: WorkItemStillFitsBody,
+    response: WorkItemDetail,
+    // a person says it: no token and no agent does
     auth: 'session',
     scope: 'org',
   }),

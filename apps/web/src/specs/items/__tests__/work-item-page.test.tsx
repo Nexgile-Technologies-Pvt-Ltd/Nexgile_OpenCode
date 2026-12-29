@@ -40,6 +40,7 @@ function page(overrides: Partial<ItemScreenProps> = {}): string {
       onPropose={null}
       lineTests={{ state: null, onDraft: null, find: async () => [] }}
       onTick={async () => {}}
+      onFits={async () => {}}
       onAttach={noop}
       ticketForm={null}
       folds={null}

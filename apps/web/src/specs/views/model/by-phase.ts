@@ -130,12 +130,15 @@ export function linesOf(groups: readonly ListGroup[], { isGrouped, folded, isFin
   return lines
 }
 
-/** What a row says about its item, only when somebody has to look at it: it is blocked, it is late, or it waits for something. */
-export type Attention = { kind: 'blocked'; why: string | null } | { kind: 'overdue'; day: string } | { kind: 'waits'; keys: string[] }
+/** What a row says about its item, only when somebody has to look at it: it is blocked, its requirement changed since the work began, it is late, or it waits for something. */
+export type Attention = { kind: 'blocked'; why: string | null } | { kind: 'reworded'; criteria: readonly string[] } | { kind: 'overdue'; day: string } | { kind: 'waits'; keys: string[] }
 
 export function attentionOf(item: WorkItemListItem, today: string): Attention | null {
-  if (item.status === 'done' || item.status === 'canceled') return null
+  if (item.status === 'canceled') return null
   if (item.status === 'blocked') return { kind: 'blocked', why: item.blockedReason ?? null }
+  // done for the old words is what nobody would look at again
+  if (item.rewordedCriteria?.length) return { kind: 'reworded', criteria: item.rewordedCriteria }
+  if (item.status === 'done') return null
   if (item.dueDate && item.dueDate < today) return { kind: 'overdue', day: item.dueDate }
   const keys = (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled').map((w) => w.key)
   return keys.length > 0 ? { kind: 'waits', keys } : null

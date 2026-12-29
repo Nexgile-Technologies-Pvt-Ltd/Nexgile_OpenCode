@@ -42,6 +42,7 @@ import { fieldsToAdd, hasCriteria, isEmptyItem, STATE_TONES, statesByNext, withC
 import { ItemFold, ItemHeadingContext, SectionHeading, type ItemHeadingLevel } from './ItemFold'
 import { useKept } from './item-memory'
 import { BlockedForm, BlockedReason, emptied, HistoryList, ItemRef, ProblemNotice, TextForm, useStateChoice, useTextEdit, type EditedText } from './item-pieces'
+import { ChangedSince } from './ChangedSince'
 import { DraftTheRest, ItemLines, type LinesTests } from './ItemLines'
 import { OddityList } from './ItemOddities'
 import { ItemRestsOn } from './ItemRestsOn'
@@ -72,6 +73,8 @@ export interface ItemScreenProps extends ItemViewProps {
   /** The tests at each line of Done when (WRK-3). */
   lineTests: LinesTests
   onTick(line: WorkItemLine, isTicked: boolean): Promise<void>
+  /** Somebody read what the requirements say since the work began, and says that the item still fits. */
+  onFits(key: string): Promise<void>
   /** Opens the file picker of the attachments. */
   onAttach(): void
   /** Makes a ticket of the item in its tracker; null: there is nowhere to make one. */
@@ -244,6 +247,11 @@ export function ItemScreen(props: ItemScreenProps) {
   const isTicketWrong = !!item.ticket && (item.ticket.problems.length > 0 || !item.ticket.there)
   const ticket = <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(canChange && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
   const history = shownEvents(events).length
+  // The words of then go with the answer, and the button with them: the focus goes on to the lines that they were about
+  const fits = async (key: string) => {
+    await props.onFits(key)
+    focusSoon(() => (isFocusLost() ? document.querySelector<HTMLElement>('[data-item-section="acceptance"] :is(button, a[href])') : null))
+  }
 
   return (
     <ItemHeadingContext.Provider value={heading}>
@@ -296,13 +304,14 @@ export function ItemScreen(props: ItemScreenProps) {
               </section>
             )}
 
-            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || doneWhen.isOpen || (canChange && !isBuilt)) && (
+            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || item.reworded || doneWhen.isOpen || (canChange && !isBuilt)) && (
               <section aria-labelledby={`${uid}-done`} className="flex min-w-0 flex-col gap-1.5" data-item-section="acceptance">
                 <div className="flex min-h-7 items-center gap-2">
                   <SectionHeading id={`${uid}-done`}>{doneWhen.text.title}</SectionHeading>
                   {canChange && !doneWhen.isOpen && <Pen name={doneWhen.text.title} field="acceptance" onPress={doneWhen.open} />}
                 </div>
                 {doneWhen.isOpen && canChange && <TextForm {...doneWhen} />}
+                <ChangedSince item={item} onFits={canChange ? fits : null} now={now} locale={locale} />
                 <ItemLines item={item} orgSlug={orgSlug} projectKey={project.key} withOwn={!doneWhen.isOpen} tests={props.lineTests} onTick={canChange ? props.onTick : null} now={now} locale={locale} />
                 {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures). An item that writes tests is about nothing else */}
                 {canChange && !doneWhen.isOpen && item.type !== 'test' && <DraftTheRest tests={props.lineTests} />}

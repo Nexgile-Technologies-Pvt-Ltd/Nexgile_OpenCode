@@ -20,6 +20,7 @@ import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
 import { pullRequestNumber } from '../prs/model'
 import type { CellEdit, TableColumnId } from './model/columns'
+import { RewordedMark } from './RewordedMark'
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
 
@@ -142,9 +143,12 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
     case 'title':
       // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
       return (
-        <ItemLink item={item} className="block truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
-          {shortName(item.title ?? '', 200)}
-        </ItemLink>
+        <span className="flex min-w-0 items-center gap-2">
+          <ItemLink item={item} className="block min-w-0 truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
+            {shortName(item.title ?? '', 200)}
+          </ItemLink>
+          {item.rewordedCriteria?.length && item.status !== 'canceled' ? <RewordedMark criteria={item.rewordedCriteria} className="shrink-0 rounded-sm bg-info-tint px-1.5 text-label-sm text-info" /> : null}
+        </span>
       )
     case 'status': {
       const status = item.status

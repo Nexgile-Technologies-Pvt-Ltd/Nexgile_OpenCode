@@ -44,6 +44,7 @@ import { workItemsEnv } from './live.ts'
 import { listEpics, readWorkPlan } from './plan.ts'
 import { listStatuses, replaceStatuses, resetStatuses } from './statuses.ts'
 import { tickLine, ticksOfItem } from './ticks.ts'
+import { rewordedOf } from './begun-with.ts'
 import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
@@ -71,6 +72,7 @@ import {
   createWorkItem,
   deleteWorkItem,
   removeDependency,
+  itemStillFits,
   removeLink,
   restoreWorkItem,
   updateWorkItem,
@@ -112,6 +114,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = await criteriaOfItem(tx, spec, row)
   const ticks = await ticksOfItem(tx, row, criteria)
+  const reworded = await rewordedOf(tx, row.id)
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
   const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []
@@ -125,6 +128,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     children,
     criteria,
     ...(ticks.length > 0 ? { ticks } : {}),
+    ...(reworded ? { reworded } : {}),
     ...(requests ? { requests } : {}),
     ...(assumptions.length > 0 ? { assumptions } : {}),
     ...(oddities.length > 0 ? { oddities } : {}),
@@ -310,6 +314,18 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const row = await tickLine(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.line, body.ticked)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
+      },
+    },
+
+    'specs.workItems.stillFits': {
+      authz: write,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        const row = await itemStillFits(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.key)
         return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },

@@ -247,6 +247,10 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       if (place.startsWith('#')) return { key: isTicked ? 'specs.workItems.history.tickedLine' : 'specs.workItems.history.untickedLine', values: { n: place.slice(1) } }
       return { key: isTicked ? 'specs.workItems.history.tickedCriterion' : 'specs.workItems.history.untickedCriterion', values: { id: place } }
     }
+    case 'stillFits': {
+      const ids = Array.isArray(event.new) ? event.new.map(text) : []
+      return { key: 'specs.workItems.history.stillFits', values: { count: ids.length, ids: ids.join(', ') } }
+    }
     case 'detached':
       return { key: event.new === true ? 'specs.workItems.history.detached' : 'specs.workItems.history.attached', values: {} }
     case 'context': {

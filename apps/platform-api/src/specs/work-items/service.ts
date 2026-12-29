@@ -59,6 +59,7 @@ import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLose
 import { connectedPullRequest } from '../repo-sync/connected-pull-request.ts'
 import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import { getProject, touchProject } from '../store.ts'
+import { keepWords, sayItFits } from './begun-with.ts'
 import { carryLineTests } from './lines.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
@@ -121,6 +122,7 @@ const RAW_EVENTS: ReadonlySet<string> = new Set(['created', 'copiedFrom', 'custo
 
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
+/** The rows of the item's history for a change that was made, and with them the words of the requirements that the work rests on (begun-with.ts). */
 async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   const named = await namesOfPlaces(tx, changes.flatMap((ch) => (ch.field === 'phase' || ch.field === 'parent' ? [ch.old, ch.new].flatMap((id) => (typeof id === 'string' ? [{ field: ch.field as 'phase' | 'parent', id }] : [])) : [])))
   for (const ch of changes) {
@@ -133,6 +135,7 @@ async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},
               ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb, ${at})`
   }
+  await keepWords(tx, item.id, changes, at)
 }
 
 /**
@@ -592,6 +595,20 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   await notifyItemChange(tx, c.notifier, actor, row, after, source, at.getTime())
   await touchProject(tx, row.projectId, at)
   return after
+}
+
+/** A person read what the item's requirements say since the work on it began, and says that it still fits. No new version, as with a tick; doing it twice says it once. */
+export async function itemStillFits(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, key: string): Promise<WorkItemRow> {
+  if (actor.source !== 'person') throw new ApiError('forbidden', 'Only a person says that an item still fits.')
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  const at = new Date(c.now())
+  const criteria = await sayItFits(tx, row.id, key, at)
+  if (criteria.length === 0) return row
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'stillFits', old: null, new: criteria.slice(0, WORK_ITEM_LIMITS.rewordedNamed) }], at, clientRefOf(actor, actor.source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['stillFits'])
+  await touchProject(tx, row.projectId, at)
+  return (await readItem(tx, row.id)) as WorkItemRow
 }
 
 /** WRK-3: a person ticked a line of Done when (`ticks.ts`), or took the tick off. `place`: `#2` for the item's second own line, else the criterion's id. No new version: nobody's open edit of the item is about it. */

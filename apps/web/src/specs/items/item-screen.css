@@ -269,6 +269,21 @@ button.item-tick {
 .item-line-passed, .item-line-wrong { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; color: var(--success-text); }
 .item-line-wrong { color: var(--destructive-text); }
 
+/* What the requirements say since the work began: the words of then and of now, above the lines */
+.item-changed {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--info-border);
+  border-radius: .5rem;
+  background: var(--info-tint);
+
+  & > ul { display: flex; min-width: 0; flex-direction: column; gap: .625rem; }
+  & > ul > li { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; }
+}
+
 .item-chip {
   display: inline-flex;
   box-sizing: border-box;

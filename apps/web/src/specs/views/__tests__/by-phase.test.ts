@@ -188,6 +188,14 @@ describe('what needs somebody', () => {
     expect(attentionOf(item(1, { status: 'canceled', ...late }), TODAY)).toBeNull()
     expect(attentionOf(item(1), TODAY)).toBeNull()
   })
+
+  test('a requirement that changed after the work began: after blocked, before overdue, and for what is done too', () => {
+    const changed = { rewordedCriteria: ['1.2', '2.1'], dueDate: '2026-12-27', waitsFor: waits('ready') }
+    for (const status of ['in_progress', 'in_review', 'done'] as const) expect(attentionOf(item(1, { status, ...changed }), TODAY)).toEqual({ kind: 'reworded', criteria: ['1.2', '2.1'] })
+    expect(attentionOf(item(1, { status: 'blocked', blockedReason: null, ...changed }), TODAY)).toEqual({ kind: 'blocked', why: null })
+    expect(attentionOf(item(1, { status: 'canceled', ...changed }), TODAY)).toBeNull()
+    expect(attentionOf(item(1, { status: 'done', rewordedCriteria: [] }), TODAY)).toBeNull()
+  })
 })
 
 describe('the keys of the list', () => {

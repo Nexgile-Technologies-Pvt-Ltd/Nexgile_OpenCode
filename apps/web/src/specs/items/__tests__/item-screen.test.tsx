@@ -47,6 +47,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       onPropose={noop}
       lineTests={{ state: null, onDraft: null, find: async () => [] }}
       onTick={async () => {}}
+      onFits={async () => {}}
       onAttach={noop}
       ticketForm={null}
       folds={null}

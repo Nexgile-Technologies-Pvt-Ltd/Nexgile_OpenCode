@@ -133,6 +133,7 @@ export const FIELD_KEYS: Words = {
   state: 'specs.project.activity.field.state',
   status: 'specs.project.activity.field.status',
   steps: 'specs.project.activity.field.steps',
+  stillFits: 'specs.project.activity.field.stillFits',
   suggestionIds: 'specs.project.activity.field.suggestionIds',
   system: 'specs.project.activity.field.system',
   targetDate: 'specs.project.activity.field.targetDate',
