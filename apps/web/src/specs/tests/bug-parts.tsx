@@ -19,6 +19,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -277,10 +278,11 @@ export function BugsSection({
 }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
-  const total = <p className="text-label-sm text-foreground/70" data-bugs-total={list.total} aria-live="polite">{t('specs.tests.bugs.total', { count: list.total })}</p>
+  const total = <p className="text-label-sm text-foreground/70" data-bugs-total={list.total}>{t('specs.tests.bugs.total', { count: list.total })}</p>
   return (
     <div className="flex flex-col gap-4" data-bugs-list="">
       <BugFiltersBar filters={filters} writers={writers} members={members} onFilters={onFilters} before={before} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
+      <FoundSaid isFiltered={hasBugFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.bugs.total', { count: list.total }) : t('specs.tests.bugs.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.bugs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (

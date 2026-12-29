@@ -11,6 +11,7 @@
  * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
  *   sideways, and the bars above the page leave it most of the window, also the list of the documents beside a text.
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
+ * - No two buttons or fields of a page say the same (`support/same-names.ts`).
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
  * - For who asked the system for less motion (the Editor) all of this holds too, and nothing slides, turns or goes round for ever, from
@@ -29,6 +30,7 @@ import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { sameNames } from '../support/same-names.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { lostInHighContrast } from './support/high-contrast.ts'
@@ -230,6 +232,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
       }
       if (look === 'computer') say(first, 'on paper', await lostOnPaper(page))
       await resize(page, first)
+      if (look === 'computer') say(first, 'one name for several', await sameNames(page))
       if (look === 'computer') say(first, 'with a contrast theme', await lostInHighContrast(page))
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })

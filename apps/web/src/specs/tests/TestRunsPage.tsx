@@ -26,6 +26,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -175,6 +176,7 @@ export function TestRunsView(props: TestRunsViewProps) {
         </div>
       )}
       <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
+      <FoundSaid isFiltered={hasRunFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.runs.total', { count: list.total }) : t('specs.tests.runs.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (

@@ -44,6 +44,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
@@ -491,6 +492,7 @@ export function TestRunView(props: TestRunViewProps) {
         after={list.items.length > 0 && <div className="ms-auto flex flex-wrap items-center gap-3">{!isInHead && tickAll}{total}</div>}
       />
       {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
+      <FoundSaid isFiltered={hasExecutionFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.run.total', { count: list.total }) : t('specs.tests.run.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (

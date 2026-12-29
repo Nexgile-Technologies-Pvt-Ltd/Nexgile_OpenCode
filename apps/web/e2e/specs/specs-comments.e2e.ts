@@ -172,6 +172,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   const marker = editorContent(editor).locator('[data-comment-marker]')
   await expect(marker).toHaveCount(1)
   await expect(marker).toHaveAccessibleName(en('specs.comments.highlight.label_one', { name: await displayName(team, target, team.people[COMMENTER]!.userId) }))
+  await expect(marker).toHaveAccessibleDescription(WORDS)
   // Keyboard: Tab reaches the marker from the text, Enter opens the thread in the Comments tab
   await marker.focus()
   await expect(marker).toBeFocused()

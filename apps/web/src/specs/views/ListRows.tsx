@@ -365,8 +365,10 @@ export interface Written {
   problem: string | null
 }
 
-export function NewLine({ line, rowIndex, stop, isFirst, isOver, writing, waiting, onWrite, onAgain, onDrop, onClose }: {
+export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing, waiting, onWrite, onAgain, onDrop, onClose }: {
   line: Extract<ListLine, { kind: 'new' }>
+  /** The name of the group that it begins in: every group has such a line, and all of them read alike. Null in a list without groups. */
+  group: string | null
   rowIndex: number
   stop: StopOf
   isFirst: boolean
@@ -411,7 +413,7 @@ export function NewLine({ line, rowIndex, stop, isFirst, isOver, writing, waitin
                 ref={field}
                 value={writing.text}
                 maxLength={WORK_ITEM_LIMITS.titleChars}
-                aria-label={t('specs.views.list.newTitle')}
+                aria-label={group ? t('specs.views.list.newTitleIn', { group }) : t('specs.views.list.newTitle')}
                 placeholder={t('specs.views.list.newHint')}
                 onChange={(event) => onWrite(event.target.value, false)}
                 onBlur={() => onClose('away')}
@@ -431,7 +433,7 @@ export function NewLine({ line, rowIndex, stop, isFirst, isOver, writing, waitin
               />
             </>
           ) : (
-            <button type="button" tabIndex={-1} className="work-new" onClick={() => onWrite('', false)} data-list-new={line.section.id}><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.workItems.new.title')}</button>
+            <button type="button" tabIndex={-1} className="work-new" onClick={() => onWrite('', false)} aria-label={group ? t('specs.views.list.newIn', { group }) : undefined} data-list-new={line.section.id}><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.workItems.new.title')}</button>
           )}
         </div>
       </div>

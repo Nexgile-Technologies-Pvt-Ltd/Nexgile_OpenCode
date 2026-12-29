@@ -36,6 +36,8 @@ describe('a row', () => {
 
   test('the button of the menu names the row, and is not there when there is nothing to do', () => {
     expect(render(<ListRow row={row(1)} />)).toContain('aria-label="Actions for “Row 1”"')
+    // two rows of one name are told apart by what stands behind it
+    expect(render(<ListRow row={{ ...row(1), second: 'Checkout' }} />)).toMatch(/aria-label="Actions for “Row 1”" aria-description="Checkout"/)
     const still = { id: 'r1', name: 'Row 1', onOpen: nothing }
     expect(hasMenu(still)).toBe(false)
     expect(render(<ListRow row={still} />)).not.toContain('data-row-menu')

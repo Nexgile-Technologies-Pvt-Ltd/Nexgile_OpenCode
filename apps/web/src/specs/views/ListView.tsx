@@ -183,6 +183,7 @@ export function ListView(props: ListViewProps) {
     if (item && group) void props.onMove?.(item, group, item.version)
   }
   const nameOf = (group: ListGroup) => groupName(groupBy, group.phase ? { ...group.section, name: group.phase.name } : group.section, t, actions.lookups.people)
+  const groupNames = new Map(groups.map((group) => [group.section.id, nameOf(group)]))
   const keyOfDragged = () => dragged?.item.key ?? ''
   const announcements: Announcements = {
     onDragStart: (event) => t('specs.views.board.announce.picked', { key: itemOf(event as never)?.item.key ?? '' }),
@@ -419,6 +420,7 @@ export function ListView(props: ListViewProps) {
         return (
           <NewLine
             line={line}
+            group={(isGrouped && groupNames.get(line.section.id)) || null}
             rowIndex={rowIndex}
             stop={stop}
             isFirst={isFirst}

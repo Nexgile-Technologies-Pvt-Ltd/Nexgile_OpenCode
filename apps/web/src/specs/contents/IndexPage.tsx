@@ -14,6 +14,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { useSettled } from '../components/kept-room'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -232,6 +233,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             </div>
             <SpecsProblemNotice problem={downloads.problem} />
             <p role="status" className={(headings.left > 0 || isLong) && headings.error === null ? 'min-h-lh text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
+            <FoundSaid isFiltered={words.length > 0} words={headings.left > 0 ? null : shown.length === 0 && newScreens ? '' : shown.length === 0 ? t('specs.contents.index.noMatch') : t('specs.contents.index.found', { count: shown.length })} />
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}

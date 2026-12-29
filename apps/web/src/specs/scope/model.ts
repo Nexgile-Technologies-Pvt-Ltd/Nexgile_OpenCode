@@ -109,13 +109,25 @@ export const requirementName = (anchor: string, t: Translate): string => (/^\d/.
 /** A requirement's title as it reads: the text of its document has marks and escapes in it (`Pay \\[later\\]`). */
 export const titleWords = (title: string): string => plainRuleText(title)
 
+/** How a requirement is called. `full` also says its document where the board has several: each of them may have a "Requirement 1". */
+export interface ScopeName {
+  name: string
+  full: string
+  title: string
+  spec: string | null
+}
+
 /** Every requirement of a board and those it needs from elsewhere, by key, with how it is called. */
-export function namesOf(board: Pick<ScopeBoard, 'requirements' | 'elsewhere' | 'specs'>, t: Translate): Map<string, { name: string; title: string; spec: string | null }> {
+export function namesOf(board: Pick<ScopeBoard, 'requirements' | 'elsewhere' | 'specs'>, t: Translate): Map<string, ScopeName> {
+  const called = (anchor: string, title: string, spec: string | null): ScopeName => {
+    const name = requirementName(anchor, t)
+    return { name, full: spec ? t('specs.scope.nameIn', { name, spec }) : name, title: titleWords(title), spec }
+  }
   const specs = new Map(board.specs.map((s) => [s.id, s.title]))
   const many = board.specs.length > 1
   return new Map([
-    ...board.elsewhere.map((e) => [e.key, { name: requirementName(e.anchor, t), title: titleWords(e.title), spec: e.specTitle as string | null }] as const),
-    ...board.requirements.map((r) => [r.key, { name: requirementName(r.anchor, t), title: titleWords(r.title), spec: many ? (specs.get(r.specId) ?? null) : null }] as const),
+    ...board.elsewhere.map((e) => [e.key, called(e.anchor, e.title, e.specTitle)] as const),
+    ...board.requirements.map((r) => [r.key, called(r.anchor, r.title, many ? (specs.get(r.specId) ?? null) : null)] as const),
   ])
 }
 

@@ -31,6 +31,7 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FileUp, FlaskConical, Plus, Sparkles } from 'lucide-react'
@@ -446,6 +447,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         )}
         {props.bulkProblem && <TestsProblemNotice problem={props.bulkProblem} />}
       </div>
+      <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : newScreens ? '' : t('specs.tests.list.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (

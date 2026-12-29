@@ -103,6 +103,14 @@ describe('a project’s topics', () => {
     expect(buttons(rowOf(html, 'undo'))).toEqual(['point', 'exclude'])
   })
 
+  test('the examples of each topic have the name of the topic', () => {
+    const html = view(list(PROJECT_TOPICS.map((t) => topic(t.id)), {}))
+    const names = [...html.matchAll(/<summary[^>]*aria-label="([^"]+)"[^>]*>Two examples of an answer/g)].map((m) => m[1])
+    expect(names).toHaveLength(PROJECT_TOPICS.length)
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.every((name) => name!.startsWith('Two examples of an answer: '))).toBe(true)
+  })
+
   test('a covered topic leads to the words that cover it, and nothing is left to do about it', () => {
     const row = rowOf(view(list(ONE_OF_EACH)), 'wrong_input')
     expect(row).toContain('href="/o/acme/specs/WINE/s/orders/requirements?place=2.1"')

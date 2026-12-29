@@ -94,6 +94,18 @@ describe('the board', () => {
     expect(card(html, 'REQ-PAY-009')).toContain('href="/spec?place=REQ-PAY-009"')
   })
 
+  test('two documents may each have a "Requirement 1": what a card, a button and a message say names the document', () => {
+    const [other, theirs] = [id(3), id(4)]
+    const both = [requirement(['1', 'must', 5, 'M', ['2']]), requirement(['2', 'must', 1, 1]), requirement(['1', 'should', 1, 1], { key: key('1', other), documentId: other, specId: theirs, needs: [key('1'), key('2', other)] }), requirement(['2', 'could', 1, 1], { key: key('2', other), documentId: other, specId: theirs })]
+    const shared = board(both, 10, { specs: [{ id: SPEC, slug: 'checkout', title: 'Checkout' }, { id: theirs, slug: 'basket', title: 'Basket' }] })
+    const said = columnsHtml(shared) // what is needed stands first
+    expect([...said.matchAll(/aria-label="Change ([^"]+)"/g)].map((m) => m[1])).toEqual(['Requirement 2 (Checkout)', 'Requirement 1 (Checkout)', 'Requirement 1 (Basket)', 'Requirement 2 (Basket)'])
+    // what a card needs in its own document has the short name; of another one it says which
+    const needs = [...said.matchAll(/data-scope-needs="\d">([^<]+)</g)].map((m) => m[1])
+    expect(needs).toEqual(['Needs Requirement 2', 'Needs Requirement 1 (Checkout), Requirement 2'])
+    expect([...names(shared).values()].map((n) => n.name)).toEqual(['Requirement 1', 'Requirement 2', 'Requirement 1', 'Requirement 2'])
+  })
+
   test('each card has its two buttons with the requirement in their names; a reader has none', () => {
     expect(card(html, '1')).toContain('aria-label="Move to… Requirement 1"')
     expect(card(html, '1')).toContain('aria-label="Change Requirement 1"')

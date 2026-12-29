@@ -17,7 +17,7 @@ import { usePrinting } from '../../printing'
 import { BoardPointerSensor } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
-import { COLUMN_KEYS, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView } from './model'
+import { COLUMN_KEYS, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView, type ScopeName } from './model'
 
 /** Cards a column shows at first, and how many more each press adds. */
 export const CARDS_SHOWN = 50
@@ -25,7 +25,7 @@ export const CARDS_SHOWN = 50
 export interface ScopeColumnsProps {
   columns: readonly ScopeColumnView[]
   /** How a requirement is called, by its key. */
-  names: ReadonlyMap<string, { name: string; title: string; spec: string | null }>
+  names: ReadonlyMap<string, ScopeName>
   editable: boolean
   /** Those whose change is on its way. */
   saving: ReadonlySet<string>
@@ -54,7 +54,12 @@ export function CardFace({ card, names, href }: { card: ScopeCard; names: ScopeC
   const effort = effortText(r.effort, r.days, t, formatNumber)
   const title = titleWords(r.title)
   const facts = [r.value === null ? null : t('specs.scope.value', { value: r.value }), effort].filter(Boolean).join(' · ')
-  const needs = r.needs.map((k) => names.get(k)?.name ?? k.slice(k.indexOf(' ') + 1))
+  // a requirement of another document says which: the card's own document stands above its name
+  const beside = (key: string) => {
+    const it = names.get(key)
+    return it?.spec === own?.spec ? it?.name : it?.full
+  }
+  const needs = r.needs.map((k) => beside(k) ?? k.slice(k.indexOf(' ') + 1))
   const look = state === 'also' || state === 'out' ? STATE_LOOKS[state] : null
   return (
     <>
@@ -71,7 +76,7 @@ export function CardFace({ card, names, href }: { card: ScopeCard; names: ScopeC
       {(look || card.returns || (r.importance === 'not_now' && r.openItems > 0)) && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {look && <span className={`${BADGE} ${look.look}`} data-scope-state={state}>{t(look.key)}</span>}
-          {card.returns && card.neededBy && <span className={`${BADGE} border-info/50 bg-info-tint`} data-scope-returns="">{t('specs.scope.card.returns', { name: names.get(card.neededBy)?.name ?? '' })}</span>}
+          {card.returns && card.neededBy && <span className={`${BADGE} border-info/50 bg-info-tint`} data-scope-returns="">{t('specs.scope.card.returns', { name: beside(card.neededBy) ?? '' })}</span>}
           {r.importance === 'not_now' && r.openItems > 0 && <span className={`${BADGE} border-info/50 bg-info-tint`} data-scope-open-items={r.openItems}>{t('specs.scope.card.openItems', { count: r.openItems })}</span>}
         </div>
       )}
@@ -84,7 +89,7 @@ function Card({ card, column, props }: { card: ScopeCard; column: ScopeColumnId;
   const { requirement: r } = card
   const isSaving = props.saving.has(r.key)
   const drag = useDraggable({ id: r.key, data: { column }, disabled: !props.editable || isSaving })
-  const called = props.names.get(r.key)?.name ?? r.anchor
+  const called = props.names.get(r.key)?.full ?? r.anchor
   return (
     <li
       ref={drag.setNodeRef}
@@ -162,7 +167,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
   const region = useRef<HTMLDivElement>(null)
   const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
   const cards = new Map(props.columns.flatMap((c) => [...c.cards, ...c.apart].map((card) => [card.requirement.key, card] as const)))
-  const nameOf = (id: string | number) => props.names.get(String(id))?.name ?? ''
+  const nameOf = (id: string | number) => props.names.get(String(id))?.full ?? ''
   const columnName = (data: Record<string, unknown> | undefined) => (data?.column ? t(COLUMN_KEYS[data.column as ScopeColumnId]) : '')
   const announcements: Announcements = {
     onDragStart: ({ active }) => t('specs.scope.drag.picked', { name: nameOf(active.id) }),

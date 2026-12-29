@@ -73,7 +73,7 @@ const isPlain = (event: MouseEvent) => event.button === 0 && !event.metaKey && !
 type Beside = { sideOffset: number; alignOffset: number } | null
 
 interface RowMenuProps {
-  row: Pick<RowWords, 'id' | 'name' | 'href' | 'actions'>
+  row: Pick<RowWords, 'id' | 'name' | 'second' | 'href' | 'actions'>
   isBusy: boolean
   tabIndex: number
   menu: Omit<ReturnType<typeof useScrollableMenu>, 'root'> & { root: { open: boolean; onOpenChange(isOpen: boolean): void } }
@@ -101,6 +101,8 @@ export function RowMenu({ row, isBusy, tabIndex, menu, beside, onRun }: RowMenuP
         ref={menu.trigger}
         tabIndex={tabIndex}
         aria-label={t(isBusy ? 'specs.rows.working' : 'specs.rows.menuOf', { name: row.name })}
+        // two rows may have one name: the sentence of a requirement in two documents
+        aria-description={row.second || undefined}
         className={`relative z-[1] flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground pointer-coarse:size-11 ${FOCUS} data-[state=open]:bg-accent-tint data-[state=open]:text-accent data-[state=open]:opacity-100 ${isBusy ? '' : QUIET}`}
         data-row-menu={row.id}
         data-row-stop="menu"
@@ -229,6 +231,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
                 tabIndex={-1}
                 checked={isChosen}
                 aria-label={t('specs.rows.choose', { name: row.name })}
+                aria-description={second || undefined}
                 onChange={nothing}
                 onClick={(event) => onChoose(row.id, event.shiftKey)}
                 className={`absolute z-[1] size-4 pointer-coarse:relative pointer-coarse:size-5 ${isChosen || isChoosing ? '' : QUIET}`}

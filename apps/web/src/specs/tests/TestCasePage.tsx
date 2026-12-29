@@ -537,6 +537,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           {edit && (
             <form
               className="flex flex-wrap items-end gap-2"
+              aria-label={t('specs.tests.page.linkItem')}
               onSubmit={(event) => {
                 event.preventDefault()
                 if (!itemOk) return
