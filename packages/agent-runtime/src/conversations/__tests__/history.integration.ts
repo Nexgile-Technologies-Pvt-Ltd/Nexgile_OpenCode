@@ -25,7 +25,8 @@ afterEach(() => expect(t.w.warnings).toEqual([]))
 
 /** What the agent of the tests says about it. */
 const HISTORY = 'history: { last: 8, older: summary, model: main }'
-const sentAt = (text: string): string => `${text}\n\n[Sent on Monday, 4 January 2027 at 09:00, Europe/Berlin]`
+/** What the model hears of one message of the person. */
+const sentAt = async (text: string, conversation: string, turn: number): Promise<string> => `${text}\n\n${await t.sentLine({ conversation, turn })}`
 
 /** The model is asked to write the summary, and not to answer the person. */
 const isSummary = ({ instructions }: Pick<ModelRequest, 'instructions'>): boolean => instructions.startsWith('You keep the minutes')
@@ -152,7 +153,11 @@ describe('a long conversation', () => {
     const three = await talk(some(1, 3))
     expect(await heardEvents(three.runId)).toEqual([])
     const four = await talk(['Message 4'], three)
-    expect(heardIn(model)).toBe(['[Message 1 of this conversation is left out here, because there is no room for it. When you need it, say so.]\n\nMessage 2', 'Noted.', 'Message 3', 'Noted.', 'Message 4'].map((text, index) => (index % 2 === 0 ? sentAt(text) : text)).join('\n----\n'))
+    const [second, third, fourth] = await Promise.all([
+      sentAt('[Message 1 of this conversation is left out here, because there is no room for it. When you need it, say so.]\n\nMessage 2', four.conversation, 2),
+      sentAt('Message 3', four.conversation, 3), sentAt('Message 4', four.conversation, 4),
+    ])
+    expect(heardIn(model)).toBe([second, 'Noted.', third, 'Noted.', fourth].join('\n----\n'))
     expect(await heardEvents(four.runId)).toEqual([expect.objectContaining({ from: 2, summary: null, leftOut: { from: 1, to: 1 }, noSummary: null })])
     await talk(some(5, 9), four)
     expect(heardIn(model)).toStartWith('[The messages 1 to 6 of this conversation are left out here')

@@ -204,6 +204,14 @@ export class TalkWorld {
     return taken(await this.talks.send({ areaId: 'finance', person, conversation, text, ...rest }))
   }
 
+  /** What stands under a message for the model. The clock of the tests goes on, so on a slow machine that is a minute later than 09:00. */
+  async sentLine({ conversation, turn }: Pick<MessageTaken, 'conversation' | 'turn'>, person = MIA): Promise<string> {
+    const page = await this.talks.messages('finance', person.id, conversation, { after: turn - 1, limit: 1 })
+    const sent = page?.messages.find((one) => one.role === 'person' && one.turn === turn)
+    if (!sent) throw new Error(`There is no message ${turn}`)
+    return `[Sent on Monday, 4 January 2027 at 09:${String(sent.at.getUTCMinutes()).padStart(2, '0')}, Europe/Berlin]`
+  }
+
   /** The answer to a message, once its run is over. */
   async answer({ conversation, turn, runId }: MessageTaken, person = MIA): Promise<Extract<MessageView, { role: 'agent' }>> {
     await this.w.over(runId)

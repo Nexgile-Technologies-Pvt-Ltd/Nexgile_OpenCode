@@ -181,7 +181,7 @@ describe('a message', () => {
     const model = t.says(['A lot.'])
     const first = await t.begin(text)
     await t.answer(first)
-    expect((model.requests[0]!.messages[0] as { text: string }).text).toBe(`${text}\n\n[Sent on Monday, 4 January 2027 at 09:00, Europe/Berlin]`)
+    expect((model.requests[0]!.messages[0] as { text: string }).text).toBe(`${text}\n\n${await t.sentLine(first)}`)
     const page = (await t.talks.messages('finance', MIA.id, first.conversation))!
     expect(textOf(page.messages[0]!)).toBe(text)
   })

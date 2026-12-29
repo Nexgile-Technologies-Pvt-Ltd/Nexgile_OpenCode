@@ -1095,12 +1095,15 @@ describe('the time that records stay', () => {
   })
 
   test('the change of summer time in the zone of the database moves nothing', async () => {
-    const offset = (zone: string, at: number): number => {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map(({ type, value }) => [type, Number(value)]))
-      return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!) - Math.floor(at / 60_000) * 60_000
+    // It was summer then, and it is winter now: the calendar goes back an hour more than the clock. No real zone has that on every day of the year,
+    // so this one has its summer from 200 days ago until 20 days ago ("J87" is 28 March, also in a leap year)
+    const dayOf = (ago: number): string => {
+      const at = new Date(Date.now() - ago * DAY_MS)
+      return `J${(Date.UTC(2027, at.getUTCMonth(), at.getUTCDate()) - Date.UTC(2027, 0, 0)) / DAY_MS}`
     }
-    // it was summer then, and it is winter now: the calendar goes back an hour more than the clock. In one of the two, on each day of the year
-    const [zone, days] = ['Europe/Berlin', 'Australia/Sydney'].flatMap((name) => Array.from({ length: 250 }, (_, i) => [name, i + 10] as const)).find(([name, ago]) => offset(name, Date.now() - ago * DAY_MS) > offset(name, Date.now()))!
+    const [zone, days] = [`WINTER0SUMMER,${dayOf(200)}/0,${dayOf(20)}/0`, 100]
+    const [offsets] = await w.sql.unsafe(`select extract(epoch from (now() - make_interval(hours => ${days * 24})) at time zone '${zone}' - (now() - make_interval(hours => ${days * 24})) at time zone 'UTC')::int as before, extract(epoch from now() at time zone '${zone}' - now() at time zone 'UTC')::int as now`)
+    expect(offsets).toEqual({ before: 3_600, now: 0 })
     w.clock.at = Date.now() - (days + 10) * DAY_MS
     await setDays(days)
     const old = await fullRun()
