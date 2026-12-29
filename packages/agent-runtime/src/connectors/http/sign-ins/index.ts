@@ -17,12 +17,12 @@ import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
-import type { KeyInAddress, KeyInHeader, OfInstalledApp, SignedTokenSettings } from './settings.ts'
+import type { KeyInAddress, KeyInHeader, OfInstalledApp, OfProgram, SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } | KeyInHeader | KeyInAddress }
+export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp | OfProgram } | KeyInHeader | KeyInAddress }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void

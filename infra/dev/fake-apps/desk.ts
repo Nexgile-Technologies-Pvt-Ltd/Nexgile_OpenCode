@@ -53,10 +53,13 @@ export interface DeskProgram {
   replacesRefresh?: boolean
   /** The person for whom the program itself signs in (client credentials). Null: this system knows no such way. */
   itself: string | null
+  /** What such a program has to say beside its name, or why it gets no token: the error and the words of the vendor. */
+  asksItself?: (field: (name: string) => string | undefined) => { error: string; why: string } | null
   /** What else stands in the answer with a token. */
   more?: (grant: Grant) => Record<string, unknown>
 }
-export type SignedIn = { person: Person; scopes: readonly string[] }
+/** `isProgram`: the program in its own name, for a system in which it is a user of its own. */
+export type SignedIn = { person: Person; scopes: readonly string[]; isProgram?: boolean }
 
 /** Personal access that somebody has made on a page of the system. It has no end and may do what the person may. */
 export const deskToken = (system: string, person: string): string => `made-up-${system}-token-of-${person}`
@@ -114,9 +117,11 @@ export class DeskSignIn {
       }
       case 'client_credentials': {
         if (this.program.itself === null) return no(400, 'unsupported_grant_type', 'This grant type is not known here.')
+        const wrong = this.program.asksItself?.(field)
+        if (wrong) return no(400, wrong.error, wrong.why)
         const scopes = (field('scope') ?? '').split(this.program.between).filter(scope => scope !== '')
         if (scopes.some(scope => !this.program.scopes.includes(scope))) return no(400, 'invalid_scope', 'The client may not ask for this scope.')
-        return given(this.grants.grant({ clientId: client.id, person: personOf(this.program.itself), scopes: scopes.length > 0 ? scopes : this.program.scopes, audience: this.program.system }), false)
+        return given(this.grants.grant({ clientId: client.id, person: personOf(this.program.itself), scopes: scopes.length > 0 ? scopes : this.program.scopes, audience: this.program.system, proof: 'secret' }), false)
       }
       default: return no(400, 'unsupported_grant_type', 'This grant type is not known here.')
     }
@@ -134,7 +139,7 @@ export class DeskSignIn {
     const owner = PEOPLE.find(({ key, outside }) => !outside && deskToken(this.program.system, key) === given)
     if (owner) return { person: owner, scopes: this.program.scopes }
     const found = this.grants.look(given)
-    return typeof found === 'string' ? found : { person: found.grant.person!, scopes: found.grant.scopes }
+    return typeof found === 'string' ? found : { person: found.grant.person!, scopes: found.grant.scopes, isProgram: found.grant.proof === 'secret' }
   }
 
   /** The token of this call ends, as if its time had run out. */
