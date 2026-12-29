@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { areaPath } from '../state/address.ts'
+import { Answers } from '../state/answers.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorWords } from '../ui/ErrorNotice.tsx'
@@ -17,6 +18,12 @@ import { momentIn } from '../ui/time.ts'
 
 type Setting = Answer<'settings.list'>['settings'][number]
 type Proposal = Answer<'settings.proposals'>['proposals'][number]
+
+/** The whole value of the setting, and the change that made it. */
+interface Held {
+  value: unknown
+  replaces: number | null
+}
 
 interface About<Value> {
   area: string
@@ -47,6 +54,8 @@ export interface SettingDraft<Value> extends About<Value> {
   sent(waits: boolean): void
   refreshAll(): void
   replaces: number | null
+  /** What is sent now replaces this. The card beside this one may have been saved a moment ago, and what holds since is still on its way: that was not somebody else. */
+  held(): Promise<Held>
 }
 
 /** Null: the setting cannot be changed here, or nobody knows it yet. */
@@ -58,6 +67,7 @@ export function useSettingDraft<Value>(about: About<Value>): { form: SettingDraf
   /** `base`: what held when the person began, and `replaces` the newest change that they had seen then. */
   const [draft, setDraft] = useState<{ value: Value; base: Value; replaces: number | null } | null>(null)
   const [wasSaved, setSaved] = useState(false)
+  const { answers } = useConsole()
   const setting = settings.data?.settings.find((one) => one.name === name)
   if (!setting) return { form: null, isLocked: false, error: settings.error }
   if (setting.may === 'locked' || setting.may === 'unknown') return { form: null, isLocked: true, error: null }
@@ -76,6 +86,12 @@ export function useSettingDraft<Value>(about: About<Value>): { form: SettingDraf
       setDraft(isSame(now, next) ? null : { value: next, base: wasOvertaken ? draft.base : now, replaces })
     },
     undo: () => setDraft(null),
+    async held() {
+      const key = Answers.key('settings.list', { params })
+      if (answers.isAsked(key)) await settings.refresh()
+      const is = (answers.get(key).data as typeof settings.data)?.settings.find((one) => one.name === name)
+      return is && draft && !wasOvertaken && isSame(draft.base, read(is.value)) ? { value: is.value, replaces: is.change?.number ?? null } : { value: setting.value, replaces }
+    },
     sent(waits) {
       setDraft(null)
       setSaved(!waits)
@@ -89,8 +105,8 @@ interface SaveProps<Value> {
   form: SettingDraft<Value>
   /** Of the dialog that asks for the reason. */
   title: string
-  /** The whole value of the setting with the draft in it. */
-  valueWith(draft: Value): unknown
+  /** The whole value of the setting with the draft in it. `held`: what it is now. */
+  valueWith(draft: Value, held: unknown): unknown
   /** It allows more than now, so another administrator has to agree. */
   needsSecond: boolean
   /** What will be different, in words. */
@@ -112,7 +128,8 @@ export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children
   if (draft === null) return form.wasSaved ? <p className="mt-2 text-label font-medium text-success">{words?.saved ?? t('content.change.saved')}</p> : null // the dialog has said it aloud already
   const send = async (reason: string): Promise<void> => {
     outcome.current = null
-    outcome.current = (await client('settings.set', { params: { area, name }, body: { value: valueWith(draft) as never, replaces, reason } })).state
+    const held = await form.held()
+    outcome.current = (await client('settings.set', { params: { area, name }, body: { value: valueWith(draft, held.value) as never, replaces: held.replaces, reason } })).state
   }
   const hasArrived = (): boolean => (setting.change?.number ?? null) !== replaces && isSame(now, draft)
   return (

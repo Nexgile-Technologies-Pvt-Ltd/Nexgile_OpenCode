@@ -7,6 +7,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const picture = (name: string): string => readFileSync(resolve(import.meta.dirname, '../../../packages/text-recognition/src/__tests__/fixtures', name)).toString('base64')
 /** Turned by 15 degrees, and with a drop of water on one number. */
@@ -241,11 +242,10 @@ test('the line is gone, the Runtime makes a mistake, and the sign-in ends: what 
   await expect(field).toHaveValue('12')
   // signed out in the middle
   await page.unrouteAll()
-  let isSignedOut = true
-  await page.route(/\/api\//, (route) => (isSignedOut ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.continue()))
+  const signIn = await signInEnds(page)
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  isSignedOut = false
+  await signIn()
   await expect(page.getByRole('dialog')).toBeHidden()
   // it is done with the first press after that, or by the page itself, and once
   await expect(async () => {

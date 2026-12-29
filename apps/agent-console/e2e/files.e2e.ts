@@ -6,6 +6,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { walkTo } from './support/walk.ts'
 
 interface CaseOfFiles { key: string; daysAgo?: number; isOpen?: boolean; files: Array<{ name: string; text?: string; by?: string; writtenBy?: 'agent' | 'workflow'; personal?: string[] }> }
@@ -426,11 +427,10 @@ test('answers take five seconds, the Runtime makes a mistake, the line is gone a
   await expect(field).toHaveValue('Not needed.')
   await expectAccessible(page)
   await page.unrouteAll()
-  let isSignedOut = true
-  await page.route(/\/api\//, (route) => (isSignedOut ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.continue()))
+  const signIn = await signInEnds(page)
   await sure.getByRole('button', { name: 'Delete for ever' }).click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  isSignedOut = false
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
   await expect(field).toHaveValue('Not needed.')
   // done, but the answer gets lost: the page finds out by itself

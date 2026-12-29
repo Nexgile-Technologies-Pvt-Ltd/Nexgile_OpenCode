@@ -223,6 +223,7 @@ test('two windows: whoever was slower is told, loses nothing by surprise, and se
   const dialog = await save(page)
   await expect(dialog).toContainText('Somebody else has changed this since.')
   await dialog.getByRole('button', { name: 'Go back' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(rules.getByRole('combobox', { name: 'Hate' })).toHaveValue('note')
   // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
   await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()

@@ -236,7 +236,7 @@ function HarmForm({ area, me, harm, words, asked, refresh }: Props) {
       <SaveDraft
         form={form}
         title={t('content.harm.save.title')}
-        valueWith={(harm) => contentWith(setting.value, harm!)}
+        valueWith={(harm, held) => contentWith(held, harm!)}
         needsSecond={draft !== null && letsMoreThrough(now, draft)}
         onWrong={
           isWrong

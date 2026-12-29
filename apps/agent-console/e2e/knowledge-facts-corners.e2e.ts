@@ -5,6 +5,7 @@ import { BASE_AREA, madeBase } from './support/bases.ts'
 import { expect, test } from './support/bench.ts'
 import { allWait, answer, around, ask, button, dialog, FACT_AREA, fact, factsOf, main, PLANT, PLANT_FACTS, QUESTION } from './support/facts.ts'
 import { fits } from './support/fits.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { walkTo } from './support/walk.ts'
 
 
@@ -192,11 +193,10 @@ test('the same page in two tabs, a second press, a new load in the middle, and a
 
   await page.goto(`${at}/facts/kinds`)
   await main(page).getByLabel('Name', { exact: true }).first().fill('Something else')
-  // every answer says so: one of another request that is fine would close the window again
-  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(page)
   await button(page, 'Save').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(/\/api\//)
+  await signIn()
   await page.keyboard.press('Escape')
   await expect(main(page).getByLabel('Name', { exact: true }).first()).toHaveValue('Something else')
   await button(page, 'Save').click()

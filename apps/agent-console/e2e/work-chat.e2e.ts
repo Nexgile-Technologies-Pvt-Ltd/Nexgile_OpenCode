@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { atWork, fits, heightOf, leadsOnlyToWork, PHOTO, WIDTHS } from './support/work.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -325,10 +326,10 @@ test('signed out while somebody writes, a line that is gone, and an answer witho
   const { page, get } = await atWork(bench, context, { area: 'desk-five' })
   await expect(field(page)).toBeFocused()
   await field(page).fill('Is the shop open?')
-  await context.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(context)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await context.unroute(/\/api\//)
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
   await expect(field(page)).toHaveValue('Is the shop open?')
 

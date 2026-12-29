@@ -125,6 +125,16 @@ test('both cards change one setting: what is chosen in one stays while the other
   const own = ownCard(page)
   await one(rules, AMAZON).check()
   await one(own, /^Export control HTTP$/).check()
+  // what holds since then comes late, and whoever saves the other card before that is not told about somebody else
+  let areLate = false
+  await page.route('**/areas/weir/settings', async (route) => {
+    if (areLate) await new Promise((then) => setTimeout(then, 2_000))
+    await route.fallback()
+  })
+  await page.route('**/areas/weir/settings/checks', async (route) => {
+    areLate = true
+    await route.fallback()
+  }, { times: 1 })
   await save(page, own)
   await expect(own).toContainText('Saved.')
   // the draft of the other card is still there, and nobody else was faster
@@ -132,12 +142,14 @@ test('both cards change one setting: what is chosen in one stays while the other
   await expect(rules.getByRole('alert')).toHaveCount(0)
   await save(page, rules)
   await expect(rules).toContainText('Saved.')
+  areLate = false
   expect(await checksOf(page, bench, 'weir')).toEqual({ 'export-control': { places: ['to_system'], away: 'stop', found: null }, guardrail: { places: ['input', 'from_outside', 'to_system'], away: 'stop', found: 'ask' } })
   // somebody else changes this one meanwhile
   await one(rules, AZURE).check()
   await bench.tell('settings', { area: 'weir', by: 'person-1', changes: [{ name: 'checks', value: { 'export-control': { places: ['to_system'], away: 'stop' }, guardrail: { places: ['input', 'from_outside', 'to_system'], away: 'stop', found: 'refuse' } }, reason: 'For a test' }] })
   await expect(await save(page, rules)).toContainText('Somebody else has changed this since.')
   await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
   await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
   await expect(one(rules, AZURE)).toBeChecked()

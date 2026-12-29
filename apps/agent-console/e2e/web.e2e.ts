@@ -102,10 +102,13 @@ test('the sign-in ends while the form is filled in: what was typed is still ther
   await field(page, 'Key, never shown again').fill('typed-before-the-end')
   await main(page).getByRole('checkbox', { name: 'Phone numbers', exact: true }).check()
   const cookies = await context.cookies()
-  await context.clearCookies()
   await main(page).getByRole('button', { name: 'Connect it' }).click()
   await page.getByRole('dialog').getByLabel('Reason, for the record').fill('The team asks about opening hours')
-  await page.getByRole('dialog').getByRole('button', { name: 'Save now' }).click()
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save now' })
+  await expect(save).toBeEnabled()
+  await context.clearCookies()
+  // a question of the page itself can hear of it a moment before the press, and then its window lies over the button
+  await save.dispatchEvent('click')
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
   // the same person signs in again in another tab
   await context.addCookies(cookies)

@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -250,11 +251,10 @@ test('the Runtime makes a mistake, answers after five seconds, and the sign-in e
   await page.unroute(isTry)
 
   // signed out in the middle: the page asks for the sign-in, and the form is there afterwards
-  // every answer says so: one of another request that is fine would close the window again
-  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(page)
   await button(page, 'Test now').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(/\/api\//)
+  await signIn()
   await page.keyboard.press('Escape')
   await everythingStands()
 

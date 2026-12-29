@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { invoice, read } from './support/talk.ts'
 import { atWork, fits, heightOf, leadsOnlyToWork, WIDTHS } from './support/work.ts'
 
@@ -113,11 +114,11 @@ test('a form that is sent twice begins one case, and what was written stays when
   await main(page).getByLabel('What it is for').fill(name)
   await main(page).getByLabel('How many days').fill('1')
   await settled(page)
-  await context.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(context)
   const button = main(page).getByRole('button', { name: 'Send', exact: true })
   await button.click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await context.unroute(/\/api\//)
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
   await expect(main(page).getByLabel('What it is for')).toHaveValue(name)
   await button.dblclick()

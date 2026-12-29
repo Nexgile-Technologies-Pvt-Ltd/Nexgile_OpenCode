@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -358,11 +359,10 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   // the sign-in ends while the form is open
   await main(page).getByRole('link', { name: 'New alert' }).click()
   await form.getByLabel('And these people').fill('mia@acme.test')
-  // every answer says so: one of another request that is fine would close the window again
-  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(page)
   await keep(page, 'New alert')
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(/\/api\//)
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden({ timeout: 20_000 })
   await expect(form.getByLabel('And these people')).toHaveValue('mia@acme.test')
 })

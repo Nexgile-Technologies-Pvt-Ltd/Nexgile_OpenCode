@@ -9,6 +9,8 @@ for (const [name, { open, hears, not, behind }] of Object.entries(STORIES)) {
   test(name, async ({ bench, context }) => {
     await listen(context)
     const { page, act } = await open(bench, context)
+    // what came with the page is noted a moment after it stands there (`listen`)
+    await page.waitForTimeout(100)
     const before = (await heardOn(page)).length
     // both of two that follow at once are given to the screen reader
     await act(async () => {})

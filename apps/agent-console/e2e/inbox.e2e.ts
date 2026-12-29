@@ -804,7 +804,7 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   await page.getByLabel('The letter').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(content) })
   await expect(main(page).getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
 
   const saves = async (on: Page, box: Locator) => {
     const link = box.getByRole('link', { name: /Notice/ })
@@ -868,7 +868,7 @@ test('a file that is lost: its page says so in a tab of its own, and what somebo
   await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('the letter') })
   await expect(main(page).getByText('letter.pdf (10 B) is here.')).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
   await page.goto(place(bench, id))
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   await expect(answer).toHaveText(/letter\.pdf.*file-/s)

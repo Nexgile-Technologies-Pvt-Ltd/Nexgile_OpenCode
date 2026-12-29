@@ -6,6 +6,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { CROWDED_AREA, fieldOf, type GivenIndex, INDEX_AREA, KEY, OWN_INDEX_AREA, testedWell, typeIndex, unfold, WAITING_AREA } from './support/indexes.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -222,11 +223,10 @@ test('the Runtime makes a mistake, the line breaks, the store has too much to do
   await everythingStands()
   await page.unroute(isTest)
 
-  // every answer says so: one of another request that is fine would close the window again
-  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(page)
   await button(page, 'Test it').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(/\/api\//)
+  await signIn()
   await page.keyboard.press('Escape')
   await everythingStands()
 

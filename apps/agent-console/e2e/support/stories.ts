@@ -5,6 +5,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
+import { signInEnds } from './sign-in-ends.ts'
 
 export interface Story {
   /** `act`: what happens. It ends when the page shows all of it. `listened`: the person listens to the end before they go on. */
@@ -275,12 +276,11 @@ export const STORIES: Record<string, Story> = {
       const { page, rows } = await problems(bench, context)
       const act = async (listened: () => Promise<unknown>): Promise<void> => {
         await expect(rows[0]!).toBeVisible()
-        let isOver = true
-        await page.route(/\/api\//, (route) => (isOver ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.fallback()))
+        const signIn = await signInEnds(page)
         await rows[0]!.getByRole('button', { name: 'I have seen it' }).press('Enter')
         await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
         await listened()
-        isOver = false
+        await signIn()
         await expect(page.getByRole('dialog')).toHaveCount(0)
         await expect(page.getByRole('main').getByText('send it once more')).toBeVisible()
       }

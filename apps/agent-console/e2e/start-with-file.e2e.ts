@@ -6,6 +6,7 @@ import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.t
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { walkTo } from './support/walk.ts'
 
 const MB = 1024 * 1024
@@ -301,12 +302,11 @@ test('the session ends in the middle, and somebody presses "Try again"; the prog
   await page.unrouteAll()
 
   // signed out: a dialog asks, and the file goes on after it
-  let isSignedOut = true
-  await page.route(/\/api\//, (route) => (isSignedOut ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.continue()))
+  const signIn = await signInEnds(page)
   await choose(page, 'Invoice', pdf('second.pdf'))
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
   await bench.tell('scanner', { says: 'stream: Nothing goes at the moment. ERROR\0' })
-  isSignedOut = false
+  await signIn()
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(row(page, 'second.pdf')).toContainText('Is being looked at', { timeout: 20_000 })
   await expect(startButton(page)).toBeDisabled()
