@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { RESULT_NUMBERS, type OrgResults, type OrgResultsProject, type ResultNumberName } from '@nexgile/platform-client'
 import { resultPeriodFrom, resultPeriodName } from '@nexgile/shared/specs/project-results'
 import { en } from '../../__tests__/fixtures'
-import { BY_NAME, isNothingCounted, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, sortProjects, trendLines } from '../model'
+import { BY_NAME, isHardlyCounted, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, sortProjects, trendLines } from '../model'
 import { counted, none, numbersOf, project, results } from './made-up'
 
 const NOW = Date.parse('2026-12-28T12:00:00Z')
@@ -35,11 +35,12 @@ describe('the address', () => {
     for (const search of ['?period=week', '?from=2026-08', '?from=2027-01', '?period=year&from=2026-07', '?from=nonsense', '?sort=people', '?sort=-', '?sort=--cost']) expect([search, ...named(search)]).toEqual([search, search.includes('period=year') ? 'year' : 'quarter', search.includes('period=year') ? '2026-01' : '2026-10', 'name'])
   })
 
-  test('nothing is counted while every number says why there is none; one that failed is no answer', () => {
-    expect(isNothingCounted(numbersOf({}))).toBe(true)
-    expect(isNothingCounted(numbersOf({ differences: { ...none('none_found'), leftOut: 4 }, cost: none('no_agent') }))).toBe(true)
-    expect(isNothingCounted(numbersOf({ tested: counted(0) }))).toBe(false)
-    expect(isNothingCounted(numbersOf({ cost: none('failed') }))).toBe(false)
+  test('hardly anything is counted while fewer than three numbers have a value; with one that failed nobody knows', () => {
+    expect(isHardlyCounted(numbersOf({}))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ differences: { ...none('none_found'), leftOut: 4 }, cost: none('no_agent') }))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ tested: counted(0), differences: counted(1) }))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ tested: counted(0), differences: counted(1), agreed: counted(2) }))).toBe(false)
+    expect(isHardlyCounted(numbersOf({ cost: none('failed') }))).toBe(false)
   })
 
   test('another length ends where the one before ended, and never after today', () => {

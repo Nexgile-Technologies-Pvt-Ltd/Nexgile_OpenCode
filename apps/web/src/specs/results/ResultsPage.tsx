@@ -41,7 +41,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { resultsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { askOf, isNothingCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, sortProjects, type ResultsView } from './model'
+import { askOf, isHardlyCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, sortProjects, type ResultsView } from './model'
 import { ResultCards, type CardLink } from './ResultCards'
 import { numberOfSheet, ResultSheet } from './ResultSheet'
 import { ResultsTable } from './ResultsTable'
@@ -166,7 +166,7 @@ const PERIOD_WORDS: Record<ResultPeriodKind, { name: string; about: string }> = 
 const STEP = 'inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-background pointer-coarse:size-11'
 
 /**
- * Which months, what they are compared with, and the way to others. A time that has just begun has nothing to show: then the one before it, which
+ * Which months, what they are compared with, and the way to others. A time that has just begun has little to show: then the one before it, which
  * people look for on the first days of a year, is offered by its name.
  */
 export function PeriodLine({ name, view, results, now, isRunning, onPeriod }: { name: string; view: ResultsView; results: ProjectResults | OrgResults | null; now: number; isRunning: boolean; onPeriod(period: ResultPeriod): void }) {
@@ -176,7 +176,7 @@ export function PeriodLine({ name, view, results, now, isRunning, onPeriod }: { 
   const said = (p: ResultPeriod) => resultPeriodWords(p.kind, `${resultPeriodName(p)}-01`, words)
   const { earlier, later } = neighbours(period, results?.since ?? null, now)
   const about = useRef<HTMLParagraphElement>(null)
-  const offered = isRunning && results && isNothingCounted(results.numbers) ? earlier : null
+  const offered = isRunning && results && isHardlyCounted(results.numbers) ? earlier : null
   // at an end a button stays where it is and keeps the focus: `aria-disabled`, not `disabled`
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">

@@ -245,7 +245,7 @@ async function likeTheTarget(browser: Browser, specsTeam: (browser: Browser, mem
   return { team, page, key, id, own, all, answer }
 }
 
-test('in the first days of a year nothing is counted yet: the quarter that has just ended is one press away, on both pages', async ({ browser, specsTeam }) => {
+test('in the first days of a year hardly anything is counted yet: the quarter that has just ended is one press away, on both pages', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)
   const { team, page, key, id, own, all } = await likeTheTarget(browser, specsTeam, 'YEAR')
   // what is asked for without a period, or with the one of today, has begun two days ago

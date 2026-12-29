@@ -23,14 +23,16 @@ describe('the time that is shown', () => {
   }
   const offered = (html: string) => /data-results-offered="">([^<]*)</.exec(html)?.[1] ?? null
 
-  test('in the first days of a year, with nothing to count yet, the time that has just ended is offered by its name', () => {
-    expect(textOf(line({}))).toContain('Storefront, January to March 2027, compared with the three months before. It is not over yet, and there is not enough to count so far. Show October to December 2026')
+  test('in the first days of a year, with little to count yet, the time that has just ended is offered by its name', () => {
+    expect(textOf(line({}))).toContain('Storefront, January to March 2027, compared with the three months before. It is not over yet, and most numbers still have too little to count. Show October to December 2026')
     expect(offered(line({}, { search: '?period=month' }))).toBe('Show December 2026')
     expect(offered(line({}, { search: '?period=year' }))).toBe('Show 2026')
+    // a release was frozen on the first working day
+    expect(offered(line({ tested: counted(0.4) }))).toBe('Show October to December 2026')
   })
 
-  test('not once something is counted, not where nothing was before, and not for a time that is over', () => {
-    const counts = line({ agreed: counted(3.5) })
+  test('not once half of it is counted, not where nothing was before, and not for a time that is over', () => {
+    const counts = line({ agreed: counted(3.5), sentBack: counted(0.1), tested: counted(0.4) })
     expect(offered(counts)).toBeNull()
     expect(textOf(counts)).toContain(en('specs.results.about.running'))
     const isNew = line({}, { since: '2027-01-01' })

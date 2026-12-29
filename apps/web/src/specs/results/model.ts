@@ -60,10 +60,13 @@ export function neighbours(period: ResultPeriod, since: string | null, nowMs: nu
 }
 
 /**
- * Whether nothing could be counted yet. In the first days of a year every page of Results is like that, and what people look for is the
- * time that has just ended. A number that failed is no answer.
+ * Whether fewer than half of the numbers could be counted yet. In the first days of a year every page of Results is like that, also where a
+ * release was frozen already, and what people look for is the time that has just ended. While one has failed nobody knows.
  */
-export const isNothingCounted = (numbers: ProjectResults['numbers']): boolean => RESULT_NUMBERS.every((name) => numbers[name].state !== 'counted' && numbers[name].state !== 'failed')
+export const isHardlyCounted = (numbers: ProjectResults['numbers']): boolean => {
+  const states = RESULT_NUMBERS.map((name) => numbers[name].state)
+  return !states.includes('failed') && states.filter((state) => state === 'counted').length < RESULT_NUMBERS.length / 2
+}
 
 // ── the table ───────────────────────────────────────────────────────────────
 
