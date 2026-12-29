@@ -10,7 +10,7 @@ Nobody outside is asked until an administrator allows it. The settings name `flo
 2. **Open the page** behind the link. It shows the first letter of the address that was asked, and nothing about the case.
 3. **Send me the code.** Six digits come to that same address. They are good for 15 minutes, and only the newest ones count.
 4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
-5. **Answer.** The thanks show what was said. After that the link opens nothing any more.
+5. **Answer.** The page says that the answer has arrived, and after a yes or a no which of the two it was. From then on the link opens no question any more.
 
 An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing.
 
