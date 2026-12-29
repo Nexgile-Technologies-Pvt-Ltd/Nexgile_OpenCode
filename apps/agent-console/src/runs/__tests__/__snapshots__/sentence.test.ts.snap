@@ -2265,22 +2265,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number”.
+"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number”.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number” and let it through.
+"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number” and let it through.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 × “Customer number”, 2 places on the map, 3 MAC addresses, 4 IP addresses, 5 bank codes, 6 number plates, 7 driving licences, 8 passport numbers, 9 health insurance numbers, 10 identity card numbers, 11 tax numbers, 12 user names, 13 dates of birth, 14 postal addresses, 15 names, 16 passwords or keys, 17 phone numbers, 18 email addresses, 19 US social security numbers, 20 bank accounts, and 21 card numbers.
+"content.checked: The check of the content hid 1 × “Customer number”, 2 places on the map, 3 MAC addresses, 4 IP addresses, 5 bank codes or account numbers, 6 number plates, 7 driving licences, 8 passport numbers, 9 health insurance numbers, 10 identity card numbers, 11 tax numbers, 12 user names, 13 dates of birth, 14 postal addresses, 15 names, 16 passwords or keys, 17 phone numbers, 18 email addresses, 19 US social security numbers, 20 bank accounts, and 21 card numbers.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code, 1 IP address, 1 MAC address, 1 place on the map, and 1 × “Customer number”.
+"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code or account number, 1 IP address, 1 MAC address, 1 place on the map, and 1 × “Customer number”.
     (plain)
     Details: in what came back from outside"
 ,
@@ -4839,22 +4839,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ gezählt und durchgelassen.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 × „Customer number“, 2 Orte auf der Karte, 3 MAC-Adressen, 4 IP-Adressen, 5 Bankleitzahlen, 6 Kennzeichen, 7 Führerscheinnummern, 8 Passnummern, 9 Nummern der Krankenversicherung, 10 Ausweisnummern, 11 Steuernummern, 12 Benutzernamen, 13 Geburtsdaten, 14 Postanschriften, 15 Namen, 16 Passwörter oder Schlüssel, 17 Telefonnummern, 18 E-Mail-Adressen, 19 US-Sozialversicherungsnummern, 20 Bankverbindungen und 21 Kartennummern verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 × „Customer number“, 2 Orte auf der Karte, 3 MAC-Adressen, 4 IP-Adressen, 5 Bankleitzahlen oder Kontonummern, 6 Kennzeichen, 7 Führerscheinnummern, 8 Passnummern, 9 Nummern der Krankenversicherung, 10 Ausweisnummern, 11 Steuernummern, 12 Benutzernamen, 13 Geburtsdaten, 14 Postanschriften, 15 Namen, 16 Passwörter oder Schlüssel, 17 Telefonnummern, 18 E-Mail-Adressen, 19 US-Sozialversicherungsnummern, 20 Bankverbindungen und 21 Kartennummern verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte und 1 × „Customer number“ verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl oder Kontonummer, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte und 1 × „Customer number“ verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
