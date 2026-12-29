@@ -5,14 +5,14 @@ import { heardOn, isHeardInOrder, listen } from './support/heard.ts'
 import { MOVES } from './support/moves.ts'
 import { STORIES } from './support/stories.ts'
 
-for (const [name, { open, hears, not }] of Object.entries(STORIES)) {
+for (const [name, { open, hears, not, behind }] of Object.entries(STORIES)) {
   test(name, async ({ bench, context }) => {
     await listen(context)
     const { page, act } = await open(bench, context)
     const before = (await heardOn(page)).length
     // both of two that follow at once are given to the screen reader
     await act(async () => {})
-    const said = async (): Promise<string[]> => (await heardOn(page)).slice(before).filter(({ by }) => by === 'voice' || by === 'alert').map(({ text }) => text)
+    const said = async (): Promise<string[]> => (await heardOn(page)).slice(before).filter(({ by, text }) => (by === 'voice' || by === 'alert') && !behind?.test(text)).map(({ text }) => text)
     const wanted = [...new Map(hears.map((one) => [one.source, one])).values()]
     await expect.poll(async () => (await said()).filter((text) => wanted.some((one) => one.test(text))).length).toBe(hears.length)
     expect((await said()).map((text) => wanted.find((one) => one.test(text))?.source ?? text)).toEqual(hears.map(({ source }) => source))

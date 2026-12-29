@@ -72,6 +72,15 @@ describe.skipIf(typeof browser === 'string')('what has the focus after what had 
     expect(await focusedAfter(`by('run').focus(); by('run').disabled = true; setTimeout(() => by('form').remove(), 60)`)).toBe('tests-title')
   }, 60_000)
 
+  test('what went wrong in its place, so that nobody hears only the heading: with "Try again" behind it, and not one that stood there before', async () => {
+    const wrong = `html('<div><div role="alert" id="wrong"><h4 id="no">It did not work</h4><button id="again">Try again</button></div></div>')`
+    expect(await focusedAfter(`by('run').focus(); by('form').replaceWith(${wrong})`)).toBe('wrong')
+    expect(await focusedAfter(`by('run').focus(); by('form').replaceWith(${wrong})`, async (page) => { await page.waitForTimeout(200); await page.keyboard.press('Tab') })).toBe('again')
+    // empty, or beside the place since before
+    expect(await focusedAfter(`by('run').focus(); by('form').replaceWith(html('<div role="alert" id="wrong"></div>'))`)).toBe('tests-title')
+    expect(await focusedAfter(`by('slot').after(html('<div role="alert" id="wrong">It did not work</div>')); by('run').focus(); by('slot').remove()`)).toBe('tests-title')
+  }, 60_000)
+
   test('far below its heading, such as under a long list: what stands before it, so that Tab goes on there', async () => {
     const many = (count: number) => `by('list').append(html('<button id="more">More</button>')); by('people').innerHTML = Array.from({ length: ${count} }, (_, n) => '<li><button id="one-' + n + '">Open</button></li>').join(''); by('more').focus(); by('more').remove()`
     expect(await focusedAfter(many(5))).toBe('list-title')

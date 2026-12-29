@@ -77,6 +77,14 @@ async function expectHeard(page: Page, hears: RegExp): Promise<void> {
   expect(heard.slice(heard.findIndex(({ text }) => hears.test(text)) + 1).filter(({ by }) => by === 'focus')).toEqual([])
 }
 
+/** What went wrong is read out at once, and a focus that goes somewhere else after it would cut it off. */
+async function expectWrongHeard(page: Page, says: readonly string[]): Promise<void> {
+  const heard = await heardOn(page)
+  const at = heard.findLastIndex(({ by, text }) => by === 'alert' && says.some((key) => text.includes(TEXTS[key]!)))
+  expect(at, JSON.stringify(heard)).toBeGreaterThan(-1)
+  expect(heard.slice(at + 1).filter(({ by }) => by === 'focus')).toEqual([])
+}
+
 /** It was done, once, and the page shows it and nothing that says otherwise. */
 async function expectDone({ page, shows, count, before, endsSession, hears }: Wrong & { before: number }): Promise<void> {
   await shows()
@@ -95,6 +103,8 @@ async function expectSecondPress(wrong: Wrong & { before: number }, says: readon
   expect(await count()).toBe(before)
   if (written) await expect(written()).toHaveValue(words!)
   await expect.poll(() => hasKeyboard(page)).toBe(true)
+  // behind the question to sign in, a screen reader reads it when that is gone, after the focus (`e2e/by-ear/stories.e2e.ts`)
+  if (says === NOT_DONE) await expectWrongHeard(page, says)
   await press()
   await expectDone(wrong)
   expect(sent()).toBe(2)

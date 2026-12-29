@@ -13,6 +13,8 @@ export interface Story {
   hears: RegExp[]
   /** And none of these. */
   not?: RegExp
+  /** What the page says behind an open dialog. A screen reader says nothing of it, so only `heard.e2e.ts` meets it. */
+  behind?: RegExp
 }
 
 const unique = (start: string): string => `${start}-${crypto.randomUUID().slice(0, 8)}`
@@ -245,6 +247,25 @@ export const STORIES: Record<string, Story> = {
       return { page, act }
     },
     hears: [/^Noted: you have seen it\./, /^Noted: you have seen it\./],
+  },
+  'a press while the session is over, and the person signs in again': {
+    async open(bench, context) {
+      const { page, rows } = await problems(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await expect(rows[0]!).toBeVisible()
+        let isOver = true
+        await page.route(/\/api\//, (route) => (isOver ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.fallback()))
+        await rows[0]!.getByRole('button', { name: 'I have seen it' }).press('Enter')
+        await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+        await listened()
+        isOver = false
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.getByRole('alert').filter({ hasText: 'send it once more' })).toBeVisible()
+      }
+      return { page, act }
+    },
+    hears: [/^Your session was over, so nothing was done\./],
+    behind: /^You are not signed in\./,
   },
   'a dialog that opens and closes right after a sentence': {
     async open(bench, context) {
