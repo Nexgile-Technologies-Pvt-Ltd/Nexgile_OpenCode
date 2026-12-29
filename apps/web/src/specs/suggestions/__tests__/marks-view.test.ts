@@ -326,6 +326,24 @@ describe('installSuggestionMarks and the records', () => {
     expect(timers.pending()).toEqual([])
   })
 
+  test('news that comes while a read runs has them read once more after it; whoever only wants them waits for that read', async () => {
+    const answers: ((items: Suggestion[]) => void)[] = []
+    const records = createSuggestionRecords({ list: () => new Promise((resolve) => void answers.push(resolve)) })
+    void records.refresh()
+    void records.refresh()
+    answers[0]!([record('ben1', { note: 'before' })])
+    await settle()
+    expect([answers.length, records.get('ben1')?.note]).toEqual([1, 'before'])
+    void records.refresh()
+    void records.refresh(true)
+    void records.refresh(true)
+    answers[1]!([record('ben1', { note: 'before' })])
+    await settle()
+    answers[2]!([record('ben1', { note: 'after' })])
+    await settle()
+    expect([answers.length, records.get('ben1')?.note]).toEqual([3, 'after'])
+  })
+
   test('a failed read leaves the records as they were', async () => {
     const records = createSuggestionRecords({ list: () => Promise.reject(new Error('offline')) })
     await records.refresh()

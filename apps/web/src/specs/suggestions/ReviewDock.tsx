@@ -580,7 +580,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (goesOn && isVisible) lookAhead()
   }, [goesOn, isVisible, lookAhead])
   useProjectEventsOf(orgId, ctx.shared || ctx.part ? null : projectId, (event) => WAY_EVENTS.has(event.type), () => {
-    void records.refresh()
+    void records.refresh(true)
     if (goesOn && isVisible) lookAhead()
   })
   const ahead = goesOn && way?.under === filtersKey ? way.answer : null

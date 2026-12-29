@@ -31,7 +31,8 @@ export interface SuggestionRecords {
   list(): readonly Suggestion[]
   /** Reads the records again if one of `ids` is unknown, once the last read is at least the gap old. */
   want(ids: Iterable<string>): void
-  refresh(): Promise<void>
+  /** Reads them now, or waits for the reading that is on its way; `isNews`: something changed since that began, so they are read once more after it. */
+  refresh(isNews?: boolean): Promise<void>
   subscribe(listener: () => void): () => void
   /** Increases with every read that changed something. */
   version(): number
@@ -61,6 +62,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   let lastRead = -Infinity
   let isRead = false
   let reading: Promise<void> | null = null
+  let isOld = false
   // when the queued read is due (a timer cannot be moved, so a sooner one is added and the later one does nothing)
   let queued: number | null = null
   // ids the document shows that no read has had yet, and the reads made for them since one was first asked for
@@ -90,8 +92,12 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
     }, delay)
   }
 
-  const refresh = (): Promise<void> => {
-    if (reading) return reading
+  const refresh = (isNews = false): Promise<void> => {
+    if (reading) {
+      isOld ||= isNews
+      return reading
+    }
+    isOld = false
     lastRead = now()
     reading = options
       .list()
@@ -113,6 +119,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
       )
       .finally(() => {
         reading = null
+        if (isOld) return void refresh()
         for (const id of [...unknown]) if (byId.has(id)) unknown.delete(id)
         if (unknown.size === 0) retries = 0
         else if (retries < RECORDS_RETRIES) schedule(gap * 2 ** retries++)
