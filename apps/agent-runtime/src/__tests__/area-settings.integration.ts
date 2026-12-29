@@ -4,14 +4,18 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sealSetting } from '@nexgile/agent-runtime/area-settings'
 import { addSetting, holdSettings } from '@nexgile/agent-runtime/store'
+import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { SETTINGS_OF_PAGES, type SettingOfPages } from '../area-settings/names.ts'
+import { AREA_FEATURES } from '../features.ts'
 import { main } from '../main.ts'
 import type { Part } from '../parts.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { readSettings } from '../settings.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
+import { activate } from './orders.ts'
+import { nightly } from './schedule-things.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -34,6 +38,7 @@ const lines = (...more: string[]) => (text: string) => text.replace(/^( {4})time
 const RELEASES = 'releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n'
 const FINANCE = '/api/v1/areas/finance/settings'
 
+const ALL_PARTS = undefined
 const ONLY_SETTINGS = ({ areaSettingsPart }: PartsBase): Part[] => [areaSettingsPart]
 
 const installed: TestInstallation[] = []
@@ -43,11 +48,12 @@ interface World {
   ada: TestCaller
   max: TestCaller
 }
-async function world(...more: string[]): Promise<World> {
-  const t = await createInstallation(lines(...more))
+const world = (...more: string[]): Promise<World> => worldOf(lines(...more))
+async function worldOf(change: (text: string) => string, parts: typeof ONLY_SETTINGS | undefined = ONLY_SETTINGS): Promise<World> {
+  const t = await createInstallation(change)
   installed.push(t)
   t.env.MODEL_KEY = SECRET
-  const program = await t.start({ parts: ONLY_SETTINGS })
+  const program = await t.start({ parts })
   return { t, program, ada: await addPerson(program, 'Ada', { finance: ['administrator'] }), max: await addPerson(program, 'Max', { finance: ['administrator'] }) }
 }
 afterAll(async () => {
@@ -334,6 +340,93 @@ describe('a value that this program cannot use', () => {
     // it can be put right in the Console
     expect((await call(next, ada, 'PUT', `${FINANCE}/models.main`, { value: { connection: 'house', model: 'y' }, replaces: 1, reason: 'The connection is gone' })).status).toBe(200)
     expect(refusal(await call(next, ada, 'PUT', `${FINANCE}/colours.main`, { value: 1, replaces: 2, reason: 'x' }))).toMatchObject({ status: 404, reason: 'unknown' })
+  })
+})
+
+/** One value of each setting that a page can change, with the name under which it is saved. A new setting has a line here. */
+const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
+  alerts: { key: 'failed', value: { when: { kind: 'runs_failed', percent: 5 }, tell: [{ by: 'email', roles: ['administrator'] }] } },
+  budgets: { key: 'day', value: { for: 'area', per: 'day', money: '20.00', atEnd: 'wait' } },
+  channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
+  checks: { value: { prices: { away: 'ask' } } },
+  confirmWithinDays: { value: 7 },
+  connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
+  content: { value: { places: { to_model: { email: 'hide' } } } },
+  doorRequestsPerMinute: { value: 30 },
+  eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } },
+  fileDays: { value: 60 },
+  improvesIn: { value: 'trials' },
+  memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
+  modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
+  modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
+  models: { key: 'judge', value: { connection: 'house', model: 'small' } },
+  observationDays: { value: 30 },
+  pageOwners: { value: ['finance-lead'] },
+  quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
+  runQuestions: { value: { model: 'main', money: '0.50' } },
+  schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } },
+  testsFromCases: { value: false },
+  usage: { value: { months: 12, byPerson: false } },
+  work: { value: { name: 'Acme agents' } },
+}
+
+describe('each setting of a page', () => {
+  let w: World
+  beforeAll(async () => {
+    w = await worldOf((text) =>
+      lines()(text)
+        .replace('features: [settings]', `features: [${AREA_FEATURES.join(', ')}]`)
+        .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
+        .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
+    await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+  })
+
+  test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value }) => {
+    const { program, ada, max } = w
+    const name = key ? `${id}.${key}` : id
+    const agree = async ({ status, body }: { status: number; body: any }) => {
+      expect([status, body.error]).toEqual([200, undefined])
+      if (body.state !== 'waits') return
+      const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
+      expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
+    }
+    const before = (await list(program, ada))[name]
+    await agree(await set(program, ada, name, value, `Set ${name}`))
+    const now = (await list(program, ada))[name]
+    expect(now).toMatchObject({ change: { by: { name: 'Ada' }, reason: `Set ${name}`, backTo: null }, problem: null })
+    expect(now.value).not.toEqual(before?.value ?? null)
+    await agree(await call(program, ada, 'POST', `${FINANCE}/${name}/back`, { to: 0, replaces: now.change.number, reason: `Not ${name}` }))
+    const after = (await list(program, ada))[name]
+    expect([after.value, after.from]).toEqual([before?.value ?? null, before?.from ?? 'nothing'])
+    // both are in the record, and nothing that is newer took the older one away
+    const { changes } = (await call(program, ada, 'GET', `${FINANCE}/changes?name=${name}`)).body
+    expect(changes.map(({ reason, backTo, by }: any) => [reason, backTo, by.name])).toEqual([[`Not ${name}`, 0, 'Ada'], [`Set ${name}`, null, 'Ada']])
+    const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
+    expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
+  })
+})
+
+describe('what a page says about a value', () => {
+  test('it can only be stricter than something: where the file says nothing, any value goes, and the page does not say otherwise', async () => {
+    const { program, ada } = await worldOf((text) => lines()(text).replace(/ {4}observationDays.*\n/, ''))
+    const now = await list(program, ada)
+    expect(['observationDays', 'doorRequestsPerMinute', 'content', 'checks'].map((name) => [name, now[name].may, now[name].file])).toEqual([
+      ['observationDays', 'free', null], ['doorRequestsPerMinute', 'free', null],
+      // these two never fall below what the program does by itself
+      ['content', 'stricter', null], ['checks', 'stricter', null],
+    ])
+    // more than the program takes by itself is no mistake, and a second person says yes to it
+    expect((await set(program, ada, 'observationDays', 400)).body).toMatchObject({ state: 'waits' })
+  })
+
+  test('the place of a secret is none that a page can name: each way to write one gets the same words, and nobody reads that it looks like a key', async () => {
+    const { program, ada } = await worldOf((text) => lines()(text).replace('features: [settings]', 'features: [settings, connections]'))
+    for (const secret of [{ env: 'MODEL_KEY' }, { file: '/etc/hostname' }, { vault: 'secret/data/finance#key' }, 'somewhere', { more: 1 }, 7]) {
+      const { status, body } = await set(program, ada, 'connections.shop', { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret })
+      expect([secret, status, body.error?.fields]).toEqual([secret, 400, [{ field: 'value.secret', message: 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place' }]])
+    }
+    // and a key itself is still one
+    expect((await set(program, ada, 'connections.shop', { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: SECRET })).body.error.fields).toEqual([{ field: 'value.secret', message: 'looks like a key or a password' }])
   })
 })
 

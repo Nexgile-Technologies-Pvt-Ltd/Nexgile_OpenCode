@@ -62,7 +62,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 ## Change, agree, go back
 
 - Only administrators of the area change a setting, signed in as a person and never with an access key. Auditors read everything.
-- Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with "What the settings file says".
+- Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with **Back to the settings file**. Where the file says nothing about it, the button is called **Take away what is set here**.
 - Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
 - Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
 - Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. Whoever has said that they know what speaks against a change has that in it too, under `knew`.

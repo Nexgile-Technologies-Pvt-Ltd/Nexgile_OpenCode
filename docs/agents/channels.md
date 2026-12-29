@@ -10,7 +10,7 @@ Channels are off until the settings name `channels` in [`features`](runtime.md#n
 
 1. **Ask the bot something.** It answers with one sentence and the button **Sign in**. Until you have signed in, it says nothing about any question.
 2. **Sign in with your company account.** The page asks for a new sign-in, also when somebody is signed in at this computer. Then it shows both sides: what you are called in the chat program, and who has signed in here. Only when both are you, press **Yes, link both**.
-3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and then answers the question that you asked first. When you asked several in the meantime, it answers the last one.
+3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and then answers the question that you asked first. When you asked several in the meantime, it answers the last one. Writing something else does not take the number away: the bot says once more what to do, and a number of an older link is refused with words.
 
 The link is good for ten minutes and for one time. A newer one ends it. A question that waits longer than that is forgotten: ask it once more.
 

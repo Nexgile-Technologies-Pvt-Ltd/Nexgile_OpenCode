@@ -35,6 +35,8 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   usage: 'setting.usage',
   work: 'setting.work',
 }
+/** `models.main` is one of many: without a value there is none. `observationDays` has always one. */
+export const isOneOfMany = (name: string): boolean => name.includes('.')
 const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
 
 /** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */

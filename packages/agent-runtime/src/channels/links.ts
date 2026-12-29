@@ -41,7 +41,7 @@ export interface OfferToSee {
 }
 
 export type Claimed = { kind: 'claimed'; code: string; offer: OfferToSee } | { kind: 'ended' } | { kind: 'no_role' }
-export type WithCode = 'linked' | 'wrong_code' | 'too_many_codes' | 'no_role' | 'no_offer'
+export type WithCode = 'linked' | 'wrong_code' | 'old_code' | 'too_many_codes' | 'no_role' | 'no_offer'
 
 export interface LinksDeps {
   store: Store
@@ -60,9 +60,10 @@ export class ChannelLinks {
     return { token, endsAt }
   }
 
-  /** Whether this person has a link that still holds. */
-  async isOffered(tx: AreaTx, channelPersonId: string): Promise<boolean> {
-    return (await getChannelOffer(tx, { channelPersonId }, this.deps.clock.now())) !== null
+  /** Whether this person has a link that still holds, and whether its page shows a number now, which another link would make worthless. */
+  async offered(tx: AreaTx, channelPersonId: string): Promise<'nothing' | 'link' | 'number'> {
+    const offer = await getChannelOffer(tx, { channelPersonId }, this.deps.clock.now())
+    return offer === null ? 'nothing' : offer.codeHash === null ? 'link' : 'number'
   }
 
   /** Whether this person wrote wrong numbers so often that they have to wait. */
@@ -91,7 +92,13 @@ export class ChannelLinks {
   async finish(tx: AreaTx, person: ChannelPersonRow, code: string): Promise<{ kind: WithCode; name?: string }> {
     const at = this.deps.clock.now()
     const offer = await getChannelOffer(tx, { channelPersonId: person.id }, at)
-    if (!offer?.codeHash || offer.personId === null) return { kind: 'no_offer' }
+    if (offer === null) return { kind: 'no_offer' }
+    if (offer.codeHash === null || offer.personId === null) {
+      // its page has shown no number yet, so this one is of a link before it. It is said a few times only, and is no guess
+      if (offer.tries + 1 >= MOST_CODE_TRIES) return { kind: 'no_offer' }
+      await countOfferTry(tx, offer.id)
+      return { kind: 'old_code' }
+    }
     if (!timingSafeEqual(Buffer.from(offer.codeHash), Buffer.from(hashOfCode(offer.id, code)))) {
       await countOfferTry(tx, offer.id)
       if (offer.tries + 1 < MOST_CODE_TRIES) return { kind: 'wrong_code' }

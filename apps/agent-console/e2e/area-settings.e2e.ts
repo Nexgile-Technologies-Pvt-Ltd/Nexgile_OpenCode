@@ -8,6 +8,7 @@ const REASON = 'Reason, for the record'
 const VALUE = 'The new value'
 const DAYS = 'Days to confirm an entry of the business map'
 const MEASURED = 'Days that measurements of runs are kept'
+const CONTENT = 'Rules for personal data, keys and hidden orders in texts'
 const MODEL = 'Model “main”'
 
 const main = (page: Page) => page.getByRole('main')
@@ -58,6 +59,8 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await dialog(page).getByLabel(VALUE).fill('99999')
   await dialog(page).getByRole('button', { name: 'Save' }).press('Enter')
   await expect(dialog(page).getByRole('alert').last()).toContainText('The Runtime cannot use this value.')
+  // the Runtime names no field when it speaks about the whole value
+  await expect(dialog(page).getByRole('alert').last().getByRole('listitem')).toHaveText(/^\s*The value has to be /)
   await expect(dialog(page).getByLabel(REASON)).toHaveValue('Quarter end needs <b>45</b> days 🗓️')
   await dialog(page).getByLabel(VALUE).fill('45')
   await dialog(page).getByRole('button', { name: 'Save' }).press('Enter')
@@ -95,14 +98,14 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   // nothing is gone
   await expect(all(page).getByRole('listitem')).toHaveCount(3)
 
-  // and from there to what the settings file says, which is nothing here
-  await setting(page, DAYS).getByRole('button', { name: 'Back to the settings file' }).click()
+  // and away with it: the settings file says nothing about it here
+  await setting(page, DAYS).getByRole('button', { name: 'Take away what is set here' }).click()
   await expect(dialog(page)).toContainText('The settings file says nothing about it, so the Runtime takes its own value.')
   await dialog(page).getByLabel(REASON).fill('The usual')
-  await dialog(page).getByRole('button', { name: 'Let the file say it' }).click()
+  await dialog(page).getByRole('button', { name: 'Take it away' }).click()
   await expect(entry(page, 4)).toContainText('What the settings file says again.')
   await expect(setting(page, DAYS)).toContainText('Nobody has set it, so the Runtime takes this.')
-  await expect(setting(page, DAYS).getByRole('button', { name: 'Back to the settings file' })).toHaveCount(0)
+  await expect(setting(page, DAYS).getByRole('button', { name: 'Take away what is set here' })).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 
   // one change alone, with its address
@@ -116,6 +119,23 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await expectAccessible(page)
   await page.goBack()
   await expect(entry(page, 2).getByRole('link', { name: /Change 2/ })).toBeFocused()
+})
+
+test('the rules beside a change say what limits it, and what stands in the settings file is named only where something stands there', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'atelier')
+  const change = async (name: string) => {
+    await setting(page, name).getByRole('button', { name: 'Change', exact: true }).click()
+    // here "go back" is a change of its own
+    await expect(dialog(page).getByRole('button')).toHaveText(['Save', 'Leave it as it is'])
+  }
+  await change(MEASURED)
+  await expect(dialog(page)).toContainText('If it allows more than now, another administrator has to agree before it holds.')
+  await expect(dialog(page)).not.toContainText('stricter')
+  await dialog(page).getByRole('button', { name: 'Leave it as it is' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await change(CONTENT)
+  await expect(dialog(page)).toContainText('It can only be stricter than what the Runtime does by itself.')
+  await expect(dialog(page)).not.toContainText('stricter than the settings file')
 })
 
 test('a second administrator agrees, refuses, or nobody does: until then nothing holds', async ({ context, browser, bench }) => {

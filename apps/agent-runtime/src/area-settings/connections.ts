@@ -18,7 +18,7 @@ import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
-import type { SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
@@ -108,6 +108,9 @@ export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings)
 /** As a page would write what the file says, with each secret kept by the Runtime. */
 export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
   ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
+/** For a page, whose value names no variable of the machine, no file and no key service: it could take a secret that is not for this area. */
+const ONLY_STORED = 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'
+const forPage = (message: string): string => (!message.endsWith(SECRET_PLACES) ? message : message.startsWith('is missing') ? `is missing. It ${ONLY_STORED}` : ONLY_STORED)
 const placesOf = ({ name, secret, moreSecrets = [] }: ConnectionSettings): Map<string, SecretPlace> =>
   new Map([...(secret ? [[name, secret] as const] : []), ...moreSecrets.map((one) => [one.name, one.place] as const)])
 
@@ -152,14 +155,14 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
     read(id, value, key) {
       const { features, mcpServers, connectionHosts } = areaOf(id)
       const reading = readValue(connectionsSchema.superRefine((connections, ctx) => checkSwitches({ connections, features }, ctx)), { [key!]: withoutMark(value) })
-      if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message })) }
+      if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message: forPage(message) })) }
       const connection = reading.value[0]!
       const wrong = (path: string[], message: string) => ({ ok: false as const, problems: [{ path, message }] })
       const { kind, settings } = connection
       const needed = kindOfPages(kind).switch
       if (!features.includes(needed)) return wrong(['kind'], `needs the switch "${needed}", which is off in this area`)
       const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
-      if (elsewhere) return wrong(elsewhere, 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place')
+      if (elsewhere) return wrong(elsewhere, ONLY_STORED)
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
       if (isAsBot(connection) && settings.made_up !== undefined) return wrong(['settings', 'made_up'], 'is no place for the key of a bot with which people talk: it goes to the system itself and nowhere else. Sign in with a key that is there for tests')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')

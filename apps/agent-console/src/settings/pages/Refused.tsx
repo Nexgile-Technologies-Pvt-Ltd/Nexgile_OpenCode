@@ -23,6 +23,18 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   not_there: 'changes.refused.gone',
 }
 
+/** What the Runtime says of a value: `field` and a sentence about it. Of the value as a whole it names no field, and then the sentence has to begin somewhere. */
+export function OfValue({ field, message }: { field: string; message: string }) {
+  const inside = field.replace(/^value(\.|$)/, '')
+  return (
+    <>
+      {inside !== '' ? <code className="font-mono text-mono-ui">{visible(inside)}</code> : /^[a-z]/.test(message) && THE_VALUE} {visible(message)}
+    </>
+  )
+}
+/** In the language in which the Runtime speaks. */
+const THE_VALUE = 'The value'
+
 export function Refused({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
@@ -37,7 +49,7 @@ export function Refused({ failure: { error, isHeard } }: { failure: Pick<Failure
         <ul lang="en" className="mt-1 list-disc space-y-1 ps-5">
           {error.fields.map(({ field, message }, index) => (
             <li key={index} className="wrap-anywhere">
-              {/^value\b/.test(field) && field !== 'value' && <code className="font-mono text-mono-ui">{visible(field.replace(/^value\./, ''))}</code>} {visible(message)}
+              <OfValue field={field} message={message} />
             </li>
           ))}
         </ul>
