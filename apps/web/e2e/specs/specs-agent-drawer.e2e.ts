@@ -30,8 +30,8 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { isNewPage, openPanel, showTab } from './support/side-panel.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -44,7 +44,7 @@ const question = (page: Page) => drawer(page).locator('[data-chat-question]')
 const chip = (page: Page) => drawer(page).locator('[data-agent-chip]')
 const altJ = (page: Page) => page.keyboard.press('Alt+KeyJ')
 
-/** Its button. On the new screens a narrow page has it behind the three dots of its bar. */
+/** Its button. A narrow page has it behind the three dots of its bar. */
 const wayToAgent = (page: Page) => page.locator('[data-agent-drawer-toggle], [data-page-bar-menu]').filter({ visible: true }).first()
 async function pressAgent(page: Page): Promise<void> {
   if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click()
@@ -100,30 +100,19 @@ async function questionsOf(team: SpecsTeam, email: string, chatId: string): Prom
   return detail.messages.filter((m) => m.role === 'person')
 }
 
-/** On a page of the new screens with a document's frame (PGE-1), as Knowledge is one, the drawer lies in the panel, whose tab Agent is its button. */
+/** On a page with a document's frame (PGE-1), as Knowledge is one, the drawer lies in the panel, whose tab Agent is its button. */
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"]')
 
 /** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
 async function opensAndCloses(page: Page, what: string): Promise<void> {
-  if (await isNewPage(page)) {
-    // where nothing is there yet, as on an empty page Knowledge, the panel lies folded: its button at the edge unfolds it
-    await showTab(page, 'agent')
-    await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
-    await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
-    await showTab(page, 'comments')
-    await expect(drawer(page)).toHaveCount(0)
-    await opensAndClosesByKey(page, what)
-    return
-  }
-  await toggle(page).click()
+  // where nothing is there yet, as on an empty page Knowledge, the panel lies folded: its button at the edge unfolds it
+  await showTab(page, 'agent')
   await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
-  await expect(question(page), `the question box is focused on ${what}`).toBeFocused()
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
-  await page.keyboard.press('Escape')
+  await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
+  await showTab(page, 'comments')
   await expect(drawer(page)).toHaveCount(0)
-  await expect(toggle(page), `the focus is back on ${what}`).toBeFocused()
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
   await opensAndClosesByKey(page, what)
+  return
 }
 
 async function opensAndClosesByKey(page: Page, what: string): Promise<void> {
@@ -153,24 +142,21 @@ test.describe('the agent drawer', () => {
     const page = team.people[VIEWER]!.page
     await page.setViewportSize({ width: 1440, height: 900 })
     const project = specsPaths.project(team.orgSlug, f.target.project.key)
-    // The tab of a page, or its place in the side menu of the new screens
-    const either = (tab: string, place: string) => new RegExp(`^(${en(tab)}|${en(place)})$`)
-    const pages: Array<{ what: string; path: string; chip: string; label: string | RegExp }> = [
-      { what: 'the work item table', path: `${project}/items`, chip: 'page', label: either('specs.project.tabs.items', 'specs.menu.place.work') },
+    const pages: Array<{ what: string; path: string; chip: string; label: string }> = [
+      { what: 'the work item table', path: `${project}/items`, chip: 'page', label: en('specs.menu.place.work') },
       { what: 'a work item', path: `${project}/items/${f.item.key}`, chip: 'workItem', label: `${f.item.key} ${f.item.title}` },
       { what: 'the feedback inbox', path: `${project}/feedback`, chip: 'page', label: en('specs.project.tabs.feedback') },
       { what: 'a feedback item', path: `${project}/feedback/${f.feedback.key}`, chip: 'feedbackItem', label: `${f.feedback.key} ${f.feedback.title}` },
       { what: 'a theme', path: `${project}/feedback/themes/${f.theme.key}`, chip: 'theme', label: `${f.theme.key} ${f.theme.title}` },
       { what: 'the knowledge page', path: `${project}/knowledge`, chip: 'page', label: en('specs.project.tabs.knowledge') },
       { what: 'the product page', path: `${project}/product`, chip: 'page', label: en('specs.project.tabs.product') },
-      { what: 'the design page', path: `${project}/design`, chip: 'page', label: either('specs.project.tabs.design', 'specs.menu.place.designs') },
+      { what: 'the design page', path: `${project}/design`, chip: 'page', label: en('specs.menu.place.designs') },
       { what: 'the skills page', path: `${project}/skills`, chip: 'page', label: en('specs.project.tabs.skills') },
     ]
     for (const p of pages) {
       await openShown(page, team, p.path, toggle(page).or(agentTab(page)).first())
       await opensAndCloses(page, p.what)
-      if (await isNewPage(page)) await altJ(page)
-      else await toggle(page).click()
+      await altJ(page)
       await expect(chip(page), `the chip on ${p.what}`).toHaveAttribute('data-agent-chip', p.chip)
       await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(p.label)
       if (p.chip === 'workItem') await expectNoSeriousViolations(page)
@@ -180,14 +166,13 @@ test.describe('the agent drawer', () => {
     // the spec editor: the chip names the spec and the document; the button and Alt+J work there too
     await openDocument(page, team, f.target, 'requirements')
     await opensAndCloses(page, 'the spec editor')
-    if (await isNewPage(page)) await altJ(page)
-    else await toggle(page).click()
+    await altJ(page)
     await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
     await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(en('specs.agent.drawer.specDocument', { spec: f.target.spec.title, document: 'Requirements' }))
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     // Alt+J with the focus on something of the page: the drawer, and Escape gives the focus back to it
-    const tab = page.locator('[data-project-tab="items"], .project-menu [data-place="items"]')
+    const tab = page.locator('.project-menu [data-place="items"]')
     await tab.focus()
     await altJ(page)
     await expect(question(page)).toBeFocused()
@@ -284,7 +269,7 @@ test.describe('the agent drawer', () => {
     await expect(drawer(page)).toBeVisible()
     await expect(question(page)).toBeFocused()
     await page.keyboard.press('Escape')
-    // on the new screens the tab is the agent itself
+    // the tab is the agent itself
     if (await agentTab(page).isVisible()) {
       await expect(agentTab(page)).toBeFocused()
       await agentTab(page).press('Enter')
@@ -321,10 +306,10 @@ test.describe('the agent drawer', () => {
       await expect(cancel).toHaveCount(0, { timeout: 30_000 })
     }
 
-    // the old address opens the page; its tab reads Agent, and on the new screens it is All conversations; no drawer and no Agent button here
-    const tab = page.locator('[data-project-tab="ask"], nav[data-project-menu] [data-place="ask"] .project-menu-name')
+    // the old address opens the page; its place reads All conversations; no drawer and no Agent button here
+    const tab = page.locator('nav[data-project-menu] [data-place="ask"] .project-menu-name')
     await openShown(page, team, `${project}/ask`, tab)
-    await expect(tab).toHaveText(/^(Agent|All conversations)$/)
+    await expect(tab).toHaveText('All conversations')
     await expectOpenTab(page, 'ask')
     await expect(toggle(page)).toHaveCount(0)
     // the list beside the chat
@@ -333,12 +318,10 @@ test.describe('the agent drawer', () => {
     const chatBox = (await agentPage.locator('[data-chat-column]').boundingBox())!
     expect(listBox.x + listBox.width).toBeLessThanOrEqual(chatBox.x)
     expect(Math.abs(listBox.y - chatBox.y)).toBeLessThan(2)
-    // who sees the chats, and what the agent may do: above them before, and one press away on the new screens, which begin with the chats
+    // who sees the chats, and what the agent may do, is one press away: the page begins with the chats
     const help = agentPage.locator('[data-chat-help]')
-    if (HAS_NEW_SCREENS) {
-      await expect(help).toContainText(en('specs.agent.drawer.help'))
-      await help.locator('summary').click()
-    }
+    await expect(help).toContainText(en('specs.agent.drawer.help'))
+    await help.locator('summary').click()
     await expect(agentPage.getByText(en('specs.agent.chat.intro'))).toBeVisible()
     await expectNoSeriousViolations(page)
 
@@ -442,10 +425,9 @@ test.describe('the agent drawer', () => {
     const over = await box(drawer(page))
     // where the header ends: until SHL-1 it stood at 48 px and covered the last 13 px of the header
     expect([over.x + over.width, over.y, over.width]).toEqual([1024, (await box(page.locator('#main'))).y, 400])
-    // on the new screens the project's menu folds to its icons and gives the page its room; either way the page gets no narrower
+    // the project's menu folds to its icons and gives the page its room: the page gets no narrower
     const keptWidth = (await box(page.locator('[data-project-page]'))).width
-    if (HAS_NEW_SCREENS) expect(keptWidth).toBeGreaterThan(pageWidth)
-    else expect(keptWidth).toBe(pageWidth)
+    expect(keptWidth).toBeGreaterThan(pageWidth)
 
     // 1440 px: beside the page, which narrows; the edge's arrow keys widen it, kept after a reload with the open state
     await page.setViewportSize({ width: 1440, height: 900 })

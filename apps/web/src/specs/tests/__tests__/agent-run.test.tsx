@@ -6,13 +6,14 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { TEST_AGENT_LIMITS, type AttachmentSummary, type TestAgentRun, type TestAgentRunAnswer, type TestExecution, type TestExecutionSummary, type TestRun, type TestRunAnswer, type TestsAction } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ItemAttachmentsView, previewKind } from '../../items/ItemAttachments'
-import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, flashThatStands, startAgentRunBody, usd, type AgentRunValues } from '../agent-run'
+import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, flashThatStands, startAgentRunBody, usd, type AgentButtonState, type AgentRunValues } from '../agent-run'
 import { ExecutionView } from '../ExecutionPanel'
 import { NO_EXECUTION_FILTERS } from '../runs-model'
+import { testsRights } from '../model'
 import { AgentRunPanel } from '../RunWithAgent'
-import { TestRunView, type TestRunViewProps } from '../TestRunPage'
+import { runInBar, TestRunView, type TestRunViewProps } from '../TestRunPage'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = Date.parse('2026-12-19T12:00:00.000Z')
@@ -98,8 +99,6 @@ function runPage(extra: Partial<TestRunViewProps> = {}, answer: Partial<TestRunA
   return render(
     <TestRunView
       onAssignedRead={noop}
-      orgSlug="acme-dev"
-      projectKey="NEX"
       answer={a}
       people={[{ userId: ID(7), displayName: 'Eddie Editor' }]}
       filters={NO_EXECUTION_FILTERS}
@@ -107,8 +106,6 @@ function runPage(extra: Partial<TestRunViewProps> = {}, answer: Partial<TestRunA
       selected={new Set()}
       collapsed={new Set()}
       now={now}
-      busy={null}
-      onAction={noop}
       onFilters={noop}
       onOpen={noop}
       onMore={noop}
@@ -241,19 +238,15 @@ describe('the button', () => {
     expect(agentButtonState(run(), answerOf(agentRun({ status: 'finished', done: 3, currentExecutionId: null }), { mayStart: true }), write, true)).toEqual({ show: true, disabledKey: null })
   })
 
-  test("on the run's page: shown on, or off with its reason as tooltip and description; hidden for a viewer", () => {
-    const on = runPage({ agentButton: { show: true, disabledKey: null }, onAgent: noop })
-    expect(on).toContain('data-run-agent="on"')
-    expect(textOf(on)).toContain(en('specs.tests.agent.open'))
-    const off = runPage({ agentButton: { show: true, disabledKey: 'specs.tests.agent.disabledDraft' }, onAgent: noop })
-    expect(off).toContain('data-run-agent="off"')
-    expect(off).toContain('aria-disabled="true"')
-    expect(off).toContain(`title="${en('specs.tests.agent.disabledDraft')}"`)
-    expect(off).toMatch(/aria-describedby="[^"]+-why"/)
-    // a focusable button (not `disabled`), so the reason is read out
-    expect(off).not.toMatch(/<button[^>]*data-run-agent="off"[^>]*disabled=""/)
-    expect(runPage({ agentButton: { show: false, disabledKey: null }, onAgent: noop }, { allowed: VIEWER })).not.toContain('data-run-agent')
-    expect(runPage()).not.toContain('data-run-agent')
+  test("in the bar of the run's page: shown on, or off with its reason; hidden for a viewer", () => {
+    const inBar = (agentButton: AgentButtonState) =>
+      runInBar(i18n.t, { run: run(), actions: [], agentButton, mayChange: false, scriptOn: false, busy: null, backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop }).entries!.find((entry) => entry && entry.id === 'agent')
+    const on = inBar({ show: true, disabledKey: null })
+    expect(on).toMatchObject({ label: en('specs.tests.agent.open'), data: { 'data-run-agent': 'on', 'data-run-agent-why': '' } })
+    expect(on).not.toHaveProperty('notNow')
+    // the bar's menu says the reason with the entry, which stays in reach of the keyboard
+    expect(inBar({ show: true, disabledKey: 'specs.tests.agent.disabledDraft' })).toMatchObject({ notNow: en('specs.tests.agent.disabledDraft'), data: { 'data-run-agent': 'off', 'data-run-agent-why': 'specs.tests.agent.disabledDraft' } })
+    expect(inBar(agentButtonState(run(), ready, testsRights(VIEWER), true))).toBeUndefined()
   })
 })
 

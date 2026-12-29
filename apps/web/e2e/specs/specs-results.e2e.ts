@@ -1,5 +1,5 @@
 /**
- * SHL-5 (docs/specs/measurements.md#results): Results of a project and of the organisation on the new screens, on the local stack. What the numbers
+ * SHL-5 (docs/specs/measurements.md#results): Results of a project and of the organisation, on the local stack. What the numbers
  * are is tested with fixed days in `results.integration.ts`; here a project is worked in as people do it, today.
  *
  * - From the home of the project to its numbers, the list behind "sent back" and an item in it; Back; the period, a reload in the middle and a
@@ -21,7 +21,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -66,7 +66,6 @@ async function fileOf(page: Page) {
 /** Seven items: two done at once, one sent back, one opened again three times, one done, one in review, one in work. */
 async function worked(browser: Browser, specsTeam: (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>, members: readonly SpecsTeamMember[], key: string) {
   const team = await specsTeam(browser, members)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key })
   const params = { orgId: team.orgId, projectId: project.id }
@@ -232,7 +231,6 @@ function madeUp(project: { id: string; key: string; name: string }, asked: URL):
 /** The page with the numbers of the target picture, whatever period is asked for. */
 async function likeTheTarget(browser: Browser, specsTeam: (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>, key: string) {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const page = team.owner.page
   const { id, name } = await createProject(team, { name: 'Storefront checkout', key })
   const own = `**/api/v1/orgs/${team.orgId}/spec-projects/${id}/results?*`
@@ -536,7 +534,7 @@ test('a number, the whole answer, the table, the list or the file fails; three s
   }
 })
 
-test('a Viewer sees the numbers of the Owner; a part of a project, another organisation and a programme have none; without the new screens there is no page', async ({ browser, specsTeam, consoleGuard }) => {
+test('a Viewer sees the numbers of the Owner; a part of a project, another organisation and a programme have none', async ({ browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   consoleGuard.allow(/status of 404/)
   const { team, project, params, page } = await worked(browser, specsTeam, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }], 'WHOS')
@@ -581,9 +579,4 @@ test('a Viewer sees the numbers of the Owner; a part of a project, another organ
   await openShown(page, team, pathOf(team, programme.key), notFound(page))
   await openShown(page, team, orgPath(team), line(page, project.key))
   expect(await lines(page)).toEqual([project.key])
-
-  await setNewScreens(team, false)
-  for (const where of [url, orgPath(team)]) await openShown(page, team, where, notFound(page))
-  await openShown(page, team, specsPaths.home(team.orgSlug), page.getByRole('link', { name: /Storefront checkout/ }).first())
-  await expect(page.locator('[data-org-results-link]')).toHaveCount(0)
 })

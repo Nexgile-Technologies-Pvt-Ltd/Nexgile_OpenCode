@@ -194,7 +194,7 @@ export type ListView = (typeof LIST_VIEWS)[number]
 /** SCP-7: the views of a regulation that show the state of each control. */
 export type ControlView = 'matrix' | 'gaps'
 export const isControlView = (view: ListView): view is ControlView => view === 'matrix' || view === 'gaps'
-export type RowsView = Exclude<ListView, ControlView | 'sections'>
+type RowsView = Exclude<ListView, ControlView | 'sections'>
 
 /**
  * The views a list has: the matrix and the gaps only for a regulation (SCP-7); on the organisation's page no gaps, since

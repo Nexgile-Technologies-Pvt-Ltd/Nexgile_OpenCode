@@ -13,7 +13,7 @@
 import type { Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { knowledgeShop, md, READ_MS } from './support/knowledge-shop.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const AWAY = en('specs.project.errors.unavailable')
 /** The page looks every five seconds, and reads then. */
@@ -34,8 +34,6 @@ async function serverOf(page: Page, team: SpecsTeam) {
     asked: (what: RegExp) => asked.filter((one) => what.test(one)).length,
   }
 }
-
-test.skip(!HAS_NEW_SCREENS, 'the new screens')
 
 test('what was opened while the server was away is there by itself once it answers; what was sent is not sent twice', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)

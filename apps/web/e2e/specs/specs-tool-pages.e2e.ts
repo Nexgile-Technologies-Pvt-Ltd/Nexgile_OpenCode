@@ -1,8 +1,8 @@
 /**
- * SHL-6: smaller tools on the new screens, on the local stack: Scope, Releases with one release and its comparison, Change requests
+ * SHL-6: smaller tools, on the local stack: Scope, Releases with one release and its comparison, Change requests
  * with one request, Demand lists with one list, What happened, one bug of a test and the project's settings. Their names, buttons and menus stand in the page's bar, and the page begins with its content (docs/specs/screen-pieces.md).
  *
- * - The owner: each page with the switch off and on; what stands in the bar and its menu; every dialog from there and the focus after it;
+ * - The owner: what stands in the bar and its menu; every dialog from there and the focus after it;
  *   the days of Scope behind their button, which keeps what was typed; the filters of Change requests and What happened.
  * - A Viewer: nothing that would be refused, and why the board cannot be changed.
  * - Light and dark, 1440 to 320 pixels, a finger on a phone.
@@ -13,7 +13,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIC = 'viewer@acme.test'
 const REQUIREMENTS = `# Requirements Document\n\n## Introduction\n\nA till.\n\n## Requirements\n\n${['Pay by card', 'Print a receipt'].map((title, i) => `### Requirement ${i + 1}: ${title}\n\n**User Story:** As a cashier, I want this, so that the queue moves.\n\n#### Acceptance Criteria\n\n1. WHEN I press it THE SYSTEM SHALL do it.\n`).join('\n')}`
@@ -71,23 +71,10 @@ test.use({ actionTimeout: 30_000 })
 test('SHL-6: the owner finds the name, the first thing to do and everything else in the bar of the five tools', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
-  const { target, releaseId, listId } = await till(team)
+  const { target, releaseId } = await till(team)
   const client = clientOf(team)
   const params = { orgId: team.orgId, projectId: target.project.id }
   const page = team.owner.page
-
-  await test.step('with the switch off each page is the one of before', async () => {
-    await setNewScreens(team, false)
-    for (const [path, ready] of [['/scope', '[data-scope-columns]'], ['/releases', '[data-releases-list]'], ['/changes', '[data-changes-list]'], ['/demands', '[data-demand-lists]'], ['/history', '[data-history-day]']] as const) {
-      await openShown(page, team, pageOf(team, path), page.locator(ready).first())
-      await expect(page.locator('.specs-intro')).toHaveCount(1)
-      await expect(bar(page)).toHaveCount(0)
-    }
-    await openShown(page, team, pageOf(team, `/demands?list=${listId}`), page.locator('[data-demand-list-page]'))
-    await expect(page.getByRole('heading', { level: 2, name: 'Data protection law' })).toBeVisible()
-    await expect(page.locator('[data-demand-list-page] [data-demands-export]')).toBeVisible()
-    await setNewScreens(team, true)
-  })
 
   await test.step('Releases: a new one from the bar, what stops a freeze from the menu, and the focus after the last one went', async () => {
     await openShown(page, team, pageOf(team, '/releases'), page.locator('[data-releases-list]'))
@@ -281,7 +268,6 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
 test('SHL-6: the five tools for a Viewer, in light and dark, at every width and with a finger', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { target, listId } = await till(team)
   const [owner, vic] = [team.owner.page, team.people[VIC]!.page]
   const pages = [
@@ -400,16 +386,6 @@ test('SHL-6: the page of one release, of its comparison and of one change reques
   const oneRelease = pageOf(team, `/releases/${release.id}`)
   const oneRequest = pageOf(team, `/changes/CR-${request.number}`)
 
-  await test.step('with the switch off both are the pages of before', async () => {
-    await setNewScreens(team, false)
-    await openShown(page, team, oneRelease, page.locator('[data-release-banner]'))
-    await expect(page.locator('[data-release-in-short]')).toHaveCount(0)
-    await expect(page.locator('[data-release-banner] [data-release-download]')).toBeVisible()
-    await openShown(page, team, oneRequest, page.locator('[data-change-heading]'))
-    await expect(bar(page)).toHaveCount(0)
-    await setNewScreens(team, true)
-  })
-
   await test.step('a release: that it is frozen in the bar, what it holds on one line, and the rest in the menu', async () => {
     await openShown(page, team, oneRelease, page.locator('[data-release-in-short]'))
     await expect(name(page)).toHaveText('June')
@@ -527,18 +503,6 @@ test("SHL-6: the page of one bug of a test, and the project's settings", async (
   const oneBug = pageOf(team, `/tests/bugs/${bug.number}`)
   const description = (at: Page) => at.locator('[data-bug-section="description"]')
   const fields = (at: Page) => at.locator('[data-bug-fields-section]')
-
-  await test.step('with the switch off both are the pages of before', async () => {
-    await setNewScreens(team, false)
-    await openShown(page, team, oneBug, page.locator('[data-test-bug]'))
-    await expect(page.locator('[data-bug-danger] [data-bug-delete]')).toBeVisible()
-    await expect(page.locator('nav [data-bug-back]')).toBeVisible()
-    expect(await topOf(fields(page))).toBeLessThan(await topOf(description(page)))
-    await openShown(page, team, pageOf(team, '/settings/general'), page.locator('[data-general-settings]'))
-    await expect(page.locator('[data-project-settings] nav')).toContainText(en('specs.project.settings.label'))
-    await expect(bar(page)).toHaveCount(0)
-    await setNewScreens(team, true)
-  })
 
   await test.step('a bug: its name and state in the bar, and what went wrong first', async () => {
     await openShown(page, team, oneBug, page.locator('[data-test-bug]'))

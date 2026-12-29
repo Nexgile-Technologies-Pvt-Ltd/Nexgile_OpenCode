@@ -1,24 +1,25 @@
 /**
  * WI-6: **Export CSV** on a project's table. It asks `specs.workItems.export` for the rows of the view as it is now
  * (its filters and sort, the columns shown in their order, the viewer's time zone for the phases that follow the
- * calendar) and saves the file the answer holds. While the file is made the button says so and cannot be pressed again;
+ * calendar) and saves the file the answer holds. While the file is made the entry of the bar (`WorkBar.tsx`) says so and cannot be pressed again;
  * a view over the export's limit says how many items it has and asks to narrow the filters; any other failure says so
  * with **Try again**.
  */
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, WorkItemTableColumn } from '@nexgile/platform-client'
-import { Download } from 'lucide-react'
 import { formatNumber } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { spreadsheetQuery } from '../spreadsheet'
-import { exportFileName, exportQuery, type ViewState } from './model/query-url'
+import { exportFileName, exportQuery, type ViewKind, type ViewState } from './model/query-url'
 
 export type ExportClient = Pick<PlatformClient, 'download'>
+
+/** The table of a project can be exported by everybody who reads it; the board, the roadmap and "My work" cannot. */
+export const mayExport = (kind: ViewKind, project: unknown, client: ExportClient | undefined): boolean => kind === 'table' && project !== null && client !== undefined
 
 /** The words of a failed export: the limit with the view's count, else the Specs pages' own. */
 export function exportProblem(error: unknown, locale = 'en'): SpecsProblem {
@@ -67,18 +68,6 @@ export function useCsvExport(input: CsvExportInput | null): { status: CsvExportS
   }
 
   return { status, run: () => void start(), dismiss: () => setStatus({ kind: 'idle' }) }
-}
-
-/** **Export CSV**: "Exporting…" and not pressable while the file is made. */
-export function ExportCsvButton({ status, onRun }: { status: CsvExportStatus; onRun(): void }) {
-  const { t } = useTranslation()
-  const running = status.kind === 'running'
-  return (
-    <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={onRun} disabled={running} aria-disabled={running} data-export-csv={running ? 'running' : ''}>
-      <Download aria-hidden="true" className="size-4 shrink-0" />
-      {running ? t('specs.views.export.running') : t('specs.views.export.button')}
-    </SecondaryButton>
-  )
 }
 
 /** Why the last export failed, under the page's heading, with **Try again** unless only narrower filters help. */

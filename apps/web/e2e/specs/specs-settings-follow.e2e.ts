@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { en } from '../support/session-checks.ts'
 import { openStill } from './support/measure.ts'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const CHIEF = 'chief@e2e-follow.test'
 const EVE = 'eve@e2e-follow.test'
@@ -171,7 +171,6 @@ test('an open page of the settings shows by itself what a colleague saves, and w
     { email: CHIEF, orgRole: 'admin' },
     { email: EVE, orgRole: 'editor' },
   ])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Pager shop', key: 'PAGE' })
   await addProjectMember(team, project.id, CHIEF, 'admin')
   const at = { orgId: team.orgId, projectId: project.id }
@@ -203,7 +202,6 @@ test('an open page of the settings shows by itself what a colleague saves, and w
 
 test('a colleague deletes the design category that is being edited: what was written stays until its person closes it', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Pager shop', key: 'PAGE' })
   const client = clientOf(team)
   const params = { orgId: team.orgId, projectId: project.id }
@@ -231,7 +229,6 @@ test('a colleague deletes the design category that is being edited: what was wri
 
 test('whoever is named as a security contact finds Security findings among the tools at once, and no longer when they are taken out', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EVE, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Pager shop', key: 'PAGE' })
   await addProjectMember(team, project.id, EVE, 'editor')
   const { page, userId } = team.people[EVE]!

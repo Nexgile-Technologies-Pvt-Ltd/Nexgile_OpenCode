@@ -172,7 +172,7 @@ test('what an agent wrote from a file that only its person may read waits for th
       await expect(question(viewer).locator('[data-restricted-leave-out]')).toHaveCount(0)
       await question(viewer).locator('[data-restricted-cancel]').click()
       await expect(question(viewer)).toHaveCount(0)
-      // back where the person was: on the entry of the menu that is still open, on the new screens on the button of the menu
+      // back where the person was: on the entry of the menu that is still open on the button of the menu
       await expect(link.or(viewer.locator('[data-page-bar-menu]')).and(viewer.locator(':focus'))).toHaveCount(1)
       await (await specDownload(viewer)).click()
       const download = viewer.waitForEvent('download')
@@ -190,7 +190,7 @@ test('what an agent wrote from a file that only its person may read waits for th
 
     await test.step('who manages the project takes the mark away and has to say why', async () => {
       await openDocument(owner, team, target, 'requirements')
-      // on the new screens a card beside the text asks who can do something about it
+      // a card beside the text asks who can do something about it
       const card = owner.locator('[data-document-alert="restricted-sources"]')
       await expect(mark(owner).or(card)).toContainText(r('says.project_one', { readers: 1, people: 3 }))
       await mark(owner).locator('[data-document-mark-remove]').or(card.getByRole('button', { name: r('mark.remove') })).click()

@@ -6,14 +6,13 @@
 import type { Locator, Page } from '@playwright/test'
 import { steady } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
-import { clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { makeWaits } from './support/waits.ts'
 
 const KEY = 'LATE'
 
 async function shopOf(team: SpecsTeam) {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Web shop', key: KEY })
   return { project, at: { orgId: team.orgId, projectId: project.id }, client: clientOf(team), home: specsPaths.project(team.orgSlug, KEY) }
 }

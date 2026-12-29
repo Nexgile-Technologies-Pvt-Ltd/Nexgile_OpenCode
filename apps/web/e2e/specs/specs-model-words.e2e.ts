@@ -1,5 +1,5 @@
 /**
- * CWK-7 (#1921): Recommended, Strong and Quick instead of the names of models, on the new screens, without a runner: what a run really works
+ * CWK-7 (#1921): Recommended, Strong and Quick instead of the names of models, without a runner: what a run really works
  * with is in `specs-run-in-cloud.e2e.ts`.
  *
  * - The settings: a start that the platform worked out, an admin uses it, changes it and removes it; the same after a reload and in a
@@ -24,7 +24,7 @@ import { createSettledWorkspace, deleteWorkspaces } from '../support/workspace.t
 import { itemField, itemRow, itemRows } from './support/item-screen.ts'
 import { untilStored } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -98,7 +98,6 @@ async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const make = async (title: string) => (await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, status: 'ready', description: { purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] } } })).key
   const item = (key: string) => client.call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })
   const words = (): Promise<ProjectModelWords> => client.call('specs.modelWords.get', { params: { orgId: team.orgId, projectId: project.id } })

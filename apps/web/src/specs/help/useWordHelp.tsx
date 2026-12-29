@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { useKnownSession } from '../../shell/session'
 import { WordTip, WordTipButton } from '../components/WordTip'
 import { setWordTipChoice, useWordTip, wordTipChoice } from '../components/word-tips'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { wordWords, type WordId } from './words'
 
 export interface WordHelp {
@@ -14,13 +13,11 @@ export interface WordHelp {
   seen(): void
 }
 
-/** `byItself`: the card is open until the person closes it, or was here once. On the screens of before there is neither. */
+/** `byItself`: the card is open until the person closes it, or was here once. */
 export function useWordHelp(word: WordId, byItself: boolean): WordHelp {
   const { t } = useTranslation()
   const userId = useKnownSession().session?.user.id ?? ''
-  const isOn = useNewScreens()
-  const tip = useWordTip(isOn ? word : '', isOn && byItself)
-  if (!isOn) return { button: null, card: null, seen: () => {} }
+  const tip = useWordTip(word, byItself)
   const words = wordWords(word, t)
   return {
     button: <WordTipButton tip={tip} question={words.question} />,

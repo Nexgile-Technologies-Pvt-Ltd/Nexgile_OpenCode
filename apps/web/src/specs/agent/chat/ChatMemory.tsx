@@ -1,5 +1,5 @@
 /**
- * LIV-6: how much of the open chat its agent still knows, on the new screens:
+ * LIV-6: how much of the open chat its agent still knows:
  *
  * - `MemoryRing` at the chat's menu: a ring that fills with the chat, with its number, orange once the chat is nearly full. Its
  *   words open beside it, with **Go on in a new chat**.
@@ -15,7 +15,7 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { isNearlyFull, memoryDetails, memoryWords, offerWords } from './chat-memory'
 import { PRESSED } from './TodoCard'
 
-/** What the open chat's view needs of it; absent on the screens of before. */
+/** What the open chat's view needs of it. */
 export interface ChatMemoryPart {
   /** Undefined: not read yet; null: it could not be read. */
   memory: AgentChatMemory | null | undefined

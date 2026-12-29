@@ -1,12 +1,12 @@
 /**
- * The pages of Feedback, on the screens of before and on the new ones (FDB-2). There the plain address asks "What should happen?", the list
- * of all messages is `?view=list`, and what the page of a theme held stands in its menu and in "More".
+ * The pages of Feedback (FDB-2): the plain address asks "What should happen?", the list
+ * of all messages is `?view=list`, and what else a theme has stands in its menu and in "More".
  */
 import { expect, type Page } from '@playwright/test'
-import { HAS_NEW_SCREENS, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { specsPaths, type SpecsTeam } from './specs-fixtures.ts'
 
 /** The list of all messages. */
-export const allFeedbackPath = (team: SpecsTeam, key: string): string => `${specsPaths.project(team.orgSlug, key)}/feedback${HAS_NEW_SCREENS ? '?view=list' : ''}`
+export const allFeedbackPath = (team: SpecsTeam, key: string): string => `${specsPaths.project(team.orgSlug, key)}/feedback?view=list`
 
 /** Unfolds "More" of the theme that is shown, unless it is open. It is, when it holds something. */
 export async function openThemeMore(page: Page): Promise<void> {
@@ -19,7 +19,6 @@ export async function openThemeMore(page: Page): Promise<void> {
 
 /** Create work item, of the theme that is shown. */
 export async function createWorkItemOfTheme(page: Page): Promise<void> {
-  if (!HAS_NEW_SCREENS) return page.locator('[data-theme-create-work-item]').click()
   await page.locator('[data-desk-theme-menu]').click()
   await page.locator('[data-desk-action="work-item"]').click()
 }

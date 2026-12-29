@@ -30,7 +30,6 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/pa
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { SPECS_LINK, SPECS_PANEL } from '../../components/specs-styles'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { WithProject } from '../../pages/ProjectHomePage'
@@ -329,13 +328,12 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
 }
 
 export default function TestDataSetPage({ projectKey, setId, client = platform }: { projectKey: string; setId: string; client?: SpecsClient }) {
-  const isNew = useNewScreens()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
       render={(org, project) =>
-        !isNew || seesLess(project) ? <NotFoundPage /> : <TestDataSetController key={`${org.orgId}:${project.id}:${setId}`} org={org} project={project} setId={setId} client={client} />
+        seesLess(project) ? <NotFoundPage /> : <TestDataSetController key={`${org.orgId}:${project.id}:${setId}`} org={org} project={project} setId={setId} client={client} />
       }
     />
   )

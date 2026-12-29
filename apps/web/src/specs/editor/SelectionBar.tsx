@@ -1,5 +1,5 @@
 /**
- * The small bar at selected text on the new screens (PGE-2): comment, ask the agent, bold, link, make a work item, and behind
+ * The small bar at selected text in the frame of a document (PGE-2): comment, ask the agent, bold, link, make a work item, and behind
  * More what is needed less. It holds the registered actions with the place `selection`; bold and link are the text's own, and
  * there only while the person writes into it (a suggestion holds text and no looks).
  *

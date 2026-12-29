@@ -140,7 +140,7 @@ test('name a version, compare it after another person changes the text, open and
   // (#1123: on a phone, where the list is below the text, the version comes into sight)
   const desktop = owner.viewportSize()!
   await owner.setViewportSize({ width: 390, height: 844 })
-  // on the new screens the list is on a page of its own there, which goes when the version comes (PGE-1)
+  // the list is on a page of its own there, which goes when the version comes (PGE-1)
   if (await owner.locator('[data-document-frame]').isVisible()) await owner.locator('.frame-bar [data-frame-open]').click()
   await rowNamed(owner, NAME).locator('[data-history-open]').click()
   const preview = owner.locator(`[data-version-preview="${named.id}"]`)
@@ -151,7 +151,7 @@ test('name a version, compare it after another person changes the text, open and
   await expect(preview.locator('[data-version-content]')).not.toContainText(ADDED.trim())
   await expect(preview.locator('[data-version-content]')).toHaveAttribute('contenteditable', 'false')
   // #1123: the version looks as the document does: its headings are headings, not lines of plain text
-  // (on the new screens the document's name is the large line, and `# Requirements Document` a small one under it, PGE-1)
+  // (the document's name is the large line, and `# Requirements Document` a small one under it, PGE-1)
   const live = await editorContent(editor).locator('h1').first().evaluate((h1) => getComputedStyle(h1).fontSize)
   if (!(await owner.locator('[data-document-frame]').isVisible())) expect(live).toBe('24px')
   await expect(preview.locator('[data-version-content] h1').first()).toHaveCSS('font-size', live)
@@ -231,7 +231,7 @@ test("the project's history lists its documents' versions, narrows by kind and o
   await expect(owner).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, target.project.key)}/history\\?documentId=${documentId}$`))
   const page = owner.locator('[data-project-history]')
   await expect(page.locator(`[data-history-row="${named.id}"]`)).toBeVisible()
-  await expect(owner.locator('[data-project-tab][aria-current="page"], .project-menu [data-place][aria-current="page"] .project-menu-name')).toHaveText(new RegExp(`^(${en('specs.project.tabs.history')}|${en('specs.menu.tool.history')})$`))
+  await expect(owner.locator('.project-menu [data-place][aria-current="page"] .project-menu-name')).toHaveText(en('specs.menu.tool.history'))
   await openFilters(owner)
   await page.locator('[data-history-filter="kind"]').selectOption('named')
   await expect(page.locator('[data-history-row]')).toHaveCount(1)

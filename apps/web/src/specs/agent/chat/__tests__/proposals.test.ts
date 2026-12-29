@@ -81,8 +81,7 @@ describe('where a created document opens', () => {
     expect(createdHref(document({ documentType: 'product', applied: created('product', { name: 'pricing' }) }), place)).toBe('/o/acme/specs/AGT/product/pricing')
     expect(createdHref(document({ documentType: 'steering', applied: created('steering', { name: 'tech' }) }), place)).toBe('/o/acme/specs/AGT/product/tech')
     expect(createdHref(document({ applied: created('system_design', { name: 'billing-service' }) }), place)).toBe('/o/acme/specs/AGT/design/billing-service')
-    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place)).toBe('/o/acme/specs/AGT/knowledge')
-    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place, { notesHavePages: true })).toBe(`/o/acme/specs/AGT/knowledge/${ID}`)
+    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place)).toBe(`/o/acme/specs/AGT/knowledge/${ID}`)
     // GRN-1.2: a feature document opens in the Features tab
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: 'shopping-list' }) }), place)).toBe('/o/acme/specs/AGT/features/shopping-list')
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: null }) }), place)).toBeNull()

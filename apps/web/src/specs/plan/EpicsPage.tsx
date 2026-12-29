@@ -1,7 +1,7 @@
 /**
  * A project's work items by epic, `/o/:orgSlug/specs/:projectKey/items/epics` (docs/specs/work-items.md, "Epic, story and
  * task"): each spec with how much of it is done, those with open work first. An epic opens to its stories, which are read
- * when it is opened first. With the new screens an item opens beside the list (WRK-1), and the next one is the next that the
+ * when it is opened first. An item opens beside the list (WRK-1), and the next one is the next that the
  * open epics show.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -15,14 +15,13 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { sheetName, useSheet } from '../components/sheet-address'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemLinksContext, itemSheet } from '../items/ItemLink'
 import { ItemSheet } from '../items/ItemSheet'
 import { useItemMemories } from '../items/item-memory'
 import { useItemLookups } from '../items/use-item-lookups'
 import { WithProject } from '../pages/ProjectHomePage'
-import { specPlanPath, specStartPath, startChangePath } from '../paths'
+import { specPlanPath, startChangePath } from '../paths'
 import { TYPE_KEYS } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { KindsNav } from '../views/KindsNav'
@@ -129,7 +128,6 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
   }
   useProjectEvents(org.orgId, project.id, reread)
   const list = useRef<HTMLElement>(null)
-  const opensSheet = useNewScreens()
   const toggle = (specId: string) => setOpen(now => {
     const next = new Set(now)
     if (!next.delete(specId)) next.add(specId)
@@ -146,14 +144,14 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
         </div>
         <KindsNav orgSlug={org.slug} projectKey={project.key} current="epics" />
       </div>
-      {opensSheet && <ItemBeside org={org} project={project} client={client} list={list} onChanged={reread} />}
+      <ItemBeside org={org} project={project} client={client} list={list} onChanged={reread} />
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.plan.epics.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
       {state.status === 'ready' && epics.length === 0 && (
-        <p className="text-label text-secondary" data-epics-empty="">{t('specs.plan.epics.empty')} <ShellLink href={opensSheet ? startChangePath(org.slug, project.key) : specStartPath(org.slug)} className="font-medium underline underline-offset-2">{t('specs.plan.epics.emptyLink')}</ShellLink></p>
+        <p className="text-label text-secondary" data-epics-empty="">{t('specs.plan.epics.empty')} <ShellLink href={startChangePath(org.slug, project.key)} className="font-medium underline underline-offset-2">{t('specs.plan.epics.emptyLink')}</ShellLink></p>
       )}
       {epics.length > 0 && (
-        <ItemLinksContext.Provider value={opensSheet ? 'list' : 'page'}>
+        <ItemLinksContext.Provider value="list">
           <ul className="plan-epics">
             {epics.map(epic => (
               <EpicRow key={epic.specId} epic={epic} place={place} open={open.has(epic.specId)} onToggle={() => toggle(epic.specId)}>

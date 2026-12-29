@@ -1,6 +1,6 @@
 /**
- * The sets of questions as rows of one line (UIK-4), for the new screens: what is not sent can be chosen and sent together, and the menu
- * of a row holds what the page of the set offers. `SetLists` in `QuestionSetsPage.tsx` is the screen of before.
+ * The sets of questions as rows of one line (UIK-4): what is not sent can be chosen and sent together, and the menu of a row holds what
+ * the page of the set offers.
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

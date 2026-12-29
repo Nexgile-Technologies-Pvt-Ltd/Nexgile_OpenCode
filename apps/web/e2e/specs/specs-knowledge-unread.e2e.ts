@@ -19,7 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { connectPath, listedSource, panel, searchFor } from './support/knowledge-page.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -146,7 +146,7 @@ test('a group in a group in a group reads its file, and the Admin finds the file
 
   // Its link leads to where the readers of the source are changed, and the same files are listed there with the reason
   await admin.getByRole('link', { name: page_('changeOf', { source: `Handbook ${sp.tag} - Documents` }) }).click()
-  if (HAS_NEW_SCREENS) await listedSource(admin, `Handbook ${sp.tag} - Documents`).click()
+  await listedSource(admin, `Handbook ${sp.tag} - Documents`).click()
   await expect(source(admin).locator('[data-knowledge-readers-change]')).toBeVisible()
   await source(admin).locator('[data-knowledge-closed-toggle]').click()
   await expect(source(admin).locator('[data-knowledge-closed-list] li')).toHaveCount(3)

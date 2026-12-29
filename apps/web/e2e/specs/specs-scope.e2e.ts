@@ -21,7 +21,7 @@ import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { showTab } from './support/side-panel.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { pressTool } from './support/own-bar.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -42,10 +42,8 @@ const field = (page: Page, name: string) => dialog(page, 'scope-change').locator
 const said = (page: Page) => page.locator('[data-scope-said]')
 
 const openBoard = (page: Page, team: SpecsTeam, target: EditorSpec) => openShown(page, team, scopePath(team, target), page.locator('[data-scope-board]'))
-/** The new screens have the days, the date and the cut behind the button above the board. */
-const openPlan = async (page: Page) => {
-  if (HAS_NEW_SCREENS) await page.locator('[data-scope-plan-toggle][aria-expanded="false"]').click()
-}
+/** The days, the date and the cut are behind the button above the board. */
+const openPlan = (page: Page) => page.locator('[data-scope-plan-toggle][aria-expanded="false"]').click()
 const params = (team: SpecsTeam, target: EditorSpec) => ({ orgId: team.orgId, projectId: target.project.id })
 const readBoard = (team: SpecsTeam, target: EditorSpec): Promise<ScopeBoard> => clientOf(team).call('specs.scope.get', { params: params(team, target), query: { specId: target.spec.id } })
 const importances = async (team: SpecsTeam, target: EditorSpec) => Object.fromEntries((await readBoard(team, target)).requirements.map((r) => [r.anchor, r.importance]))
@@ -350,7 +348,7 @@ test('"not now" stays in the document with a mark, and nobody plans work for it'
 
   await test.step('Create work items leaves its line out, and says so', async () => {
     await openDocument(eddie, team, target, 'tasks')
-    // on the new screens it is part of what is connected with the document
+    // it is part of what is connected with the document
     await showTab(eddie, 'connections')
     const bar = eddie.locator('[data-create-work-items]')
     await expect(bar.locator('[data-new-task-lines]')).toHaveAttribute('data-new-task-lines', '2', { timeout: 30_000 })

@@ -24,7 +24,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { showTab } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { ARCHIVE_WORDS, specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { pressTool } from './support/own-bar.ts'
@@ -164,8 +164,7 @@ test('the export forgets the refusal of one repository, and its offer to overwri
   const { project, repo } = await setUp(team, installed, 'RF')
   const other = installed.repositories.find((r) => r.fullName.endsWith('/hello-world'))!
   await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: other.id } })
-  // the page of the requirements: the first page of a project of before, a place of its own on the new screens
-  await page.goto(`${specsPaths.project(team.orgSlug, 'RF')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RF')}/requirements`)
   await pressTool(page, '[data-project-export]')
   const exporting = dialog(page, 'spec-export')
   const problem = exporting.locator('[data-repo-problem="export"]')
@@ -208,7 +207,7 @@ test('an import finds a design document in the folder that is named, says why th
     },
     'Documents',
   )
-  await page.goto(`${specsPaths.project(team.orgSlug, 'RD')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RD')}/requirements`)
   await pressTool(page, '[data-project-import]')
   const importing = dialog(page, 'spec-import')
   await expect(importing.getByText(en('specs.repo.import.foldersHint'))).toBeVisible()

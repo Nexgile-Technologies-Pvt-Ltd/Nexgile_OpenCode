@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, focusStep, inDocumentMenu, isNewPage, modesOffered, ownApproval, pressStep, stepsOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, ownApproval, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { commentsBeside, openPanel } from './support/side-panel.ts'
@@ -103,7 +103,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(owner).toHaveURL(new RegExp(`${href}$`))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await commentsBeside(owner)
-  await focusStep(owner, 'requirements', 'approve', (_, button) => button.focus())
+  await focusStep(owner, 'requirements', 'approve')
   await owner.keyboard.press('Enter')
   const dialog = owner.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog).toBeVisible()
@@ -116,7 +116,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await pressStep(owner, 'requirements', 'approve')
   // someone who read to the end of the document finds the bar again, with what comes next
   const size = owner.viewportSize()!
-  // on the new screens the phases are in the panel, which scrolls by itself under its two tabs (PGE-1)
+  // the phases are in the panel, which scrolls by itself under its two tabs (PGE-1)
   const panel = owner.locator('[data-frame-page]').filter({ visible: true })
   const isInFrame = await panel.isVisible()
   await owner.setViewportSize({ ...size, height: isInFrame ? 420 : 260 })
@@ -228,8 +228,7 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   const view = await approvalsOf(team, target)
   const names = view.phases[0]!.approvals.map(a => a.displayName).join(', ')
   await expect(stepWords(owner, 'requirements')).toContainText(names)
-  if (await isNewPage(admin)) await expect(ownApproval(admin)).toBeVisible({ timeout: 5_000 })
-  else await expect(approvedNotice(admin)).toContainText(names, { timeout: 5_000 })
+  await expect(ownApproval(admin)).toBeVisible({ timeout: 5_000 })
 })
 
 test('the last approval: the page stays at the tasks, says how many work items were made from them, and leads there', async ({ browser, specsTeam }) => {
@@ -256,13 +255,10 @@ test('the last approval: the page stays at the tasks, says how many work items w
   await expect(tasks(page)).toBeVisible()
   expect(new URL(page.url()).pathname).toBe(address)
 
-  const isNew = await isNewPage(page)
   const said = page.getByRole('group', { name: en('specs.frame.alert.agreed.title') })
-  if (isNew) {
-    await expect(said).toContainText(en('specs.frame.alert.agreed.text_other', { count: 2 }), { timeout: 15_000 })
-    await expectNoSeriousViolations(page)
-  }
-  await (isNew ? said.getByRole('link', { name: en('specs.approvals.build.open') }) : page.locator('[data-build-open]')).click()
+  await expect(said).toContainText(en('specs.frame.alert.agreed.text_other', { count: 2 }), { timeout: 15_000 })
+  await expectNoSeriousViolations(page)
+  await (said.getByRole('link', { name: en('specs.approvals.build.open') })).click()
   await expect(page.getByText('Refuse an old one').first()).toBeVisible()
   expect(new URL(page.url()).pathname).not.toBe(address)
 
@@ -287,7 +283,7 @@ test('QAL-1: what is still wrong or empty in the text is said before the approva
   for (const [phase, text] of texts) await seedDocument(team, target.documents[phase]!, text)
   const { page } = team.owner
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
-  const file = async (phase: 'requirements' | 'design' | 'tasks') => ((await isNewPage(page)) ? en(`specs.approvals.document.${phase}`) : `${phase}.md`)
+  const file = (phase: 'requirements' | 'design' | 'tasks') => en(`specs.approvals.document.${phase}`)
   const chosen = () => page.evaluate(() => getSelection()?.toString())
   // the address names no document: the page goes on with each approval
   await openSpec(page, team, target.project.key, target.spec.slug)
@@ -314,7 +310,7 @@ test('QAL-1: what is still wrong or empty in the text is said before the approva
     await expect(dialog.locator('[data-approve-suggestions]')).toBeVisible()
     await expect(dialog.locator('[data-approve-blanks]')).toHaveCount(0)
     await dialog.locator('[data-approve-confirm]').click()
-    await expect(page.getByText(en('specs.approvals.said.approved', { file: await file('requirements') }))).toBeVisible()
+    await expect(page.getByText(en('specs.approvals.said.approved', { file: file('requirements') }))).toBeVisible()
   })
 
   await test.step('parts of a design that nobody wrote', async () => {
@@ -324,7 +320,7 @@ test('QAL-1: what is still wrong or empty in the text is said before the approva
     await expect(dialog.locator('[data-approve-blanks="2"]')).toContainText(hint)
     // it holds nobody up
     await dialog.locator('[data-approve-confirm]').click()
-    await expect(page.getByText(en('specs.approvals.said.approved', { file: await file('design') }))).toBeVisible()
+    await expect(page.getByText(en('specs.approvals.said.approved', { file: file('design') }))).toBeVisible()
   })
 
   await test.step('a task that names a requirement that is not there', async () => {

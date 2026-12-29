@@ -26,7 +26,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { rightsOf } from '../automations/model'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -142,7 +141,6 @@ export function DeletedReleases({ deleted }: { deleted: readonly DeletedRelease[
 
 function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ReleasesClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [said, setSaid] = useState('')
@@ -185,23 +183,8 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" own={own}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-4' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-releases="">
-        {newScreens ? (
-          <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="text-xl font-semibold tracking-tight outline-none">{t('specs.releases.title')}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.releases.intro')}</p>
-            </div>
-            {write && (
-              <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
-                <PrimaryButton onClick={() => setDialog({ kind: 'new' })} data-release-new="">{t('specs.releases.new')}</PrimaryButton>
-                <SecondaryButton onClick={() => setDialog({ kind: 'policy' })} data-release-policy-open="">{t('specs.releases.policy.title')}</SecondaryButton>
-              </div>
-            )}
-          </div>
-        )}
+      <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-releases="">
+        <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.releases.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void reads.load()} />}

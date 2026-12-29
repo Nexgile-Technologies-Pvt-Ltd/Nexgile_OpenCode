@@ -3,7 +3,7 @@
  * go by with `remindAt`, which does what the hourly job would do then; everything else is what people press.
  *
  * - **Looks after this** at the name of a page: whom the rule finds, choosing somebody, nobody in particular, who may not, a feature and a
- *   design page, and nothing of it without the new screens.
+ *   design page.
  * - The page of a difference: who is asked and why, who comes next, giving it to somebody with a line, who was asked too, their message, and
  *   that it waits for nobody after the answer.
  * - The project's settings: the days, switched off, wrong numbers, the time zone, two people at once, who only reads.
@@ -18,7 +18,7 @@ import { platformClient } from '../support/platform.ts'
 import { BASKET_JOB, basketDifference, basketJob, basketShop, differenceOf, found, remindAt, waitingFor, type BasketShop } from './support/differences.ts'
 import { openFacts } from './support/facts.ts'
 import { openDocument } from './support/spec-editor.ts'
-import { clientOf, expect, openInbox, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const MEMBER = 'member@acme.test'
@@ -48,9 +48,8 @@ async function pick(page: Page, letters: string, name: string): Promise<void> {
   await page.locator('[data-person-option]').filter({ hasText: name }).click()
 }
 
-async function shopOf(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers, isNew = true) {
+async function shopOf(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers) {
   const team = await build(browser, [...TEAM])
-  await setNewScreens(team, isNew)
   const shop = await basketShop(team, fakeGithub, ROLES)
   return { team, shop, olivia: team.owner.page, eddie: team.people[EDITOR]!.page, mia: team.people[MEMBER]!.page, victor: team.people[VIEWER]!.page }
 }
@@ -160,7 +159,7 @@ test('DFT-5: who looks after a page is asked first and says who is next; given o
   expect(await Promise.all([olivia, eddie, mia].map((page) => waitingFor(shop, page)))).toEqual([0, 0, 0])
 })
 
-test('DFT-5: nobody in particular looks after a page, a choice of somebody else while the page is open, a refusal, features and designs, and the old screens', async ({ browser, specsTeam, fakeGithub }) => {
+test('DFT-5: nobody in particular looks after a page, a choice of somebody else while the page is open, a refusal, features and designs', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const { team, shop, olivia, eddie } = await shopOf(browser, specsTeam, fakeGithub)
   await openDocument(eddie, team, shop, 'requirements')
@@ -211,78 +210,69 @@ test('DFT-5: nobody in particular looks after a page, a choice of somebody else 
   }
   await openShown(olivia, team, `${project}/product/words`, olivia.locator('[data-project-doc="words"]'))
   await expect(line(olivia)).toHaveCount(0)
-
-  // without the new screens nothing of it stands there
-  await setNewScreens(team, false)
-  await openDocument(olivia, team, shop, 'requirements')
-  await expect(line(olivia)).toHaveCount(0)
-  await openShown(olivia, team, `${project}/features/baskets`, olivia.locator('[data-project-doc="baskets"]'))
-  await expect(line(olivia)).toHaveCount(0)
 })
 
-for (const isNew of [true, false]) {
-  test(`DFT-5: the days until others are asked too are settings of the project${isNew ? '' : ', without the new screens'}`, async ({ browser, specsTeam, fakeGithub }) => {
-    test.setTimeout(240_000)
-    const { team, shop, olivia, eddie } = await shopOf(browser, specsTeam, fakeGithub, isNew)
-    await chosen(shop, shop.requirements, EDITOR)
-    await found(shop, [basketDifference(shop)])
-    const path = specsPaths.settings(team.orgSlug, shop.project.key, 'drift-checks')
-    const form = (page: Page) => page.locator('[data-drift-nobody-answers]')
-    const days = (step: 'second' | 'admins') => olivia.locator(`[data-drift-days="${step}"]`)
-    const save = olivia.locator('[data-drift-days-save]')
-    const next = async () => (await differenceOf(shop)).next && { after: (await differenceOf(shop)).next!.afterDays, who: (await differenceOf(shop)).next!.person?.name ?? 'admins' }
-    expect(await next()).toEqual({ after: 3, who: 'Olivia Owner' })
+test('DFT-5: the days until others are asked too are settings of the project', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const { team, shop, olivia, eddie } = await shopOf(browser, specsTeam, fakeGithub)
+  await chosen(shop, shop.requirements, EDITOR)
+  await found(shop, [basketDifference(shop)])
+  const path = specsPaths.settings(team.orgSlug, shop.project.key, 'drift-checks')
+  const form = (page: Page) => page.locator('[data-drift-nobody-answers]')
+  const days = (step: 'second' | 'admins') => olivia.locator(`[data-drift-days="${step}"]`)
+  const save = olivia.locator('[data-drift-days-save]')
+  const next = async () => (await differenceOf(shop)).next && { after: (await differenceOf(shop)).next!.afterDays, who: (await differenceOf(shop)).next!.person?.name ?? 'admins' }
+  expect(await next()).toEqual({ after: 3, who: 'Olivia Owner' })
 
-    await openShown(olivia, team, path, form(olivia))
-    await expect(days('second')).toHaveValue('3')
-    await expect(days('admins')).toHaveValue('7')
+  await openShown(olivia, team, path, form(olivia))
+  await expect(days('second')).toHaveValue('3')
+  await expect(days('admins')).toHaveValue('7')
+  await expect(save).toBeDisabled()
+  // a number that nobody can mean says so and is not sent
+  for (const wrong of ['0', '31', '']) {
+    await days('second').fill(wrong)
+    await expect(form(olivia)).toContainText('Enter a whole number from 1 to 30.')
     await expect(save).toBeDisabled()
-    // a number that nobody can mean says so and is not sent
-    for (const wrong of ['0', '31', '']) {
-      await days('second').fill(wrong)
-      await expect(form(olivia)).toContainText('Enter a whole number from 1 to 30.')
-      await expect(save).toBeDisabled()
-    }
-    await expectNoSeriousViolations(olivia)
-    // with the keyboard alone: the number, the zone with its letters, and Enter
-    await days('second').fill('1')
-    await olivia.locator('[data-drift-zone]').focus()
-    await olivia.keyboard.type('Europe/Ber')
-    await expect(olivia.locator('[data-drift-zone]')).toHaveValue('Europe/Berlin')
-    await days('second').press('Enter')
-    await expect(form(olivia).getByText('Saved.')).toBeVisible()
-    await expect(save).toBeDisabled()
-    // whom the checks are attributed to is not changed by it
-    const settings = () => clientOf(team).call('specs.drift.settings', { params: { orgId: team.orgId, projectId: shop.project.id } })
-    expect(await settings()).toMatchObject({ secondAfterDays: 1, adminsAfterDays: 7, timeZone: 'Europe/Berlin', responsible: { userId: team.owner.userId } })
-    expect(await next()).toEqual({ after: 1, who: 'Olivia Owner' })
+  }
+  await expectNoSeriousViolations(olivia)
+  // with the keyboard alone: the number, the zone with its letters, and Enter
+  await days('second').fill('1')
+  await olivia.locator('[data-drift-zone]').focus()
+  await olivia.keyboard.type('Europe/Ber')
+  await expect(olivia.locator('[data-drift-zone]')).toHaveValue('Europe/Berlin')
+  await days('second').press('Enter')
+  await expect(form(olivia).getByText('Saved.')).toBeVisible()
+  await expect(save).toBeDisabled()
+  // whom the checks are attributed to is not changed by it
+  const settings = () => clientOf(team).call('specs.drift.settings', { params: { orgId: team.orgId, projectId: shop.project.id } })
+  expect(await settings()).toMatchObject({ secondAfterDays: 1, adminsAfterDays: 7, timeZone: 'Europe/Berlin', responsible: { userId: team.owner.userId } })
+  expect(await next()).toEqual({ after: 1, who: 'Olivia Owner' })
 
-    // two people at once: each keeps what they changed
-    await clientOf(team).call('specs.drift.updateSettings', { params: { orgId: team.orgId, projectId: shop.project.id }, body: { timeZone: 'Asia/Kolkata' } })
-    await olivia.locator('[data-drift-ask="second"]').uncheck()
-    await expect(days('second')).toHaveCount(0)
-    await olivia.locator('[data-drift-ask="admins"]').uncheck()
-    await save.click()
-    await expect(form(olivia).getByText('Saved.')).toBeVisible()
-    await expect(olivia.locator('[data-drift-zone]')).toHaveValue('Asia/Kolkata')
-    expect(await settings()).toMatchObject({ secondAfterDays: null, adminsAfterDays: null, timeZone: 'Asia/Kolkata' })
-    expect(await next()).toBeNull()
-    // nobody is asked too, however long it waits
-    expect(await remindAt(shop, new Date(Date.now() + 30 * DAY))).toMatchObject({ asked: 0 })
-    await reloadShown(olivia, team, form(olivia))
-    await expect(olivia.locator('[data-drift-ask="second"]')).not.toBeChecked()
+  // two people at once: each keeps what they changed
+  await clientOf(team).call('specs.drift.updateSettings', { params: { orgId: team.orgId, projectId: shop.project.id }, body: { timeZone: 'Asia/Kolkata' } })
+  await olivia.locator('[data-drift-ask="second"]').uncheck()
+  await expect(days('second')).toHaveCount(0)
+  await olivia.locator('[data-drift-ask="admins"]').uncheck()
+  await save.click()
+  await expect(form(olivia).getByText('Saved.')).toBeVisible()
+  await expect(olivia.locator('[data-drift-zone]')).toHaveValue('Asia/Kolkata')
+  expect(await settings()).toMatchObject({ secondAfterDays: null, adminsAfterDays: null, timeZone: 'Asia/Kolkata' })
+  expect(await next()).toBeNull()
+  // nobody is asked too, however long it waits
+  expect(await remindAt(shop, new Date(Date.now() + 30 * DAY))).toMatchObject({ asked: 0 })
+  await reloadShown(olivia, team, form(olivia))
+  await expect(olivia.locator('[data-drift-ask="second"]')).not.toBeChecked()
 
-    // an Editor reads them
-    await openShown(eddie, team, path, form(eddie))
-    await expect(form(eddie)).toHaveAttribute('data-drift-nobody-answers', 'read')
-    await expect(eddie.locator('[data-drift-days-save]')).toHaveCount(0)
-    for (const field of await form(eddie).locator('input, select').all()) await expect(field).toBeDisabled()
-    // on a phone
-    await olivia.setViewportSize({ width: 390, height: 844 })
-    expect(await sideways(olivia)).toBeLessThanOrEqual(0)
-    await expectNoSeriousViolations(olivia)
-  })
-}
+  // an Editor reads them
+  await openShown(eddie, team, path, form(eddie))
+  await expect(form(eddie)).toHaveAttribute('data-drift-nobody-answers', 'read')
+  await expect(eddie.locator('[data-drift-days-save]')).toHaveCount(0)
+  for (const field of await form(eddie).locator('input, select').all()) await expect(field).toBeDisabled()
+  // on a phone
+  await olivia.setViewportSize({ width: 390, height: 844 })
+  expect(await sideways(olivia)).toBeLessThanOrEqual(0)
+  await expectNoSeriousViolations(olivia)
+})
 
 test('DFT-5: in a personal space there is nobody else to choose or to ask', async ({ page, consoleGuard, signInNew, fakeGithub }) => {
   test.setTimeout(240_000)
@@ -292,7 +282,6 @@ test('DFT-5: in a personal space there is nobody else to choose or to ask', asyn
   const { org } = await me.call('me.personalSpace.create', {})
   const { user } = await me.call('me.get', {})
   const team: SpecsTeam = { org: { ...org, owner: { email, userId: user.id } }, orgId: org.id, orgSlug: org.slug, owner: { email, userId: user.id, page, request: page.request, consoleGuard }, people: {} }
-  await setNewScreens(team, true)
   const shop = await basketShop(team, fakeGithub)
   await found(shop, [basketDifference(shop)])
   await openDocument(page, team, shop, 'requirements')

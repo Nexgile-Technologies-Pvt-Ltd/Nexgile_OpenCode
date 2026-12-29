@@ -3,7 +3,7 @@
  * (the run's page) and **Stop**. What it waits for, why it ended and what a person has to do stand in the place of that line. Under it
  * are the film of how it was tried out (`TriedOut.tsx`) and the runs before it, each with a link to its page.
  *
- * It is on the new screens and only for a run that has steps; `CloudRunPanel.tsx` shows every other.
+ * It is for a run that has steps; `CloudRunPanel.tsx` shows every other.
  */
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'

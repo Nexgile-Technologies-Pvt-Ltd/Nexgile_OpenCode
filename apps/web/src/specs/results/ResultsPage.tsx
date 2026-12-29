@@ -35,7 +35,6 @@ import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_LINK, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
 import { keptPaper } from '../connections/evidence'
 import { fileNameOf } from '../demands/model'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -315,13 +314,10 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
 
 export function OrgResultsPage({ client = platform }: { client?: ResultsClient }) {
   const org = useCurrentOrg()
-  if (!useNewScreens()) return <NotFoundPage />
   return <OrgResultsView key={org.orgId} org={org} client={client} />
 }
 
 export default function ResultsPage({ projectKey, client = platform }: { projectKey: string; client?: ResultsClient }) {
-  // part of the new screens
-  if (!useNewScreens()) return <NotFoundPage />
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => (project.kind === 'programme' ? <NotFoundPage /> : <ProjectResultsView key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />)} />
 }
 

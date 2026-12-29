@@ -7,7 +7,7 @@
  *   the same document.
  * - Somebody was faster: the place opens and a line says who and when. Not today: with its way back, in a second tab too.
  * - 0, 1, 5, 6 and 300 lines; one kind of them; a list, a part of it and a press that fail or take 3 seconds.
- * - A Viewer, a deputy, somebody of another organisation, and a team without the new screens.
+ * - A Viewer, a deputy, somebody of another organisation.
  * - From 320 to 1440 pixels, light and dark, by keyboard; the agent's box holds the question and nothing is sent.
  */
 import { randomUUID } from 'node:crypto'
@@ -21,7 +21,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { basketDifference, basketShop, found, marksOn, QUESTION, REQUIREMENT } from './support/differences.ts'
 import { alertCard, putAside } from './support/page-alerts.ts'
 import { seedDocuments } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { uploadFile } from './support/meeting.ts'
 import { makeWaits, type MakeWait } from './support/waits.ts'
 
@@ -309,7 +309,6 @@ test('one of each kind: the first button of the home opens the exact place, the 
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'EACH')
   const real = await savedBasket(team, project.id)
   const meeting = await aMeetingFile(team, project.id)
@@ -356,7 +355,6 @@ test('one of each kind: the first button of the home opens the exact place, the 
 test('in real documents the open comment, the passage that differs, the suggestion and the approval stand in view with one press; two of them in the same document', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, url, page } = await shopOf(team, 'TEXT')
   const { spec, requirements, design } = await savedBasket(team, project.id)
   const at = { orgId: team.orgId, documentId: requirements }
@@ -427,7 +425,6 @@ async function holdHome(page: Page, projectId: string): Promise<() => Promise<vo
 test('somebody was faster a second ago: the button opens the place, and a line says who did it; a thing that is still there says nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'FAST')
   const { requirements, design } = await savedBasket(team, project.id)
   const [, item] = await makeWaits(o, [['aSuggestion', design], ['aBlockedItem', { title: 'Send the receipt' }], ['aComment', requirements, { body: 'How long does the basket stay?' }]])
@@ -456,7 +453,6 @@ test('somebody was faster a second ago: the button opens the place, and a line s
 test('Not today: the line goes, in a second tab too, and comes back with Undo, from the page of what was put off, and never twice', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { url, project, o, page } = await shopOf(team, 'LATER')
   const { requirements } = await savedBasket(team, project.id)
   await makeWaits(o, [['aBlockedItem', { title: 'Send the receipt' }], ['aBlockedItem', { title: 'Print the label' }], ['aComment', requirements, {}]])
@@ -518,7 +514,6 @@ test('Not today: the line goes, in a second tab too, and comes back with Undo, f
 test('work whose last day is over is one line: of one the item itself, of several the list of just these, and what is blocked says it itself', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { url, o, page } = await shopOf(team, 'LATE')
   const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
   // no day here is one of those that are another day in another time zone
@@ -545,7 +540,6 @@ test('work whose last day is over is one line: of one the item itself, of severa
 test('0, 1, 5, 6 and 300 lines, one kind of them, two for the same document, and an address that asks for a kind that is none', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'MANY')
   const { requirements } = await savedBasket(team, project.id)
   await openShown(page, team, url, read(page, 0))
@@ -602,7 +596,6 @@ test('0, 1, 5, 6 and 300 lines, one kind of them, two for the same document, and
 test('a part that could not be read is named, and the rest is there; nothing comes at all; three seconds for each answer; a press that fails', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'DOWN')
   await makeWaits(o, [['aBlockedItem', { title: 'Send the receipt' }], ['aBlockedItem', { title: 'Print the label' }]])
   const homeAnswer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home**`
@@ -669,10 +662,9 @@ test('a part that could not be read is named, and the rest is there; nothing com
   await expect(rows(page)).toHaveCount(1)
 })
 
-test('a Viewer sees what a Viewer may do, a deputy what waits for the person they stand in for, another organisation nothing, and without the new screens the blocks are as before', async ({ browser, specsTeam }) => {
+test('a Viewer sees what a Viewer may do, a deputy what waits for the person they stand in for, another organisation nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'ROLE')
   await addProjectMember(team, project.id, MIA, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -702,12 +694,6 @@ test('a Viewer sees what a Viewer may do, a deputy what waits for the person the
     expect(await answer.text()).not.toContain('Web shop')
   }
   await outside.request.dispose()
-
-  await setNewScreens(team, false)
-  await openShown(page, team, url, page.locator('[data-attention="approvals"]'))
-  await expect(card(page)).toHaveCount(0)
-  team.people[EDITOR]!.consoleGuard.allow(/status of 404/)
-  await openShown(page, team, `${url}/waits`, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
 })
 
 /** What is cut or stands outside the box, and what is too small for a thumb. */
@@ -735,7 +721,6 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
-  await setNewScreens(team, true)
   const { project, url, o, page } = await shopOf(team, 'SIZE')
   const real = await savedBasket(team, project.id, 'Basket')
   const long = 'Rechnungszustellungsbestätigungsschreiben'

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
   anchorOfHash, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
-  type ItemNode, type TreeFilter, type TreeHalf, type TreeNode, type TreeOpen, type TreeRow,
+  type ItemNode, type TreeFilter, type TreeHalf, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
 const place = { orgSlug: 'acme', projectKey: 'SHOP' }

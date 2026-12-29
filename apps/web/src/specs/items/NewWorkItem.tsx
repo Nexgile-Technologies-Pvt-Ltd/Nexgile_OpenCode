@@ -13,7 +13,6 @@
  */
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListPlus } from 'lucide-react'
 import { WORK_ITEM_LIMITS, type CreateWorkItemBody, type Spec, type SpecProjectDetail, type WorkItemDetail, type WorkItemPriority, type WorkItemType } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -241,18 +240,3 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
 /** Somebody with a role on parts of the project makes items for the features of those parts only. */
 export const mayMakeWorkItem = (project: SpecProjectDetail, features: readonly ItemFeature[]): boolean => projectAllows(project, 'workItem.write') && !(onPartsOnly(project) && features.length === 0)
 
-/** Beside a project's work items, for people who may change them. */
-export function NewWorkItemButton({ org, project, client, features, assignees }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  if (!mayMakeWorkItem(project, features)) return null
-  return (
-    <>
-      <PrimaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={() => setOpen(true)} data-new-item-open="">
-        <ListPlus aria-hidden="true" className="size-4 shrink-0" />
-        {t('specs.workItems.new.title')}
-      </PrimaryButton>
-      {open && <NewWorkItemDialog org={org} project={project} client={client} features={features} assignees={assignees} onClose={() => setOpen(false)} />}
-    </>
-  )
-}

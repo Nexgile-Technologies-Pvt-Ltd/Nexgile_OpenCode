@@ -50,7 +50,7 @@ test('SGN-4: a programme takes projects in without opening them, their people de
   await expectNoSeriousViolations(ann)
   await ann.locator('[data-create-project]').click()
   await expect(ann.locator('[data-programme-page="TAX"] [data-programme-empty]')).toBeVisible()
-  await expect(ann.locator('[data-programme-badge], [data-bar-part="fact"]')).toHaveText(en('specs.programmes.one'))
+  await expect(ann.locator('[data-bar-part="fact"]')).toHaveText(en('specs.programmes.one'))
   expect(new URL(ann.url()).pathname).toBe(programmeUrl(team, 'TAX'))
   const programme = (await clientOf(team, ann).call('specs.programmes.list', { params: { orgId: team.orgId } })).items[0]!
 

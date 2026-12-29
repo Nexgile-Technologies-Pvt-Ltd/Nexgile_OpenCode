@@ -1,6 +1,6 @@
 /**
  * LIV-5: the one bar with which a person goes through what waits for them, over the documents of an answer (docs/specs/suggestions.md).
- * It lies at the lower edge of the text on the new screens; `ReviewBar.tsx` is the bar of the screens before.
+ * It lies at the lower edge of the text, in the frame of a document and in one that is shared alone.
  *
  * - "**1** of 4 changes" counts what stands in the text, in its order, under the filters of the Suggestions panel and the address (a
  *   chat, a drift check, one answer for several differences). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.

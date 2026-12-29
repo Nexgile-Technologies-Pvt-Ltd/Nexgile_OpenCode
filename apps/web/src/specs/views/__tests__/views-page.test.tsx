@@ -12,7 +12,7 @@ import { onProjectEvent } from '../../versions/store'
 import { BoardCard, CardFace } from '../BoardCard'
 import { BoardColumnBox } from '../BoardColumn'
 import { bulkSetOf, EMPTY_BULK } from '../BulkBar'
-import { exportProblem } from '../ExportCsv'
+import { exportProblem, mayExport } from '../ExportCsv'
 import { SpecsProblemNotice } from '../../components/parts'
 import { specsProblem } from '../../specs-errors'
 import { NO_LOOKUPS, type CellActions } from '../cells'
@@ -106,8 +106,8 @@ describe('a card of the board', () => {
   })
 })
 
-describe('a card and a bar with the new screens (WRK-1)', () => {
-  const card = (more: Partial<Parameters<typeof BoardCard>[0]> = {}) => render(<BoardCard item={item(1)} orgSlug="acme-dev" movable saving={false} dragging={false} onMoveTo={noop} opensSheet isShown={false} {...more} />)
+describe('a card of the board (WRK-1)', () => {
+  const card = (more: Partial<Parameters<typeof BoardCard>[0]> = {}) => render(<BoardCard item={item(1)} orgSlug="acme-dev" movable saving={false} dragging={false} onMoveTo={noop} isShown={false} {...more} />)
 
   test('the whole card is a link that opens the item beside the board; Move to… lies above it', () => {
     const html = card()
@@ -117,15 +117,11 @@ describe('a card and a bar with the new screens (WRK-1)', () => {
     expect(/<button[^>]*class="([^"]*)"[^>]*data-move-to="NEX-1"/.exec(html)?.[1]).toMatch(/(^| )relative /)
     expect(card({ isShown: true })).toContain('border-accent bg-accent-tint')
     // Its copy under the pointer lies in the page beside it: a second link to the item would take the focus back
-    expect(render(<CardFace item={item(1)} orgSlug="acme-dev" />)).not.toContain('data-sheet-link')
+    const copy = render(<CardFace item={item(1)} orgSlug="acme-dev" isCopy />)
+    expect(copy).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
+    expect(copy).not.toMatch(/data-sheet-link|after:inset-0/)
   })
 
-  test('without them the key is the link to the page, as before', () => {
-    const html = card({ opensSheet: false })
-    expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
-    expect(html).not.toContain('data-sheet-link')
-    expect(html).not.toContain('after:inset-0')
-  })
 })
 
 describe('a cell of a lane without cards', () => {
@@ -243,7 +239,7 @@ describe('the table', () => {
   })
 })
 
-describe('WRK-4: By phase, the first view of the new screens', () => {
+describe('WRK-4: By phase, the first view of a project', () => {
   test('it opens without an address and for one that only filters; an address that says how to group, sort or draw is followed', () => {
     const phase = builtInState('phase')
     const opens = (search: string) => initialViewState(search, false, 'table', true).state
@@ -257,7 +253,7 @@ describe('WRK-4: By phase, the first view of the new screens', () => {
     expect(opens('?look=table')).toEqual(builtInState('all'))
     expect(opens('?priority=high&look=table')).toMatchObject({ view: 'all', group: null, filters: { priority: ['high'] } })
     expect(initialViewState(`?view=${view().id}`, false, 'table', true).pending).toBe(view().id)
-    // The old screens, the board, the roadmap and My work open as before
+    // The board, the roadmap and My work open without groups
     expect(initialViewState('', false).state).toMatchObject({ view: null, group: null })
     expect(initialViewState('', false, 'board', true).state).toMatchObject({ view: null, group: null })
     expect(initialViewState('', false, 'roadmap', true).state).toMatchObject({ view: null, group: null })
@@ -391,9 +387,9 @@ describe('the workspace', () => {
       return { items: [item(1)], nextCursor: null }
     })
     await store.edit(item(1).id, { priority: 'high' }, { priority: 'high' })
-    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)
+    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="?view=all&look=table" initialRect={RECT} />)
     expect(html).toContain('data-views-bar=""')
-    expect(html).toContain('data-views-filters=""')
+    expect(html).toContain('data-views-filters="quiet"')
     expect(html).toContain('data-filter="status"')
     expect(html).toContain('data-work-item-row="NEX-1"')
     expect(html).toContain('data-views-failure="notSaved"')
@@ -419,18 +415,14 @@ describe('the workspace', () => {
     expect(phaseMenu).not.toContain('data-filter-value="next" checked=""')
   })
 
-  test('WI-6: Export CSV is on the table of a project, not on the board, the roadmap or "My work"; a view over the limit says how many items it has', async () => {
-    const { client, store } = await ready(() => ({ items: [item(1)], nextCursor: null }))
+  test('WI-6: Export CSV is on the table of a project, not on the board, the roadmap or "My work"; a view over the limit says how many items it has', () => {
     const exportClient = { download: () => Promise.reject(new Error('not in this test')) }
-    const table = render(<ViewsWorkspace org={org} project={project()} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)
-    expect(table).toContain('data-export-csv=""')
-    expect(textOf(table)).toContain(en('specs.views.export.button'))
+    expect(mayExport('table', project(), exportClient)).toBe(true)
     // a Viewer may export what they see
-    const viewer = { ...project(), role: 'viewer', allowed: ['specs.project.view'] } as never
-    expect(render(<ViewsWorkspace org={org} project={viewer} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)).toContain('data-export-csv=""')
-    expect(render(<ViewsWorkspace org={org} project={project()} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)).not.toContain('data-export-csv')
-    expect(render(<ViewsWorkspace org={org} project={null} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" />)).not.toContain('data-export-csv')
-    expect(render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)).not.toContain('data-export-csv')
+    expect(mayExport('table', project({ myRole: 'viewer', allowed: ['project.view'] as never }), exportClient)).toBe(true)
+    for (const kind of ['board', 'roadmap'] as const) expect(mayExport(kind, project(), exportClient)).toBe(false)
+    expect(mayExport('table', null, exportClient)).toBe(false)
+    expect(mayExport('table', project(), undefined)).toBe(false)
 
     const over = exportProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'rows_per_export', max: 10_000, count: 12_345 } }))
     expect(over).toEqual({ key: 'specs.views.export.tooMany', values: { total: '12,345', max: '10,000' } })
@@ -476,7 +468,7 @@ describe('the board and the roadmap', () => {
     return { client, store }
   }
 
-  test('the board: seven status columns with their counts, Done and Canceled folded, cards with Move to…, the kind tabs', async () => {
+  test('the board: seven status columns with their counts, Done and Canceled folded, cards with Move to…, the name of the view', async () => {
     const cards = [item(1, { status: 'ready', priority: 'high', assigneeName: 'Dana Owner', assigneeId: ME, waitsFor: [{ key: 'NEX-9', status: 'in_progress', dueDate: null }] }), item(2, { status: 'blocked', blockedReason: 'Waiting for the API key' })]
     const { client, store } = await boardStore([{ value: 'ready', name: null, count: 1 }, { value: 'blocked', name: null, count: 1 }, { value: 'done', name: null, count: 4 }], cards)
     const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)
@@ -497,7 +489,6 @@ describe('the board and the roadmap', () => {
     // the table's own controls are not on the board
     expect(html).not.toContain('data-group-by')
     expect(html).not.toContain('data-columns-menu')
-    for (const k of ['table', 'board', 'roadmap']) expect(html).toContain(`data-view-kind="${k}"`)
     expect(textOf(html)).toContain(en('specs.views.builtIns.board'))
     // a Viewer sees the cards but cannot move them
     const viewer = project({ myRole: 'viewer', allowed: ['project.view'] as never })
@@ -547,7 +538,7 @@ describe('the board and the roadmap', () => {
     }
     expect(textOf(html)).toContain(en('specs.views.roadmap.unscheduled'))
     expect(html).toContain('aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight"')
-    const bar = (key: string) => new RegExp(`<button[^>]*data-roadmap-bar="${key}"[^>]*>`).exec(html)![0]
+    const bar = (key: string) => new RegExp(`<a[^>]*data-roadmap-bar="${key}"[^>]*>`).exec(html)![0]
     expect([bar('NEX-2').includes('aria-keyshortcuts'), bar('NEX-4').includes('aria-keyshortcuts')]).toEqual([true, false])
     const label = en('specs.views.roadmap.barLabel').replace('{{key}}', 'NEX-1').replace('{{title}}', 'Item 1').replace('{{status}}', en('specs.workItems.status.ready')).replace('{{start}}', '2026-12-01').replace('{{end}}', '2026-12-05')
     expect(html).toContain(`aria-label="${label}"`)
@@ -639,18 +630,15 @@ describe('the roadmap of a project with thousands of items', () => {
     expect(all).not.toContain('More than')
   })
 
-  test('with the new screens a bar and an item of Unscheduled are links that open it beside the roadmap; without them a bar is a button', () => {
+  test('a bar and an item of Unscheduled are links that open it beside the roadmap', () => {
     const items = [item(1, { startDate: '2026-12-01', dueDate: '2026-12-05' })]
     const unscheduled = withPage(emptySection(), [item(2)], null, () => true)
-    const html = roadmap({ items, unscheduled, opensSheet: true, orgSlug: 'acme-dev', shown: 'NEX-1' })
+    const html = roadmap({ items, unscheduled, orgSlug: 'acme-dev', shown: 'NEX-1' })
     expect(html).toMatch(/<a [^>]*data-sheet-link="item:NEX-1"[^>]*data-roadmap-bar="NEX-1"/)
     expect(html).toMatch(/<a [^>]*href="\/o\/acme-dev\/specs\/NEX\/items\/NEX-1"[^>]*aria-current="true"/)
     expect(html).toContain('data-sheet-link="item:NEX-2"')
     // The dates of an item without any are still typed in there
     expect(html).toContain('data-schedule="NEX-2"')
-    const before = roadmap({ items, unscheduled })
-    expect(before).toMatch(/<button [^>]*type="button"[^>]*data-roadmap-bar="NEX-1"/)
-    expect(before).not.toContain('data-sheet-link')
   })
 
   test('on paper it is a list of all items, lane by lane, with the dates that they have', () => {

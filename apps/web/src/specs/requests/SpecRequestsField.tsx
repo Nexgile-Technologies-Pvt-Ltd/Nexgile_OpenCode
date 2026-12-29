@@ -57,7 +57,7 @@ export function SpecRequestsField({ org, project, client, spec, refreshKey }: { 
   if (!on || (requests.length === 0 && !projectAllows(project, 'workItem.write'))) return null
   const ask = <AskProjectButton org={org} project={project} client={client} subject={{ kind: 'spec', id: spec.id, title: spec.title }} className="h-7 !px-2 text-label-sm" onSent={(request) => {
     setSent(n => n + 1)
-    // On the new screens it was an entry of the menu, and what was sent stands under Connections
+    // It was an entry of the menu, and what was sent stands under Connections
     if (!frame) return
     setToShow(request.id)
     frame.reveal('connections')

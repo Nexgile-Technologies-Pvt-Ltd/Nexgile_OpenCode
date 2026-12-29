@@ -6,15 +6,17 @@
  * repositories that cannot get a comment, the last delivery and Re-scan.
  */
 import { describe, expect, test } from 'bun:test'
-import type { ProjectSettings, PullRequestLink, WorkItemLink } from '@nexgile/platform-client'
-import { render, textOf } from '../../__tests__/fixtures'
+import type { ProjectSettings, PullRequestLink, WorkItemDetail, WorkItemLink } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { PrBadge } from '../PrBadge'
-import { PullRequestList } from '../PullRequestList'
+import { workItem } from '../../items/__tests__/fixtures'
+import { ItemCode } from '../../items/ItemCode'
 import { prSettingsProblem, PullRequestSettingsView } from '../PullRequestSettings'
 import { RunVideos, videoChange } from '../RunVideos'
 import { badgeParts, doneWithOpenPullRequest, pullRequestLinks, pullRequestName, pullRequestSource, rescanWaitMinutes, safePullRequestUrl } from '../model'
 
 const now = Date.parse('2026-12-03T12:00:00.000Z')
+const noop = () => undefined
 const SCRIPT = '<script>alert(1)</script> NEX-12'
 let n = 0xa00
 const id = () => `00000000-0000-4000-8000-${(++n).toString(16).padStart(12, '0')}`
@@ -121,25 +123,29 @@ describe('model', () => {
   })
 })
 
-describe('the item page list', () => {
+describe('the code of a work item', () => {
+  const code = (status: WorkItemDetail['status'], link: PullRequestLink, canChange = false) =>
+    render(<ItemCode item={workItem({ status, links: [{ kind: 'pull_request', ...link }] })} canChange={canChange} saving={false} now={now} isOpen={false} onDone={noop} onAdd={noop} onUnlink={noop} />)
+
   test('a <script> title shows as text with its state, checks, review, branch, author and origin', () => {
-    const html = render(<PullRequestList links={[pr({ title: SCRIPT })]} status="in_review" canUnlink now={now} onUnlink={() => {}} />)
+    const html = code('in_review', pr({ title: SCRIPT }), true)
     expect(html).not.toContain('<script')
     expect(textOf(html)).toContain(SCRIPT)
     const text = textOf(html)
-    for (const words of ['acme-dev/specs-demo#7', 'Open', 'Checks: Passing', 'Review: Approved', 'nex-12-lockout', 'by octocat', 'Linked from a mention', 'Unlink']) expect(text).toContain(words)
+    for (const words of ['acme-dev/specs-demo#7', 'Open', 'Checks: Passing', 'Review: Approved', 'nex-12-lockout', 'by octocat', 'Linked from a mention']) expect(text).toContain(words)
     expect(html).toContain('href="https://github.com/acme-dev/specs-demo/pull/7"')
     expect(html).toContain('rel="noopener noreferrer nofollow"')
+    expect(html).toContain(`aria-label="${en('specs.prs.unlinkLabel', { pr: 'acme-dev/specs-demo#7' })}"`)
   })
 
   test('no Unlink without the right; an address that is no pull request is text', () => {
-    const html = render(<PullRequestList links={[pr({ url: 'javascript:alert(1)' })]} status="in_review" canUnlink={false} now={now} onUnlink={() => {}} />)
-    expect(html).not.toContain('data-pr-unlink')
+    const html = code('in_review', pr({ url: 'javascript:alert(1)' }))
+    expect(html).not.toContain('data-item-rest-off')
     expect(html).not.toContain('href=')
   })
 
   test('a merge request of GitLab: its number with "!", and a link to its page', () => {
-    const html = render(<PullRequestList links={[pr({ provider: 'gitlab', repo: 'acme/shop', number: 12, url: 'https://gitlab.com/acme/shop/-/merge_requests/12' })]} status="in_review" canUnlink now={now} onUnlink={() => {}} />)
+    const html = code('in_review', pr({ provider: 'gitlab', repo: 'acme/shop', number: 12, url: 'https://gitlab.com/acme/shop/-/merge_requests/12' }), true)
     expect(html).toContain('href="https://gitlab.com/acme/shop/-/merge_requests/12"')
     expect(html).toContain('data-pr="acme/shop!12"')
     expect(textOf(html)).toContain('acme/shop!12')
@@ -147,7 +153,7 @@ describe('the item page list', () => {
   })
 
   test('checks that still ran when the pull request merged or closed are not called pending for ever', () => {
-    const shown = (ref: Partial<PullRequestLink['ref']>) => textOf(render(<PullRequestList links={[pr(ref)]} status="done" canUnlink={false} now={now} onUnlink={() => {}} />))
+    const shown = (ref: Partial<PullRequestLink['ref']>) => textOf(code('done', pr(ref)))
     expect(shown({ state: 'open', checks: 'pending' })).toContain('Checks: Pending')
     expect(shown({ state: 'draft', checks: 'pending' })).toContain('Checks: Pending')
     expect(shown({ state: 'merged', checks: 'pending' })).not.toContain('Checks:')
@@ -156,15 +162,15 @@ describe('the item page list', () => {
   })
 
   test('Not reachable since, and a link never read', () => {
-    const stale = render(<PullRequestList links={[pr({ staleSince: '2026-12-02T08:00:00.000Z' })]} status="in_review" canUnlink={false} now={now} onUnlink={() => {}} />)
+    const stale = code('in_review', pr({ staleSince: '2026-12-02T08:00:00.000Z' }))
     expect(textOf(stale)).toContain('Not reachable since Dec 2, 2026')
-    const unread = render(<PullRequestList links={[pr({ title: null, state: null, checks: null, review: null, headRef: undefined, author: undefined, updatedAt: undefined })]} status="ready" canUnlink={false} now={now} onUnlink={() => {}} />)
+    const unread = code('ready', pr({ title: null, state: null, checks: null, review: null, headRef: undefined, author: undefined, updatedAt: undefined }))
     expect(textOf(unread)).toContain('Not read yet')
   })
 
   test('"Done, with an open pull request"', () => {
-    expect(textOf(render(<PullRequestList links={[pr({ state: 'open' })]} status="done" canUnlink={false} now={now} onUnlink={() => {}} />))).toContain('Done, with an open pull request')
-    expect(render(<PullRequestList links={[pr({ state: 'merged' })]} status="done" canUnlink={false} now={now} onUnlink={() => {}} />)).not.toContain('data-pr-done-open')
+    expect(textOf(code('done', pr({ state: 'open' })))).toContain('Done, with an open pull request')
+    expect(code('done', pr({ state: 'merged' }))).not.toContain('data-pr-done-open')
   })
 })
 

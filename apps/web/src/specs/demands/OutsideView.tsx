@@ -20,7 +20,6 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { everyPage, pageAt } from '../every-page'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { changePath } from '../paths'
@@ -146,7 +145,6 @@ export interface OutsideProps {
 export function OutsideView({ org, project, client, view, type }: OutsideProps) {
   const { t } = useTranslation()
   const id = useId()
-  const isNew = useNewScreens()
   const params = { orgId: org.orgId, projectId: project.id }
   const scope = useRef<ContractScope | null>(null)
   const [rows, rowsList] = usePagedList<ContractScopeItem>(`${view} ${type ?? ''}`, async (cursor) => {
@@ -233,8 +231,8 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-outside-page="">
       <div className="flex min-w-0 flex-col gap-1">
-        {/* on the new screens the tab above says it */}
-        <h2 id={`${id}-title`} className={isNew ? 'sr-only' : 'text-xl font-semibold tracking-tight'}>{t('specs.demands.outside.title')}</h2>
+        {/* the tab above says it */}
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.demands.outside.title')}</h2>
         <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.demands.outside.intro')}</p>
       </div>
       {at !== null && !at.enabled && <Notice tone="info">{t('specs.demands.outside.turnedOff')}</Notice>}

@@ -10,8 +10,8 @@
  * Agent changes box decides suggestions after a confirmation.
  * AGT-2.2: a new document (**Create**, its proposed text shown first), a new title (**Rename**), a move or a deletion;
  * **Move…** and **Delete…** open a dialog naming the item, and only its button applies them.
- * EDT-1.2: above the question box, the chat's **Agent changes** box (`AgentChangesBox.tsx`): every document its agent
- * suggested or commented in, with **Accept all** and **Reject all** across them.
+ * EDT-1.2: above the question box, the documents that the chat's agent changed (`AgentChangesCard.tsx`), with
+ * **Accept all** and **Reject all** across them.
  * GRN-2: an answer that asked shows its Questions card (`QuestionsCard.tsx`), and a chat waiting for its answers has an
  * amber dot in the list ("Needs your input").
  * AGT-2.4: under an answer, what it changed, per document (its suggestions and comments), each linking to the document.
@@ -36,17 +36,16 @@
  * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
  * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
  * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
- * LIV-6: on the new screens, the ring at the chat's menu says how much of the chat the agent still knows, a line stands where that
+ * LIV-6: the ring at the chat's menu says how much of the chat the agent still knows, a line stands where that
  * begins (`ChatMemory.tsx`), and **Go on in a new chat** makes one that begins with a summary of this one (`SummaryCard.tsx`).
  * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
  * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
 import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
-import { SpecsIcon } from '../../components/SpecsIcon'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
+import { ArrowUp, AtSign, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
@@ -66,7 +65,6 @@ import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
 import { announceThreadJump } from '../../search/jump'
@@ -76,7 +74,6 @@ import { DriftOfferCard } from '../../automations/DriftOffer'
 import { uncoverText } from '../../editor/document-frame'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
-import { AgentChangesBox } from './AgentChangesBox'
 import { AgentChangesCard } from './AgentChangesCard'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
@@ -99,7 +96,7 @@ import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, item
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
-import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
+import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
@@ -214,7 +211,7 @@ export interface AskAgentViewProps {
   onChooseModel?(choice: AgentChatModelChoice | null): void
   /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
   code?: CodeRepositoriesState
-  /** HLP-4: on the new screens, what the person can do about the reading. */
+  /** HLP-4: what the person can do about the reading. */
   codeReads?: CodeReads | null
   onRetryCode?(): void
   /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
@@ -225,9 +222,9 @@ export interface AskAgentViewProps {
   onAskAgain?(question: AgentChatMessage): void
   /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
   onPlanFirst?(on: boolean): void
-  /** LIV-2: what each answer does and did, over it; absent on the screens of before. */
+  /** LIV-2: what each answer does and did, over it. */
   progress?: ChatProgress | undefined
-  /** LIV-6: how much of the chat the agent still knows, and going on in a new one; absent on the screens of before. */
+  /** LIV-6: how much of the chat the agent still knows, and going on in a new one. */
   memory?: ChatMemoryPart | undefined
 }
 
@@ -701,8 +698,7 @@ function ProposalCard({
   const { t } = useTranslation()
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
-  const notesHavePages = useNewScreens()
-  const href = createdHref(proposal, place, { notesHavePages })
+  const href = createdHref(proposal, place)
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
@@ -1126,23 +1122,11 @@ export function AskAgentView(props: AskAgentViewProps) {
       <p className="mt-1 rounded-lg border border-border bg-raised p-3 leading-relaxed">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
     </details>
   )
-  // the page of the new screens has its name in its bar, and begins with the chats; who sees them and what the agent may do stands at the end
-  const newScreens = useNewScreens()
-  const hasHeader = split && !newScreens
+  // the page has its name in its bar, and begins with the chats; who sees them and what the agent may do stands at the end
   return (
     <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-4'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
-      <header className={hasHeader ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
-        {hasHeader && (
-          <SpecsIcon><Bot className="size-5" /></SpecsIcon>
-        )}
-        <div className={hasHeader ? 'min-w-0 flex-1' : 'contents'}>
-          <h2 id={headingId} className={hasHeader ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
-            {t('specs.agent.chat.title')}
-          </h2>
-          {hasHeader && <p className="mt-1 text-label-sm text-muted-foreground">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>}
-          {!split && help}
-        </div>
-      </header>
+      <h2 id={headingId} className="sr-only">{t('specs.agent.chat.title')}</h2>
+      {!split && help}
       {split ? (
         <div className="flex min-w-0 flex-col md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]" data-chat-split="">
           <div className="min-w-0 border-b border-border bg-sunken md:rounded-es-xl md:border-e md:border-b-0">
@@ -1152,7 +1136,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           </div>
           <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-5" data-chat-column="">
             {chat}
-            {!hasHeader && help}
+            {help}
           </div>
         </div>
       ) : (
@@ -1215,12 +1199,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const problem = props.setup && state.problem && NOT_READY_PROBLEMS.has(state.problem.key) ? null : state.problem
   const where = problemPlace(state.problem, state.messages)
   const { memory } = props
-  // on the screens of before the summary is an answer like any other
   const summary = memory ? shownSummary(state.messages) : null
   const messages = inChatOrder(summary ? state.messages.filter((m) => !m.summary) : state.messages)
   const goOn = memory && state.chatId !== null && !state.opening ? { chatId: state.chatId, part: memory, busy: state.busy, isAnswering: streaming !== null } : null
   const isFull = goOn !== null && isChatFull(state.messages)
-  // #1854: on the new screens the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
+  // #1854: the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
   // Beside a document (PGE-3) that of a new chat stands there too
   const isUnderWay = state.messages.length > 0
   const isDocked = !props.setup && !isFull && (props.layout === 'dock' || (props.progress !== undefined && props.layout !== 'split' && isUnderWay))
@@ -1783,13 +1766,10 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
-  // LIV-2: what an answer does while it is written, on the new screens
-  const newScreens = useNewScreens()
-  const progress: ChatProgress | undefined = newScreens
-    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
-    : undefined
+  // LIV-2: what an answer does while it is written
+  const progress: ChatProgress | undefined = { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
   // LIV-6: how much of the chat the agent knows, read again when the chat changes
-  const memoryState = newScreens ? memoryKey(state) : null
+  const memoryState = memoryKey(state)
   useEffect(() => {
     if (memoryState !== null) void store.readMemory()
   }, [store, memoryState])
@@ -1803,28 +1783,26 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     },
     [store, clearActionProblem],
   )
-  const memory: ChatMemoryPart | undefined = newScreens
-    ? {
-        memory: state.memory,
-        goingOnFrom: state.goingOnFrom ?? null,
-        onGoOn: goOn,
-        onNotNow: () => {
-          void store.declineGoOn()
-          // the button goes away with the offer
-          question.current?.focus()
-        },
-        draft: (state.chatId === null ? undefined : state.summaryDrafts?.[state.chatId]) ?? null,
-        onDraft: (text) => store.setSummaryDraft(text),
-        onCorrect: async (text) => {
-          const out = await store.correctSummary(text)
-          return out.ok ? null : (out.problem ?? '')
-        },
-      }
-    : undefined
+  const memory: ChatMemoryPart | undefined = {
+      memory: state.memory,
+      goingOnFrom: state.goingOnFrom ?? null,
+      onGoOn: goOn,
+      onNotNow: () => {
+        void store.declineGoOn()
+        // the button goes away with the offer
+        question.current?.focus()
+      },
+      draft: (state.chatId === null ? undefined : state.summaryDrafts?.[state.chatId]) ?? null,
+      onDraft: (text) => store.setSummaryDraft(text),
+      onCorrect: async (text) => {
+        const out = await store.correctSummary(text)
+        return out.ok ? null : (out.problem ?? '')
+      },
+    }
   const goOnItem = (chat: AgentChat): ChatMenuItem => ({ key: 'go-on', label: t('specs.agent.chat.memory.goOn'), run: () => goOn(chat.id) })
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
-  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'), newScreens)
-  const codeReads = useReads(code.state, code.source, newScreens && readiness ? { orgSlug: readiness.orgSlug, projectKey: place?.projectKey ?? null } : null)
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'))
+  const codeReads = useReads(code.state, code.source, readiness ? { orgSlug: readiness.orgSlug, projectKey: place?.projectKey ?? null } : null)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1840,10 +1818,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const copy = confirming ? confirmCopy(confirming.proposal, t) : null
   const answerKey = lastAnswerKey(state.messages)
   const box =
-    changes && state.chatId !== null && newScreens ? (
+    changes && state.chatId !== null ? (
       <AgentChangesCard key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} written={writtenOf(state.messages, state.steps)} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
-    ) : changes && state.chatId !== null ? (
-      <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
   // TRC-9: Create on a card whose sources were left out makes nothing, and what waited goes: the agent writes again without them
   const writeAgain = () => void store.ask(t('specs.restricted.writeAgain'))
@@ -2010,7 +1986,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(sharingOn ? { onShare: () => state.chatId && setSharing(state.chatId) } : {})}
         onChatAction={onChatAction}
         canDownload={canDownload ?? false}
-        {...(chatMenuItems || newScreens ? { chatMenuItems: (chat: AgentChat) => [...(chatMenuItems?.(chat) ?? []), ...(newScreens ? [goOnItem(chat)] : [])] } : {})}
+        chatMenuItems={(chat: AgentChat) => [...(chatMenuItems?.(chat) ?? []), goOnItem(chat)]}
         onShowArchived={(on) => void store.setShowArchived(on)}
         onLoadMore={() => void store.loadMore()}
         onReadChats={() => void store.load()}

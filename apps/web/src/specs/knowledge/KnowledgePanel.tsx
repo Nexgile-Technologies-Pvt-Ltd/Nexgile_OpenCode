@@ -89,7 +89,7 @@ import { arrivals, isLocked, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_
 import { isBeingWrittenDown } from './recordings-model'
 import type { KnowledgeUploadDeps } from './upload'
 
-export type KnowledgeClient = Pick<PlatformClient, 'call'>
+type KnowledgeClient = Pick<PlatformClient, 'call'>
 
 /** DSI-6: the 422 is about the reason a person gave, not about the note. */
 const reasonHasPersonalData = (error: unknown) => detailString(error, 'field') === 'reason'

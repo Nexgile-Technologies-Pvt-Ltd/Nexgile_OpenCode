@@ -4,7 +4,6 @@
  * what is connected, the two groups of the list, and the history. Words that people wrote never become markup.
  */
 import { describe, expect, test } from 'bun:test'
-import type { ReactElement } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import type { FeedbackSummary, ThemeReport } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'

@@ -45,7 +45,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { configTablesPath, differencePath, differencesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
@@ -306,7 +305,6 @@ const documentOf = (search: string) => {
 
 function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const document = documentOf(useShellSearch())
@@ -459,20 +457,9 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       current="sourcesToCheck"
       own={{ fact: t('specs.sourcesToCheck.fact'), entries: [owners && { id: 'questions', label: t('specs.sourceQuestions.list.link'), icon: MessageCircleQuestion, href: sourceQuestionsPath(org.slug, project.key), data: { 'data-check-questions': '' } }] }}
     >
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-sources-to-check-page="">
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.sourcesToCheck.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.sourcesToCheck.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.sourcesToCheck.intro')}</p>
-            {owners && (
-              <p className="text-label-sm"><ShellLink href={sourceQuestionsPath(org.slug, project.key)} className="-mx-2 inline-flex items-center rounded-lg px-2 py-1.5 font-medium text-accent hover:bg-accent-tint focus-visible:bg-accent-tint" data-check-questions="">{t('specs.sourceQuestions.list.link')}</ShellLink></p>
-            )}
-            {document && oneOnly}
-          </div>
-        )}
-        {newScreens && document && oneOnly}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-sources-to-check-page="">
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.sourcesToCheck.title')}</h2>
+        {document && oneOnly}
         <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-check-said="">
           {said ? t(said.words.key, said.words.values) : ''}
         </p>

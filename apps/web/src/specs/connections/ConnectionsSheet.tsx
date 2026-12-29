@@ -3,7 +3,7 @@
  * that was pressed. What it shows is in the address (`connections-address.ts`), so every page of a project can open it with
  * `openConnections`. The page of a text gets narrower for it, and the text can be read and written meanwhile.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { ConnectionKind, Connections, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
@@ -30,7 +30,6 @@ import { useConnections } from './use-connections'
 import { useGapMakers } from './useGapMakers'
 import './connections.css'
 
-const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 /** From here on the switches stand in the line of the title, as long as that leaves it room. */
 const WIDE_PX = 600
 /** Three columns of the narrowest boxes: under it the list comes first. */

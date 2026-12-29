@@ -53,7 +53,7 @@ describe('the list', () => {
   })
 })
 
-describe('the states above the list of the new screens', () => {
+describe('the states above the list', () => {
   const counts = (over: Partial<Parameters<typeof statesToChoose>[0]> = {}) => ({ draft: 0, in_review: 0, decided: 0, done: 0, ...over })
 
   test('only those that leave some of the requests and not all', () => {
@@ -74,7 +74,7 @@ describe('what a request touches', () => {
     const text = textOf(markup)
     expect(text).toContain('2 requirements, 2 specs, 5 work items, 1 test case, 1 contract clause')
     expect(text).toContain('v1.0')
-    expect(text).toContain(en('specs.changes.effect.reopens', { files: 'requirements.md, design.md' }))
+    expect(text).toContain(en('specs.changes.effect.reopens', { files: 'Requirements, Design' }))
     expect(text).toContain(en('specs.changes.effect.notApproved'))
     // the words of a criterion where they are known; an effect kept before they were has none
     expect(text).toContain('1.2 WHEN a card is refused THE system SHALL say why')
@@ -134,7 +134,7 @@ describe('a request to read', () => {
   test('accepted: what is still to reopen, and what was', () => {
     const decided: Partial<ChangeRequest> = { state: 'decided', decision: 'accepted', decidedAt: AT, verdicts: [verdict()] }
     const text = textOf(view(decided))
-    expect(text).toContain(en('specs.changes.made.toReopen', { files: 'requirements.md, design.md' }))
+    expect(text).toContain(en('specs.changes.made.toReopen', { files: 'Requirements, Design' }))
     expect(text).toContain('Worth it.')
     const reopened = view({ ...decided, reopens: [{ specId: id(1), slug: 'checkout', title: 'Checkout', phase: 'requirements', by: { id: id(12), name: null }, at: AT, approvedAgain: false }] })
     expect(reopened).not.toContain('data-change-to-reopen')
@@ -153,7 +153,7 @@ describe('a request to read', () => {
     const byHand = textOf(view({ ...done, doneBy: { id: id(11), name: 'Ann Owner' } }))
     expect(byHand).toContain('Ann Owner marked it as done')
     // nothing is left to do for it
-    expect(byHand).toContain(en('specs.changes.made.notReopened', { files: 'requirements.md, design.md' }))
+    expect(byHand).toContain(en('specs.changes.made.notReopened', { files: 'Requirements, Design' }))
     expect(byHand).not.toContain('still to reopen')
   })
   test('a step names itself beside the decision', () => {

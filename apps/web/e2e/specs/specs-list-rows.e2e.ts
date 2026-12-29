@@ -1,5 +1,5 @@
 /**
- * UIK-4 on the local stack: the rows of one line, on the first page that has them, Questions for people with the new screens on (a fresh
+ * UIK-4 on the local stack: the rows of one line, on the first page that has them, Questions for people (a fresh
  * organisation per test).
  *
  * - What a row could do before is in its menu: by pointer, by the right button and by keyboard; what it does changes the list.
@@ -7,7 +7,7 @@
  * - A server that is slow or refuses, and a colleague who deletes the row whose menu is open.
  * - 500 rows, as many sets as a project can have: how soon they show, how many nodes the page has, no white gaps while it scrolls; 20 rows and
  *   more on a screen of 900 pixels. (2,000 rows: `src/specs/__tests__/row-list.browser.test.ts`.)
- * - A finger, 390 and 320 pixels, the zoom of 200 %, light and dark. With the new screens off the page is as before.
+ * - A finger, 390 and 320 pixels, the zoom of 200 %, light and dark.
  */
 import type { Browser, Locator, Page } from '@playwright/test'
 import type { QuestionSetSummary } from '@nexgile/platform-client'
@@ -16,7 +16,7 @@ import { closeMenu } from '../support/menu.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const MIA = 'member@acme.test'
 const LONG = `${'Until when may an order be changed by somebody of the warehouse? '.repeat(5)}`.slice(0, 200)
@@ -59,7 +59,7 @@ async function shop(team: SpecsTeam, key: string): Promise<Shop> {
   return { team, params, sets, path: `${specsPaths.project(team.orgSlug, project.key)}/question-sets` }
 }
 
-/** The page with the new screens, which it has once the switch has reached the server's memory. */
+/** The page, which it has once the switch has reached the server's memory. */
 async function open(page: Page, { team, path }: Pick<Shop, 'team' | 'path'>): Promise<void> {
   await expect(async () => {
     await openShown(page, team, path, page.locator('[data-question-sets="ready"]'))
@@ -72,13 +72,6 @@ test('each action of a set is in the menu of its row, by pointer and by keyboard
   const team = await specsTeam(browser, [{ email: MIA, orgRole: 'editor' }])
   const at = await shop(team, 'LR')
 
-  await test.step('with the new screens off the page is as before', async () => {
-    await setNewScreens(team, false)
-    await openShown(page, team, at.path, page.locator('[data-set-row]').first())
-    await expect(page.locator('[data-set-row]')).toHaveCount(8)
-    await expect(page.locator('[data-row-list], [data-row-menu]')).toHaveCount(0)
-  })
-  await setNewScreens(team, true)
   await open(page, at)
 
   await test.step('one quiet line for each, and the menu shows when somebody is at the row', async () => {
@@ -191,7 +184,6 @@ test('choosing with Shift, sending together, a slow answer, a refusal, and a col
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: MIA, orgRole: 'editor' }])
   const at = await shop(team, 'LS')
-  await setNewScreens(team, true)
   await open(page, at)
 
   await test.step('three with Shift, said to a screen reader, and let go with Escape', async () => {
@@ -288,7 +280,6 @@ test('500 rows open at once, stay under 6,000 nodes and scroll without white gap
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Long lists', key: 'LL' })
   const at = { team, path: `${specsPaths.project(team.orgSlug, project.key)}/question-sets` }
-  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1440, height: 900 })
 
   await openMany(page, at, 40)
@@ -356,7 +347,6 @@ test('with a finger the menu is always there and large enough, at 390 and at 320
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: MIA, orgRole: 'editor' }])
   const at = await shop(team, 'LP')
-  await setNewScreens(team, true)
   const size = (target: Locator) => target.evaluate((element) => { const { width, height } = element.getBoundingClientRect(); return { width, height } })
   for (const width of [390, 320]) {
     const phone = await phoneOf(page, browser, width)

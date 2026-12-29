@@ -8,8 +8,7 @@
  *   last four characters (`••••abcd`), the last error a workspace reported, updated; Add connection (refused before any
  *   request at 50), Edit, Replace key and Delete (typed confirmation; sessions running on it stop working at their next
  *   call). The dialogs are `AiConnectionDialog.tsx`, the rules `ai-settings-org-model.ts`.
- * - A link to `#connect` (the home's "AI model", `CONNECT_HASH`) opens Add connection by itself, with the provider and its key only on the
- *   new screens (`short`).
+ * - A link to `#connect` (the home's "AI model", `CONNECT_HASH`) opens Add connection by itself.
  * - The last error (owners and admins only): the newest error code a workspace's runner reported for the connection
  *   (a refused key, billing, rate limit, a missing model, the provider down or out of reach), in which workspace and
  *   when, so an admin sees why a shared connection fails without opening the workspace. A new key, provider, address
@@ -56,7 +55,6 @@ import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
-import { useNewScreens } from '../specs/hooks/useNewScreens'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
@@ -133,7 +131,6 @@ function AiSettings() {
     return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }
   })
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const newScreens = useNewScreens()
   const addButton = useRef<HTMLButtonElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [policyReads, setPolicyReads] = useState(0)
@@ -319,7 +316,6 @@ function AiSettings() {
         <ConnectionDialog
           editing={dialog.kind === 'edit' ? dialog.connection : null}
           takenSlugs={takenSlugs}
-          short={newScreens}
           onClose={closeAdded}
           onReload={async () => {
             await list.refresh()

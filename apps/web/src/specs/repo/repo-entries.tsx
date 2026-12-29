@@ -1,5 +1,5 @@
 /**
- * The project home's repository actions (SPC-13 step 6): **Export to repository** (every spec, the product and
+ * What the menu of the page Requirements has for the repository (SPC-13 step 6): **Export to repository** (every spec, the product and
  * steering documents included unless unticked; `repo.export`), **Import from repository** (every spec and steering
  * file; `repo.import`) when a repository is connected, and **Download project** (a zip of every spec and the
  * product, steering and system design documents at their repository paths) for everyone who reads the project.
@@ -8,23 +8,20 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Download, FolderDown, FolderUp } from 'lucide-react'
-import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
 import { SpecsProblemNotice } from '../components/parts'
-import { SPECS_CONTROL } from '../components/SpecsScreen'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
-import { DownloadLink, saveDownload, type DownloadClient } from '../restricted/DownloadLink'
+import { saveDownload, type DownloadClient } from '../restricted/DownloadLink'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
 import { isSynced, type RepoChoice } from './parts'
-import { projectArchivePath } from './RepoSyncStatus'
 
-interface ProjectRepoActionsProps {
+interface RepoEntriesProps {
   client: SpecsClient
   orgId: string
   project: Pick<SpecProjectDetail, 'id' | 'allowed'>
@@ -34,7 +31,7 @@ interface ProjectRepoActionsProps {
 }
 
 /** What this person can do between the project and its repository, and the dialog that is open. */
-function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: ProjectRepoActionsProps) {
+function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: RepoEntriesProps) {
   const [repositories, setRepositories] = useState<RepoChoice[]>([])
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null)
   const isOn = useFlag('specs.repo_sync', orgId) && !isOff
@@ -74,31 +71,8 @@ function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: P
 const ARCHIVE = 'project.zip'
 const getArchive = (orgId: string, projectId: string) => (tab: DownloadClient) => tab.download('specs.archives.project', { params: { orgId, projectId }, query: {} })
 
-export function ProjectRepoActions(props: ProjectRepoActionsProps) {
-  const { orgId, project } = props
-  const { t } = useTranslation()
-  const { openExport, openImport, dialog } = useRepoDialogs(props)
-  return (
-    <div className="contents" data-project-repo-actions="">
-      {openExport && <SecondaryButton className={SPECS_CONTROL} onClick={openExport} data-project-export="">{t('specs.repo.export.projectButton')}</SecondaryButton>}
-      {openImport && <SecondaryButton className={SPECS_CONTROL} onClick={openImport} data-project-import="">{t('specs.repo.import.projectButton')}</SecondaryButton>}
-      <DownloadLink
-        href={projectArchivePath(orgId, project.id)}
-        get={getArchive(orgId, project.id)}
-        fallback={ARCHIVE}
-        className={`${SECONDARY_BUTTON_CLASS} ${SPECS_CONTROL} gap-2`}
-        data-download-project=""
-      >
-        <Download aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        {t('specs.repo.download.project')}
-      </DownloadLink>
-      {dialog}
-    </div>
-  )
-}
-
-/** The same as entries of the page's menu, on the new screens. `rest` is what they need on the page: the open dialog, and why a download failed. */
-export function useRepoEntries(props: ProjectRepoActionsProps): { entries: PageBarGroup['entries']; rest: ReactNode } {
+/** The entries of the page's menu. `rest` is what they need on the page: the open dialog, and why a download failed. */
+export function useRepoEntries(props: RepoEntriesProps): { entries: PageBarGroup['entries']; rest: ReactNode } {
   const { orgId, project } = props
   const { t } = useTranslation()
   const { openExport, openImport, dialog } = useRepoDialogs(props)

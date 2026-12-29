@@ -1,10 +1,9 @@
 /**
- * What a person does with a work item on the new screens (WRK-2): a field that has no value is not there, so it is added first; one that
+ * What a person does with a work item (WRK-2): a field that has no value is not there, so it is added first; one that
  * is written is text until it is pressed; what is done with the item as a whole is in the menu of the line above it. `at`: the side
  * sheet, or the page.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
-import { HAS_NEW_SCREENS } from './specs-fixtures.ts'
 
 export type ItemPlace = Page | Locator
 const pageOf = (at: ItemPlace): Page => ('page' in at ? at.page() : at)
@@ -12,7 +11,7 @@ const pageOf = (at: ItemPlace): Page => ('page' in at ? at.page() : at)
 const CHOSEN = ['assignee', 'priority', 'phase', 'type']
 /** The state, or a field that is chosen from a list, and one that is being written. */
 export const itemField = (at: ItemPlace, name: string): Locator => at.locator(`[data-item-field="${name}"]`)
-/** The name of an item: a box on the screens of before, for somebody who may change it. */
+/** The name of an item. */
 export const itemTitle = (at: ItemPlace): Locator => at.locator('[data-item-title], [data-item-field="title"]').first()
 export const itemRow = (at: ItemPlace, name: string): Locator => at.locator(`[data-item-field-row="${name}"]`)
 /** Whether the list of a field is drawn by the page. Firefox and Safari show the one of the system, which no test can see or press. */
@@ -57,10 +56,7 @@ export async function setItemField(at: ItemPlace, name: string, value: string | 
   await itemField(at, name).press('Enter')
 }
 
-/**
- * The box in which something is written, on the screens of before and on the new ones: there it was always open, here it comes with its
- * field, or with **Add a field**.
- */
+/** The box in which something is written: it comes with its field, or with **Add a field**. */
 export async function itemBox(at: ItemPlace, what: string, box = `[data-item-field="${what}"]`): Promise<Locator> {
   const found = at.locator(box)
   if ((await found.count()) > 0) return found
@@ -71,7 +67,7 @@ export async function itemBox(at: ItemPlace, what: string, box = `[data-item-fie
   return found
 }
 
-/** Unfolds a section of an item where it is folded; on the screens of before each is open. */
+/** Unfolds a section of an item where it is folded. */
 export async function unfoldInItem(at: ItemPlace, name: string): Promise<void> {
   const fold = at.locator(`[data-item-fold="${name}"]:not([data-open])`).getByRole('button').first()
   if ((await fold.count()) > 0) await fold.click()
@@ -89,7 +85,6 @@ export async function itemHistory(at: ItemPlace): Promise<Locator> {
 export async function inItemMenuByKey(at: ItemPlace, entry: string): Promise<void> {
   const page = pageOf(at)
   const menu = at.locator('[data-item-menu], [data-page-bar-menu]')
-  if ((await menu.count()) === 0) return void (await at.locator(entry).press('Enter'))
   await menu.press('Enter')
   const all = page.locator('[data-page-bar-entries] [role^="menuitem"]')
   await expect(all.first()).toBeFocused()
@@ -111,29 +106,23 @@ export async function unfoldChats(at: ItemPlace): Promise<void> {
   await expect(chats).toBeVisible()
 }
 
-/** Chooses something in the menu of the line above the item; on the screens of before it is a button of the page. */
+/** Chooses something in the menu of the line above the item. */
 export async function inItemMenu(at: ItemPlace, entry: string): Promise<void> {
-  if ((await at.locator('[data-item-menu], [data-page-bar-menu]').count()) === 0) return void (await at.locator(entry).click())
   await at.locator('[data-item-menu], [data-page-bar-menu]').click()
   await pageOf(at).locator(`[data-page-bar-entries] ${entry}`).click()
 }
 
 /**
- * A field that the item's ticket sets: closed, and it says where it can be changed. On the screens of before that is a box that nobody can
- * write in, on the new ones text beside a way to the ticket; there a field without a value (`''`) is not shown at all.
+ * A field that the item's ticket sets: closed, and it says where it can be changed: text beside a way to the ticket. A field without a
+ * value (`''`) is not shown at all.
  */
 export async function expectSetInTicket(at: ItemPlace, name: string, set: { value: string; shown: string }, sentence: string): Promise<void> {
-  if (HAS_NEW_SCREENS) {
-    await expect(itemField(at, name)).toHaveCount(0)
-    await expect(at.locator(`[data-item-field-open="${name}"]`)).toHaveCount(0)
-    if (name === 'status') await expect(at.locator('.item-state')).toHaveAttribute('data-item-status', set.value)
-    else if (set.value === '') return expect(itemRow(at, name)).toHaveCount(0)
-    else await expect(itemRow(at, name)).toContainText(set.shown)
-    return expect(at.locator(`[data-set-in-jira="${name}"]`)).toHaveText(sentence)
-  }
-  await expect(itemField(at, name)).toHaveValue(set.value)
-  await expect(itemField(at, name)).toBeDisabled()
-  await expect(itemField(at, name)).toHaveAccessibleDescription(sentence)
+  await expect(itemField(at, name)).toHaveCount(0)
+  await expect(at.locator(`[data-item-field-open="${name}"]`)).toHaveCount(0)
+  if (name === 'status') await expect(at.locator('.item-state')).toHaveAttribute('data-item-status', set.value)
+  else if (set.value === '') return expect(itemRow(at, name)).toHaveCount(0)
+  else await expect(itemRow(at, name)).toContainText(set.shown)
+  return expect(at.locator(`[data-set-in-jira="${name}"]`)).toHaveText(sentence)
 }
 
 /** A day (`2027-01-09`) as an item shows it. */

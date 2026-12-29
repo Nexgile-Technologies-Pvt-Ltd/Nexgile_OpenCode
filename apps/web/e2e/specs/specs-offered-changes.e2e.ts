@@ -8,14 +8,14 @@
  * - A contradiction can be settled in the other document; words that were changed since are never written over: Write it again asks the agent.
  * - Several at once are one step: one that is refused does not stop the others, and what somebody wrote into since stays.
  * - An answer that takes 3 s, a double press, a server that refuses; by keyboard alone, with the focus on the next finding; phones, 200 % zoom,
- *   contrast in light and dark; nothing of it without the new screens.
+ *   contrast in light and dark.
  */
 import type { Page, Route } from '@playwright/test'
 import type { SpecCommentThread, Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { sideways } from '../support/sideways.ts'
 import { bar, cards, chipsInText, findingsPage, OFFER_THERE, type FindingsPage } from './support/findings.ts'
-import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, lockDocument, openDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
@@ -533,17 +533,4 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await expect(said(phone)).toContainText('The change was taken back.')
     await context.close()
   }
-})
-
-test('without the new screens nothing of it is there', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const page = team.people[EDITOR]!.page
-  const made = await findingsPage(team, { [EDITOR]: 'editor' }, [], { hasOffers: true })
-  await setNewScreens(team, false)
-  await openDocument(page, team, made.target, 'requirements')
-  await openPanel(page, 'comments')
-  await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
-  await page.locator(`[data-comment-thread-item="${made.findings[FAST]!.id}"]`).getByRole('button').click()
-  await expect(threadView(page)).toBeVisible()
-  await expect(page.locator('[data-offers-said], [data-thread-offer], [data-offer-main], [data-offers-choose], [data-offer-settled]')).toHaveCount(0)
 })

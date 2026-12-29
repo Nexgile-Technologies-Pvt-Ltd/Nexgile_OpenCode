@@ -22,7 +22,6 @@ import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { aiTestSetPath, aiTestSetsPath } from '../../paths'
@@ -97,7 +96,6 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const id = useId()
   const wanted = new URLSearchParams(useShellSearch()).get('new')
   const isOn = useFlag(AI_FEATURES_FLAG, org.orgId)
-  const newScreens = useNewScreens()
   const [isOpen, setIsOpen] = useState(false)
   const read = useCallback(() => client.call('specs.aiTestSets.list', { params: { orgId: org.orgId, projectId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
@@ -115,19 +113,9 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
-      <section className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} aria-labelledby={`${id}-title`} data-ai-sets-page="">
+      <section className="flex min-w-0 flex-col gap-3.5" aria-labelledby={`${id}-title`} data-ai-sets-page="">
         <TestsNav orgSlug={org.slug} projectKey={project.key} current="ai" />
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.ai.sets.title')}</h2>
-        ) : (
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.ai.sets.title')}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.ai.sets.intro')}</p>
-            </div>
-            {mayImport && isStarted && <PrimaryButton onClick={() => setIsOpen(true)} data-ai-import="">{t('specs.ai.sets.import')}</PrimaryButton>}
-          </div>
-        )}
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.ai.sets.title')}</h2>
         {!isOn && <Notice tone="info">{t('specs.ai.sets.off')}</Notice>}
         {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.ai.sets.loading')} />}
         {state.status === 'error' && <TestsProblemNotice problem={setsProblem(state.error)} onRetry={() => void reload(false)} />}

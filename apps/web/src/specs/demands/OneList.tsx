@@ -38,7 +38,7 @@ import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog }
 import { ListInShort, useListInBar, type ListDialog } from './ListBar'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
-import { changeBatches, controlQuery, demandQuery, demandsProblem, emptyRowsKey, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
+import { changeBatches, controlQuery, demandQuery, demandsProblem, emptyRowsKey, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView } from './model'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -107,7 +107,7 @@ const VIEW_KEYS: Readonly<Record<ListView, string>> = {
   dropped: 'specs.demands.view.dropped',
 }
 
-/** SHL-6: the page around the list on the new screens, whose bar says what the list has to say there. */
+/** SHL-6: the page around the list, whose bar says what the list has to say there. */
 export type OneListFrame = (own: OwnInBar, page: ReactNode) => ReactNode
 
 export interface OneListProps {
@@ -125,7 +125,7 @@ export interface OneListProps {
   /** The demands are controls, whose state is worked out (SCP-7). */
   isControls: boolean
   reload(): Promise<void>
-  /** Without it the list has its name and its buttons itself: the screens of before, and the page of the organisation. */
+  /** Without it the list has its name and its buttons itself: on the page of the organisation. */
   frame?: OneListFrame | undefined
 }
 

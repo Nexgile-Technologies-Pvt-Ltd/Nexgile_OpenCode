@@ -33,7 +33,7 @@ export const ALERTS_SHOWN = 2
 /** From this weight on a card stays while the agent works. */
 export const STOPS_THE_PERSON = 80
 
-/** Answers whether the page draws such cards: on the screens of before the component draws its notice itself. */
+/** Answers whether the page draws such cards: without the frame of a document the component draws its notice itself. */
 export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<DocumentAlert>>): boolean {
   const list = useContext(DocumentAlertsContext)
   useGiven(list, owner, alerts)

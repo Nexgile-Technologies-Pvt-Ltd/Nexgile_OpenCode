@@ -1,10 +1,10 @@
 /**
- * The page of one automation and the page of one of its runs on the new screens: what stands in the page's bar, beside the form
+ * The page of one automation and the page of one of its runs: what stands in the page's bar, beside the form
  * and in the dialog that asks before an automation is deleted (docs/specs/automations.md#the-page-of-one-automation).
  *
  * The bar says whether it is on and when it runs next, and holds **Run now** and **Turn on** or **Turn off**; its menu holds the
- * runs, the test, the way back to all automations and **Delete**. What the screens of before showed in a box above the form is
- * the panel **In short** beside it, so the page begins with what the automation does.
+ * runs, the test, the way back to all automations and **Delete**. The panel **In short** stands beside the form, so the page
+ * begins with what the automation does.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'

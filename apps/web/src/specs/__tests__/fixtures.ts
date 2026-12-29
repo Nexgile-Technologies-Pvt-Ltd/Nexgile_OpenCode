@@ -10,6 +10,7 @@ import i18next from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { SPECS_ACTIONS, SPECS_ROLES, type Member, type Spec, type SpecProjectDetail, type SpecProjectListItem, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import type { OwnInBar } from '../components/FrameBar'
 import type { ListSnapshot } from '../list-store'
 
 /**
@@ -160,4 +161,9 @@ export function member(overrides: Partial<Member> = {}): Member {
 
 export function ready<T>(items: T[], overrides: Partial<ListSnapshot<T>> = {}): ListSnapshot<T> {
   return { status: 'ready', items, complete: true, error: null, truncated: false, ...overrides }
+}
+
+/** What a page puts in its bar for a person, by name: the main button first, then what stands in the bar's menu. */
+export function namesInBar(own: OwnInBar): string[] {
+  return [own.action, ...(own.entries ?? [])].flatMap((entry) => (entry ? [entry.id] : []))
 }

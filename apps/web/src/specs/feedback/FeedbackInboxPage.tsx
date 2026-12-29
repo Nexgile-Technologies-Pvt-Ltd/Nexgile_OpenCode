@@ -30,7 +30,6 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -39,7 +38,7 @@ import { comesWords } from './alarm-model'
 import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
-import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeOptions } from './ThemeOptions'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
@@ -83,8 +82,7 @@ export interface FeedbackInboxViewProps {
   canTriage: boolean
   selected: ReadonlySet<string>
   now: number
-  /** With the new screens the list can be filtered by when an item came in, as the number on the home does (SHL-2). */
-  offersDays?: boolean
+  /** The list can be filtered by when an item came in, as the number on the home does (SHL-2). */
   bulkBusy?: boolean
   bulkResult?: BulkResult | null
   /** The newest item sent from this page (its key and link). */
@@ -107,7 +105,7 @@ export interface FeedbackInboxViewProps {
   onAddToChat?(item: FeedbackSummary, from: Element): void
 }
 
-function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'offersDays' | 'onFilters'>) {
+function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
   // an address may hold a number of days that is not offered: it stays the chosen one
@@ -138,12 +136,10 @@ function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxV
         <option value="">{t('specs.feedback.filters.any')}</option>
         {FEEDBACK_SOURCES.map((source) => <option key={source} value={source}>{t(SOURCE_KEYS[source])}</option>)}
       </LabelledSelect>
-      {(offersDays || filters.days !== null) && (
-        <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
-          <option value="">{t('specs.feedback.filters.anyTime')}</option>
-          {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
-        </LabelledSelect>
-      )}
+      <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
+        <option value="">{t('specs.feedback.filters.anyTime')}</option>
+        {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
+      </LabelledSelect>
       {hasFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_FILTERS)} data-feedback-clear="">{t('specs.feedback.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -203,7 +199,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       )}
       {props.newFeedback}
       {props.proposals}
-      <Filters filters={filters} themes={themes} offersDays={props.offersDays} onFilters={props.onFilters} />
+      <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
       <AtFoot>
         <SaidAtFoot takesFocus onDismiss={props.onResultRead} data-feedback-bulk-result="">
           {props.bulkResult && [
@@ -311,13 +307,12 @@ export function useSuggestStore(client: SpecsClient, orgId: string, projectId: s
 
 function InboxController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const canTriage = mayTriage(project)
-  const newScreens = useNewScreens()
   const userId = useSession().session?.user.id ?? null
   const [filters, setFilters] = useInAddress(
     filtersOfSearch,
-    // on the new screens the plain address is another page (FDB-2)
-    (one) => searchOfFilters(one) || (newScreens ? ALL_FEEDBACK : ''),
-    (search) => !newScreens || asksForList(search),
+    // the plain address is another page (FDB-2)
+    (one) => searchOfFilters(one) || ALL_FEEDBACK,
+    asksForList,
   )
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
   const [themes, setThemes] = useState<readonly Theme[]>([])
@@ -427,7 +422,6 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         canTriage={canTriage}
         selected={selected}
         now={now}
-        offersDays={newScreens}
         bulkBusy={bulkBusy}
         bulkResult={bulkResult}
         sent={sent}

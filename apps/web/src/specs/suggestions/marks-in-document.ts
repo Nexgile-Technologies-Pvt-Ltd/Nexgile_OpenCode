@@ -13,7 +13,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
 import { takesOutHere } from './decided-here'
 
-export interface MarksOf {
+interface MarksOf {
   from: number
   /** Where its last mark ends (EDT-2: the review bar follows a caret placed in it). */
   to: number

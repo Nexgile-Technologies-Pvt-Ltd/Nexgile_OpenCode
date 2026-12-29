@@ -6,7 +6,7 @@
  *   line, with the provider's known models as buttons), for a server of the organisation's own what each model can do and
  *   costs (`AiModelDetailsFields`), the default model, the API key (a password field) and "All
  *   workspaces" or chosen workspaces. Save with a problem shows every field's reason and sends nothing.
- * - Add with `short` (the agent's setup card): the provider and its key come first, and the rest (name, address, models,
+ * - Add: the provider and its key come first, and the rest (name, address, models,
  *   workspaces) is folded under More choices with what most people keep. The name is the provider's, a key that says
  *   whose it is (`sk-ant-…`) picks its provider until the person picked one, and More choices opens by itself for a
  *   provider that needs an address or models, and for a mistake inside it.
@@ -77,8 +77,6 @@ export interface ConnectionDialogProps {
   editing?: AiConnection | null
   /** The slugs in the list: a new connection's slug is not one of them. */
   takenSlugs: readonly string[]
-  /** Add only: ask for the provider and its key, the rest under More choices. */
-  short?: boolean
   /** `check`: what the provider said of the key of a new connection; null when nobody was asked. */
   onSaved(connection: AiConnection, mode: 'add' | 'edit', check: AiKeyCheck | null): void
   /** Reload after a conflict: the list is read again and the dialog shows the stored connection. */
@@ -86,12 +84,13 @@ export interface ConnectionDialogProps {
   onClose(): void
 }
 
-export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort = false, onSaved, onReload, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload, onClose }: ConnectionDialogProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
   const mode = editing ? 'edit' : 'add'
-  const short = asksShort && mode === 'add'
+  /** Adding asks for the provider and its key; the rest is under More choices. */
+  const short = mode === 'add'
   const firstField = useRef<HTMLInputElement & HTMLSelectElement>(null)
   // showModal() initially focuses the scrollable region. Start typing in the first field instead.
   useLayoutEffect(() => { firstField.current?.focus({ preventScroll: true }) }, [])
@@ -300,14 +299,14 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
       )}
     </Field>
   )
-  const keyField = mode === 'add' && (
-    <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t(short ? 'web.settings.ai.apiKeyHintShort' : 'web.settings.ai.apiKeyHint')} error={words(shown('apiKey'))}>
+  const keyField = short && (
+    <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t('web.settings.ai.apiKeyHintShort')} error={words(shown('apiKey'))}>
       {described => (
         <input
           id={`${id}-key`}
           type="password"
           value={form.apiKey}
-          placeholder={short ? preset?.keyPlaceholder : undefined}
+          placeholder={preset?.keyPlaceholder}
           disabled={busy}
           autoComplete="off"
           spellCheck={false}
@@ -454,8 +453,8 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
       name={mode === 'add' ? 'add-ai-connection' : 'edit-ai-connection'}
       wide
       scrollBody
-      title={short ? t('web.settings.ai.connectTitle') : mode === 'add' ? t('web.settings.ai.addTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
-      description={<p>{short ? t('web.settings.ai.connectDescription') : mode === 'add' ? t('web.settings.ai.addDescription') : t('web.settings.ai.editDescription')}</p>}
+      title={short ? t('web.settings.ai.connectTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
+      description={<p>{short ? t('web.settings.ai.connectDescription') : t('web.settings.ai.editDescription')}</p>}
       busy={busy && !added}
       onClose={close}
       onSubmit={() => void save()}
@@ -517,7 +516,6 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
           {nameField}
           {providerField}
           {modelFields}
-          {keyField}
           {scopeFields}
         </>
       )}

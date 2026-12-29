@@ -59,7 +59,7 @@ import {
   type RoadmapWindow,
 } from './model/roadmap-layout'
 import { NONE, type Section } from './model/sections'
-import { setInJira, STATUS_KEYS } from '../items/model'
+import { setInJira } from '../items/model'
 import { roadmapBar, type BarPart, type RoadmapBarProps } from './RoadmapBar'
 import { MoreCards } from './BoardColumn'
 import { valueName } from './BoardView'
@@ -128,7 +128,6 @@ export interface RoadmapViewProps {
   /** Opens the phases (create, rename, reorder, dates); absent without the right to change them. */
   onManagePhases?: () => void
   /** WRK-1: a bar and an item of "Unscheduled" open the item beside the roadmap; `shown` is the key of the one that is open. */
-  opensSheet?: boolean
   orgSlug?: string
   shown?: string | null
   /** Tests: the region's size before the browser measures it. */
@@ -354,20 +353,19 @@ export function RoadmapView(props: RoadmapViewProps) {
 
   // ── dates typed in ──────────────────────────────────────────────────────────
   const [dialog, setDialog] = useState<{ item: WorkItemListItem; from: 'chart' | 'unscheduled' } | null>(null)
-  const { opensSheet = false, orgSlug = '', shown = null } = props
+  const { orgSlug = '', shown = null } = props
   const onOpen = useCallback((item: WorkItemListItem, event: ReactMouseEvent) => {
     if (dragged.current) {
       dragged.current = false
       event.preventDefault()
       return
     }
-    if (!opensSheet) return setDialog({ item, from: 'chart' })
     // A new tab or window: the browser's own way with a link
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     pressed.current = item.key
     openSheet(itemSheet(item.key))
-  }, [opensSheet])
+  }, [])
   // The bar of the open item comes into sight, unless it was pressed there: then nothing moves
   const pressed = useRef<string | null>(null)
   const shownBox = shown === null ? undefined : layout.bars.find((b) => b.item.key === shown)
@@ -524,15 +522,9 @@ export function RoadmapView(props: RoadmapViewProps) {
             className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
             data-unscheduled={item.key}
           >
-            {opensSheet ? (
-              <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
-              </SheetLink>
-            ) : (
-              <span className="min-w-0 truncate">
-                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
-              </span>
-            )}
+            <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
+            </SheetLink>
             {editable && (
               <button
                 type="button"
@@ -550,7 +542,7 @@ export function RoadmapView(props: RoadmapViewProps) {
         ))}
       </ul>
     ),
-    [unscheduledItems, editable, props.saving, t, opensSheet, orgSlug, shown],
+    [unscheduledItems, editable, props.saving, t, orgSlug, shown],
   )
   // a bar's words, made once per item and span (bars come and go as the chart scrolls), again in another language
   const barLabel = useMemo(() => {
@@ -567,7 +559,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       return words
     }
   }, [t])
-  const hrefOf = useMemo(() => (opensSheet ? (item: WorkItemListItem) => workItemPath(orgSlug, projectKeyOf(item.key), item.key) : null), [opensSheet, orgSlug])
+  const hrefOf = useCallback((item: WorkItemListItem) => workItemPath(orgSlug, projectKeyOf(item.key), item.key), [orgSlug])
   const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus, hrefOf, shown: isInChart ? shown : null }
   const height = Math.min(layout.height + axisPx() + 2, 640)
   const unscheduled = props.unscheduled

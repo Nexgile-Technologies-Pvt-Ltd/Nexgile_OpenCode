@@ -1,12 +1,12 @@
 /**
- * Feedback on the new screens (FDB-2): `/o/:orgSlug/specs/:projectKey/feedback`, and with a theme or a message open
+ * Feedback (FDB-2): `/o/:orgSlug/specs/:projectKey/feedback`, and with a theme or a message open
  * `…/feedback/themes/THM-3` and `…/feedback/FB-12`. At the left stand the themes that grow and what nobody sorted yet, at the right the
  * theme, which begins with the question "What should happen?", or the message.
  *
  * - Without a theme in the address the first one of the list is open beside it. On a narrow page there is only the list, and a theme takes its place.
  *   So does that first one, once somebody wrote in it: a window made smaller, or the agent beside it, takes no words away.
  * - A message moves to another theme with its menu, several at once, or by dragging it onto a theme.
- * - Everything the pages of before had is behind the three dots at the top (all feedback with its filters, all themes, business
+ * - Everything else is behind the three dots at the top (all feedback with its filters, all themes, business
  *   cases, new feedback, Suggest themes) or in the theme's own menu and its part "More".
  *
  * With filters in the address (`?theme=…`, `?days=30`), or `?view=list`, the page is the list of all feedback (`FeedbackInboxPage`).
@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DndContext, DragOverlay, pointerWithin, useSensor, useSensors, type Announcements } from '@dnd-kit/core'
-import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, MessageSquareText, Plug, Scale, Sparkles, Tag } from 'lucide-react'
+import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, Plug, Scale, Sparkles, Tag } from 'lucide-react'
 import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'

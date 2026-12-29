@@ -244,7 +244,7 @@ interface ItemControllerProps {
   project: SpecProjectDetail
   itemKey: string
   client: SpecsClient
-  /** What stands around the item: the page of before, or its place beside the list. */
+  /** What stands around the item: its place beside the list. */
   frame(title: string | null, children: ReactNode): ReactNode
   /** There is no such item, or the person may not see it. */
   missing: ReactNode

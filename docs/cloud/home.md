@@ -283,8 +283,8 @@ before you have checked every rule and a second person has approved a release.
 - The page is `apps/web/src/home/HomePage.tsx`; which product fits the words is `suggest-product.ts`, and the draft on its
   way is `draft.ts`. Cowork opens directly at `agents/open` in `cloud/agents/CoworkPage.tsx`. Specs and Studio
   have their own start pages in `specs/start/SpecStartPage.tsx` and `studio/start/StudioStartPage.tsx`.
-- A spec begins in `apps/web/src/specs/start/start-spec.ts` (`SpecStarter`: the project, the code, the documents, the spec, the
-  first draft). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
+- A spec begins in `apps/web/src/specs/start/start-spec.ts` (`ProjectStarter`: the project, the code, the documents; then the
+  words open **New change** in it, where the agent proposes the page). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
 - Direct chat uses `cloud/agents/DirectChat.tsx` with the shared renderer’s composer and suggestions. The signed-in
   API serves permitted models at `ai.cowork.models` and streams replies at `ai.cowork`. Deploy the API and web app
   together with `cloud.cowork.direct` enabled. The model and key come from the organisation’s AI settings.

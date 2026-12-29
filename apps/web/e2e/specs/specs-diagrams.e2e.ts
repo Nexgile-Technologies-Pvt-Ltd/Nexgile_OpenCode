@@ -6,7 +6,7 @@
  * - a page without a diagram loads nothing of what draws;
  * - what cannot be drawn shows its text and the reason, also when the code does not arrive, and the page goes on while one is tangled;
  * - the attacks of the design documents run nothing and load nothing;
- * - keyboard, dark theme, narrow windows, a Viewer; and without the new screens the text stands there as before.
+ * - keyboard, dark theme, narrow windows, a Viewer.
  */
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
@@ -16,7 +16,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { ATTACKS } from '../../src/specs/design-docs/__tests__/fixtures/attacks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const EDITOR = 'eddie@specs.test'
@@ -68,7 +68,6 @@ const forDrawing = (addresses: string[]) => addresses.filter((address) => /merma
 test('a flow is written with the keyboard alone, shown, opened large, copied and saved; Undo takes the example back', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DW')
-  await setNewScreens(team, true)
   const page = team.people[EDITOR]!.page
   const made = await item('Pay by card')
   await open(page, made)
@@ -178,7 +177,6 @@ test('the same block looks the same in a design, an item, a comment on each, fee
   const { chat } = await me.call('specs.agentChats.create', { params: { orgId, projectId: project.id }, body: {} }, { idempotencyKey: 'diagram-chat' })
   await me.call('specs.agentChats.send', { params: { orgId, chatId: chat.id }, body: { text: 'Draw the way' } }, { idempotencyKey: 'diagram-question' })
   await finishWith(chat.id, `Here it is:\n\n${fence(FLOW)}`, {})
-  await setNewScreens(team, true)
 
   /** The drawing without its size and without the ids, which are its own in every place. */
   const looks = async (scope: Locator) => {
@@ -216,7 +214,6 @@ test('the same block looks the same in a design, an item, a comment on each, fee
 test('an item without a diagram loads nothing of what draws; with ten, each is drawn, by one worker; new ones come at once', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DT')
-  await setNewScreens(team, true)
   const page = team.people[EDITOR]!.page
   const plain = await item('No diagram', 'Only words, and code:\n\n```ts\nconst mermaid = 1\n```')
   const ten = await item('Ten', Array.from({ length: 10 }, (_, i) => `Part ${i}:\n\n${fence(`flowchart LR\n  A[Way ${i}] --> B[End ${i}]`)}`).join('\n\n'))
@@ -247,7 +244,6 @@ test('what cannot be drawn shows its text and the reason; a tangled one is given
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DX')
-  await setNewScreens(team, true)
   const page = team.people[EDITOR]!.page
   const reasons: Array<[string, string, string]> = [
     ['error', 'flowchart XX\n  A --> B', 'Invalid mermaid header'],
@@ -299,7 +295,6 @@ test('what cannot be drawn shows its text and the reason; a tangled one is given
 test('when the code that draws comes late a line says so, when it does not come the text stays with Retry', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DM')
-  await setNewScreens(team, true)
   const { page, consoleGuard } = team.people[EDITOR]!
   const made = await item('Pay by card', `${fence(FLOW)}\n\nThen:\n\n${fence('flowchart LR\n  Then --> Last')}`)
   consoleGuard.allow(/diagram-worker|Failed to load resource/)
@@ -335,7 +330,6 @@ test('when the code that draws comes late a line says so, when it does not come 
 test('nothing of a diagram runs or loads: the twelve attacks, in the item and large', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DZ')
-  await setNewScreens(team, true)
   const page = team.people[EDITOR]!.page
   const dialogs: string[] = []
   page.on('dialog', (dialog) => { dialogs.push(dialog.message()); void dialog.dismiss() })
@@ -370,7 +364,6 @@ test('nothing of a diagram runs or loads: the twelve attacks, in the item and la
 test('forty boxes are there in half a second', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DP')
-  await setNewScreens(team, true)
   const page = team.people[EDITOR]!.page
   const made = await item('Forty', fence(FLOW))
   await open(page, made)
@@ -401,25 +394,11 @@ test('forty boxes are there in half a second', async ({ browser, specsTeam }) =>
   expect(times.sort((a, b) => a - b)[2]).toBeLessThan(500)
 })
 
-test('light and dark, wide and narrow, with a finger and for a Viewer; without the new screens the text stands as before', async ({ browser, specsTeam }) => {
+test('light and dark, wide and narrow, with a finger and for a Viewer', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const { item } = await shop(team, 'DL')
   const made = await item('Pay by card', `The way:\n\n${fence(FLOW)}\n\nBroken:\n\n${fence('flowchart XX\n  A --> B')}`)
-  const page = team.people[EDITOR]!.page
-  // Without the new screens: code, no list, and nothing loaded
-  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
-  const addresses = asked(page)
-  await open(page, made)
-  await expect(purpose(page).locator('pre')).toHaveText([FLOW, 'flowchart XX\n  A --> B'])
-  await expect(diagrams(page)).toHaveCount(0)
-  await purpose(page).getByRole('button', { name: en('specs.workItems.page.editSection', { section: en('specs.workItems.field.purpose') }) }).click()
-  await purpose(page).locator('textarea').fill('/')
-  await expect(page.locator('[data-diagram-examples]')).toHaveCount(0)
-  await expect(purpose(page)).not.toContainText(en('specs.designDocs.mermaid.slash'))
-  expect(forDrawing(addresses)).toEqual([])
-
-  await setNewScreens(team, true)
   const viewer = team.people[VIEWER]!.page
   await open(viewer, made)
   const colours = new Set<string>()

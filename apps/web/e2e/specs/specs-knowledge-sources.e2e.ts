@@ -20,7 +20,7 @@ import type { Page, Route } from '@playwright/test'
 import type { KnowledgeSource, KnowledgeSync, KnowledgeSyncRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { listedSource, openSource, panel } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -232,7 +232,7 @@ test('many files gone: the notification leads to the question, marking is asked 
 
   await openShown(page, team, `${knowledgePath(team, project.key)}#sources`, page.getByRole('heading', { name: 'Connected sources' }))
   await expect(page.getByRole('heading', { name: 'Connected sources' })).toBeFocused()
-  if (HAS_NEW_SCREENS) await listedSource(page, NAME).click()
+  await listedSource(page, NAME).click()
   await fits320(page)
   const ask = row(page).locator('[data-knowledge-withdrawal-ask]')
   await ask.focus()

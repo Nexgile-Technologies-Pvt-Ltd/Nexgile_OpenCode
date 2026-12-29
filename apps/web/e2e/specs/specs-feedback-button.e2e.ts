@@ -27,7 +27,7 @@ import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { otherSite, type OtherAnswer } from './support/other-site.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const RELEASED = fileURLToPath(new URL('../../../../packages/feedback-button/released/versions.json', import.meta.url))
@@ -58,7 +58,6 @@ interface Shop {
 /** A project with a sender for the site of `pages`, which are made with the sender's key. */
 async function shopOf(browser: Browser, specsTeam: SpecsTeamBuilder, key: string, pages: (key: string) => Record<string, () => OtherAnswer>, headers: (path: string) => Record<string, string> = () => ({})): Promise<Shop & { close(): void }> {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: `Storefront ${key}`, key })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   let senderKey = ''

@@ -50,7 +50,7 @@ export function searchOfFilters(filters: TimelineFilters): string {
   return params.size > 0 ? `?${params}` : ''
 }
 
-/** On the new screens the page **What happened** begins with everything that was done in the project; the versions of its documents are beside it. */
+/** The page **What happened** begins with everything that was done in the project; the versions of its documents are beside it. */
 export type HistoryShows = 'all' | 'versions'
 
 /** A filter that only versions have leads to them, as in the link of a document's History tab. */
@@ -59,7 +59,7 @@ export function showsOfSearch(search: string): HistoryShows {
   return new URLSearchParams(search).get('show') === 'versions' || specId || documentId || kind ? 'versions' : 'all'
 }
 
-/** The address of the versions with these filters, on the new screens. */
+/** The address of the versions with these filters. */
 export function searchOfVersions(filters: TimelineFilters): string {
   return `?show=versions${searchOfFilters(filters).replace('?', '&')}`
 }

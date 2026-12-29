@@ -1,5 +1,5 @@
 /**
- * The one line at the top of a page of the new screens (UIK-1, docs/specs/screen-pieces.md): the name, the state, one short
+ * The one line at the top of a page (UIK-1, docs/specs/screen-pieces.md): the name, the state, one short
  * fact, the people here, at most two buttons, and a menu with three dots that holds everything else. It is 38 pixels high
  * at every width.
  *

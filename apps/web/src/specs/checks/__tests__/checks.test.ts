@@ -585,27 +585,24 @@ describe('the checks of the open document', () => {
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find(at, at + typed.length)).toEqual([])
   })
 
-  test('on the new screens nothing is underlined before somebody wrote a word; the list has the findings, and the first sentence brings the underlines', async () => {
+  test('nothing is underlined before somebody wrote a word; the list has the findings, and the first sentence brings the underlines', async () => {
     const EMPTY = ['# Requirements Document: Visit reminders', '', '## Introduction', '', '<!-- Say what the feature is. -->', '', '## Requirements', ''].join('\n')
     const underlines = (editor: ReturnType<typeof standIn>) => checkDecorationsKey.getState(editor.state)!.decorations.find().length
-    const start = (editor: ReturnType<typeof standIn>, quietUntilWritten?: () => boolean) => {
+    const start = (editor: ReturnType<typeof standIn>) => {
       stop?.()
       checksStore.update(DOCUMENT_ID, { status: 'idle' as never, findings: [] })
-      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5, ...(quietUntilWritten ? { quietUntilWritten } : {}) })
+      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5 })
       return until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
     }
-    const before = standIn(EMPTY)
-    await start(before)
-    expect(underlines(before)).toBeGreaterThan(0)
     const editor = standIn(EMPTY)
-    await start(editor, () => true)
+    await start(editor)
     expect(underlines(editor)).toBe(0)
     expect(checksStore.get(DOCUMENT_ID).findings.map((f) => f.code)).toContain('ANALYZE_STRUCTURE')
     editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.state.schema.nodes[N.paragraph]!.create(null, editor.state.schema.text('Patients forget their visits.'))))
     await until(() => underlines(editor) > 0)
   })
 
-  test('on the new screens a sentence with a blank of the template is underlined at its blanks only; the list has its mistakes, and once it is filled in it is checked', async () => {
+  test('a sentence with a blank of the template is underlined at its blanks only; the list has its mistakes, and once it is filled in it is checked', async () => {
     const over = (editor: ReturnType<typeof standIn>, text: string) => {
       const found: string[] = []
       editor.state.doc.descendants((node, pos) => {
@@ -614,17 +611,16 @@ describe('the checks of the open document', () => {
       return found.sort()
     }
     const BLANKS = 'IF <unwanted condition> THEN THE <system> SHALL <response>'
-    const start = async (quiet: boolean) => {
+    const start = async () => {
       stop?.()
       checksStore.update(DOCUMENT_ID, { status: 'idle' as never, findings: [] })
       const editor = standIn(DOC)
-      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5, quietUntilWritten: () => quiet })
+      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5 })
       await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
       return editor
     }
     const blanks = ['<response>: info', '<system>: info', '<unwanted condition>: info']
-    expect(over(await start(false), BLANKS)).toEqual([...blanks, `${BLANKS}: error`].sort())
-    const editor = await start(true)
+    const editor = await start()
     expect(over(editor, BLANKS)).toEqual(blanks)
     expect(checksStore.get(DOCUMENT_ID).findings.filter((f) => f.severity === 'error').map((f) => f.text)).toContain('Criterion 1.4 still has template placeholders.')
     // what somebody wrote is checked as before
@@ -1084,7 +1080,7 @@ describe('the Checks tab', () => {
   test('a spec’s other documents are listed with their file', () => {
     checksStore.update('panel-doc-2', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'tasks', findings: [{ code: 'SPEC104', source: 'grammar', severity: 'warning', file: 'requirements', line: 14, message: 'Criterion 1.2 is not referenced by any task', id: 'o-0', text: 'Criterion 1.2 is not referenced by any task', underlined: false }] })
     const text = textOf(render(createElement(ChecksPanel, { ctx: { documentId: 'panel-doc-2' } })))
-    expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'requirements.md', line: 14 }))
+    expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'Requirements', line: 14 }))
     expect(text).toContain(en('specs.productDocs.checks.count', { count: 1, number: '1' }))
   })
 

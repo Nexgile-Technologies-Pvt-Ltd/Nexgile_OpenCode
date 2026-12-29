@@ -6,8 +6,8 @@
  * - AC16: a 512 KB document opens to `synced` with its first screen drawn in under 3 s at the 95th percentile over 10
  *   opens, and a paste of 300 KB (or one that would take the document past 512 KB) is refused with
  *   `specs.editor.pasteTooLarge`, the document unchanged.
- * - PGE-1: a spec with 200 criteria between tree and panel (the new screens) can be read in under 1.5 s and no later than
- *   on the page of before, and typing beside both stays under 50 ms at the 95th percentile.
+ * - PGE-1: a spec with 200 criteria between tree and panel can be read in under 1.5 s, and typing beside both stays under
+ *   50 ms at the 95th percentile.
  *
  * The targets are for Chromium on the CI Linux runner, on the built app people get: the `@perf` tests check them, and
  * CI runs those in Chromium against `cloud:dev --web=dist` (the security job's built-app step, as WEB-18's audit
@@ -33,7 +33,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { comment, type NewFinding } from './support/findings.ts'
-import { createSpec, expect, setNewScreens, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { createSpec, expect, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, selectText, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -97,11 +97,8 @@ async function typeAmongTwentyCarets(page: Page, browser: Browser, browserName: 
   }
 }
 
-/**
- * RVW-2: the same typing in a 200 KB document with 200 open findings, once as comments looked before (without the new
- * screens) and once with the colour of the kinds, the chips and the bar. Returns the input-to-paint of each key (ms).
- */
-async function typeAmongTwoHundredFindings(page: Page, browser: Browser, browserName: string, specsTeam: SpecsTeamBuilder): Promise<{ before: number[]; after: number[] }> {
+/** RVW-2: the same typing in a 200 KB document with 200 open findings, each with its colour and its chip. Returns the input-to-paint of each key (ms). */
+async function typeAmongTwoHundredFindings(page: Page, browser: Browser, browserName: string, specsTeam: SpecsTeamBuilder): Promise<number[]> {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor' })
   const documentId = target.documents.requirements!
@@ -110,20 +107,16 @@ async function typeAmongTwoHundredFindings(page: Page, browser: Browser, browser
   for (let from = 1; from <= 200; from += 20) {
     await Promise.all(Array.from({ length: 20 }, (_, i) => comment(team, documentId, { exact: `WHEN item ${from + i} is saved`, kind: kinds[(from + i) % 5] as NewFinding['kind'], body: `Finding ${from + i}` })))
   }
-  const typed = async (isNew: boolean) => {
-    await setNewScreens(team, isNew)
-    await openDocument(page, team, target, 'requirements', '?perf=1')
-    await expect(editorContent(page).locator(isNew ? '[data-finding-chip]' : '[data-comment-marker]')).toHaveCount(200, { timeout: 30_000 })
-    await caretAtEndOf(page, INTRODUCTION)
-    await page.evaluate(() => (window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.reset())
-    for (let i = 0; i < 12; i++) await page.keyboard.type(' typing words', { delay: 40 })
-    const samples = (await perfOf(page))!.inputToPaint
-    expect(samples.length).toBeGreaterThanOrEqual(150)
-    const sorted = [...samples].sort((x, y) => x - y)
-    console.log(`[rvw-2] ${browserName} input-to-paint over ${samples.length} keys, 200 KB, 200 findings, kinds ${isNew ? 'shown' : 'not shown'}: p50 ${sorted[samples.length >> 1]!.toFixed(1)} ms, p95 ${p95(samples).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`)
-    return samples
-  }
-  return { before: await typed(false), after: await typed(true) }
+  await openDocument(page, team, target, 'requirements', '?perf=1')
+  await expect(editorContent(page).locator('[data-finding-chip]')).toHaveCount(200, { timeout: 30_000 })
+  await caretAtEndOf(page, INTRODUCTION)
+  await page.evaluate(() => (window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.reset())
+  for (let i = 0; i < 12; i++) await page.keyboard.type(' typing words', { delay: 40 })
+  const samples = (await perfOf(page))!.inputToPaint
+  expect(samples.length).toBeGreaterThanOrEqual(150)
+  const sorted = [...samples].sort((x, y) => x - y)
+  console.log(`[rvw-2] ${browserName} input-to-paint over ${samples.length} keys, 200 KB, 200 findings, kinds shown: p50 ${sorted[samples.length >> 1]!.toFixed(1)} ms, p95 ${p95(samples).toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`)
+  return samples
 }
 
 /** AC16's document: a requirements document of 512 KB of Markdown (SPC-01's limit: as close to it as whole requirements go). */
@@ -154,24 +147,19 @@ async function opens(page: Page, browserName: string, team: SpecsTeam, target: E
 }
 
 /**
- * PGE-1: a spec with 200 criteria as people have it (50 requirements, a tree of features beside it), on the page of
- * before and on the new one with tree and panel open. Returns the time of each open to a text that can be read and
- * written (ms), and the input-to-paint of each key on the new page (ms).
+ * PGE-1: a spec with 200 criteria as people have it (50 requirements, a tree of features beside it), with tree and panel
+ * open. Returns the time of each open to a text that can be read and written (ms), and the input-to-paint of each key (ms).
  */
-async function specOfTwoHundredCriteria(page: Page, browser: Browser, browserName: string, specsTeam: SpecsTeamBuilder, times: number): Promise<{ before: number[]; after: number[]; keys: number[] }> {
+async function specOfTwoHundredCriteria(page: Page, browser: Browser, browserName: string, specsTeam: SpecsTeamBuilder, times: number): Promise<{ opened: number[]; keys: number[] }> {
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})
   await Promise.all(Array.from({ length: 12 }, (_, i) => createSpec(team, target.project.id, { name: `Part ${i + 1} of the shop`, type: 'feature' })))
   const criteria = (n: number) => [1, 2, 3, 4].map((k) => `${k}. WHEN customer ${n} asks for part ${k} THE SYSTEM SHALL answer with part ${k} of order ${n}`).join('\n')
   await seedDocument(team, target.documents.requirements!, `# Requirements Document\n\n## Introduction\n\n${INTRODUCTION}\n\n## Requirements\n\n${Array.from({ length: 50 }, (_, i) => `### Requirement ${i + 1}: Part ${i + 1}\n\n**User Story:** As a customer, I want part ${i + 1}, so that I need not search.\n\n#### Acceptance Criteria\n\n${criteria(i + 1)}\n`).join('\n')}`)
   await page.setViewportSize({ width: 1440, height: 900 })
-  // The first open of a browser loads the code: it counts for neither
+  // The first open of a browser loads the code: it does not count
   await opens(page, browserName, team, target, 1, '200 criteria, first')
-  await setNewScreens(team, false)
-  const before = await opens(page, browserName, team, target, times, '200 criteria, the page of before')
-  await setNewScreens(team, true)
-  await opens(page, browserName, team, target, 1, '200 criteria, first in the frame')
-  const after = await opens(page, browserName, team, target, times, '200 criteria, tree, text and panel')
+  const opened = await opens(page, browserName, team, target, times, '200 criteria, tree, text and panel')
   await expect(page.locator('nav[data-frame-part="tree"]')).toBeVisible()
   await expect(page.locator('[data-agent-drawer]')).toBeVisible()
   await caretAtEndOf(page, INTRODUCTION)
@@ -180,24 +168,22 @@ async function specOfTwoHundredCriteria(page: Page, browser: Browser, browserNam
   const keys = (await perfOf(page))!.inputToPaint
   expect(keys.length).toBeGreaterThanOrEqual(150)
   console.log(`[pge-1] ${browserName} input-to-paint over ${keys.length} keys, 200 criteria, tree and panel open: p95 ${p95(keys).toFixed(1)} ms`)
-  return { before, after, keys }
+  return { opened, keys }
 }
 
 const middle = (samples: number[]) => [...samples].sort((a, b) => a - b)[samples.length >> 1]!
 
-test('PGE-1: a spec with 200 criteria on the page of before and between tree and panel (times logged; the targets are checked on the built app)', async ({ page, browser, browserName, specsTeam }) => {
+test('PGE-1: a spec with 200 criteria between tree and panel (times logged; the targets are checked on the built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   await specOfTwoHundredCriteria(page, browser, browserName, specsTeam, 3)
 })
 
-test('@perf PGE-1: between tree and panel a spec with 200 criteria can be read in under 1.5 s, no later than on the page of before, and typing stays under 50 ms p95 (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
+test('@perf PGE-1: between tree and panel a spec with 200 criteria can be read in under 1.5 s, and typing stays under 50 ms p95 (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
   test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
-  const { before, after, keys } = await specOfTwoHundredCriteria(page, browser, browserName, specsTeam, 9)
-  expect(middle(after), 'open, median (ms)').toBeLessThan(1_500)
-  // As fast as before, within what two runs of the same page differ by
-  expect(middle(after), 'open beside the page of before, median (ms)').toBeLessThan(middle(before) * 1.15)
+  const { opened, keys } = await specOfTwoHundredCriteria(page, browser, browserName, specsTeam, 9)
+  expect(middle(opened), 'open, median (ms)').toBeLessThan(1_500)
   expect(p95(keys), 'input-to-paint p95 (ms)').toBeLessThan(50)
 })
 
@@ -214,7 +200,7 @@ test('@perf AC8: input-to-paint p95 under 50 ms typing in a 200 KB document with
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
 })
 
-test('RVW-2: typing in a 200 KB document with 200 findings, without and with their kinds shown (input-to-paint logged; its target is checked on the built app)', async ({ page, browser, browserName, specsTeam }) => {
+test('RVW-2: typing in a 200 KB document with 200 findings and their kinds shown (input-to-paint logged; its target is checked on the built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
 })
@@ -223,8 +209,8 @@ test('@perf RVW-2: input-to-paint p95 under 50 ms typing in a 200 KB document wi
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
   test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
-  const { after } = await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
-  expect(p95(after), 'input-to-paint p95 (ms)').toBeLessThan(50)
+  const samples = await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
+  expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
 })
 
 test('AC16: a 512 KB document opens synced and drawn (times logged; its target is checked on the built app); a 300 KB paste and one past 512 KB are refused', async ({ page, browser, browserName, specsTeam }) => {
@@ -257,7 +243,6 @@ test('AC16: a 512 KB document opens synced and drawn (times logged; its target i
 test('a long document opens before the numbers of its criteria are drawn, and has all of them then, also after somebody typed', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const target = await editorSpec(team, {})
   const markdown = requirementsOfSize(200 * 1024)
   await seedDocument(team, target.documents.requirements!, markdown)

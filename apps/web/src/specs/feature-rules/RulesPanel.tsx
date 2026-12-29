@@ -38,7 +38,6 @@ import { ShellLink } from '../components/parts'
 import { uncoverText } from '../editor/document-frame'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RuleHandbook, type RuleHandbookSource } from '../old-specs/RuleHandbook'
 import { specPath } from '../paths'
@@ -215,7 +214,7 @@ export interface RulesListProps {
   place?: DecisionPlace | null
   /** DBR-3.2: what the presses of **Why?** need; null for people the document is only shared with, and while it is off. */
   why?: WhyProps | null
-  /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with, and before the new screens. */
+  /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with. */
   handbook?: RuleHandbookSource | null
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
@@ -308,7 +307,6 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const mayConfirm = mayConfirmRules(ctx)
   const [ruleWhyOn, evidenceOn] = [useFlag('specs.rule_why', orgId), useFlag('specs.rule_evidence', orgId)]
   const whyOn = ruleWhyOn && evidenceOn
-  const isNew = useNewScreens()
   const changed = useCallback(async () => {
     rulesChanged(documentId)
     await reload(true)
@@ -370,7 +368,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         decisions={decisions}
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
         why={whyOn && ctx.shared !== true ? { client, ctx, price: state.status === 'ready' ? state.value.whyPrice : undefined } : null}
-        handbook={isNew && ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
+        handbook={ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />

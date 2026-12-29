@@ -20,7 +20,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -200,9 +200,9 @@ test.describe('with runner containers', () => {
     const team = await specsTeam(browser, [])
     await clientOf(team).call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'mcp', name: NAME, address: LIBRARY, credential: { people: {} } } })
     const answers: string[] = []
-    // on the new screens the agent asks the library in its chat, before it proposes a page
+    // the agent asks the library in its chat, before it proposes a page
     const model = await scriptedModel((body) => {
-      const isChat = HAS_NEW_SCREENS && offeredToolName(body, /__propose_document$/) !== undefined
+      const isChat = offeredToolName(body, /__propose_document$/) !== undefined
       if (!isChat && !lastUserText(body).includes('# Specs agent job')) return undefined
       const name = offeredToolName(body, /read_connected_system$/)
       if (!name) return { content: 'The tool is not here.' }
@@ -229,12 +229,7 @@ test.describe('with runner containers', () => {
     await expect(offer).toContainText(s('done.ok'))
     await expectNoSeriousViolations(page)
     await page.locator('[data-spec-start-go]').click()
-    if (HAS_NEW_SCREENS) await expect(page.locator('main')).toContainText('You may read one policy there, POL-20.', { timeout: 180_000 })
-    else {
-      await expect(page).toHaveURL((url) => /\/s\/payments-are-approved/.test(url.pathname), { timeout: 60_000 })
-      await expect(page.locator('[data-agent-panel] [data-agent-job-status="succeeded"]')).toBeVisible({ timeout: 180_000 })
-      await expect(page.locator('[data-spec-editor]')).toContainText('more than 10,000 euros')
-    }
+    await expect(page.locator('main')).toContainText('You may read one policy there, POL-20.', { timeout: 180_000 })
 
     // Eddie may see one policy there: the others are not found, and one of them cannot be read
     expect(answers[0]).toContain('POL-20')

@@ -468,7 +468,7 @@ describe('a comment that marks a difference between code and documents (DFT-2)',
   const finding = { name: 'Differs, 1 of 1', onKind: noop, onNotAProblem: async () => null, offers: null }
   const mark = (state: 'open' | 'code_wrong') => thread({ kind: 'differs', difference: { projectKey: 'SC', number: 12, state } })
 
-  test('says how the difference stands, with the new screens and without them', () => {
+  test('says how the difference stands, with the buttons of a finding and without them', () => {
     for (const extra of [{}, { finding }]) {
       expect(textOf(render(createElement(ThreadView, props({ thread: mark('open'), ...extra }))))).toContain('Difference 12: a person decides which side is right.')
       expect(textOf(render(createElement(ThreadView, props({ thread: mark('code_wrong'), ...extra }))))).toContain('Difference 12 is decided: the document is right, and the code has to change.')

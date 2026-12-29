@@ -94,10 +94,10 @@ describe('a row of the themes list', () => {
     expect(textOf(html)).toContain('Me')
     expect(textOf(html)).toContain('Unassigned')
     expect(textOf(html)).toContain('mobile')
-    expect(html).not.toContain('data-themes-clear')
+    expect(html).not.toContain('data-filters-clear')
     expect(textOf(html)).toContain(en('specs.feedback.themes.empty'))
     const filtered = render(<ThemesView {...props} filters={{ ...NO_THEME_FILTERS, label: 'gone' }} />)
-    expect(filtered).toContain('data-themes-clear')
+    expect(filtered).toContain('data-filters-clear')
     // a label from the address that no theme has any more is still shown in its select
     expect(filtered).toMatch(/<option value="gone" selected="">gone<\/option>/)
     expect(textOf(filtered)).toContain(en('specs.feedback.themes.noMatch'))

@@ -205,7 +205,7 @@ test('a goal is deleted: its requirements are kept, changed or dropped, one by o
 
   await test.step('the document says at once how many requirements the deleted goal had', async () => {
     await openProblem(eddie, team, target)
-    // the new screens say it as a card at the top of the panel
+    // a card at the top of the panel says it
     const changed = eddie.locator('[data-goals-changed="3"], [data-document-alert="goals"]')
     await expect(changed).toHaveCount(0)
     await overwrite(eddie, team, target.problemId, `GOAL-3: ${NO_FAX}`, '')

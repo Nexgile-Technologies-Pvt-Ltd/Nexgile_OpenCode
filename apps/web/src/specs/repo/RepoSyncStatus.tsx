@@ -92,11 +92,6 @@ export function SpecDownload({ orgId, projectId, specId }: { orgId: string; proj
   )
 }
 
-/** The project's archive (`specs.archives.project`). */
-export function projectArchivePath(orgId: string, projectId: string): string {
-  return `/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/archive.zip`
-}
-
 const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot, provider: s.provider })
 
 /** From which connection a repository is gone; GitHub's installation when no other is named. */

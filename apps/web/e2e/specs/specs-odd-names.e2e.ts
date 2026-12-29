@@ -8,7 +8,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { steady } from '../support/waits.ts'
 import { ADA, giveNames, placesOf, type Names } from './support/named-project.ts'
-import { expect, openShown, setNewScreens, test } from './support/specs-fixtures.ts'
+import { expect, openShown, test } from './support/specs-fixtures.ts'
 
 const WHAT = ['organisation', 'person', 'project', 'specFolder', 'spec', 'feature', 'design', 'item', 'theme', 'file', 'folder', 'automation', 'message'] as const
 /** Each name has a word of its own, which says in a finding whose it is; none is longer than the shortest that the app takes (80 characters). */
@@ -88,7 +88,6 @@ for (const [kind, names, wrongWith] of [['signs that mean something to a browser
   test(`names with ${kind}, on every page of a project`, async ({ browser, bigProject }) => {
     test.setTimeout(300_000)
     const shop = await bigProject({ isAlone: true, members: [{ email: ADA, orgRole: 'admin', role: 'admin' }] })
-    await setNewScreens(shop.team, true)
     const places = Object.entries(placesOf(shop, await giveNames(shop, names), names))
     const state = await shop.team.people[ADA]!.context.storageState()
     const wrong: string[] = []

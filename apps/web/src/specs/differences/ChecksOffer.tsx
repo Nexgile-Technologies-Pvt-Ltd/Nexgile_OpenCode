@@ -34,7 +34,7 @@ export interface ChecksNow {
   put(checks: DifferenceChecks): void
 }
 
-/** Which checks are on, kept up to date; `projectId` null asks nothing (for a reader of a part, and without the new screens). */
+/** Which checks are on, kept up to date; `projectId` null asks nothing (for a reader of a part). */
 export function useChecks(client: SpecsClient, orgId: string, projectId: string | null): ChecksNow {
   const of = `${orgId}:${projectId}`
   const [now, setNow] = useState<Pick<ChecksNow, 'state' | 'checks' | 'problem'> & { of: string }>({ of, state: 'loading', checks: null, problem: null })

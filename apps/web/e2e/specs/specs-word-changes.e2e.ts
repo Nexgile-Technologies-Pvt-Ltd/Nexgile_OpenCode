@@ -1,6 +1,6 @@
 /**
  * OLD-6 (#1951) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **Change the words and run again**, from the page of an old system.
+ * the fake GitHub): **Change the words and run again**, from the page of an old system.
  *
  * - **One word, trial, all, go back**: what is wrong in the form, what it finds, no agent without an AI connection, ten rules, the rest, one
  *   that a person decides by keyboard, a confirmed one as a suggestion, names and test cases, the list of terms; exactly the rules that use

@@ -1,5 +1,5 @@
 /**
- * SHL-6: the page of one automation and the page of one run on the new screens (docs/specs/automations.md#the-page-of-one-automation), on the
+ * SHL-6: the page of one automation and the page of one run (docs/specs/automations.md#the-page-of-one-automation), on the
  * local stack; no runner needed.
  *
  * - The owner: the page begins with the form; the state, the next run, Run now and Turn off stand in the bar and nowhere else; a slow answer and
@@ -12,7 +12,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIC = 'viewer@acme.test'
 const HOST = 'hooks.example.test'
@@ -64,14 +64,7 @@ test('SHL-6: one automation: the form first, its state and buttons in the bar, w
   const runs = async (automationId = id) => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: {} })).items
   const page = team.owner.page
 
-  // with the switch off the page is the one of before
-  await setNewScreens(team, false)
   await openShown(page, team, pageOf(team, `/${id}`), field(page, 'name'))
-  await expect(page.locator('[data-automation-controls] [data-automation-run-now]')).toBeVisible()
-  await expect(bar(page)).toHaveCount(0)
-
-  await setNewScreens(team, true)
-  await reloadShown(page, team, field(page, 'name'))
   await expect(bar(page).getByRole('heading', { level: 1 })).toHaveText('Tell the night shift')
   await expect(state(page)).toHaveText(en('specs.automations.state.active'))
   await expect(bar(page)).toContainText(/Next run/)
@@ -197,7 +190,6 @@ test('SHL-6: one automation and one run for a Viewer, in light and dark, at ever
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Order app', key: 'AUT', visibility: 'organisation' })
   await addProjectMember(team, project.id, VIC, 'viewer')
   const long = 'Tell everybody who works at night which orders could not be sent and why, before the first lorry leaves the yard'

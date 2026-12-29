@@ -22,7 +22,7 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, openInbox, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
@@ -528,26 +528,23 @@ test('beside a criterion the mark of a comment and the bar of a suggestion stand
     })
   for (const isSuggested of [false, true]) {
     if (isSuggested) await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: WORDS } }, text: `${WORDS} at most` } })
-    for (const newScreens of [false, true]) {
-      await setNewScreens(team, newScreens)
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 900 })
-        await openDocument(page, team, target, 'requirements')
-        await expect(highlighted(page).first()).toBeVisible()
-        if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
-        // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
-        await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible({ visible: newScreens })
-        // the marks are drawn anew when the numbers come: the one that is scrolled to can be gone at that moment
-        await expect(() => editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded({ timeout: 2_000 })).toPass()
-        const at = await measure()
-        const where = `new screens ${newScreens}, ${width} pixels, ${JSON.stringify(at)}`
-        expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
-        expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
-        expect(at.bar === null, where).toBe(!isSuggested)
-        // the mark may stand on the bar, as a flag on its pole: both are left of the number
-        for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
-        expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
-      }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openDocument(page, team, target, 'requirements')
+      await expect(highlighted(page).first()).toBeVisible()
+      if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
+      // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
+      await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible()
+      // the marks are drawn anew when the numbers come: the one that is scrolled to can be gone at that moment
+      await expect(() => editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded({ timeout: 2_000 })).toPass()
+      const at = await measure()
+      const where = `${width} pixels, ${JSON.stringify(at)}`
+      expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
+      expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
+      expect(at.bar === null, where).toBe(!isSuggested)
+      // the mark may stand on the bar, as a flag on its pole: both are left of the number
+      for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
+      expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
     }
   }
 })

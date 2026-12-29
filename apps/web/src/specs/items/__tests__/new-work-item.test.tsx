@@ -1,14 +1,13 @@
 /**
  * **New item** (#1111): what the form sends (only what was filled in), the type that follows the feature, the form's
- * words, who sees the button, and what a refused text says. Rendered with `react-dom/server` and the English strings.
+ * words, and what a refused text says. Rendered with `react-dom/server` and the English strings.
  */
 import { describe, expect, test } from 'bun:test'
 import { CreateWorkItemBody, PlatformApiError, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
-import type { CurrentOrg } from '../../../shell/OrgRoute'
-import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { workItemProblem } from '../errors'
 import { itemFromText, makesWorkItems } from '../from-text'
-import { featureChosen, firstValues, NEW_ITEM, NewItemForm, newItemBody, NewWorkItemButton, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
+import { featureChosen, firstValues, NEW_ITEM, NewItemForm, newItemBody, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
 import { numberedRules, RuleChoice, type ProductFeature } from '../ProductFeatureFields'
 import { ME, OTHER, SPEC_ID } from './fixtures'
 
@@ -139,20 +138,6 @@ describe('the form', () => {
     expect(textOf(form({ problem: refused({ description: { outOfScope: '冻'.repeat(6_000) } }) }))).toContain(tooLong)
     expect(textOf(form({ problem: refused({ description: { purpose: 'a\u0007b' } }) }))).toContain('Remove control characters')
     expect(textOf(form({ problem: refused({ assigneeId: 'nobody' }) }))).toContain("This person can't be given work items here.")
-  })
-})
-
-describe('the button', () => {
-  const org = { orgId: ORG_ID, slug: 'acme' } as CurrentOrg
-  const button = (allowed: string[], more: object = {}, features = FEATURES) => render(<NewWorkItemButton org={org} project={project({ allowed: allowed as never, ...more })} client={{} as never} features={features} assignees={PEOPLE} />)
-  test('only for people who may change work items', () => {
-    expect(textOf(button(['project.view', 'workItem.write']))).toBe('New item')
-    expect(button(['project.view', 'document.comment'])).toBe('')
-  })
-  test('an Editor of a part has it too, once a spec of the part is there', () => {
-    const areas = { areas: [{ documentId: SPEC_ID, title: 'Shipping' }] }
-    expect(textOf(button(['project.view', 'workItem.write'], areas))).toBe('New item')
-    expect(button(['project.view', 'workItem.write'], areas, [])).toBe('')
   })
 })
 

@@ -34,7 +34,7 @@ import { holds } from '../support/waits.ts'
 import { runSelectionAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
 
 const ANA = 'editor@acme.test'
@@ -418,8 +418,8 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await page.locator('[data-bulk-add-to-chat]').click()
     await expect(chips(page).locator('[data-chat-ref="workItem"]')).toHaveText([new RegExp(`${f.item.key}\\s*${f.item.title}`), new RegExp(`${f.second.key}\\s*${f.second.title}`)])
     await goToProjectTab(page, 'feedback')
-    // the new screens open on "What should happen?"; the list of everything is an entry of the menu
-    if (HAS_NEW_SCREENS) await (await aboveList(page, '[data-bar-entry="all-feedback"]')).click()
+    // Feedback opens on "What should happen?"; the list of everything is an entry of the menu
+    await (await aboveList(page, '[data-bar-entry="all-feedback"]')).click()
     await page.locator(`[data-feedback-add-to-chat="${f.feedback.key}"]`).click()
     await expect(chips(page).locator('[data-chat-ref="feedbackItem"]')).toContainText(`${f.feedback.key} ${f.feedback.title}`)
     await expect(chips(page).locator('[data-chat-ref]')).toHaveCount(3)

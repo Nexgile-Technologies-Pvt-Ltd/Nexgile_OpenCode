@@ -19,7 +19,6 @@ import { ShellLink } from '../components/parts'
 import { parseCommentMarkdown } from '../comments/read-markdown'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_LIST, SPECS_PANEL } from '../components/specs-styles'
 import { Diagram } from '../design-docs/Diagram'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { feedbackItemPath, themePath } from '../paths'
 import { bodyParts, fieldProblem, quotePlace, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, LabelledSelect } from './parts'
@@ -48,7 +47,6 @@ export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: re
  * letters.
  */
 export function BodyDiagrams({ body }: { body: string }) {
-  if (!useNewScreens()) return null
   return parseCommentMarkdown(body).map((block, n) => (block.type === 'code' && block.isDiagram ? <Diagram key={n} source={block.text} withText={false} /> : null))
 }
 

@@ -3,9 +3,7 @@
  * and `/items/roadmap` (steps 4 and 5): the table, board or roadmap with its views, filters, edits and live updates
  * (`ViewsWorkspace`). The people of the project (assignee choices), its phases (read again when one changes: the
  * roadmap's lanes and bands, the board's phase columns) and its specs (the Spec column, spec swimlanes) are read here.
- * **New item** (`items/NewWorkItem.tsx`) writes one down by hand, beside the views.
- * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
- * SGN-5: the way to the project's requests to and from other projects, there too.
+ * The page's bar (`WorkBar.tsx`) has a new item by hand, an urgent fix (IMP-5) and the project's requests (SGN-5).
  */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,19 +13,15 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { mayMakeWorkItem, NewWorkItemButton, NewWorkItemDialog } from '../items/NewWorkItem'
+import { mayMakeWorkItem, NewWorkItemDialog } from '../items/NewWorkItem'
 import { useProjectStatuses } from '../items/use-statuses'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
-import { seesLess } from '../permissions'
 import { useProjectPeople } from '../project-people'
-import { ProjectRequestsLink } from '../requests/parts'
-import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** What an empty project offers here (HLP-3). */
@@ -57,15 +51,14 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
     () => ({ people, assignees, phases, specs: new Map(specs.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
     [people, assignees, phases, specs, statuses],
   )
-  const newScreens = useNewScreens()
   // WRK-4: the bar belongs to the frame, which stays while the view changes, and what stands in it to the view
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [writing, setWriting] = useState(false)
   const mayWrite = mayMakeWorkItem(project, specs)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} className="bar-place" data-bar-place="" /> : undefined}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={<div ref={setSlot} className="bar-place" data-bar-place="" />}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} {...(newScreens ? { bar: { slot, features: specs, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} bar={{ slot, features: specs, assignees }} whenEmpty={<NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} />} />
       {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )

@@ -34,7 +34,7 @@ import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { documentText, editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
 
 const OUTSIDER = 'member@acme.test'
@@ -80,7 +80,7 @@ async function pressSearchShortcut(page: Page): Promise<void> {
   await page.keyboard.press(keys === 'Meta+Shift+F' ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF')
 }
 
-/** The box of a document by its keys: beside the text it may be folded away on the new screens, and the keys bring it. */
+/** The box of a document by its keys: beside the text it may be folded away, and the keys bring it. */
 async function openSearchBox(page: Page): Promise<void> {
   await expect(searchBox(page)).toBeAttached()
   await pressSearchShortcut(page)
@@ -158,7 +158,7 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
   await expect(editorContent(page).locator('[data-search-block]')).toHaveCount(0)
 
-  // from another document, which has the box on the new screens too: the document opens at the section, once its text has arrived
+  // from another document, which has the box too: the document opens at the section, once its text has arrived
   await page.goto(specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'design'))
   await openSearchBox(page)
   await searchBox(page).fill('lockout')
@@ -206,41 +206,31 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   const wasUsed = new Promise<void>((resolve) => { letGo = resolve })
   await page.route(held, async (route) => {
     await wasUsed
-    // on the new screens the page has gone on to the search by then
+    // the page has gone on to the search by then
     await route.continue().catch(() => {})
   })
   await page.goto(specsPaths.project(team.orgSlug, 'SR'))
-  if (HAS_NEW_SCREENS) {
-    // no box there that would go again with what is typed in it: the keys lead to the page of the search, with the project filled in
-    await expect(page.locator('[data-project-loading]')).toBeVisible()
-    await expect(searchBox(page)).toHaveCount(0)
-    const keys = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF'
-    await page.keyboard.press(keys)
-    await expect(page).toHaveURL(/\/specs\/search\?q=project%3ASR/)
-    letGo()
-    await expect(searchPageInput(page)).toBeFocused()
-    // what is typed goes on after the project, and the same keys mark all of it there
-    await page.keyboard.type('lockout')
-    await expect(searchPageInput(page)).toHaveValue('project:SR lockout')
-    await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
-    await page.getByRole('heading', { level: 1 }).focus()
-    await page.keyboard.press(keys)
-    await expect(searchPageInput(page)).toBeFocused()
-    expect(await searchPageInput(page).evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('project:SR lockout')
-    await page.unroute(held)
-    // the box itself stands beside a document
-    await openDocument(page, team, target, 'design')
-    await openSearchBox(page)
-    await searchBox(page).fill('lockout decided')
-  } else {
-    await expect(searchBox(page)).toBeVisible()
-    await pressSearchShortcut(page)
-    await searchBox(page).fill('lockout decided')
-    letGo()
-    await expect(page.getByRole('heading', { level: 1, name: target.project.name })).toBeVisible()
-    await expect(searchBox(page)).toBeFocused()
-    await page.unroute(held)
-  }
+  // no box there that would go again with what is typed in it: the keys lead to the page of the search, with the project filled in
+  await expect(page.locator('[data-project-loading]')).toBeVisible()
+  await expect(searchBox(page)).toHaveCount(0)
+  const keys = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF'
+  await page.keyboard.press(keys)
+  await expect(page).toHaveURL(/\/specs\/search\?q=project%3ASR/)
+  letGo()
+  await expect(searchPageInput(page)).toBeFocused()
+  // what is typed goes on after the project, and the same keys mark all of it there
+  await page.keyboard.type('lockout')
+  await expect(searchPageInput(page)).toHaveValue('project:SR lockout')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
+  await page.getByRole('heading', { level: 1 }).focus()
+  await page.keyboard.press(keys)
+  await expect(searchPageInput(page)).toBeFocused()
+  expect(await searchPageInput(page).evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('project:SR lockout')
+  await page.unroute(held)
+  // the box itself stands beside a document
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
+  await searchBox(page).fill('lockout decided')
   const comment = page.locator('[data-search-option="comment"]')
   await expect(comment).toHaveCount(1)
   await expect.poll(async () => [...new Set((await comment.locator('mark').allTextContents()).map(word => word.toLowerCase()))].sort()).toEqual(['decided', 'lockout'])
@@ -309,10 +299,8 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   await page.goto(searchAddress(team.orgSlug, 'lockout'))
   await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
   await expectNoHorizontalScroll(page, 'the search page')
-  if (HAS_NEW_SCREENS) {
-    await openDocument(page, team, target, 'design')
-    await openSearchBox(page)
-  } else await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
   await searchBox(page).fill('lockout')
   await expect(options(page)).toHaveCount(3)
   await expectNoHorizontalScroll(page, 'the box with its results')

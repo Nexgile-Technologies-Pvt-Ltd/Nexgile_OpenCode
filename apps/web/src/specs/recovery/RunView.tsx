@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { formatDateTime, formatNumber } from '../../format'
+import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
@@ -30,7 +30,6 @@ import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
 import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
-import { rulesChecked } from './rules-model'
 import { RulesChecked } from './RulesChecked'
 
 /** How often a run is read again while the agent works, and otherwise. */

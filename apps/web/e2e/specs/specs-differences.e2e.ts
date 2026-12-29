@@ -4,8 +4,8 @@
  * them are the stack's.
  *
  * - DFT-2: a mark on each document, on the exact words, with what the code says, the question and **Open the difference**; it goes when a
- *   person decides or the code agrees again, while the page is open, and comes back with the difference. With the new screens and without them;
- *   a Viewer; a phone; keyboard alone; what a second check finds again makes no second mark.
+ *   person decides or the code agrees again, while the page is open, and comes back with the difference.
+ *   A Viewer; a phone; keyboard alone; what a second check finds again makes no second mark.
  * - DFT-3: the page of a difference (`…/differences/<number>`) and the same beside a document: what each side says with the words that
  *   differ marked, the answers, the ways past them, Before and Next through those that wait; two people at once, a refusal, slow answers;
  *   a Viewer; code that somebody may not see; it ends while it is open; phone, zoom, both themes, keyboard alone.
@@ -27,7 +27,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, DESIGN, differenceOf, found, marksOn, QUESTION, reopenDifference, REQUIREMENT, sideways, wellMade, type BasketShop, type NewDifference } from './support/differences.ts'
 import { bar, cards, chipsInText } from './support/findings.ts'
 import { editorContent, openDocument, seedDocuments } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -45,7 +45,6 @@ const state = async (shop: BasketShop, documentId: string) => (await marksOn(sho
 test('DFT-2: both documents have a mark that says what the code says and opens the difference; it goes with an answer and with the code, and comes back', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [...TEAM])
-  await setNewScreens(team, true)
   const shop = await basketShop(team, fakeGithub, ROLES)
   const page = team.people[EDITOR]!.page
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -128,7 +127,6 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
 test('DFT-2: on a phone the mark, its card and the way to the difference stay inside the page', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [...TEAM])
-  await setNewScreens(team, true)
   const shop = await basketShop(team, fakeGithub, ROLES)
   await found(shop, [basketDifference(shop)])
   await expect.poll(async () => (await marksOn(shop, shop.requirements)).length, soon()).toBe(1)
@@ -149,28 +147,6 @@ test('DFT-2: on a phone the mark, its card and the way to the difference stay in
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await expectNoSeriousViolations(page)
-})
-
-test('DFT-2: without the new screens the comment says the same and has the same way to the difference', async ({ browser, specsTeam, fakeGithub }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, [...TEAM])
-  await setNewScreens(team, false)
-  const shop = await basketShop(team, fakeGithub, ROLES)
-  await found(shop, [basketDifference(shop)])
-  await expect.poll(async () => (await marksOn(shop, shop.requirements)).length, soon()).toBe(1)
-  const page = team.people[EDITOR]!.page
-  await openPage(page, team, shop, 'requirements')
-  await expect(bar(page)).toHaveCount(0)
-  await openPanel(page, 'comments')
-  await page.locator('[data-comment-thread-author]').first().click()
-  const thread = page.locator('[data-comment-thread-view]')
-  await expect(thread).toContainText('The code says something else: 60 days.')
-  await expect(thread.locator('[data-difference-state="open"]')).toBeVisible()
-  await expect(thread.locator('[data-open-difference="1"]')).toHaveText('Open the difference')
-  await expectNoSeriousViolations(page)
-  // DFT-3: the page of a difference is one of the new screens; until then its address leads to the project, whose home says what waits
-  await thread.locator('[data-open-difference="1"]').press('Enter')
-  await expect(page).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, shop.project.key)}$`))
 })
 
 // ── DFT-3 ─────────────────────────────────────────────────────────────────────
@@ -213,10 +189,9 @@ const states = async (shop: BasketShop, ...numbers: number[]) => Promise.all(num
 /** How much of the page's own scroller stands below its fold. */
 const belowTheFold = (page: Page) => page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight)
 
-/** The shop with the new screens, and its differences, each found by the check of pull request 214 or by the nightly one. */
+/** The shop and its differences, each found by the check of pull request 214 or by the nightly one. */
 async function shopWith(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers, what: (shop: BasketShop) => readonly NewDifference[]) {
   const team = await build(browser, [...TEAM])
-  await setNewScreens(team, true)
   const shop = await basketShop(team, fakeGithub, ROLES)
   const all = what(shop)
   await found(shop, all.slice(0, 1), PULL_REQUEST)
@@ -959,7 +934,6 @@ test.describe('DFT-4 with runner containers', () => {
     test.setTimeout(600_000)
     const model = await scriptedModel(() => undefined, { reply: 'I looked at it.' })
     const team = await specsTeam(browser, [...TEAM])
-    await setNewScreens(team, true)
     const { page } = team.owner
     team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     try {

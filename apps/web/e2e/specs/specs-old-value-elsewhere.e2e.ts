@@ -1,5 +1,5 @@
 /**
- * QAL-2 (#1955): a rule was changed, and other pages still say what it said. On the local stack with the new screens; the code is a repository on
+ * QAL-2 (#1955): a rule was changed, and other pages still say what it said. On the local stack; the code is a repository on
  * the fake GitHub, whose line a person named for the rule, as an agent does that reads an old system.
  *
  * - The card on the page of the rule says what it said, what it says now, and which places still say the old value: a rule beside it, a design and
@@ -18,7 +18,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { alertCard, ALERTS } from './support/page-alerts.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { editorArea, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -63,7 +63,6 @@ async function change(page: Page, old: Old, on: keyof Old['documents'], from: st
 test('a rule that was changed: which places still say the old value, the agent is asked for them in one press, and the card goes with the last one', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { orgId } = team
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['billing-demo'] })
   const repo = repositories[0]!

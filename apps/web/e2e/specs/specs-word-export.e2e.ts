@@ -175,7 +175,7 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   await seedDocument(team, doc.id, '# Vision\n\nPay anyone.\n')
 
   const button = page.locator('[data-document-file-button="page"]')
-  // the list of the specs: a page of its own on the new screens, and the project's home before
+  // the list of the specs: a page of its own
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/requirements`, page.locator('[data-spec-list][data-ready]'))
   await openFilters(page)
   await page.locator('[data-filter="type"]').selectOption('bugfix')

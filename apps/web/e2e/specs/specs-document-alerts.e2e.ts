@@ -1,5 +1,5 @@
 /**
- * PGE-6 (#1885): what is open on a page, as cards over the chat, on the local stack with the new screens.
+ * PGE-6 (#1885): what is open on a page, as cards over the chat, on the local stack.
  *
  * - Each of the seven kinds stands on its page with its words, and one press leads to the place where it is done: the question of a
  *   difference, the walk through the flags, the request for tests, the sources that changed, what changed since, the dialog of an approval.
@@ -20,9 +20,9 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { finishWith } from './support/chat-turns.ts'
 import { alertCard, alertKinds, alertPages, ALERTS, allKinds, causes, flags, line, more, notNow, pageOf, putAside, reason, settle, type AlertPages } from './support/page-alerts.ts'
-import { openPanel, showTab } from './support/side-panel.ts'
+import { showTab } from './support/side-panel.ts'
 import { editorArea } from './support/spec-editor.ts'
-import { clientOf, expect, openInbox, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -585,15 +585,4 @@ test('light and dark, 1440 to 320 pixels, 200 % zoom: nothing is cut, nothing mo
     await page.keyboard.press('Escape')
     await page.locator('[data-frame-close-panel]').click()
   }
-})
-
-test('without the new screens nothing of it is on the page', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
-  const pages = await alertPages(team, { [EDDIE]: 'editor' })
-  await causes(pages, ['difference', 'untested'], EDDIE)
-  await setNewScreens(team, false)
-  const { page } = team.people[EDDIE]!
-  await openShown(page, team, pages.url(), editorArea(page))
-  await openPanel(page, 'comments')
-  await holds(() => page.locator('[data-document-alerts], [data-alert-card], [data-put-aside]').count(), 0, 2_000, 'the cards')
 })

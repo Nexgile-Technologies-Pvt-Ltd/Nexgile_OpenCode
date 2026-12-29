@@ -149,7 +149,7 @@ describe('the frozen view', () => {
     expect(buttons(html)).toEqual(['compare', 'download'])
   })
 
-  test('SHL-6: on the new screens the line under the bar says what it holds, its date, its code, its note, and that nothing changes', () => {
+  test('SHL-6: the line under the bar says what it holds, its date, its code, its note, and that nothing changes', () => {
     const line = (over: Parameters<typeof release>[0]) => textOf(render(createElement(ReleaseInShort, { release: release(over) })))
     const code = { repositoryId: uid(30), fullName: 'acme/shop', refType: 'branch', ref: 'main', commit: 'abc1234def' } as const
     const text = line({ note: 'What ships', date: '2027-06-30', repositories: [code, { ...code, fullName: 'acme/api', refType: 'tag', ref: 'v2', commit: null }] })

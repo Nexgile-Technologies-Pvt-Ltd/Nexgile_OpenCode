@@ -215,7 +215,7 @@ describe('several repositories', () => {
   })
 })
 
-describe('in the chat, on the new screens', () => {
+describe('in the chat', () => {
   const line = (repositories: CodeRepositoryView[], status: 'ready' | 'loading' = 'ready') =>
     render(createElement(CodeRepositoriesLine, { state: { status, code: status === 'loading' ? null : { repositories, cached: false, mayRead: true } }, reads: readsWith(), locale: 'en' }))
 

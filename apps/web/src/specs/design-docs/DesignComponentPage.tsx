@@ -5,7 +5,7 @@
  * the project defines the name) and the components that use it, and "Mentioned in": the documents whose `#Name` links
  * name it. A name no live document defines says so, and still lists its mentions (a link written before the block was
  * removed). **In the code** says what uses code of that name (DBR-4), not on the sheet of an outside system, which the
- * repositories do not hold. On the new screens (PGE-5) it has the frame of every document: what defines the name is in the middle, what
+ * repositories do not hold. It has the frame of every document (PGE-5): what defines the name is in the middle, what
  * uses it and names it stands under Connections. Read again on the project's events, as the registry is rebuilt after each revision.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,7 +18,6 @@ import { platform } from '../../shell/platform'
 import { UsesPanel } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
-import { SPECS_SECTION } from '../components/specs-styles'
 import { DocumentTree } from '../contents/DocumentTree'
 import { CopyLinkEntry } from '../editor/CopyLinkEntry'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
@@ -26,7 +25,6 @@ import { DocumentName } from '../editor/DocumentName'
 import { DocumentPageBar } from '../editor/DocumentPageBar'
 import { PlaceLine } from '../editor/PhaseLine'
 import { MarksBeside } from '../do-not-touch/MarksBeside'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designTextPath } from '../paths'
@@ -195,7 +193,6 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
 
 function ComponentView({ org, project, name, client }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const [state, setState] = useState<State>({ status: 'loading' })
   const round = useRef(0)
   const load = useCallback(
@@ -251,7 +248,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   const hasUses = usesOn && definitions.some(d => d.kind !== 'integration')
   const uses = <UsesPanel place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} client={client} name={name} repository={null} heading="h3" />
   const mentioned = <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="component" itemRef={name} client={client} />
-  if (isNew) return (
+  return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name} whole>
       <DocumentFrame label={name} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}>
         <InFrame part="phases"><PlaceLine list={{ name: t('specs.tree.designs'), href: designTextPath(org.slug, project.key) }} kind={definitions[0] && t(BLOCK_KIND_KEYS[definitions[0].kind])} /></InFrame>
@@ -277,25 +274,6 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
           {definedBy}
         </section>
       </DocumentFrame>
-    </ProjectFrame>
-  )
-  // the screen of before; it goes with the switch (#1883)
-  return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
-      <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
-        {t('specs.designDocs.component.back')}
-      </ShellLink>
-      <section aria-labelledby="component-definitions" className={SPECS_SECTION} data-component-page={name}>
-        <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
-        {definedBy}
-      </section>
-      {hasUses && (
-        <section aria-labelledby="component-uses" className={SPECS_SECTION} data-component-uses="">
-          <h2 id="component-uses" className="text-label-lg font-semibold">{t('specs.codeUses.inTheCode')}</h2>
-          {uses}
-        </section>
-      )}
-      {mentioned}
     </ProjectFrame>
   )
 }

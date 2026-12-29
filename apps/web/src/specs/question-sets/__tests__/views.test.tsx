@@ -11,7 +11,7 @@ import { Overview } from '../AnswerSheet'
 import { emptyForm, faultsOf, formOf, type SettleAction } from '../model'
 import { SentSet } from '../SentSet'
 import { SetFields } from '../SetFields'
-import { SetLists } from '../QuestionSetsPage'
+import { SetRows } from '../SetRows'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const AT = '2026-12-23T09:00:00.000Z'
@@ -37,18 +37,18 @@ const set = (over: Partial<QuestionSet> = {}): QuestionSet =>
 const around = { items: [], outside: 'yes' as const, toSettle: 0, documents: [{ id: ID(30), title: 'Orders', specSlug: 'orders' }] }
 
 describe('the list', () => {
-  const lists = (items: QuestionSetSummary[], chosen: string[] = []) => render(<SetLists items={items} at={PLACE} chosen={new Set(chosen)} onChosen={noop} onSend={noop} />)
+  const lists = (items: QuestionSetSummary[], chosen: string[] = []) => render(<SetRows items={items} at={PLACE} chosen={new Set(chosen)} onChosen={noop} onSend={noop} onAction={noop} />)
 
   test('three parts; only sets that are not sent can be chosen, and what they lack is said', () => {
     const html = lists([summary(1, { gaps: ['no_people', 'no_date'], people: 0 }), summary(2, { state: 'proposed', forRole: 'Dispatch' }), summary(3, { ...SENT, people: 8, done: 3 }), summary(4, { ...SENT, state: 'closed', closed: { at: AT, early: false } })])
     expect([...html.matchAll(/data-set-part="(\w+)"/g)].map((m) => m[1])).toEqual(['unsent', 'open', 'closed'])
-    expect(html.match(/data-set-choose=/g)).toHaveLength(2)
+    for (const [n, may] of [[1, true], [2, true], [3, false], [4, false]] as const) expect([n, html.includes(`aria-label="${en('specs.rows.choose', { name: summary(n).title })}"`)]).toEqual([n, may])
     const text = textOf(html)
     expect(text).toContain('Nobody is chosen to answer.')
     // the day can be given with sending, so its lack stops nothing
     expect(text).not.toContain('There is no last day.')
     expect(text).toContain('Dispatch · 2 questions · 1 person')
-    expect(text).toContain('2 questions · 3 of 8 people finished · Until Jan 12, 2027')
+    expect(text).toContain('2 questions · 3 of 8 people finished Until Jan 12, 2027')
     expect(text).toContain('The last day was Jan 12, 2027')
     // closed by hand, the last day may still be to come
     const early = textOf(lists([summary(5, { ...SENT, state: 'closed', closed: { at: '2026-12-24T09:00:00.000Z', early: true } })]))
@@ -57,9 +57,8 @@ describe('the list', () => {
     expect(html).toContain(`href="/o/acme/specs/WINE/question-sets/${ID(3)}"`)
   })
 
-  test('the button counts what is chosen and does nothing for none; one set needs no "Choose all"', () => {
-    const none = lists([summary(1), summary(2)])
-    expect(none).toMatch(/<button[^>]*disabled=""[^>]*data-sets-send/)
+  test('the button counts what is chosen and is not there for none; one set needs no "Choose all"', () => {
+    expect(lists([summary(1), summary(2)])).not.toContain('data-sets-send')
     expect(textOf(lists([summary(1), summary(2)], [ID(1), ID(2)]))).toContain('Send 2 sets')
     // somebody sent it meanwhile: it is not counted
     expect(textOf(lists([summary(1), summary(2, SENT)], [ID(1), ID(2)]))).toContain('Send 1 set')

@@ -25,7 +25,7 @@ import type { SheetRef } from '../components/sheet-address'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AUTOMATIONS_REFRESH_MS, usdWords } from './model'
-import { allLines, ANSWER_KEYS, answerProblemKey, answersThere, canTry, decideProblem, EVENT_KEYS, placeLink, proposalOfSheet, proposalSheet, titleOf, TRY_HINDER_KEYS, TRY_REFRESH_MS, trySheet, type ProposalPlace, type Say } from './proposals-model'
+import { allLines, ANSWER_KEYS, answerProblemKey, answersThere, canTry, decideProblem, EVENT_KEYS, placeLink, proposalOfSheet, proposalSheet, titleOf, TRY_HINDER_KEYS, TRY_REFRESH_MS, type ProposalPlace, type Say } from './proposals-model'
 import { ChangeLines, ProposalActs, ProposalWhy } from './ProposalParts'
 import type { Proposals, WholeProposal } from './use-proposals'
 

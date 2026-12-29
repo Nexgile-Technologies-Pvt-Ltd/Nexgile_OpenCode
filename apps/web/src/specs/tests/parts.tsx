@@ -14,7 +14,6 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { OrConnectAi } from '../agent/missing-ai'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { useAnsweredAgain } from '../hooks/use-comes-back'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { pasteMarkdown } from '../markdown-paste'
 import { aiTestSetsPath, testBugsPath, testDataPath, testLinksPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
@@ -25,13 +24,12 @@ export const FIELD = 'h-8 w-full rounded-md border border-border bg-background p
 export const AREA = 'min-h-20 w-full rounded-md border border-border bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 export const LABEL = 'text-label-sm font-medium'
 
-/** The Tests tab's sub-tabs (TST-5.2 adds **Bugs**, DBR-7 **Rules** and DSI-7 **AI test sets** while their switches are on, OLD-8 **Test data** on the new screens). */
+/** The Tests tab's sub-tabs (TST-5.2 adds **Bugs**, DBR-7 **Rules** and DSI-7 **AI test sets** while their switches are on, OLD-8 **Test data**). */
 export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | 'bugs' | 'rules' | 'ai' | 'data' | null }) {
   const { t } = useTranslation()
   const orgId = useOptionalCurrentOrg()?.orgId ?? null
   const rules = useFlag('specs.test_case_rules', orgId)
   const ai = useFlag('specs.ai_features', orgId)
-  const isNew = useNewScreens()
   const data = useFlag('specs.test_data', orgId)
   const links = [
     { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey), icon: ListChecks },
@@ -40,7 +38,7 @@ export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; pr
     ...(rules ? [{ id: 'rules' as const, label: t('specs.tests.nav.rules'), href: testLinksPath(orgSlug, projectKey), icon: Scale }] : []),
     // what is there can still be read while the switch is off, from a link to it
     ...(ai || current === 'ai' ? [{ id: 'ai' as const, label: t('specs.tests.nav.ai'), href: aiTestSetsPath(orgSlug, projectKey), icon: FlaskConical }] : []),
-    ...(isNew && (data || current === 'data') ? [{ id: 'data' as const, label: t('specs.tests.nav.data'), href: testDataPath(orgSlug, projectKey), icon: TableProperties }] : []),
+    ...((data || current === 'data') ? [{ id: 'data' as const, label: t('specs.tests.nav.data'), href: testDataPath(orgSlug, projectKey), icon: TableProperties }] : []),
   ]
   return <SpecsSubNav name="tests" label={t('specs.tests.nav.label')} current={current} links={links} />
 }

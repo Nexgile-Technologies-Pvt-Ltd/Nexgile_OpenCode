@@ -54,7 +54,6 @@ import { followChosenWords } from './chosen-words'
 import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useTellsRights } from '../hooks/use-own-rights'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
@@ -203,7 +202,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
-  const isNew = useNewScreens()
   useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
@@ -381,7 +379,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(alone ? { alone: true } : {}),
     ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
-    ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
+    ...(!hasAgent ? { withoutAgent: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
@@ -470,8 +468,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       onDiscardStale={() => collab.provider?.discardStale()}
     />
   )
-  // On the new screens the approval is a card for whoever may write here, and the bar says it to everybody
-  const isSaid = (frame !== null && (withheld !== null || shownReason === 'specs.editor.readOnly.locked')) || (guest && shownReason === 'specs.editor.readOnly.role')
+  // In the frame the approval is a card for whoever may write here, and the bar says it to everybody
+  const isSaid = (frame && (withheld !== null || shownReason === 'specs.editor.readOnly.locked')) || (guest && shownReason === 'specs.editor.readOnly.role')
   const quietReason = isSaid ? null : shownReason
   const readOnlyReason = quietReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(quietReason)}</span>
   const approvedWords = record
@@ -973,11 +971,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
   const allowedKey = ctx.allowed.join(',')
   const eventsProject = eventsProjectOf(ctx)
-  const kinds = useNewScreens()
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac, kinds })
-  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, kinds, t])
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, t])
 
   // `#<part>` of the tree beside the document (PGE-4), or of an Ask the agent citation (SAG-09): the document opens at that part
   // once its text arrives, and goes to another one without loading the page again

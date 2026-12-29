@@ -29,7 +29,7 @@ import { dragOnto } from './support/drag.ts'
 import { basketDifference, basketShop, decideDifference, found } from './support/differences.ts'
 import { comment } from './support/findings.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { expectLines, requirement, requirementsText, rowOf, treeLines, treeOf, treeShop } from './support/tree-shop.ts'
 
@@ -244,7 +244,6 @@ test.describe('the tree beside a document', () => {
     test.setTimeout(180_000)
     const team = await specsTeam(browser, [])
     const shop = await basketShop(team, fakeGithub)
-    await setNewScreens(team, true)
     const url = specsPaths.spec(team.orgSlug, shop.project.key, shop.spec.slug, 'requirements')
     await openAt(page, team, url)
     const lines = () => treeLines(page)

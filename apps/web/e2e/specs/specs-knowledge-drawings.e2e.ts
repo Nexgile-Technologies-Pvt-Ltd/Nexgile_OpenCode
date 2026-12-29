@@ -18,7 +18,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { expectStatus, panel, pressAction, row, searchFor } from './support/knowledge-page.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const DRAWN = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/pictures.pdf')
 const VIEWER = 'viewer@acme.test'
@@ -62,7 +62,6 @@ test('a person says what a picture shows, and search finds it; the agent looks o
   const project = await createProject(team, { name: 'Returns', key: 'RET' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await uploadDrawn(page, team, project.key)
-  if (!HAS_NEW_SCREENS) await expect(row(page, FILE).locator('[data-knowledge-pictures]')).toHaveText('2 pictures')
   await row(page, FILE).locator('[data-knowledge-reading-toggle]').click()
   await expect(unread(page)).toContainText('(2)')
 

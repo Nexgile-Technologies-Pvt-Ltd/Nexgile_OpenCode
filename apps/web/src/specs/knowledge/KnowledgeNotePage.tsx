@@ -31,7 +31,6 @@ import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../compon
 import { SPECS_PAGE } from '../components/specs-styles'
 import { useOpenAtText } from '../editor/open-at-text'
 import { useUnsentHold } from '../editor/unsent-hold'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeFilePath, knowledgePath } from '../paths'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -49,7 +48,6 @@ import './knowledge-note.css'
 export default function KnowledgeNotePage({ documentId, client = platform }: { documentId: string; client?: SpecsClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const isNew = useNewScreens()
   const heading = usePageHeadingFocus()
   const hold = useUnsentHold()
   const { note, load } = useKnowledgeNote(client, org.orgId, documentId, hold)
@@ -62,7 +60,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   useSpecsTitle(name, project?.name)
   // KNW-1: a project's note opens beside the tree of its project
   const [search, hash] = [useShellSearch(), useShellHash()]
-  const inTree = isNew && ready && project ? `${knowledgeFilePath(org.slug, project.key, ready.file.id)}${search}${hash}` : null
+  const inTree = ready && project ? `${knowledgeFilePath(org.slug, project.key, ready.file.id)}${search}${hash}` : null
   useEffect(() => {
     if (inTree !== null) navigateShell(inTree, { replace: true })
   }, [inTree])

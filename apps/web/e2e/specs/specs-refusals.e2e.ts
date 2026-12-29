@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { VIEW_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { setItemField } from './support/item-screen.ts'
 import { aboveList } from './support/work-items.ts'
 
@@ -27,7 +27,7 @@ test('a limit says which one it is, how much it allows and what to do; with room
   const [first, , lastPhase] = [await view('Mine 1'), await many(VIEW_LIMITS.personalPerProject - 1, (n) => view(`Mine ${n + 1}`)), await phase('Launch'), await many(VIEW_LIMITS.phasesPerProject - 1, (n) => phase(`Phase ${n}`))]
   consoleGuard.allow(/status of 422/)
   const page = team.owner.page
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items${HAS_NEW_SCREENS ? '?look=table' : ''}`, page.locator('[data-work-item-row]').first())
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items?look=table`, page.locator('[data-work-item-row]').first())
 
   await test.step('one view too many', async () => {
     await (await aboveList(page, '[data-view-save-as]')).click()

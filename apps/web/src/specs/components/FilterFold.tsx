@@ -1,5 +1,5 @@
 /**
- * The line above a list on the new screens: what is chosen most stands in it (`children`), and the other filters are behind one button, which
+ * The line above a list: what is chosen most stands in it (`children`), and the other filters are behind one button, which
  * says how many are set. Opened, they stand below the line; the list begins high up while they are folded.
  */
 import { useId, useRef, useState, type ReactNode } from 'react'

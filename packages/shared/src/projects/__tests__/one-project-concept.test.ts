@@ -225,7 +225,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   });
 
   it('every Specs string may say "project" in the web app, but HND-03\'s desktop strings only for an OpenCode Project (#797)', () => {
-    expect(isSpecsAreaKey('specs.agent.getStarted.resumes')).toBe(true);
+    expect(isSpecsAreaKey('specs.agent.getStarted.planButton')).toBe(true);
     expect(isSpecsAreaKey('specs.project.settings.title')).toBe(true);
     expect(isSpecsAreaKey('specs.workItems.desktop.noTarget')).toBe(false);
     expect(isSpecsAreaKey('specsfoo.bar')).toBe(false);

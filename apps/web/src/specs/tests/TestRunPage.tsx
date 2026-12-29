@@ -27,15 +27,16 @@ import { serverNow } from '../../server-clock'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareTerminal, Trash2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
+import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
@@ -49,7 +50,6 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
 import { useNow } from '../../shell/use-now'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -67,7 +67,7 @@ import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
 import { useAgain } from './use-again'
-import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
+import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsProblemNotice } from './parts'
 import {
   completion,
   countedResults,
@@ -130,42 +130,6 @@ const BUSY_KEYS: Readonly<Record<RunAction, string>> = {
 
 const NO_AGENT_BUTTON: AgentButtonState = { show: false, disabledKey: null }
 
-/** The actions as buttons (wide screens) and in the "…" menu (narrow ones). */
-function RunActionsBar({ actions, busy, onAction }: { actions: readonly RunAction[]; busy: RunAction | null; onAction(action: RunAction): void }) {
-  const { t } = useTranslation()
-  const menu = useRef<HTMLDetailsElement>(null)
-  const button = (a: RunAction, where: 'bar' | 'menu') => {
-    const Button = a === 'end' || a === 'start' ? PrimaryButton : a === 'delete' ? DangerButton : SecondaryButton
-    const label = busy === a ? t(BUSY_KEYS[a]) : t(ACTION_KEYS[a])
-    return (
-      <Button
-        key={a}
-        className={where === 'menu' ? 'w-full justify-start' : ''}
-        disabled={busy !== null}
-        onClick={() => {
-          if (menu.current) menu.current.open = false
-          onAction(a)
-        }}
-        {...{ [where === 'bar' ? 'data-run-action' : 'data-run-menu-action']: a }}
-      >
-        {label}
-      </Button>
-    )
-  }
-  return (
-    <>
-      <div className="hidden flex-wrap gap-2 md:flex" role="group" aria-label={t('specs.tests.run.actions')} data-run-actions="">
-        {actions.map((a) => button(a, 'bar'))}
-      </div>
-      <details ref={menu} className="relative md:hidden" data-run-menu="">
-        <summary className="inline-flex h-8 cursor-pointer list-none items-center justify-center rounded-md pointer-coarse:min-w-11 border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.run.more')}>
-          <span aria-hidden="true">…</span>
-        </summary>
-        <div className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">{actions.map((a) => button(a, 'menu'))}</div>
-      </details>
-    </>
-  )
-}
 
 export type RunView = 'executions' | 'bugs'
 
@@ -175,7 +139,7 @@ export function runViewOf(search: string): RunView {
 }
 
 /** **Executions** and **Bugs**, as two buttons of which one is pressed. */
-function ViewSwitch({ view, onView }: { view: RunView; onView(view: RunView): void }) {
+export function ViewSwitch({ view, onView }: { view: RunView; onView(view: RunView): void }) {
   const { t } = useTranslation()
   const views: Array<{ id: RunView; label: string }> = [
     { id: 'executions', label: t('specs.tests.run.viewExecutions') },
@@ -211,8 +175,6 @@ export interface ExecutionsList {
 }
 
 export interface TestRunViewProps {
-  orgSlug: string
-  projectKey: string
   answer: TestRunAnswer
   /** SCP-10: the variants of the project, for the name of the one the run is for. */
   variants?: ProjectVariants
@@ -222,7 +184,6 @@ export interface TestRunViewProps {
   selected: ReadonlySet<string>
   collapsed: ReadonlySet<string>
   now: number
-  busy: RunAction | null
   /** Notices above the table (created, ended, assigned, a result saved). */
   notice?: ReactNode
   problem?: TestsProblem | null
@@ -234,16 +195,8 @@ export interface TestRunViewProps {
   /** The run's Bugs view. */
   bugs?: ReactNode
   onView?(view: RunView): void
-  /** **+ Bug**, for people who may write tests. */
-  onNewBug?(): void
-  /** **Run with agent** (TST-4.3): whether it shows, and why it is turned off. */
-  agentButton?: AgentButtonState
-  onAgent?(): void
-  /** **Run with a script** (RUL-8), for people who may write tests while the run is open. */
-  onScript?(): void
   /** The agent's progress in the header, with **Stop** (TST-4.3). */
   agentPanel?: ReactNode
-  onAction(action: RunAction): void
   onFilters(next: ExecutionFilters): void
   onOpen(executionId: string): void
   onMore(): void
@@ -258,39 +211,10 @@ export interface TestRunViewProps {
   onAssignedRead(): void
 }
 
-/**
- * **Run with agent**: turned off with its reason as the button's tooltip and description (it stays focusable, so the
- * reason is read out and shown on hover alike).
- */
-function RunWithAgentButton({ state, onOpen }: { state: AgentButtonState; onOpen(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  if (!state.show) return null
-  const why = state.disabledKey ? t(state.disabledKey) : null
-  return (
-    <>
-      <SecondaryButton
-        aria-disabled={why ? true : undefined}
-        aria-describedby={why ? `${id}-why` : undefined}
-        title={why ?? undefined}
-        className={why ? 'cursor-not-allowed opacity-60 hover:bg-background' : ''}
-        onClick={() => {
-          if (!why) onOpen()
-        }}
-        data-run-agent={why ? 'off' : 'on'}
-        data-run-agent-why={state.disabledKey ?? ''}
-      >
-        {t('specs.tests.agent.open')}
-      </SecondaryButton>
-      {why && <span id={`${id}-why`} className="sr-only">{why}</span>}
-    </>
-  )
-}
 
-/** `before` and `after`: what else stands in the line of the search on the new screens. */
+/** `before` and `after`: what else stands in the line of the search. */
 function ExecutionFiltersBar({ filters, people, onFilters, before, after }: Pick<TestRunViewProps, 'filters' | 'people' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const fields = (
     <>
@@ -319,7 +243,7 @@ function ExecutionFiltersBar({ filters, people, onFilters, before, after }: Pick
       </div>
     </>
   )
-  if (newScreens) return (
+  return (
     <div className="min-w-0" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
       <FilterFold
         count={[filters.result, filters.tester].filter(Boolean).length}
@@ -330,16 +254,6 @@ function ExecutionFiltersBar({ filters, people, onFilters, before, after }: Pick
         {before}
         <LineSearch label={t('specs.tests.filters.search')} id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
       </FilterFold>
-    </div>
-  )
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
-      </div>
-      {fields}
-      {hasExecutionFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_EXECUTION_FILTERS, group: filters.group })} data-run-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
 }
@@ -380,10 +294,9 @@ function AssignBar({ count, people, busy, onAssign, onClear }: { count: number; 
 function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen }: { /** The box for all of them, in the head of its column. */ selectAll?: ReactNode; items: readonly TestExecutionSummary[]; tick: boolean; selected: ReadonlySet<string>; now: number; onToggle(ids: readonly string[], on: boolean): void; onOpen(id: string): void }) {
   const { t, i18n } = useTranslation()
   // on a phone each execution is a card: a table that scrolls sideways hid the results
-  const isCard = useNewScreens()
   return (
     <div className={`overflow-x-auto ${selected.size > 0 ? CLEAR_OF_FOOT : ''}`}>
-      <table className={`spec-list-table w-full border-collapse text-left text-label-sm ${isCard ? 'spec-records md:min-w-[32rem]' : 'min-w-[32rem]'}`} data-run-table="">
+      <table className="spec-list-table w-full border-collapse text-left text-label-sm spec-records md:min-w-[32rem]" data-run-table="">
         <caption className="sr-only">{t('specs.tests.run.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
@@ -430,7 +343,6 @@ function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen
 
 export function TestRunView(props: TestRunViewProps) {
   const { t, i18n } = useTranslation()
-  const newScreens = useNewScreens()
   const { answer, list, filters, people, selected, collapsed } = props
   const run = answer.run
   const rights = testsRights(useHeldRights(answer.allowed))
@@ -481,7 +393,7 @@ export function TestRunView(props: TestRunViewProps) {
   )
   const views = !props.panel && props.onView && <ViewSwitch view={props.view ?? 'executions'} onView={props.onView} />
   const total = <p className="text-label-sm text-foreground/70" data-run-total={list.total}>{t('specs.tests.run.total', { count: list.total })}</p>
-  const isInHead = newScreens && filters.group === 'none'
+  const isInHead = filters.group === 'none'
   const tickAll = tick && (
     <label className="inline-flex items-center gap-2 text-label-sm">
       <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-run-tick-all="" />
@@ -490,7 +402,7 @@ export function TestRunView(props: TestRunViewProps) {
     </label>
   )
   const notices = (
-    <div aria-live="polite" className={newScreens ? 'empty:hidden' : undefined} data-run-notice="">
+    <div aria-live="polite" className="empty:hidden" data-run-notice="">
       {props.notice}
       {props.problem && !isChoosing && <TestsProblemNotice problem={props.problem} />}
     </div>
@@ -525,12 +437,6 @@ export function TestRunView(props: TestRunViewProps) {
         </p>
       ) : (
         <>
-          {!newScreens && (
-            <div className="flex flex-wrap items-center gap-3">
-              {total}
-              {tickAll}
-            </div>
-          )}
           {filters.group !== 'none' ? (
             groups.map((g) => {
               const key = g.value ?? 'none'
@@ -568,7 +474,7 @@ export function TestRunView(props: TestRunViewProps) {
       )}
     </>
   )
-  if (newScreens) return (
+  return (
     <div className="flex min-w-0 flex-col gap-3.5" data-test-run={run.id} data-run-version={run.version}>
       {notices}
       {/* the agent at work, with its Stop */}
@@ -582,30 +488,6 @@ export function TestRunView(props: TestRunViewProps) {
           </section>
         </div>
       )}
-    </div>
-  )
-  return (
-    <div className="flex flex-col gap-4" data-test-run={run.id} data-run-version={run.version}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <TestsNav orgSlug={props.orgSlug} projectKey={props.projectKey} current="runs" />
-        <ShellLink href={testRunsPath(props.orgSlug, props.projectKey)} className="text-label-sm text-foreground/70 hover:text-accent" data-run-back="">{t('specs.tests.run.back')}</ShellLink>
-      </div>
-      <section aria-label={t('specs.tests.run.summary')} className="flex flex-col gap-3 rounded-md border border-border p-3" data-run-header="">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          {details}
-          <div className="flex flex-wrap items-start gap-2">
-            {props.agentButton && props.onAgent && <RunWithAgentButton state={props.agentButton} onOpen={props.onAgent} />}
-            {props.onScript && rights.write && run.status !== 'completed' && <SecondaryButton onClick={props.onScript} data-run-script="">{t('specs.tests.script.open')}</SecondaryButton>}
-            {props.onNewBug && rights.write && <SecondaryButton onClick={props.onNewBug} data-run-new-bug="">{t('specs.tests.bugs.new.open')}</SecondaryButton>}
-            <RunActionsBar actions={runActions(answer, rights)} busy={props.busy} onAction={props.onAction} />
-          </div>
-        </div>
-        <RunCounts counts={run.counts} />
-        {props.agentPanel}
-      </section>
-      {notices}
-      {views}
-      {props.panel ?? (props.view === 'bugs' ? props.bugs : executions)}
     </div>
   )
 }
@@ -696,6 +578,58 @@ function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgS
       </span>
     </Notice>
   )
+}
+
+interface RunInBar {
+  run: Pick<TestRun, 'status' | 'counts'> | null
+  /** What this person may do with the run as it is now. */
+  actions: readonly RunAction[]
+  agentButton: AgentButtonState
+  mayChange: boolean
+  scriptOn: boolean
+  /** The action that runs. */
+  busy: RunAction | null
+  backPath: string
+  onAction(action: RunAction): void
+  onAgent(): void
+  onScript(): void
+  onBug(): void
+}
+
+/** What the page's bar has: Start or End as the main button, and everything else that can be done to the run in its menu. */
+export function runInBar(t: TFunction, { run, actions, agentButton, mayChange, scriptOn, busy, backPath, onAction, onAgent, onScript, onBug }: RunInBar): OwnInBar {
+  const press = (action: RunAction, icon: LucideIcon) =>
+    actions.includes(action) && {
+      id: action,
+      label: t(busy === action ? BUSY_KEYS[action] : ACTION_KEYS[action]),
+      icon,
+      busy: busy !== null,
+      data: { 'data-run-action': action },
+      onSelect: () => onAction(action),
+    }
+  const remove = press('delete', Trash2)
+  const tested = run && completion(run.counts)
+  return {
+    state: run && { label: t(RUN_STATUS_KEYS[run.status]), tone: run.status === 'in_progress' ? 'accent' : run.status === 'completed' ? 'good' : 'neutral' },
+    fact: tested && t('specs.tests.run.completion', { tested: tested.tested, total: tested.total, percent: tested.percent }),
+    action: press('start', CirclePlay) || press('end', CircleCheck),
+    entries: [
+      { id: 'back', label: t('specs.tests.run.back'), icon: ArrowLeft, href: backPath, data: { 'data-run-back': '' } },
+      agentButton.show && {
+        id: 'agent',
+        label: t('specs.tests.agent.open'),
+        icon: Bot,
+        ...(agentButton.disabledKey ? { notNow: t(agentButton.disabledKey) } : {}),
+        data: { 'data-run-agent': agentButton.disabledKey ? 'off' : 'on', 'data-run-agent-why': agentButton.disabledKey ?? '' },
+        onSelect: onAgent,
+      },
+      scriptOn && mayChange && run?.status !== 'completed' && { id: 'script', label: t('specs.tests.script.open'), icon: SquareTerminal, data: { 'data-run-script': '' }, onSelect: onScript },
+      mayChange && { id: 'bug', label: t('specs.tests.bugs.new.inBar'), icon: Bug, data: { 'data-run-new-bug': '' }, onSelect: onBug },
+      press('edit', Pencil),
+      press('export', Download),
+      remove && { ...remove, danger: true },
+    ],
+  }
 }
 
 function RunController({ org, project, runId, client }: { org: CurrentOrg; project: SpecProjectDetail; runId: string; client: RunsClient }) {
@@ -1023,38 +957,19 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }
   const agentButton = answer ? agentButtonState(answer.run, agent, rights, agentOn) : NO_AGENT_BUTTON
   const actions = answer ? runActions(answer, rights) : []
-  const press = (action: RunAction, icon: LucideIcon) =>
-    actions.includes(action) && {
-      id: action,
-      label: t(busy === action ? BUSY_KEYS[action] : ACTION_KEYS[action]),
-      icon,
-      busy: busy !== null,
-      data: { 'data-run-action': action },
-      onSelect: () => void act(action),
-    }
-  const remove = press('delete', Trash2)
-  const tested = run && completion(run.counts)
-  const own: OwnInBar = {
-    state: run && { label: t(RUN_STATUS_KEYS[run.status]), tone: run.status === 'in_progress' ? 'accent' : run.status === 'completed' ? 'good' : 'neutral' },
-    fact: tested && t('specs.tests.run.completion', { tested: tested.tested, total: tested.total, percent: tested.percent }),
-    action: press('start', CirclePlay) || press('end', CircleCheck),
-    entries: [
-      { id: 'back', label: t('specs.tests.run.back'), icon: ArrowLeft, href: testRunsPath(org.slug, project.key), data: { 'data-run-back': '' } },
-      agentButton.show && {
-        id: 'agent',
-        label: t('specs.tests.agent.open'),
-        icon: Bot,
-        ...(agentButton.disabledKey ? { notNow: t(agentButton.disabledKey) } : {}),
-        data: { 'data-run-agent': agentButton.disabledKey ? 'off' : 'on', 'data-run-agent-why': agentButton.disabledKey ?? '' },
-        onSelect: openAgent,
-      },
-      scriptOn && mayChange && run.status !== 'completed' && { id: 'script', label: t('specs.tests.script.open'), icon: SquareTerminal, data: { 'data-run-script': '' }, onSelect: openScript },
-      mayChange && { id: 'bug', label: t('specs.tests.bugs.new.inBar'), icon: Bug, data: { 'data-run-new-bug': '' }, onSelect: fileBug },
-      press('edit', Pencil),
-      press('export', Download),
-      remove && { ...remove, danger: true },
-    ],
-  }
+  const own = runInBar(t, {
+    run,
+    actions,
+    agentButton,
+    mayChange,
+    scriptOn,
+    busy,
+    backPath: testRunsPath(org.slug, project.key),
+    onAction: (action) => void act(action),
+    onAgent: openAgent,
+    onScript: openScript,
+    onBug: fileBug,
+  })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
@@ -1067,8 +982,6 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       )}
       {answer && (
         <TestRunView
-          orgSlug={org.slug}
-          projectKey={project.key}
           answer={answer}
           variants={variants}
           people={people}
@@ -1077,7 +990,6 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           selected={selected}
           collapsed={collapsed}
           now={now}
-          busy={busy}
           notice={open ? null : <FlashNotice flash={flashThatStands(flash, agentLive)} orgSlug={org.slug} projectKey={project.key} />}
           problem={open ? null : problem}
           assignBusy={assignBusy}
@@ -1117,8 +1029,6 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           }
           view={view}
           onView={switchView}
-          agentButton={agentButton}
-          onAgent={openAgent}
           {...(scriptOn ? { onScript: openScript } : {})}
           agentPanel={
             agentOn && typeof agent === 'object' && agent.agentRun ? (
@@ -1133,7 +1043,6 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
               />
             ) : null
           }
-          onNewBug={fileBug}
           bugs={
             <BugsSection
               orgSlug={org.slug}
@@ -1154,7 +1063,6 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
               onRetry={bugs.reload}
             />
           }
-          onAction={(action) => void act(action)}
           onFilters={(next) => {
             setFlash(null)
             setProblem(null)

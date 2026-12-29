@@ -30,7 +30,6 @@ import { documentPath } from '../agent/chat/answer-changes'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_LABEL, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RunInCloudDialog } from '../items/RunInCloudDialog'
 import { runWords, STATUS_KEYS } from '../items/model'
@@ -447,7 +446,7 @@ function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver
   const [open, setOpen] = useState<Way | null>(null)
   const [reason, setReason] = useState('')
   const [isTried, setTried] = useState(false)
-  const maySayStays = useNewScreens() && d.may.mustStay
+  const maySayStays = d.may.mustStay
   const [stays, setStays] = useState(NOT_SAID)
   const mustStay = maySayStays && stays.is
   const staysFaults = mustStay ? faultsOfStays(stays, t) : null

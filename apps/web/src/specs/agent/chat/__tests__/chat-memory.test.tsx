@@ -98,7 +98,7 @@ describe('what the ring says', () => {
     const unread = view({}, { memory: null })
     expect(has(unread, 'data-memory-reading') || has(unread, 'data-chat-memory=')).toBe(false)
   })
-  test('none in a new chat, in one that is being opened, and on the screens of before', () => {
+  test('none in a new chat, in one that is being opened, and without what is known of it', () => {
     expect(has(view({ chatId: null, messages: [] }), 'data-chat-memory=')).toBe(false)
     expect(has(view({ messages: [] }), 'data-chat-memory=')).toBe(false)
     expect(has(view({ opening: true, messages: [] }), 'data-chat-memory=')).toBe(false)
@@ -159,7 +159,7 @@ describe('the offer to go on', () => {
     expect(has(full, 'data-chat-form')).toBe(false)
     expect(has(full, 'data-chat-offer')).toBe(false)
     expect(has(view({ messages: talk(198) }), 'data-chat-form')).toBe(true)
-    // the screens of before keep the box, whose refusal says it
+    // without what is known of the chat the box stays, whose refusal says it
     expect(has(view({ messages: talk(200) }, null), 'data-chat-form')).toBe(true)
   })
   test('a chat from which the person went on links to the next one', () => {
@@ -240,7 +240,7 @@ describe('the summary with which a chat begins', () => {
     expect(has(gone, 'data-summary-again')).toBe(false)
     expect(textOf(gone)).toContain('This chat goes on from one that was deleted.')
   })
-  test('on the screens of before it is an answer like any other, and its question is not asked again', () => {
+  test('without what is known of the chat it is an answer like any other, and its question is not asked again', () => {
     const before = shown(summaryOf({ status: 'failed', errorCode: 'turn_failed' }), null)
     expect(has(before, 'data-chat-summary=')).toBe(false)
     expect(textOf(before)).toContain('Summary of the chat "Basket"')

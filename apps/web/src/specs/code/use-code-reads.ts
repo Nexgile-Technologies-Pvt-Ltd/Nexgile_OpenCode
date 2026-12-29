@@ -57,6 +57,6 @@ export function useReads(state: CodeRepositoriesState, source: CodeRepositoriesS
 
 /** The states and what can be done, read again while the page is open; `readKey`: read at once when it changes. Without a place, nothing. */
 export function useCodeReads(place: CodeReadsPlace | null, readKey = ''): { state: CodeRepositoriesState; reads: CodeReads | null } {
-  const { state, source } = useCodeRepositories(place, readKey, false, true)
+  const { state, source } = useCodeRepositories(place, readKey, false)
   return { state, reads: useReads(state, source, place) }
 }

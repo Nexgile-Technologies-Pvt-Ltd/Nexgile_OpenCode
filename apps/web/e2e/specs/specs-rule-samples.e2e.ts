@@ -1,6 +1,6 @@
 /**
  * OLD-5 (#1950) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **How sure can we be?** in the step Experts of an old system.
+ * the fake GitHub): **How sure can we be?** in the step Experts of an old system.
  *
  * - **A goal, a sample, two people, a figure, enough**: the draw with its faults and by keyboard, what a rule shows, the five answers by
  *   keyboard and what each does, a reload and a second tab, no figure before twenty grades, the figure of the platform's answer with its

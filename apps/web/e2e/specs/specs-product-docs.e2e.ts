@@ -42,7 +42,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { pressTool } from './support/own-bar.ts'
@@ -62,7 +62,6 @@ async function openProjectDoc(page: Page, team: SpecsTeam, key: string, name: st
   await page.goto(`${specsPaths.project(team.orgSlug, key)}/product/${name}`)
   await expect(page.locator(`[data-project-doc="${name}"]`)).toBeVisible()
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  // the pages of before open with it
   await openPanel(page, 'front-matter')
 }
 
@@ -396,7 +395,7 @@ test('checks while typing: not EARS and a vague word within 1 s, cleared by an E
   // WebKit on the development server: p95 58 to 124 ms, Chromium 19 to 28 ms)
   if (browserName === 'chromium') expect(p95(samples), 'input to paint p95 with the checks running (ms)').toBeLessThan(50)
   // the caret's findings, for a keyboard
-  await expect(page.locator('[data-check-at-caret]')).toContainText(HAS_NEW_SCREENS ? 'Vague term: fast' : 'EARS005')
+  await expect(page.locator('[data-check-at-caret]')).toContainText('Vague term: fast')
   await expectNoSeriousViolations(page, { include: SIDE_PANEL })
 
   // rewritten in EARS: both go

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { List, ListChecks } from 'lucide-react'
 import type { OpenPoint, ProjectTopic, ProjectTopicList, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
-import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { saveList } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -28,7 +28,6 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { AddPointDialog } from '../open-points/AddPointDialog'
 import { pointRights } from '../open-points/model'
@@ -156,7 +155,6 @@ export interface TopicsViewProps {
 /** What the page has once it is read (unit tests render it with `react-dom/server`). */
 export function TopicsView({ value, at, rights: given, busy, problem, onAction, onSystems }: TopicsViewProps) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const rights = { ...given, edit: given.edit && value.enabled }
   const groups = byState(value.items)
@@ -164,8 +162,8 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
   return (
     <>
       {!value.enabled && <Notice tone="info">{t('specs.topics.off')}</Notice>}
-      {/* on the new screens one line, so that the topics begin high up */}
-      <div className={newScreens ? 'flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5 text-label-sm' : `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`}>
+      {/* one line, so that the topics begin high up */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5 text-label-sm">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <p className="min-w-0 wrap-anywhere" data-topic-systems={value.systems.join(' ')}>
             {value.systems.length === 0 ? t('specs.topics.systems.none') : t(value.isSystemsChosen ? 'specs.topics.systems.chosen' : 'specs.topics.systems.byAgent', { systems })}
@@ -181,7 +179,7 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
       </div>
       {groups.map((group) => (
         <section key={group.state} aria-labelledby={`${id}-${group.state}`} className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-topic-group={group.state}>
-          <div className={`flex min-w-0 flex-col gap-0.5 border-b border-border px-4 sm:px-5 ${newScreens ? 'py-2' : 'py-3'}`}>
+          <div className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 sm:px-5 py-2">
             <h3 id={`${id}-${group.state}`} className="text-lg font-semibold tracking-tight">{t(STATE_KEYS[group.state].title)}</h3>
             <p className="text-label-sm text-foreground/70">{t(STATE_KEYS[group.state].text)}</p>
             {group.state === 'missing' && rights.edit && rights.people && group.items.some((x) => x.point === null) && (
@@ -225,7 +223,6 @@ function PointDialog({ org, project, client, topic, onClose, onAdded }: { org: C
 
 function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const { orgId } = org
   const params = { orgId, projectId: project.id }
@@ -317,20 +314,8 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="topics" own={own}>
-      <section ref={area} className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-4'}`} aria-labelledby={`${id}-title`} data-topics={state.status}>
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.topics.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.topics.title')}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">
-                {t('specs.topics.intro')} <ShellLink href={orgTopicsPath(org.slug)} className={LINK} data-topics-own="">{t('specs.topics.ownLink')}</ShellLink>
-              </p>
-            </div>
-            {mayCheck && <PrimaryButton onClick={(event) => check(event.currentTarget)} data-topics-check="">{t('specs.topics.agent.checkButton')}</PrimaryButton>}
-          </div>
-        )}
+      <section ref={area} className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-topics={state.status}>
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.topics.title')}</h2>
         <p className="sr-only" role="status" data-topics-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.topics.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={topicsProblem(state.error)} onRetry={() => void load()} />}

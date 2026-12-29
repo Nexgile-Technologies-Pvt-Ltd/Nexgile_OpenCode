@@ -51,7 +51,6 @@ export interface CellActions {
   /** Blocked asks why first; `statusId` is the Blocked status of the project's own that was picked (WI-4). */
   onBlock(item: WorkItemListItem, statusId?: string): void
   /** UIK-2: the key and the title open the item beside the list (Ctrl or Cmd: its page in a new tab). */
-  opensSheet?: boolean
 }
 
 export const CellActionsContext = createContext<CellActions>({ orgSlug: '', lookups: NO_LOOKUPS, editable: new Set(), saving: new Set(), onEdit: () => {}, onBlock: () => {} })
@@ -122,9 +121,9 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
 }
 
 function ItemLink({ item, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { item: WorkItemListItem; children: ReactNode }) {
-  const { orgSlug, opensSheet } = useContext(CellActionsContext)
+  const { orgSlug } = useContext(CellActionsContext)
   const page = { ...rest, href: workItemPath(orgSlug, projectKeyOf(item.key), item.key), tabIndex: -1 }
-  return opensSheet ? <SheetLink {...page} sheet={{ kind: 'item', id: item.key }} /> : <ShellLink {...page} />
+  return <SheetLink {...page} sheet={{ kind: 'item', id: item.key }} />
 }
 
 function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {

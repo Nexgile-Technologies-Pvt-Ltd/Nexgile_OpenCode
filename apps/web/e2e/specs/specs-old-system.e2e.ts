@@ -1,10 +1,10 @@
 /**
  * OLD-1 (#1946) and the queue of OLD-2 (#1947): **What the old system does** in the browser, on the local stack with the demo system
- * `policy-demo` (a fresh organisation per test, SPC-16's `specsTeam`, new screens on).
+ * `policy-demo` (a fresh organisation per test, SPC-16's `specsTeam`).
  *
  * - **From the first visit to the question what the first paid step costs**, by keyboard: without a repository, with one, a name that is
  *   none; the cards with the numbers of the platform's answers; an amount that is none and a start without an AI connection; a reload and a
- *   second tab show the same step; a Viewer has no button and an organisation next door finds nothing; the switch of the new screens; axe
+ *   second tab show the same step; a Viewer has no button and an organisation next door finds nothing; axe
  *   in light and dark; 1440, 1280, 390 and 320 px and 200 % zoom.
  * - **Two old systems in one project**: the switch at the top, another name, a handbook that is added and taken away, one that is removed;
  *   what the steps may cost when they go on by themselves.
@@ -31,7 +31,7 @@ import { steady } from '../support/waits.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -52,7 +52,6 @@ const menu = async (page: Page, entry: string) => {
 }
 
 async function aProject(team: SpecsTeam) {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -262,10 +261,6 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44)
   await expect(card(editor, 'read').getByText(w('state.done'))).toBeInViewport()
   await editor.setViewportSize({ width: 1280, height: 900 })
-
-  // without the new screens the address is the page of the recovery runs, as before
-  await setNewScreens(team, false)
-  await openShown(editor, team, url, editor.locator('[data-recovery-run]'))
 })
 
 test('OLD-1: "Write" says how many rules somebody accepted, while the documents that a run wrote wait for a person', async ({ browser, specsTeam, fakeGithub }) => {

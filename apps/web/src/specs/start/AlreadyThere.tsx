@@ -22,7 +22,6 @@ import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { CodeReadList } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
 import { allRepositories } from '../every-page'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
 import { connectSystemPath } from '../knowledge/ConnectedSystems'
@@ -96,8 +95,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   }, [client, org.orgId, projectId])
   const items = useMemo(() => (projectId && connected?.projectId === projectId ? connected.items : []), [projectId, connected])
   // HLP-4: how much of it is read, so that nobody starts from code that is not there yet
-  const newScreens = useNewScreens()
-  const codeRead = useCodeReads(newScreens && project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
+  const codeRead = useCodeReads(project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   const there = useMemo(() => items.map(one => one.gitRepositoryId), [items])
   const names = formatList(items.map(one => one.fullName))
   const without = items.length > 0 ? { name: t('specs.start.code.enough'), does: t('specs.start.code.enoughDoes') } : { name: t('specs.start.code.later'), does: t('specs.start.code.laterDoes') }

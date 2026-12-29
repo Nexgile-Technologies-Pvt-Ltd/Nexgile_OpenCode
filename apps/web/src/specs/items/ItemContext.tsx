@@ -1,28 +1,21 @@
 /**
- * The **Context** section of a work item's page (WI-3): what explains the item, of its own project: documents (a
- * heading of one, or all of it), knowledge files, feedback items and themes, at most 50 together, grouped by kind.
- * Each is a link to its page (a heading's link opens the document at that heading). The list shows only what the
- * reader may read: a link to a deleted document or file is not listed. A link to a file of a source that is not shared with
- * the project any more (SRC-8) says that, without the file's name. Above them stand the assumptions that the item's
- * requirements rest on (REG-4), and what looks wrong in its code and may be relied on (IMP-7), while there are any.
+ * What explains a work item (WI-3), of its own project: documents (a heading of one, or all of it), knowledge files, feedback items and
+ * themes, at most 50 together. Here it is read, added to and taken away; `ItemRestsOn.tsx` shows it, each a link to its page (a
+ * heading's link opens the document at that heading). It holds only what the reader may read: a link to a deleted document or file is
+ * not there. A link to a file of a source that is not shared with the project any more (SRC-8) says that, without the file's name.
  *
- * People who may change the item (`workItem.write`) see how many of the 50 are used, **Unlink** on each, and
- * **Add context**: the picker (`ContextPicker`) of the project's targets; a document then asks for one of its
- * headings, or the whole document. While knowledge files are switched off, adding one says so (403 `feature_disabled`).
+ * People who may change the item (`workItem.write`) add with the picker (`ContextPicker`) of the project's targets; a document then
+ * asks for one of its headings, or the whole document. While knowledge files are switched off, adding one says so (403
+ * `feature_disabled`).
  */
-import { BookOpen } from 'lucide-react'
-import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION, SPECS_SELECT as SELECT } from '../components/specs-styles'
+import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type WorkItemAssumption, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind, type WorkItemOddity } from '@nexgile/platform-client'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { formatShortDateTime } from '../../settings/format'
-import { ShellLink } from '../components/parts'
+import { createIdempotencyKey, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContextPicker, type ContextTargetSearch } from './ContextPicker'
-import { ItemAssumptions } from './ItemAssumptions'
-import { ItemOddities } from './ItemOddities'
-import { CONTEXT_KIND_KEYS, CONTEXT_MAX, contextHref, contextProblem, documentWords, groupContext, pickerKinds } from './context-model'
+import { contextProblem, documentWords, pickerKinds } from './context-model'
 import type { WorkItemProblem } from './errors'
 
 
@@ -33,14 +26,8 @@ export interface PendingDocument {
   failed: boolean
 }
 
-export interface ItemContextViewProps {
-  orgSlug: string
-  projectKey: string
+export interface ItemContextState {
   context: WorkItemContextList | null
-  /** REG-4: what the item's requirements rest on that nobody confirmed. */
-  assumptions?: readonly WorkItemAssumption[]
-  /** IMP-7: what looks wrong in the item's code. */
-  oddities?: readonly WorkItemOddity[]
   loadFailed: boolean
   canWrite: boolean
   busy: boolean
@@ -125,124 +112,6 @@ export function ContextAdding(props: ItemContextState) {
   )
 }
 
-export function ItemContextView(props: ItemContextViewProps) {
-  const { t, i18n } = useTranslation()
-  const headingId = useId()
-  const links = props.context?.links ?? []
-  // SRC-8: links to files of a source that is not shared with the project any more
-  const notShared = props.context?.notShared ?? []
-  const total = props.context?.total ?? 0
-  const full = total >= CONTEXT_MAX
-  return (
-    <section aria-labelledby={headingId} className={SPECS_SECTION} data-item-context="">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id={headingId} className={SPECS_HEADING}>
-          <BookOpen aria-hidden="true" className={SPECS_HEADING_ICON} />
-          {t('specs.workItems.context.heading')}
-        </h2>
-        {props.canWrite && props.context && (
-          <span className="text-label-sm text-foreground/70" data-context-count={total}>
-            {t('specs.workItems.context.count', { count: total, max: CONTEXT_MAX })}
-          </span>
-        )}
-      </div>
-      <ItemAssumptions orgSlug={props.orgSlug} projectKey={props.projectKey} assumptions={props.assumptions ?? []} />
-      <ItemOddities orgSlug={props.orgSlug} projectKey={props.projectKey} oddities={props.oddities ?? []} />
-      {props.loadFailed ? (
-        <Notice>
-          <span className="flex flex-col items-start gap-1.5">
-            <span>{t('specs.workItems.context.loadFailed')}</span>
-            <SecondaryButton className="!px-3 text-label-sm" onClick={props.onReload}>
-              {t('specs.workItems.context.retry')}
-            </SecondaryButton>
-          </span>
-        </Notice>
-      ) : props.context === null ? (
-        <p className="text-label-sm text-foreground/70" role="status">
-          {t('specs.workItems.context.loading')}
-        </p>
-      ) : links.length === 0 && notShared.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-context-empty="">
-          {t('specs.workItems.context.empty')}
-        </p>
-      ) : (
-        groupContext(links).map((group) => (
-          <div key={group.kind} className="flex flex-col gap-1" data-context-group={group.kind}>
-            <h3 className="text-label-sm font-medium text-foreground/70">{t(CONTEXT_KIND_KEYS[group.kind])}</h3>
-            <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-              {group.links.map((link) => {
-                const href = contextHref(props.orgSlug, props.projectKey, link)
-                const words = linkWords(link, t)
-                return (
-                  <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-context-link={link.id} data-context-kind={link.kind}>
-                    {href ? (
-                      <ShellLink href={href} className="min-w-0 truncate font-medium underline-offset-2 hover:underline" data-context-href="">
-                        {words}
-                      </ShellLink>
-                    ) : (
-                      <span className="min-w-0 truncate font-medium">{words}</span>
-                    )}
-                    {link.heading && (
-                      <span className="min-w-0 truncate text-foreground/80" data-context-heading={link.heading.slug}>
-                        › {link.heading.text}
-                        {link.heading.missing && <span className="text-foreground/70"> {t('specs.workItems.context.headingMissing')}</span>}
-                      </span>
-                    )}
-                    {link.organisation && <span className="text-foreground/70">{t('specs.workItems.context.organisationFile')}</span>}
-                    {props.canWrite && (
-                      <SecondaryButton
-                        className="ml-auto h-6 px-1.5 text-label-sm"
-                        disabled={props.busy}
-                        onClick={() => props.onUnlink(link)}
-                        aria-label={t('specs.workItems.context.unlinkOne', { name: link.heading ? `${words} › ${link.heading.text}` : words })}
-                        data-context-unlink=""
-                      >
-                        {t('specs.workItems.context.unlink')}
-                      </SecondaryButton>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ))
-      )}
-      {notShared.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.knowledge.notShared.title')} data-context-not-shared={notShared.length}>
-          {notShared.map((link) => {
-            const added = formatShortDateTime(link.createdAt, i18n.language || 'en') ?? ''
-            return (
-              <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-context-link={link.id}>
-                <span className="min-w-0">{t('specs.knowledge.notShared.title')}</span>
-                <span className="text-foreground/70">{t('specs.knowledge.notShared.linked', { when: added })}</span>
-                {props.canWrite && (
-                  <SecondaryButton className="ml-auto h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => props.onUnlink(link)} aria-label={t('specs.knowledge.notShared.unlink', { when: added })} data-context-unlink="">
-                    {t('specs.workItems.context.unlink')}
-                  </SecondaryButton>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {props.problem && (
-        <p role="alert" className="text-label-sm text-destructive" data-context-problem="">
-          {t(props.problem.key, props.problem.values ?? {})}
-        </p>
-      )}
-      {props.canWrite && props.context && !props.adding && (
-        <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={props.onOpenAdd} data-context-add="" data-link-something="">
-            {t('specs.workItems.context.add')}
-          </SecondaryButton>
-          {full && <span className="text-label-sm text-foreground/70">{t('specs.workItems.context.full', { max: CONTEXT_MAX })}</span>}
-        </div>
-      )}
-      {props.canWrite && props.adding && <ContextAdding {...props} />}
-    </section>
-  )
-}
-
 /** The project's targets of one kind, as the picker reads them. */
 export function contextTargetSearch(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): ContextTargetSearch {
   return async (kind: WorkItemContextTargetKind, q: string) => {
@@ -267,7 +136,6 @@ export interface ItemContextProps {
   onChanged?(): void
 }
 
-export type ItemContextState = Omit<ItemContextViewProps, 'orgSlug' | 'projectKey' | 'assumptions' | 'oddities'>
 
 /** The links of an item, the picker, and the changes that a person makes to them. */
 export function useItemContext({ orgId, projectId, itemKey, canWrite, knowledge = true, feedback = true, client, reload = 0, onChanged }: ItemContextProps): ItemContextState {
@@ -389,9 +257,4 @@ export function useItemContext({ orgId, projectId, itemKey, canWrite, knowledge 
       )
     },
   }
-}
-
-/** The section with its list, the picker and the item's changes. */
-export function ItemContext({ orgSlug, projectKey, assumptions, oddities, ...props }: ItemContextProps & Pick<ItemContextViewProps, 'orgSlug' | 'projectKey' | 'assumptions' | 'oddities'>) {
-  return <ItemContextView orgSlug={orgSlug} projectKey={projectKey} assumptions={assumptions} oddities={oddities} {...useItemContext(props)} />
 }

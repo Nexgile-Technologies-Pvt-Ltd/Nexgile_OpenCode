@@ -14,7 +14,6 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
 import { KeyBadge, RoleBadge, ShellLink, SpecsProblemNotice } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { sharedDocumentPath } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -57,7 +56,6 @@ export function SharedWithMe({ orgId, orgSlug, client = platform, now = serverNo
 
 function SharedRow({ item, orgSlug, now }: { item: SharedDocument; orgSlug: string; now: number }) {
   const { t, i18n } = useTranslation()
-  const isNew = useNewScreens()
   const when = relativeTime(item.sharedAt, now, i18n.language || 'en') ?? ''
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:gap-4" data-shared-row={item.documentId}>
@@ -66,7 +64,7 @@ function SharedRow({ item, orgSlug, now }: { item: SharedDocument; orgSlug: stri
           <ShellLink href={sharedDocumentPath(orgSlug, item.documentId)} className="min-w-0 break-words text-label-lg font-semibold underline-offset-2 hover:underline" data-shared-link="">
             <span {...nameProps(item.title, 200)} />
           </ShellLink>
-          {showsSharedFile(item, isNew) && <span className="font-mono text-label-sm text-foreground/70" data-shared-file="">{sharedFileName(item)}</span>}
+          {showsSharedFile(item) && <span className="font-mono text-label-sm text-foreground/70" data-shared-file="">{sharedFileName(item)}</span>}
         </div>
         <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm text-foreground/70">
           <span {...nameProps(item.projectName, 80)} />

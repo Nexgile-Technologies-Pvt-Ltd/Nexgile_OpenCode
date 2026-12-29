@@ -10,7 +10,7 @@
  * Where guests read the document (`guestsRead`), a new comment and an open thread say so, and a comment can be for members
  * only (docs/specs/comments.md#only-for-members). A guest is told none of it: no thread of members reaches them.
  *
- * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
+ * RVW-2: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
  * the comments without a kind. Resolved, Mine and Mentions me hold both. RVW-4: between them stands what the last press on an offered change did.
  * RVW-6: the agent answers in the open thread, by its button or `@agent`; the menu of the list has "Look at all comments".
  * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
@@ -27,7 +27,6 @@ import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
@@ -303,14 +302,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
-  const hasKinds = useNewScreens()
   const found = useFindings(store)
-  const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
+  const placeAt = usePlaceAt(ctx, found.all > 0)
   const offers = useOffers(client, ctx, store)
   const ask = useAskAgent(client, ctx, store)
-  const walk = useWalk(client, ctx, store, hasKinds && found.all > 0)
+  const walk = useWalk(client, ctx, store, found.all > 0)
   // the open findings have their cards above
-  const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
+  const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(f === 'open' && isOpenFinding(x)), [userId])
   const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
   const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), positions), [filter, positions, threads, isListed])
   const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
@@ -495,21 +493,17 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         onRetry: () => error?.retry(),
         sendAgain,
         ...(ask ? { ask } : {}),
-        ...(hasKinds
-          ? {
-              finding: {
-                name: numberOf(selected),
-                onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
-                onNotAProblem: (reason: string) => dismiss(selected.id, reason),
-                offers,
-              },
-            }
-          : {}),
+        finding: {
+          name: numberOf(selected),
+          onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
+          onNotAProblem: (reason: string) => dismiss(selected.id, reason),
+          offers,
+        },
       }
     : null
 
   // kept with the words of the new comment, as who reads it is
-  const newKind = hasKinds ? (FINDING_KINDS.find((one) => one === drafts.get(kindKey(ctx.documentId))) ?? null) : null
+  const newKind = FINDING_KINDS.find((one) => one === drafts.get(kindKey(ctx.documentId))) ?? null
   const keepKind = (kind: FindingKind | null) => {
     drafts.set(kindKey(ctx.documentId), kind ?? '')
     tickChanged()
@@ -540,11 +534,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   /** From the list, which may be long: the open comment stands above it, or beside its line. */
   const openFromList = (id: string) => {
     open(id)
-    if (hasKinds) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+    focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
   }
   const existing = error?.existing
   // RVW-5: the questions stand in the place of everything else, as long as the person goes through them
-  if (hasKinds && walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
+  if (walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
   const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
@@ -577,7 +571,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               onRetry: () => error?.retry(),
               sendAgain,
               hasAgent: ask !== null,
-              ...(hasKinds ? { kind: { value: newKind, onKind: keepKind } } : {}),
+              kind: { value: newKind, onKind: keepKind },
               ...(existing
                 ? {
                     onExisting: () => {
@@ -592,36 +586,34 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
       onFilter={setFilter}
       onOpen={openFromList}
       findings={
-        hasKinds
-          ? {
-              threads,
-              counts: found.counts,
-              view: found.view,
-              positions,
-              reviewedAt: store.reviewedAt(),
-              active: store.selected(),
-              placeAt,
-              mayReply: ctx.allowed.includes('document.comment'),
-              mayDecide,
-              offers,
-              ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
-              // a document that is shared with the person has no page of a project around it, which the sheet stands in
-              hasSheet: !ctx.shared && !ctx.guest,
-              onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
-              onOpen: openFromList,
-              onReply: (id) => {
-                open(id)
-                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
-              },
-              onNotAProblem: dismiss,
-              ...(ask ? { ask } : {}),
-              onAsk: (id) => {
-                open(id)
-                ask?.onAsk(id)
-                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] [data-ask-agent]`))
-              },
-            }
-          : undefined
+        {
+            threads,
+            counts: found.counts,
+            view: found.view,
+            positions,
+            reviewedAt: store.reviewedAt(),
+            active: store.selected(),
+            placeAt,
+            mayReply: ctx.allowed.includes('document.comment'),
+            mayDecide,
+            offers,
+            ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
+            // a document that is shared with the person has no page of a project around it, which the sheet stands in
+            hasSheet: !ctx.shared && !ctx.guest,
+            onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
+            onOpen: openFromList,
+            onReply: (id) => {
+              open(id)
+              focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
+            },
+            onNotAProblem: dismiss,
+            ...(ask ? { ask } : {}),
+            onAsk: (id) => {
+              open(id)
+              ask?.onAsk(id)
+              focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] [data-ask-agent]`))
+            },
+          }
       }
       walk={
         walk
@@ -635,7 +627,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : undefined
       }
       askAll={ask ? { ask, open: threads.filter((x) => x.status === 'open') } : undefined}
-      place={hasKinds ? (what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine> : undefined}
+      place={(what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine>}
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />

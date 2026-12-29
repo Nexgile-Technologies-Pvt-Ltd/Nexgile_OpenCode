@@ -1,6 +1,6 @@
 /**
  * LIV-5 (#1897): the documents that the agent changes, live, and the one bar that leads through them, in the browser on the local
- * stack, on the new screens (`specs.new_screens`). The agent's changes are made with the tools of a chat's turn and its steps are
+ * stack. The agent's changes are made with the tools of a chat's turn and its steps are
  * played (`support/changed-documents.ts`, `support/answer-progress.ts`), so no runner is needed and the test knows when each came.
  *
  * - Nine changes in three documents are decided with eleven presses, without the mouse, some accepted and some rejected; at the end the
@@ -10,12 +10,12 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - A change that somebody wrote into waits for a person of its own, also after Accept all.
  * - In a document that is approved already the bar stays after the last change, with Undo; a button that goes with its press leaves the
  *   focus to the bar, and to the text once the bar is closed.
  * - A click in another change shows it, and a double click there chooses the word under the mouse: the text waits for the second press.
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
- * - With the switch off, the bar and the box are those of before (`specs-review-bar.e2e.ts`, `specs-agent-chat.e2e.ts`).
  */
 import type { Page, Request } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -27,8 +27,9 @@ import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
 import { comment } from './support/findings.ts'
-import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
-import { clientOf, documentCalled, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { chooseMode } from './support/document-actions.ts'
+import { collabStatus, editorMarkdown, p95, seedDocuments, selectText, untilStored } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, documentCalled, expect, openShown, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -1019,6 +1020,60 @@ test('LIV-5: Accept all and Reject all in every document: from the bar and from 
   await holds(() => dock(ana).locator('[data-dock-note]').filter({ hasText: 'accepted' }).count(), 0, 2_000, 'a note about the own decision')
   await undo(ana).click()
   await expect.poll(waiting, { timeout: 10_000 }).toEqual([4, 2, 3])
+  await agent.close()
+})
+
+test('LIV-5: a change that somebody else wrote into is not taken with Accept all: the box names its document, and it is accepted alone with the words of both; who may only comment meanwhile changes nothing and reads where', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const { team, shop, ana, ben } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DT')
+  const { documents } = shop
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change(nineChanges(shop))
+  await ana.setViewportSize({ width: 1440, height: 900 })
+  await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
+  await openChat(ana, agent.chatId)
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  const waiting = async () => (await Promise.all(Object.values(documents).map((id) => waitingIn(team, id)))).map((ids) => ids.length)
+  const outcome = box(ana).locator('[data-changed-outcome]')
+  const acceptAll = async () => {
+    await box(ana).locator('[data-changed-menu]').click()
+    await ana.getByRole('menuitem', { name: 'Accept all: 9 suggestions in 3 documents' }).click()
+    await ana.getByRole('dialog').getByRole('button', { name: /^Accept/ }).click()
+  }
+
+  // Ben writes into what the agent proposes, in Editing mode; what only the person who accepts wrote goes with the rest
+  await open(ben, team, shop, 'saved')
+  await chooseMode(ben, 'editing')
+  await selectText(ben, 'kept for 90')
+  await ben.keyboard.press('ArrowRight')
+  await ben.keyboard.type(' full')
+  // Ben's name stands at their caret, in the middle of the sentence
+  await expect(words(ana)).toContainText(/It is kept for 90 full.*days\./)
+  await expect(collabStatus(ben)).toHaveAttribute('data-collab-status', 'synced')
+  await expect.poll(waiting).toEqual([4, 2, 3])
+
+  // made a Commenter while the box still shows its menu
+  team.people[ANA]!.consoleGuard.allow(/status of 403/)
+  await addProjectMember(team, shop.project.id, ANA, 'commenter')
+  await acceptAll()
+  await expect(outcome).toContainText('No suggestion was accepted.', { timeout: 20_000 })
+  for (const title of ['Basket merge › Requirements', 'Saved basket › Requirements', 'Checkout service › Design']) await expect(outcome).toContainText(`Your role cannot accept suggestions in ${title}.`)
+  expect(await waiting()).toEqual([4, 2, 3])
+
+  // an Editor again: eight are taken, and the one with Ben's words waits
+  await addProjectMember(team, shop.project.id, ANA, 'editor')
+  await reloadShown(ana, team, ana.locator('[data-editor-ready="true"]'))
+  await openChat(ana, agent.chatId)
+  await acceptAll()
+  await expect(outcome).toContainText('Accepted 8 suggestions in 3 documents.', { timeout: 20_000 })
+  await expect(outcome).toContainText(en('specs.agent.chat.changes.outcome.changed_one', { n: 1, title: 'Saved basket › Requirements' }))
+  await expect.poll(waiting).toEqual([0, 1, 0])
+  await expect.poll(() => numbers(ana, documents.saved)).toEqual(same(1))
+  await expectNoSeriousViolations(ana)
+
+  await accept(ana).click()
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([0, 0, 0])
+  expect(await untilStored(team, documents.saved, (markdown) => markdown.includes('90 full days'), 'the words of Ben')).toContain('It is kept for 90 full days.')
   await agent.close()
 })
 

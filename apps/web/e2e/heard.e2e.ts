@@ -8,7 +8,7 @@ import { expect, test } from './support/fixtures.ts'
 import { en } from './support/session-checks.ts'
 import { threadView } from './specs/support/comment-checks.ts'
 import { editorSpec, openDocument, seedDocument, selectText } from './specs/support/spec-editor.ts'
-import { clientOf, createProject, setNewScreens, specsPaths, test as specs, userIdOf } from './specs/support/specs-fixtures.ts'
+import { clientOf, createProject, specsPaths, test as specs, userIdOf } from './specs/support/specs-fixtures.ts'
 
 /** What is read out from now on, one sentence after the other: by the voice (src/shell/voice.ts), and each notice by the list that it is put into. */
 const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
@@ -74,10 +74,9 @@ specs('a place for messages in a dialog is there before its first words, and tak
   await expect(place).toBeVisible()
 })
 
-for (const [looks, isNew, width] of [['the screens of before', false, 1440], ['the new screens', true, 1440], ['the new screens on a phone', true, 390]] as const) {
+for (const [looks, width] of [['a wide screen', 1440], ['a phone', 390]] as const) {
   specs(`what became of a comment is read out once, on ${looks}`, async ({ browser, specsTeam }) => {
     const team = await specsTeam(browser, [])
-    await setNewScreens(team, isNew)
     const target = await editorSpec(team, {}, 'EAR')
     await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\nThe basket is kept for a week.')
     const { page } = team.owner
@@ -120,47 +119,44 @@ for (const [looks, isNew, width] of [['the screens of before', false, 1440], ['t
   })
 }
 
-for (const isNew of [false, true]) {
-  specs(`what became of an approval is read out once, on ${isNew ? 'the new screens' : 'the screens of before'}`, async ({ browser, specsTeam }) => {
-    const team = await specsTeam(browser, [{ email: 'admin@acme.test', orgRole: 'admin' }])
-    await setNewScreens(team, isNew)
-    const target = await editorSpec(team, { 'admin@acme.test': 'admin' }, 'EAR')
-    await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\nThe basket is kept for a week.')
-    const at = { params: { orgId: team.orgId, specId: target.spec.id } }
-    await clientOf(team).call('specs.approvals.updatePolicy', { ...at, body: { required: 2 } })
-    const { page } = team.owner
-    await openDocument(page, team, target, 'requirements')
-    const file = isNew ? en('specs.approvals.document.requirements') : 'requirements.md'
-    const step = async (action: string) => {
-      if (isNew) await page.locator('[data-page-bar-menu]').press('Enter')
-      await page.locator(`[data-step-action="${action}"]`).first().press('Enter')
-    }
-    const listen = async () => {
-      const readNow = await readOut(page)
-      return (words: string) => expect.poll(async () => (await readNow()).filter((sentence) => sentence.includes(words)).length, { message: words }).toBe(1)
-    }
-    let heard = await listen()
+specs('what became of an approval is read out once', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: 'admin@acme.test', orgRole: 'admin' }])
+  const target = await editorSpec(team, { 'admin@acme.test': 'admin' }, 'EAR')
+  await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\nThe basket is kept for a week.')
+  const at = { params: { orgId: team.orgId, specId: target.spec.id } }
+  await clientOf(team).call('specs.approvals.updatePolicy', { ...at, body: { required: 2 } })
+  const { page } = team.owner
+  await openDocument(page, team, target, 'requirements')
+  const file = en('specs.approvals.document.requirements')
+  const step = async (action: string) => {
+    await page.locator('[data-page-bar-menu]').press('Enter')
+    await page.locator(`[data-step-action="${action}"]`).first().press('Enter')
+  }
+  const listen = async () => {
+    const readNow = await readOut(page)
+    return (words: string) => expect.poll(async () => (await readNow()).filter((sentence) => sentence.includes(words)).length, { message: words }).toBe(1)
+  }
+  let heard = await listen()
 
-    await step('requestReview')
-    await page.locator(`[data-review-person="${userIdOf(team, 'admin@acme.test')}"]`).check()
-    await page.locator('[data-request-review-confirm]').press('Enter')
-    await heard(en('specs.approvals.said.asked', { file }))
-    await step('approve')
-    await page.locator('[data-approve-confirm]').press('Enter')
-    await heard(en('specs.approvals.said.counted', { file, given: '1', required: '2' }))
-    await step('withdraw')
-    await page.locator('[data-phase-confirm]').press('Enter')
-    await heard(en('specs.approvals.said.withdrawn', { file }))
-    await clientOf(team).call('specs.approvals.updatePolicy', { ...at, body: { required: 1 } })
-    await page.reload()
-    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible()
-    heard = await listen()
-    await step('approve')
-    await page.locator('[data-approve-confirm]').press('Enter')
-    await heard(en('specs.approvals.said.approved', { file }))
-    await step('reopen')
-    await page.locator('[data-reopen-reason]').fill('A week is too short.')
-    await page.locator('[data-reopen-confirm]').press('Enter')
-    await heard(en('specs.approvals.said.reopened', { file }))
-  })
-}
+  await step('requestReview')
+  await page.locator(`[data-review-person="${userIdOf(team, 'admin@acme.test')}"]`).check()
+  await page.locator('[data-request-review-confirm]').press('Enter')
+  await heard(en('specs.approvals.said.asked', { file }))
+  await step('approve')
+  await page.locator('[data-approve-confirm]').press('Enter')
+  await heard(en('specs.approvals.said.counted', { file, given: '1', required: '2' }))
+  await step('withdraw')
+  await page.locator('[data-phase-confirm]').press('Enter')
+  await heard(en('specs.approvals.said.withdrawn', { file }))
+  await clientOf(team).call('specs.approvals.updatePolicy', { ...at, body: { required: 1 } })
+  await page.reload()
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible()
+  heard = await listen()
+  await step('approve')
+  await page.locator('[data-approve-confirm]').press('Enter')
+  await heard(en('specs.approvals.said.approved', { file }))
+  await step('reopen')
+  await page.locator('[data-reopen-reason]').fill('A week is too short.')
+  await page.locator('[data-reopen-confirm]').press('Enter')
+  await heard(en('specs.approvals.said.reopened', { file }))
+})

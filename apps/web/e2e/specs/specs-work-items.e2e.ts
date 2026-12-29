@@ -23,7 +23,7 @@ import type { Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { addToItem, inItemMenu, itemBox, itemHistory } from './support/item-screen.ts'
 import { showTab } from './support/side-panel.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -71,7 +71,7 @@ async function approveThroughTasks(team: SpecsTeam, target: EditorSpec): Promise
 }
 
 /** The cross of a link of an item. */
-const UNLINK = '[data-item-link-unlink], [data-context-unlink], [data-item-rest-off]'
+const UNLINK = '[data-item-rest-off]'
 
 async function openItem(page: Page, team: SpecsTeam, projectKey: string, key: string): Promise<void> {
   await page.goto(specsPaths.item(team.orgSlug, projectKey, key))
@@ -126,7 +126,7 @@ test('AC3, AC4: Create work items, a tick sets Done, In review writes [-], cance
   await seedDocument(team, tasks, PLAN)
   const editor = team.people[EDITOR]!.page
 
-  // the bar above the tasks document; on the new screens it is part of what is connected with it
+  // the bar above the tasks document; it is part of what is connected with it
   await openDocument(editor, team, target, 'tasks')
   const bar = editor.locator('[data-create-work-items]')
   await expect(bar).toContainText(en('specs.workItems.bar.newLines_other', { count: 5 }))
@@ -206,7 +206,7 @@ test('AC19: a purpose with HTML and a javascript: link renders as text; the page
     await route.continue()
   })
   await (await itemBox(editor, 'dueDate')).fill('2027-03-01')
-  if (HAS_NEW_SCREENS) await editor.keyboard.press('Enter')
+  await editor.keyboard.press('Enter')
   await (await itemBox(editor, 'labels')).click()
   await editor.keyboard.type('late, fee')
   await editor.keyboard.press('Enter')
@@ -303,7 +303,7 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   const made = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Migrated from Jira' } })
   const editor = team.people[EDITOR]!.page
   await openItem(editor, team, target.project.key, made.key)
-  /** Always there before; on the new screens **Add a field** opens it, and it closes once its link is stored. */
+  /** **Add a field** opens it, and it closes once its link is stored. */
   const openForm = () => itemBox(editor, 'web', '[data-item-external-add]')
   const form = await openForm()
   const url = form.locator('[data-item-external-url]')
@@ -335,7 +335,7 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(anchor).toHaveAttribute('target', '_blank')
   await expect(anchor).toHaveAttribute('rel', 'noopener noreferrer nofollow')
   await expect(row.locator('[data-item-link-host]')).toHaveText('example.atlassian.net')
-  if (HAS_NEW_SCREENS) await expect(form).toHaveCount(0)
+  await expect(form).toHaveCount(0)
   await openForm()
   await expect(url).toHaveValue('')
   await expect(form.locator('[data-item-external-title]')).toHaveValue('')
@@ -346,7 +346,7 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   // the same address typed another way is the same link; a second address without a title shows the address
   await url.fill('HTTPS://Example.Atlassian.net:443/browse/ABC-1')
   await add.click()
-  if (HAS_NEW_SCREENS) await expect(form).toHaveCount(0)
+  await expect(form).toHaveCount(0)
   await openForm()
   await expect(url).toHaveValue('')
   await url.fill('https://www.figma.com/file/abc?node-id=1')
@@ -354,7 +354,6 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(row).toHaveCount(2)
   await expect(row.nth(1).locator('[data-item-link-url]')).toHaveText('https://www.figma.com/file/abc?node-id=1')
   // an address without a title says its host itself
-  if (!HAS_NEW_SCREENS) await expect(row.nth(1).locator('[data-item-link-host]')).toHaveText('www.figma.com')
   expect((await itemOf(team, made.key)).links.length).toBe(2)
 
   // a Viewer reads the links without Add or Unlink
@@ -392,19 +391,13 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
 
   const editor = team.people[EDITOR]!.page
   await openItem(editor, team, target.project.key, linked.key)
-  // On the new screens the links are part of **What it rests on**, and are chosen in a dialog
-  const links = editor.locator(HAS_NEW_SCREENS ? '[data-item-rests-on]' : '[data-item-context]')
-  const context = HAS_NEW_SCREENS ? editor.locator('[data-settings-dialog="item-context"]') : links
+  // The links are part of **What it rests on**, and are chosen in a dialog
+  const links = editor.locator('[data-item-rests-on]')
+  const context = editor.locator('[data-settings-dialog="item-context"]')
   const add = async () => {
-    if (HAS_NEW_SCREENS) return addToItem(editor, 'context')
-    await context.locator('[data-context-add]').focus()
-    await editor.keyboard.press('Enter')
+    return addToItem(editor, 'context')
   }
-  if (HAS_NEW_SCREENS) await expect(links).toHaveCount(0)
-  else {
-    await expect(context.locator('[data-context-empty]')).toBeVisible()
-    await expect(context.locator('[data-context-count]')).toHaveText('0 of 50')
-  }
+  await expect(links).toHaveCount(0)
 
   // the requirement heading, with the keyboard alone: Add context, the kind, the words, a result, the heading, Add
   await add()
@@ -432,7 +425,6 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   await context.locator(`[data-context-result="${note.file.id}"]`).click()
   const fileRow = links.locator('[data-context-kind="knowledge_file"]')
   await expect(fileRow).toContainText('card-rules.md')
-  if (!HAS_NEW_SCREENS) await expect(context.locator('[data-context-count]')).toHaveText('2 of 50')
   // the same file again is offered as already linked
   await add()
   await context.locator('[data-context-picker-kind]').selectOption('knowledge_file')
@@ -485,9 +477,9 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   // a Viewer reads the Context without Add or Unlink
   const viewer = team.people[VIEWER]!.page
   await openItem(viewer, team, target.project.key, linked.key)
-  const seen = viewer.locator(HAS_NEW_SCREENS ? '[data-item-rests-on]' : '[data-item-context]')
+  const seen = viewer.locator('[data-item-rests-on]')
   await expect(seen.locator('[data-context-link]')).toHaveCount(2)
-  await expect(viewer.locator('[data-context-add], [data-item-add-field]')).toHaveCount(0)
+  await expect(viewer.locator('[data-item-add-field]')).toHaveCount(0)
   await expect(seen.locator(UNLINK)).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 
@@ -496,7 +488,6 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   await fileRow.locator(UNLINK).focus()
   await editor.keyboard.press('Enter')
   await expect(fileRow).toHaveCount(0)
-  if (!HAS_NEW_SCREENS) await expect(context.locator('[data-context-count]')).toHaveText('1 of 50')
   await expect(await itemHistory(editor)).toContainText('removed card-rules.md from Context')
   expect((await client.call('specs.workItems.context', { params: { orgId: team.orgId, key: linked.key } })).links.map(l => l.kind)).toEqual(['document'])
 

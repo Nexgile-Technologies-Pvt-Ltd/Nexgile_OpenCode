@@ -6,8 +6,8 @@
  * "how many asked".
  */
 import { describe, expect, test } from 'bun:test'
-import type { FeedbackItem, FeedbackLink } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import type { FeedbackItem, FeedbackLink, Theme } from '@nexgile/platform-client'
+import { en, i18n, namesInBar, render, textOf } from '../../__tests__/fixtures'
 import { FeedbackFiles } from '../FeedbackFiles'
 import { FeedbackInboxView, type FeedbackInboxViewProps } from '../FeedbackInboxPage'
 import { FeedbackItemView, type FeedbackItemViewProps } from '../FeedbackItemPage'
@@ -17,7 +17,7 @@ import { NO_FILTERS } from '../model'
 import { EMPTY_FORM, PublicFormView, publicFormBody, publicFormProblems } from '../PublicFormPage'
 import type { SuggestState } from '../suggest-store'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
-import { countsWords, ThemesView } from '../ThemesPage'
+import { countsWords, themesInBar, ThemesView } from '../ThemesPage'
 import { item, job, ORG, proposal, summary, theme, uuid } from './fixtures'
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -57,11 +57,10 @@ function itemView(o: Partial<FeedbackItemViewProps> & { item?: FeedbackItem } = 
 
 const suggest = (o: Partial<SuggestState> = {}): SuggestState => ({ job: job(1, { status: 'succeeded' }), proposals: [], busy: false, deciding: new Set(), problem: null, ...o })
 
-test('SHL-2: Received is a filter of the new screens; before them it shows only when the address asks for it, to be taken away again', () => {
-  expect(inbox()).not.toContain('data-filter="days"')
-  expect(inbox({ offersDays: true })).toContain('data-filter="days"')
+test('SHL-2: Received is a filter, and what the address asks for is chosen in it, to be taken away again', () => {
+  expect(inbox()).toContain('data-filter="days"')
+  expect(inbox()).not.toContain('data-feedback-clear')
   const asked = inbox({ filters: { ...NO_FILTERS, days: 14 } })
-  expect(asked).toContain('data-filter="days"')
   expect(asked).toMatch(/<option value="14" selected=""/)
   expect(asked).toContain('data-feedback-clear')
 })
@@ -81,7 +80,7 @@ describe('text from outside the organisation is text', () => {
 
   test('titles in the inbox, theme names and the agent-named new themes too', () => {
     expect(inbox({ list: { status: 'ready', items: [summary(1, { title: SCRIPT, theme: { id: theme(1).id, key: 'THM-1', title: SCRIPT } })], next: null, problem: null, more: false } })).not.toContain('<script>')
-    expect(render(<ThemesView orgSlug="acme" projectKey="NEX" themes={[theme(1, { title: SCRIPT })]} status={null} problem={null} canTriage onStatus={noop} onNewTheme={noop} onRetry={noop} />)).not.toContain('<script>')
+    expect(render(<ThemesView orgSlug="acme" projectKey="NEX" themes={[theme(1, { title: SCRIPT })]} status={null} problem={null} onStatus={noop} onRetry={noop} />)).not.toContain('<script>')
     const html = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ proposals: [proposal(1, { newTheme: { ref: 'new:1', title: SCRIPT, description: SCRIPT }, item: { id: uuid('fb00', 1), key: 'FB-1', title: SCRIPT, status: 'new' } })] })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
     expect(html).not.toContain('<script>')
     expect(textOf(html)).toContain(SCRIPT)
@@ -250,9 +249,11 @@ describe('themes', () => {
   })
 
   test('an Editor makes themes; a Viewer does not', () => {
-    const props = { orgSlug: 'acme', projectKey: 'NEX', themes: [theme(1)], status: null, problem: null, onStatus: noop, onNewTheme: noop, onRetry: noop }
-    expect(render(<ThemesView {...props} canTriage />)).toContain('data-new-theme-open')
-    expect(render(<ThemesView {...props} canTriage={false} />)).not.toContain('data-new-theme-open')
+    const bar = (mayTriage: boolean, themes: Theme[] | null = [theme(1)]) => themesInBar(i18n.t, { mayTriage, themes, comparePath: '/compare', onNew: noop })
+    expect(bar(true).action).toMatchObject({ label: en('specs.feedback.themes.new'), data: { 'data-new-theme-open': '' } })
+    expect(namesInBar(bar(false))).toEqual([])
+    // also before the first theme is there, and while they are read
+    for (const none of [[], null]) expect([namesInBar(bar(true, none)), namesInBar(bar(false, none))]).toEqual([['new'], []])
   })
 })
 

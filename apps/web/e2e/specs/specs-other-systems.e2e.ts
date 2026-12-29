@@ -25,7 +25,7 @@ import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { stepOf } from './support/run-thread.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -222,7 +222,7 @@ test.describe('with runner containers', () => {
     await connected(team, mine.token)
     const answers: string[] = []
     let prompt = ''
-    // on the new screens the agent proposes the page in its chat, and writes on it once the person agreed
+    // the agent proposes the page in its chat, and writes on it once the person agreed
     const isMade = gate()
     let isAgreed = false
     let written = ''
@@ -236,7 +236,7 @@ test.describe('with runner containers', () => {
     const projectKey = () => /\/specs\/([^/]+)\//.exec(page.url())![1]!
     const model = await scriptedModel((body) => {
       const text = lastUserText(body)
-      const isChat = HAS_NEW_SCREENS && offeredToolName(body, /__propose_document$/) !== undefined
+      const isChat = offeredToolName(body, /__propose_document$/) !== undefined
       if (!isChat && !text.includes('# Specs agent job')) return undefined
       if (isAgreed) return proposes(body)
       prompt = text
@@ -263,23 +263,16 @@ test.describe('with runner containers', () => {
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
     await page.locator('[data-spec-start-go]').click()
-    if (HAS_NEW_SCREENS) {
-      const card = page.locator('[data-change-card]')
-      await expect(card).toContainText('Payment approvals', { timeout: 180_000 })
-      isAgreed = true
-      await card.getByRole('button', { name: en('specs.newChange.card.agree') }).click()
-      await expect(page).toHaveURL(/\/s\/payment-approvals/, { timeout: 60_000 })
-      const client = clientOf(team)
-      const [made] = (await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
-      const [spec] = (await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId: made!.id }, query: {} })).items
-      written = (await client.call('specs.specs.get', { params: { orgId: team.orgId, specId: spec!.id } })).documents[0]!.id
-      isMade.open()
-    } else {
-      await expect(page).toHaveURL((url) => /\/s\/payments-are-approved/.test(url.pathname), { timeout: 60_000 })
-
-      const panel = page.locator('[data-agent-panel]')
-      await expect(panel.locator('[data-agent-job-status="succeeded"]')).toBeVisible({ timeout: 180_000 })
-    }
+    const card = page.locator('[data-change-card]')
+    await expect(card).toContainText('Payment approvals', { timeout: 180_000 })
+    isAgreed = true
+    await card.getByRole('button', { name: en('specs.newChange.card.agree') }).click()
+    await expect(page).toHaveURL(/\/s\/payment-approvals/, { timeout: 60_000 })
+    const client = clientOf(team)
+    const [made] = (await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
+    const [spec] = (await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId: made!.id }, query: {} })).items
+    written = (await client.call('specs.specs.get', { params: { orgId: team.orgId, specId: spec!.id } })).documents[0]!.id
+    isMade.open()
     await expect(page.locator('[data-spec-editor]')).toContainText('more than 10,000 euros', { timeout: 180_000 })
     expect(prompt).toContain('Policy library')
     expect(answers[0]).toContain('Policy library')

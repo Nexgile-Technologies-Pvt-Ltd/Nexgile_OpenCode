@@ -47,7 +47,7 @@ export interface ItemAttachmentsViewProps {
   headingKey?: string
   /** A panel of its own on the page; without it the list stands in a panel of the page around it. */
   panel?: boolean
-  /** On the new screens (WRK-2): a folded section with its number, not there without a file. `inputRef` opens the file picker from elsewhere. */
+  /** WRK-2: a folded section with its number, not there without a file. `inputRef` opens the file picker from elsewhere. */
   fold?: boolean
   inputRef?: RefObject<HTMLInputElement>
   /**

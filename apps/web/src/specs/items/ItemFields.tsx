@@ -1,5 +1,5 @@
 /**
- * The fields of a work item on the new screens (WRK-2): the column at its right, or one line of chips where there is little room.
+ * The fields of a work item (WRK-2): the column at its right, or one line of chips where there is little room.
  *
  * - Only a field with a value is shown (`item-fields.ts`); **Add a field** lists the others, and what else can be put on the item.
  * - A field looks like text and is a control: a press or Enter opens its list, or puts the cursor into it. For somebody who may not
@@ -25,7 +25,7 @@ import { emptied } from './item-pieces'
 import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, setInJira, setInJiraWords, taskOwned, type ItemChange, type Ticketed } from './model'
 import { statusLabel } from './statuses'
 import { TicketLink } from './ticket'
-import type { Person } from './WorkItemView'
+import type { Person } from './item-props'
 
 /**
  * The mouse went from an entry straight into the list beside it: quickly, over a remote desktop, or on a computer that is busy. The menu

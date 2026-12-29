@@ -17,7 +17,7 @@
  * - UIK-2: below 1440 px there is no room for the drawer and a side sheet. The sheet folds the drawer to its edge
  *   (`foldAgentDrawer`) and gives it back when it closes; what was typed in it stays. That is no choice of the person, so
  *   it is not kept.
- * - PGE-1: on a document's page of the new screens the drawer lies in the panel of that page (`setAgentSeat`), whose tabs
+ * - PGE-1: on a document's page the drawer lies in the panel of that page (`setAgentSeat`), whose tabs
  *   and edges stand in the place of the drawer's own.
  * - SHL-6: on a phone the drawer fills the screen, so no page begins behind it: it is closed when the app starts there
  *   (`beginsOpen`), and goes with the page it was opened on (a link in it, Back, or leaving the page of a document).
@@ -73,7 +73,7 @@ export interface AgentSeat {
   height: number
 }
 
-export interface AgentDrawerState {
+interface AgentDrawerState {
   project: AgentProject | null
   /** The frame's list page (ProjectFrame's tab). */
   frame: AgentTarget | null

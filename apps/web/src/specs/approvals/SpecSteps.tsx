@@ -1,18 +1,13 @@
 /**
- * The lower part of a spec's header: one quiet line (where the spec stands, its flow, its type and the features it
- * changes) and its steps in the flow's order, Requirements, Design, Tasks and at the end Build. A step is the way to its
- * document, and Build the way to the plan with its stories, tickets and agents.
- *
- * `WorkflowBar` fills the steps with what each one waits for and what the person may do there. `PlainSteps` is the same
- * header without that: while the approvals are read, for somebody with a part of the project (who does not read them),
- * and for a Quick spec, which has none.
+ * The steps of a spec, in the panel beside its text: one quiet line (where the spec stands and its flow) and its steps in the
+ * flow's order, Requirements, Design, Tasks and at the end Build, the way to the plan with its stories, tickets and agents.
+ * `WorkflowBar` fills the steps with what each one waits for and what the person may do there.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { ShellLink } from '../components/parts'
-import { DOCUMENT_NAME_KEYS, type Words } from '../phase'
+import { type Words } from '../phase'
 import './spec-steps.css'
 
 /** The page of the spec's plan, and whether it is the one on the screen. */
@@ -21,14 +16,12 @@ export interface PlanPlace {
   current: boolean
 }
 
-export function SpecLine({ id, flow, status, details, action }: {
+export function SpecLine({ id, flow, status, action }: {
   id: string
   /** The flow's words, already translated. */
   flow: string
   /** Null while it is read. */
   status: Words | null
-  /** The type and the features: `div`s with a `dt` and a `dd`. */
-  details?: ReactNode
   action?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -38,7 +31,6 @@ export function SpecLine({ id, flow, status, details, action }: {
         {status ? t(status.key, status.values) : <span aria-hidden="true" className="inline-block h-3 w-40 animate-pulse rounded bg-foreground/[0.08]" />}
       </p>
       <h2 id={id}>{flow}</h2>
-      {details && <dl>{details}</dl>}
       {action}
     </div>
   )
@@ -86,36 +78,5 @@ export function PlanStep({ number, plan }: { number: number; plan: PlanPlace }) 
     <Step number={number} name={t('specs.approvals.build.name')} href={plan.href} current={plan.current} done={false} link={{ 'data-plan-tab-link': '' }}>
       <p>{t('specs.approvals.build.plan')}</p>
     </Step>
-  )
-}
-
-export function PlainSteps({ kinds, approved = {}, shown, hrefOf, fileOf, plan }: {
-  /** The documents of the flow the spec has, in its order. */
-  kinds: readonly SpecDocKind[]
-  /** What the spec itself says is approved. */
-  approved?: Partial<Record<SpecDocKind, unknown>>
-  shown?: SpecDocKind | null
-  hrefOf(kind: SpecDocKind): string
-  fileOf(kind: SpecDocKind): string
-  plan?: PlanPlace | null
-}) {
-  const { t } = useTranslation()
-  if (kinds.length === 0) return null
-  return (
-    <StepList>
-      {kinds.map((kind, index) => (
-        <Step
-          key={kind}
-          number={index + 1}
-          name={t(DOCUMENT_NAME_KEYS[kind])}
-          state={approved[kind] ? t('specs.approvals.state.approved') : undefined}
-          href={hrefOf(kind)}
-          current={kind === shown}
-          done={Boolean(approved[kind])}
-          link={{ 'data-document-tab': kind, title: fileOf(kind) }}
-        />
-      ))}
-      {plan && <PlanStep number={kinds.length + 1} plan={plan} />}
-    </StepList>
   )
 }

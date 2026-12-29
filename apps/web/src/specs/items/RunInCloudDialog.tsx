@@ -10,39 +10,32 @@
  *   0 and at most the maximum), model (CWK-7: Recommended, Strong or Quick, first what the item says; only where they mean
  *   different models), mode (Code, or Read only = `chat`) and "Open a pull request when done".
  * - Open items it waits for are listed as a warning, and the button reads **Start anyway** (`force`).
- * - On the new screens (`RunInCloudFields`) the button also works without a workspace: it makes one, whose page shows what the
+ * - The button also works without a workspace: it makes one, whose page shows what the
  *   repository brings along and comes back here, where the run starts by itself (`keepRun`, `keptRun`).
- * - On the new screens it says when no AI provider is connected (`run-model.tsx`), and waits for one where the workspace is made for the run.
+ * - It says when no AI provider is connected (`run-model.tsx`), and waits for one where the workspace is made for the run.
  * - One `Idempotency-Key` per submission (`Submitter`): a retry after a lost answer creates one run.
  * - A refusal is said in words (`createProblem`) with what comes next: **View run** for `run_active`, **Take over and
  *   run** for `assigned_to_other`, **Start anyway** for new open items it waits for.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, ProjectModelWords, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
 import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
-import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
-import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { serverNow } from '../../server-clock'
 import { navigateShell } from '../../shell/router'
-import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { mayChooseModel } from '../model-words/model-words'
-import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { confirmIn, workspaceMaker } from '../new-workspace'
-import { projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { choiceFor, createProblem, createWorkspaceHref, forgetRun, isAboutFolded, keepRun, keptRun, parseBudget, runInWorkspaceHref, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
+import { choiceFor, createProblem, forgetRun, isAboutFolded, keepRun, keptRun, parseBudget, runInWorkspaceHref, type CreateProblem } from './cloud-run-model'
 import { runSentences, type Words } from './model'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from './run-model'
 import { RunInCloudFields } from './RunInCloudFields'
-import { RunLimitField } from './RunLimitField'
-import { RunWarnings } from './RunWarnings'
 
 export interface RunFields {
   workspaceId: string
@@ -89,7 +82,6 @@ export const fieldsOf = (body: CreateCloudRunBody): RunFields => ({
   ...(body.model ? { model: body.model } : {}),
 })
 
-const field = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface RunInCloudFormProps {
   orgSlug: string
@@ -108,113 +100,6 @@ export interface RunInCloudFormProps {
   /** IMP-7: what looks wrong in the item's code; the run is told of it. */
   oddities?: readonly WorkItemOddity[]
   onChange(next: Partial<RunFields>): void
-}
-
-/** The dialog's fields (unit tests render them with `react-dom/server`). */
-export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, itemModel = 'recommended', modelWords = null, assumptions = [], oddities = [], onChange }: RunInCloudFormProps) {
-  const { t } = useTranslation()
-  const id = useId()
-  const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
-  const holding = workspacesFor(options, values.repositoryId)
-  const newWorkspace = createWorkspaceHref(orgSlug, projectKey, itemKey, repository?.fullName ?? null)
-  if (options.repositories.length === 0) {
-    return (
-      <p className="text-label-sm" data-run-no-repositories="">
-        {t('specs.cloudRun.dialog.noRepositories')}{' '}
-        <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className="underline underline-offset-2">{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
-      </p>
-    )
-  }
-  return (
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3" data-run-in-cloud-form="">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.cloudRun.dialog.repository')}</label>
-        <select
-          id={`${id}-repository`}
-          className={field}
-          value={values.repositoryId}
-          onChange={(event) => {
-            const repositoryId = event.target.value
-            onChange({ repositoryId, workspaceId: workspaceAfterRepository(options, repositoryId, values.workspaceId) })
-          }}
-          data-run-field="repository"
-        >
-          {options.repositories.map(r => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-        </select>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-workspace`} className="text-label-sm font-medium">{t('specs.cloudRun.dialog.workspace')}</label>
-        {holding.length === 0 ? (
-          <p id={`${id}-workspace`} className="text-label-sm" data-run-no-workspace="">
-            {t('specs.cloudRun.dialog.noWorkspace', { repository: repository?.fullName ?? '' })}
-          </p>
-        ) : (
-          <select id={`${id}-workspace`} className={field} value={values.workspaceId} aria-describedby={`${id}-workspace-hint`} onChange={event => onChange({ workspaceId: event.target.value })} data-run-field="workspace">
-            {holding.map(w => (
-              <option key={w.id} value={w.id}>
-                {w.state === 'running' ? w.name : t('specs.cloudRun.dialog.workspaceOption', { name: w.name, state: t(WORKSPACE_STATE_KEYS[w.state]) })}
-              </option>
-            ))}
-          </select>
-        )}
-        {holding.length > 0 && <p id={`${id}-workspace-hint`} className="text-label-sm text-foreground/70">{t('specs.cloudRun.dialog.workspaceHint')}</p>}
-        <ShellLink href={newWorkspace} className="self-start text-label-sm underline underline-offset-2" data-run-create-workspace="">{t('specs.cloudRun.dialog.createWorkspace')}</ShellLink>
-      </div>
-
-      <TextField
-        id={`${id}-base`}
-        label={t('specs.cloudRun.dialog.baseBranch')}
-        hint={t(values.mode === 'chat' ? 'specs.cloudRun.dialog.baseBranchReadOnly' : 'specs.cloudRun.dialog.baseBranchHint', { branch: repository?.defaultBranch ?? 'main' })}
-        value={values.baseBranch}
-        maxLength={255}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={repository?.defaultBranch ?? 'main'}
-        className="font-mono"
-        onChange={event => onChange({ baseBranch: event.target.value })}
-        data-run-field="baseBranch"
-      />
-
-      <RunLimitField
-        id={`${id}-budget`}
-        options={options}
-        model={values.model ?? itemModel}
-        label={t('specs.cloudRun.dialog.budget')}
-        hint={t('specs.cloudRun.dialog.budgetHint', { max: options.maxBudgetUsd })}
-        value={values.budget}
-        problem={budgetProblem}
-        onChange={budget => onChange({ budget })}
-      />
-
-      {mayChooseModel(modelWords) && (
-        <div className="flex flex-col gap-1.5" data-run-field="model">
-          <ModelWordSelect id={`${id}-model`} value={values.model ?? itemModel} words={modelWords} selectClass={field} onChange={model => onChange({ model })} />
-        </div>
-      )}
-
-      <fieldset className="flex flex-col gap-1 text-label-sm">
-        <legend className="mb-1 font-medium">{t('specs.cloudRun.dialog.mode')}</legend>
-        <label className="flex items-start gap-2">
-          <input type="radio" name={`${id}-mode`} value="code" checked={values.mode === 'code'} onChange={() => onChange({ mode: 'code' })} className="mt-0.5" data-run-mode="code" />
-          <span>{t('specs.cloudRun.dialog.modeCode')}</span>
-        </label>
-        <label className="flex items-start gap-2">
-          <input type="radio" name={`${id}-mode`} value="chat" checked={values.mode === 'chat'} onChange={() => onChange({ mode: 'chat' })} className="mt-0.5" data-run-mode="chat" />
-          <span>{t('specs.cloudRun.dialog.modeChat')}</span>
-        </label>
-      </fieldset>
-
-      {values.mode !== 'chat' && (
-        <label className="flex items-center gap-2 text-label-sm">
-          <input type="checkbox" checked={values.openPullRequest} onChange={event => onChange({ openPullRequest: event.target.checked })} data-run-field="openPullRequest" />
-          {t('specs.cloudRun.dialog.openPullRequest')}
-        </label>
-      )}
-
-      <RunWarnings orgSlug={orgSlug} projectKey={projectKey} waitsForOpen={options.waitsForOpen} assumptions={assumptions} oddities={oddities} />
-    </fieldset>
-  )
 }
 
 export interface RunInCloudDialogProps {
@@ -246,7 +131,6 @@ type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | 
 
 export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey, itemKey, model, about, lead, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [values, setValues] = useState<RunFields | null>(null)
@@ -261,7 +145,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const open = useRef(true)
   const params = useMemo(() => ({ orgId, key: itemKey }), [orgId, itemKey])
   const modelWords = useModelWords(client, orgId, projectId)
-  const runModel = useRunModel(orgId, isNew)
+  const runModel = useRunModel(orgId)
   const [submitter] = useState(() => new Submitter<CreateCloudRunBody, { run: CloudRun }>((body, idempotencyKey) => client.call('specs.cloudRuns.create', { params, body }, { idempotencyKey })))
 
   useEffect(() => {
@@ -292,7 +176,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const options = load.kind === 'ready' ? load.options : null
   const activeRunId = problem?.next === 'view' ? (problem.runId ?? options?.activeRunId ?? null) : (options?.activeRunId ?? null)
   const waits = (options?.waitsForOpen.length ?? 0) > 0
-  const ready = !!options && !!values && (isNew || values.workspaceId !== '') && values.repositoryId !== '' && !activeRunId && !mustConnectFirst(runModel, values.workspaceId)
+  const ready = !!options && !!values && values.repositoryId !== '' && !activeRunId && !mustConnectFirst(runModel, values.workspaceId)
 
   async function start(extra: { takeOver?: boolean; force?: boolean } = {}) {
     if (!values || !options || busy) return
@@ -394,7 +278,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       name="run-in-cloud"
       wide
       title={t('specs.cloudRun.dialog.title', { key: itemKey })}
-      description={<>{lead && <p className="mb-2 [overflow-wrap:anywhere]">{lead}</p>}<p>{isNew ? runSentences(about, values).map(one => t(one.key, one.values)).join(' ') : values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p></>}
+      description={<>{lead && <p className="mb-2 [overflow-wrap:anywhere]">{lead}</p>}<p>{runSentences(about, values).map(one => t(one.key, one.values)).join(' ')}</p></>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void start()}
@@ -403,8 +287,8 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       {load.kind === 'loading' && <LoadingStatus>{t('specs.cloudRun.dialog.loading')}</LoadingStatus>}
       {load.kind === 'failed' && <SpecsProblemNotice problem={load.problem} onRetry={() => setAttempt(n => n + 1)} />}
       {options && activeRunId && <Notice tone="info"><span data-run-active="">{t('specs.cloudRun.errors.runActive')}</span></Notice>}
-      {isNew && fields && fields.options.repositories.length > 0 && <RunNeedsModel model={runModel} workspaceId={fields.values.workspaceId} />}
-      {fields && (isNew ? <RunInCloudFields {...fields} showFolded={isAboutFolded(problem)} /> : <RunInCloudForm {...fields} />)}
+      {fields && fields.options.repositories.length > 0 && <RunNeedsModel model={runModel} workspaceId={fields.values.workspaceId} />}
+      {fields && <RunInCloudFields {...fields} showFolded={isAboutFolded(problem)} />}
       {/* A run that is active and whose id the answer left out can't be opened from here, so the words stay */}
       {problem && !activeRunId && (
         <div data-run-problem={problem.key}>

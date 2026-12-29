@@ -20,7 +20,7 @@ import { useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { ClipboardList, Plus } from 'lucide-react'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -30,7 +30,6 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { UseListDialog } from '../controls/OrgListDialogs'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -55,7 +54,6 @@ interface PageProps {
 
 function Demands({ org, project, client }: PageProps) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const { list: listId, outside, type } = placeOf(useShellSearch())
   const user = useSession().session?.user
@@ -76,32 +74,32 @@ function Demands({ org, project, client }: PageProps) {
     action: mayEdit && { id: 'new', label: t('specs.demands.new.button'), icon: Plus, data: { 'data-demand-list-new': '' }, onSelect: () => setMaking(true) },
     entries: [mayEdit && controlsOn && { id: 'use', label: t('specs.controls.use.button'), icon: ClipboardList, data: { 'data-control-list-choose': '' }, onSelect: () => setChoosing(true) }],
   }
-  const one = (frame?: OneListFrame) => list !== null && (
-    <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} frame={frame} />
-  )
   // the page of one list: its name and what is done with it are in the bar
-  if (newScreens && list !== null) return one((inBar, page) => (
-    <ProjectFrame orgSlug={org.slug} project={project} current="demands" title={list.name} own={inBar}>
-      <div className="flex min-w-0 flex-col gap-3" data-demands="">
-        {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
-        {page}
-      </div>
-    </ProjectFrame>
-  ))
+  if (list !== null) {
+    const frame: OneListFrame = (inBar, page) => (
+      <ProjectFrame orgSlug={org.slug} project={project} current="demands" title={list.name} own={inBar}>
+        <div className="flex min-w-0 flex-col gap-3" data-demands="">
+          {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
+          {page}
+        </div>
+      </ProjectFrame>
+    )
+    return <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} frame={frame} />
+  }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="demands" own={listId === null && outside === null ? own : undefined}>
-      <div className={`flex min-w-0 flex-col ${newScreens ? 'gap-3' : 'gap-5'}`} data-demands="">
+      <div className="flex min-w-0 flex-col gap-3" data-demands="">
         {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
         {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.demands.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={demandsProblem(state.error)} onRetry={() => void reload(false)} />}
         {listId === null && (
           <nav aria-label={t('specs.demands.pages')}>
-            <ul data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
+            <ul data-specs-segments="compact" className="flex min-w-0 flex-wrap gap-1">
               {([null, outside ?? 'open'] as const).map((to) => {
                 const isHere = (to === null) === (outside === null)
                 return (
                   <li key={to ?? 'lists'}>
-                    <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex ${newScreens ? 'min-h-8' : 'min-h-9'} items-center px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
+                    <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-8 items-center px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
                       {t(to === null ? 'specs.demands.lists' : 'specs.demands.outside.title')}
                     </ShellLink>
                   </li>
@@ -112,23 +110,8 @@ function Demands({ org, project, client }: PageProps) {
         )}
         {listId === null && outside !== null && <OutsideView org={org} project={project} client={client} view={outside} type={type} />}
         {state.status === 'ready' && listId === null && outside === null && (
-          <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-3' : 'gap-5'}`} aria-labelledby={`${id}-title`}>
-            {newScreens ? (
-              <h2 id={`${id}-title`} className="sr-only">{t('specs.demands.title')}</h2>
-            ) : (
-              <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.demands.title')}</h2>
-                  <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.demands.intro')}</p>
-                </div>
-                {mayEdit && (
-                  <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
-                    {controlsOn && <SecondaryButton onClick={() => setChoosing(true)} data-control-list-choose="">{t('specs.controls.use.button')}</SecondaryButton>}
-                    <PrimaryButton onClick={() => setMaking(true)} data-demand-list-new="">{t('specs.demands.new.button')}</PrimaryButton>
-                  </div>
-                )}
-              </div>
-            )}
+          <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`}>
+            <h2 id={`${id}-title`} className="sr-only">{t('specs.demands.title')}</h2>
             <AllLists lists={lists} hasOthers={state.value.limited.length > 0} orgSlug={org.slug} projectKey={project.key} titleId={`${id}-title`} mayEdit={mayEdit} controlsOn={controlsOn} />
             <LimitedLists lists={state.value.limited} mayEdit={mayLimit} onPeople={setPeopleOf} />
           </section>
@@ -139,7 +122,6 @@ function Demands({ org, project, client }: PageProps) {
             <ShellLink href={demandsPath(org.slug, project.key)} className="text-label-sm font-medium underline underline-offset-2">{t('specs.demands.list.all')}</ShellLink>
           </ProjectEmpty>
         )}
-        {one()}
       </div>
       {peopleOf !== null && (
         <ListPeopleDialog

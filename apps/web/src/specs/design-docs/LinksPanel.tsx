@@ -7,7 +7,7 @@
  *   (`javascript:`, `data:`, code that was not found) is shown as text.
  *   Above them, which code the document is about (RPO-10, `DocumentReleaseField.tsx`); once the release's branch or tag is
  *   gone, its links say "Release not found" in the place of what was found last.
- *   With the new screens (PGE-5) the section is called **Code**: the places in the code come first, those that are gone before all
+ *   The section is called (PGE-5) **Code**: the places in the code come first, those that are gone before all
  *   others, and ten of them until the person asks for the rest; every other link stands below them.
  * - **Linked from**: the project's documents whose links point at this one, each with its links as written (text).
  */

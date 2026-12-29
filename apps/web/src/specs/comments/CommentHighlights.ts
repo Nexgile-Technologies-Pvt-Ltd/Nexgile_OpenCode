@@ -4,7 +4,7 @@
  * is a button: Tab reaches it, Enter (or a click) opens its thread in the Comments panel. The open thread's text is
  * drawn stronger. Resolved threads, and threads whose text is gone, show no highlight.
  *
- * RVW-2 (`kinds`, behind `useNewScreens()`): a thread with a kind has the marks of a finding instead (`finding-marks.ts`), and the
+ * RVW-2: a thread with a kind has the marks of a finding instead (`finding-marks.ts`), and the
  * view of the findings (`store.view()`) says which marks are shown: with one kind chosen only those of that kind, and
  * none while they are hidden for reading. The open thread is always marked.
  *
@@ -170,8 +170,6 @@ interface HighlightState {
   stale: boolean
 }
 
-const NONE: ReadonlySet<string> = new Set()
-
 export const commentHighlightsKey = new PluginKey<HighlightState>('specCommentHighlights')
 
 /** Ctrl+Alt+M, or Cmd+Option+M on macOS (the key, whatever character Option makes of it). */
@@ -186,8 +184,6 @@ export interface CommentHighlightOptions {
   store: CommentStore
   kind: SpecDocumentKind
   t: Translate
-  /** RVW-2: the findings are told apart by their kind. */
-  kinds?: boolean
   /** Opens a thread in the Comments panel. */
   onOpen(id: string): void
   /** Starts a new comment on the selection (Ctrl/Cmd+Alt+M); absent for people who may not comment. */
@@ -230,13 +226,13 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state))
     const byId = new Map(threads.map((x) => [x.id, x]))
-    const decorations = options.kinds ? kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen) : commentDecorations(state.doc, placed, byId, store.selected(), t, onOpen)
-    const preview = options.kinds ? store.preview() : null
+    const decorations = kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen)
+    const preview = store.preview()
     const isPreviewOld = preview?.anchor?.type === 'range' && changedIn(state, [preview.anchor])[0] === true
     const at = preview?.change && (preview.isOwn || !isPreviewOld) ? previewPlace(state, preview, byId.get(preview.threadId)) ?? placed.get(preview.threadId) : undefined
     return {
       placed,
-      outdated: options.kinds ? outdatedIn(state, threads) : NONE,
+      outdated: outdatedIn(state, threads),
       isPreviewOld,
       decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t)) : decorations,
       stale: false,

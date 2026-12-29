@@ -29,7 +29,7 @@
  *   with a picture, errors and a file that never comes, and one inside another site's frame and under a strict content policy; a
  *   page of an address that is not on the list, and a sandboxed frame, get no answer that they can read, and nothing is stored,
  *   also when a member who is signed in to Nexgile opens them. The item says what the application said; a Viewer sees no person;
- *   axe, 320 px, with the new screens off and on.
+ *   axe, 320 px.
  * - D1 with a real model (`realModel`, skipped without its key): Suggest themes over 30 items, some of them telling the
  *   agent what to do; nothing changes before Accept. Prints `[sag-05]` lines for the issue's closing comment.
  * - FB-1: an Editor selects a sentence of an item (markup and emoji in it) and quotes it in a theme; types words to quote
@@ -52,7 +52,7 @@ import { stack } from '../support/stack.ts'
 import { translate } from '../support/translator.ts'
 import { otherSite } from './support/other-site.ts'
 import { allFeedbackPath, createWorkItemOfTheme, openThemeMore } from './support/feedback-page.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -921,22 +921,13 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
 
   // the theme's page: its quotes, newest first, each linking back to its item
   await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  if (HAS_NEW_SCREENS) {
-    // each message stands there with the words that were quoted from it
-    const report = (key: string) => editor.locator(`[data-desk-report="${key}"]`)
-    await expect(editor.locator('[data-desk-report]')).toHaveCount(2)
-    await expect(report('FB-2').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'Dark mode' }))
-    await expect(report('FB-1').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'we need bulk export to CSV every Friday.' }))
-    await expectNoSeriousViolations(editor)
-    await report('FB-1').getByRole('link', { name: 'FB-1', exact: true }).click()
-  } else {
-    const quotes = editor.locator('[data-quotes-list="theme"] [data-quote]')
-    await expect(quotes).toHaveCount(2)
-    await expect(quotes.locator('[data-quote-text]')).toHaveText(['Dark mode', 'we need bulk export to CSV every Friday.'])
-    await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_other', { count: 2 }))
-    await expectNoSeriousViolations(editor)
-    await quotes.nth(1).locator('[data-quote-source]').click()
-  }
+  // each message stands there with the words that were quoted from it
+  const report = (key: string) => editor.locator(`[data-desk-report="${key}"]`)
+  await expect(editor.locator('[data-desk-report]')).toHaveCount(2)
+  await expect(report('FB-2').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'Dark mode' }))
+  await expect(report('FB-1').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'we need bulk export to CSV every Friday.' }))
+  await expectNoSeriousViolations(editor)
+  await report('FB-1').getByRole('link', { name: 'FB-1', exact: true }).click()
   await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}$`))
   await expect(editor.locator('[data-feedback-body]')).toBeVisible()
 
@@ -947,28 +938,17 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   await expect(viewer.locator('[data-quote-form]')).toHaveCount(0)
   await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
   await viewer.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  if (HAS_NEW_SCREENS) {
-    await expect(viewer.locator('[data-desk-report]')).toHaveCount(2)
-    await viewer.locator('[data-desk-report-menu="FB-1"]').click()
-    await expect(viewer.locator('[data-desk-action]')).toHaveCount(1)
-    await expect(viewer.locator('[data-desk-action="open"]')).toBeVisible()
-  } else {
-    await expect(viewer.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(2)
-    await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
-  }
+  await expect(viewer.locator('[data-desk-report]')).toHaveCount(2)
+  await viewer.locator('[data-desk-report-menu="FB-1"]').click()
+  await expect(viewer.locator('[data-desk-action]')).toHaveCount(1)
+  await expect(viewer.locator('[data-desk-action="open"]')).toBeVisible()
 
   // Remove on the theme page
   await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  if (HAS_NEW_SCREENS) {
-    await editor.locator('[data-desk-report-menu="FB-2"]').click()
-    await editor.locator('[data-desk-action="remove-quotes"]').click()
-    await expect(editor.locator('[data-desk-report]')).toHaveCount(1)
-    await expect(editor.locator('[data-desk-report="FB-1"]')).toBeVisible()
-  } else {
-    await editor.locator('[data-quotes-list="theme"] [data-quote]').first().locator('[data-quote-remove]').click()
-    await expect(editor.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(1)
-    await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_one', { count: 1 }))
-  }
+  await editor.locator('[data-desk-report-menu="FB-2"]').click()
+  await editor.locator('[data-desk-action="remove-quotes"]').click()
+  await expect(editor.locator('[data-desk-report]')).toHaveCount(1)
+  await expect(editor.locator('[data-desk-report="FB-1"]')).toBeVisible()
   const left = (await client.call('specs.themeQuotes.list', { params: { orgId: team.orgId, themeId: bulk.id } })).quotes
   expect(left.map(q => q.item.key)).toEqual(['FB-1'])
   expect(dialogs).toBe(0)
@@ -1043,31 +1023,28 @@ test('BTN-1: pages of an allowed address send feedback with a picture; every oth
       ['FB-1', 'My basket was empty.', 'application', 'problem'],
     ])
 
-    for (const isNew of [false, true]) {
-      await setNewScreens(team, isNew)
-      const page = team.people[EDITOR]!.page
-      // on the new screens this address opens on "What should happen?" (FDB-2), and the list has one of its own
-      await page.goto(feedbackPath(team, project.key) + (isNew ? '?view=list' : ''))
-      await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.source.application'))
-      await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.kind.problem'))
-      await page.goto(itemPath(team, project.key, 'FB-1'))
-      const said = page.locator('[data-feedback-section="application"]')
-      await expect(said.locator('[data-feedback-app="page"]')).toContainText(`${shop.origin}/basket`)
-      await expect(said).not.toContainText('s3cr3t')
-      await expect(said.locator('[data-feedback-app="sender"]')).toContainText('Shop')
-      await expect(said.locator('[data-feedback-app="person"]')).toContainText(`customer-4711 ${en('specs.feedback.app.says')}`)
-      await expect(said.locator('[data-feedback-app-errors]')).toContainText('TypeError: cart is undefined')
-      await expect(said.locator('[data-feedback-app-errors]')).toContainText(`${shop.origin}/app.js:10:3`)
-      await expect(page.locator('[data-feedback-history]')).toContainText('Ann Shopper (ann@shop.test)')
-      await page.getByRole('img', { name: 'page.png' }).scrollIntoViewIfNeeded()
-      await expect.poll(() => page.getByRole('img', { name: 'page.png' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(320)
-      await expect(page.locator('[data-feedback-files-missing]')).toHaveText(en('specs.feedback.item.fileNotArrived', { name: 'never.log' }))
-      await expectNoSeriousViolations(page)
-      const size = page.viewportSize()!
-      await page.setViewportSize({ width: 320, height: 700 })
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      await page.setViewportSize(size)
-    }
+    const page = team.people[EDITOR]!.page
+    // the address alone opens on "What should happen?" (FDB-2), and the list has one of its own
+    await page.goto(`${feedbackPath(team, project.key)}?view=list`)
+    await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.source.application'))
+    await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.kind.problem'))
+    await page.goto(itemPath(team, project.key, 'FB-1'))
+    const said = page.locator('[data-feedback-section="application"]')
+    await expect(said.locator('[data-feedback-app="page"]')).toContainText(`${shop.origin}/basket`)
+    await expect(said).not.toContainText('s3cr3t')
+    await expect(said.locator('[data-feedback-app="sender"]')).toContainText('Shop')
+    await expect(said.locator('[data-feedback-app="person"]')).toContainText(`customer-4711 ${en('specs.feedback.app.says')}`)
+    await expect(said.locator('[data-feedback-app-errors]')).toContainText('TypeError: cart is undefined')
+    await expect(said.locator('[data-feedback-app-errors]')).toContainText(`${shop.origin}/app.js:10:3`)
+    await expect(page.locator('[data-feedback-history]')).toContainText('Ann Shopper (ann@shop.test)')
+    await page.getByRole('img', { name: 'page.png' }).scrollIntoViewIfNeeded()
+    await expect.poll(() => page.getByRole('img', { name: 'page.png' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(320)
+    await expect(page.locator('[data-feedback-files-missing]')).toHaveText(en('specs.feedback.item.fileNotArrived', { name: 'never.log' }))
+    await expectNoSeriousViolations(page)
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.setViewportSize(size)
     const viewer = team.people[VIEWER]!.page
     await viewer.goto(itemPath(team, project.key, 'FB-1'))
     await expect(viewer.locator('[data-feedback-app="version"]')).toContainText('4.12')

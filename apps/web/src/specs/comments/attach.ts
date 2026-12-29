@@ -67,8 +67,6 @@ export interface AttachCommentsOptions {
   allowed: readonly string[]
   t: Translate
   mac: boolean
-  /** RVW-2: the findings are told apart by their kind, and the address says how the person looks at them. */
-  kinds?: boolean
   /** The address's search, for `?thread=` (the page's, by default). */
   search?: string
 }
@@ -77,23 +75,23 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   const store = commentStoreFor(options.client, options.orgId, options.documentId)
   const canComment = options.allowed.includes('document.comment')
   const search = options.search ?? (typeof window === 'undefined' ? '' : window.location.search)
-  if (options.kinds) store.readView(search)
+  // RVW-2: the address says how the person looks at the findings
+  store.readView(search)
   const off = installCommentHighlights(editor, {
     store,
     kind: options.kind,
     t: options.t,
     mac: options.mac,
-    ...(options.kinds ? { kinds: true } : {}),
     onOpen: (id) => {
       openThread(store, id)
       // who came to the mark with the keyboard goes on in what it opened
-      if (options.kinds && document.activeElement?.matches('[data-comment-marker], [data-finding-chip]')) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+      if (document.activeElement?.matches('[data-comment-marker], [data-finding-chip]')) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
     },
     ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
   })
   const stopWatching = store.watch(options.projectId)
   // RVW-5: `?walk=1` leads into the questions, one for each finding
-  if (options.kinds && options.projectId !== null && options.allowed.includes('document.suggest') && walkStoreFor(options.client, store).openByAddress(search)) showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
+  if (options.projectId !== null && options.allowed.includes('document.suggest') && walkStoreFor(options.client, store).openByAddress(search)) showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
   // `?thread=`: once the threads are read, open it and go to its text (once per page)
   const linked = threadOfSearch(search)
   let pending = linked

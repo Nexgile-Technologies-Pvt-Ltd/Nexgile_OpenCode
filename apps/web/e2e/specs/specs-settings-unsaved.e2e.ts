@@ -6,7 +6,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, createProject, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 interface Setting {
   tab: string
@@ -39,7 +39,6 @@ const goTo = (page: Page, tab: string) => page.locator(`[data-settings-tab="${ta
 test('a setting that was changed and not saved asks before its page is left, on every page with a Save button', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Pager shop', key: 'PAGE' })
   const page = team.owner.page
   const settings = `${specsPaths.project(team.orgSlug, project.key)}/settings`
@@ -91,7 +90,6 @@ test('a setting that was changed and not saved asks before its page is left, on 
 
 test('on a phone the list of the settings asks too and stays on the page that is open; Back asks as well', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Pager shop', key: 'PAGE' })
   const page = team.owner.page
   await page.setViewportSize({ width: 390, height: 844 })

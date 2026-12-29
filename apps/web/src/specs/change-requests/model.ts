@@ -93,7 +93,7 @@ export function anchorName(anchor: string, title: string | null, t: Translate): 
   return placeName({ id: anchor, kind, text: kind === 'heading' ? (title ?? id.slice(1)) : '', ...(nth > 1 ? { repeated: true } : {}) }, t)
 }
 
-/** The documents a request opens again of a spec: "Requirements, Design", or their files on the screens of before. */
+/** The documents a request opens again of a spec: "Requirements, Design". */
 export const phaseFiles = (phases: readonly SpecPhase[], documentName: DocumentName = documentFileName): string => phases.map(documentName).join(', ')
 
 /** The amount as its currency writes it. */

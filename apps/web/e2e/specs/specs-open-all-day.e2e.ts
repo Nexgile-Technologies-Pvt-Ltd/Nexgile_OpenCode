@@ -7,7 +7,7 @@
  */
 import type { Page } from '@playwright/test'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
-import { addProjectMember, clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const NEWCOMER = 'member@acme.test'
 const MINUTES = 5
@@ -31,7 +31,6 @@ const offered = (page: Page, words: string) => page.locator('option', { hasText:
 
 test('what somebody else changes is there on the open pages, without a reload and without losing a word', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam, { colleagues: [{ email: NEWCOMER, orgRole: 'editor' }] })
-  await setNewScreens(shop.team, true)
   const client = clientOf(shop.team)
   const inOrg = { orgId: shop.team.orgId }
   const params = { ...inOrg, projectId: shop.project.id }
@@ -95,7 +94,6 @@ test('what somebody else changes is there on the open pages, without a reload an
 
 test('a page that nobody touches goes on counting the minutes', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const pages = await open(shop, ['/tests', `/tests/runs/${shop.testRunId}`, `/s/${shop.specs[0]!.slug}/requirements`, `/automations/runs/${shop.automationRunId}`, `/feedback/themes/${shop.themes[0]}`], async (page) => {
     await page.clock.install()
     await page.route(/\/api\/v1\//, async (route) => {

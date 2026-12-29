@@ -42,7 +42,7 @@ import {
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { RunInCloudButton } from '../RunInCloudButton'
 import { runSentences, runWords } from '../model'
-import { createBody, fieldsOf, initialFields, RunInCloudForm, type RunFields } from '../RunInCloudDialog'
+import { createBody, fieldsOf, initialFields, type RunFields } from '../RunInCloudDialog'
 import { RunInCloudFields } from '../RunInCloudFields'
 import { confirmIn, KEPT_FOR_MS, workspaceMaker } from '../../new-workspace'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -126,7 +126,7 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
 }
 
 type FormOverrides = { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[]; itemModel?: ModelWord; modelWords?: ProjectModelWords | null }
-function form(overrides: FormOverrides = {}, isNew: boolean | 'folded' = false): string {
+function form(overrides: FormOverrides = {}, showFolded = false): string {
   const opts = overrides.options ?? options()
   const props = {
     orgSlug: 'acme-dev',
@@ -142,7 +142,7 @@ function form(overrides: FormOverrides = {}, isNew: boolean | 'folded' = false):
     ...(overrides.itemModel ? { itemModel: overrides.itemModel } : {}),
     ...(overrides.modelWords ? { modelWords: overrides.modelWords } : {}),
   }
-  return render(isNew ? <RunInCloudFields {...props} showFolded={isNew === 'folded'} /> : <RunInCloudForm {...props} />)
+  return render(<RunInCloudFields {...props} showFolded={showFolded} />)
 }
 
 function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean; onOlder?: () => void } = {}): string {
@@ -252,13 +252,13 @@ describe('the dialog', () => {
     const html = form()
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
     const text = textOf(html)
-    for (const key of ['repository', 'workspace', 'baseBranch', 'budget', 'mode', 'modeCode', 'modeChat', 'openPullRequest']) expect(text).toContain(en(`specs.cloudRun.dialog.${key}`))
+    for (const key of ['dialog.repository', 'dialog.workspace', 'dialog.openPullRequest', 'simple.branch', 'simple.limit', 'simple.may', 'simple.mayWrite', 'simple.mayRead']) expect(text).toContain(en(`specs.cloudRun.${key}`))
     expect(html).toMatch(new RegExp(`<option value="${WS_B}" selected="">`))
     expect(text).toContain(en('specs.cloudRun.dialog.workspaceOption', { name: 'Beta box', state: en('cloud.workspace.state.stopped') }))
-    expect(html).toMatch(/<input type="checkbox" data-run-field="openPullRequest" checked=""\/>/)
+    expect(html).toMatch(/<input type="checkbox"[^>]*data-run-field="openPullRequest" checked=""\/>/)
     expect(html).toMatch(/<input[^>]*data-run-mode="code" checked=""/)
     expect(html).not.toMatch(/<input[^>]*data-run-mode="chat" checked=""/)
-    expect(text).toContain(en('specs.cloudRun.dialog.budgetHint', { max: 50 }))
+    expect(text).toContain(en('specs.cloudRun.simple.limitHint', { max: 50 }))
     // the other repository is held by Beta only
     const other = form({ values: { repositoryId: REPO_2, workspaceId: WS_B } })
     expect(other).not.toContain(`<option value="${WS_A}"`)
@@ -268,7 +268,7 @@ describe('the dialog', () => {
     const html = form({ values: { mode: 'chat', openPullRequest: true } })
     expect(html).toMatch(/<input[^>]*data-run-mode="chat" checked=""/)
     expect(html).not.toContain('data-run-field="openPullRequest"')
-    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.baseBranchReadOnly', { branch: 'main' }))
+    expect(textOf(html)).toContain(en('specs.cloudRun.simple.branchRead', { branch: 'main' }))
     expect(createBody({ ...initialFields(options()), mode: 'chat', openPullRequest: true }, 5)).toMatchObject({ mode: 'chat', openPullRequest: false })
     // back to Code: the box is as the person left it
     expect(form({ values: { mode: 'code', openPullRequest: true } })).toMatch(/data-run-field="openPullRequest" checked=""/)
@@ -276,8 +276,8 @@ describe('the dialog', () => {
 
   test('without a workspace holding the repository it says so; Create a workspace comes back to the dialog', () => {
     const html = form({ options: options({ workspaces: [], defaultWorkspaceId: null }) })
-    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.noWorkspace', { repository: 'acme-dev/specs-demo' }))
-    expect(html).not.toContain('data-run-field="workspace"')
+    expect(textOf(html)).toContain(en('specs.plan.build.newWorkspace'))
+    expect([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual([REPO_1, REPO_2, ''])
     const href = createWorkspaceHref('acme-dev', 'NEX', 'NEX-3', 'acme-dev/specs-demo')
     expect(href).toBe('/o/acme-dev/agents/new?repository=acme-dev%2Fspecs-demo&returnTo=%2Fo%2Facme-dev%2Fspecs%2FNEX%2Fitems%2FNEX-3%3FrunInCloud%3D1')
     expect(html).toContain(`href="${href.replace(/&/g, '&amp;')}"`)
@@ -382,9 +382,7 @@ describe('the dialog', () => {
       expect(en(`specs.cloudRun.errors.${key}`)).not.toBe(`specs.cloudRun.errors.${key}`)
     }
   })
-})
 
-describe('the dialog on the new screens', () => {
   const noWorkspace = { workspaces: [], defaultWorkspaceId: null }
   const oneRepository = { repositories: [options().repositories[0]!] }
   /** The words that stand there before anybody unfolds anything. */
@@ -392,26 +390,23 @@ describe('the dialog on the new screens', () => {
 
   test('a model without a price: no field for a limit that would stop nothing, but that the run has none, for the word that is chosen now', () => {
     const [promise, truth] = [en('specs.cloudRun.simple.limitHint', { max: 50 }), en('specs.cloudRun.simple.limitWithoutPrice')]
-    const old = en('specs.cloudRun.dialog.budgetHint', { max: 50 })
     const opts = options({ ...oneRepository, withoutPrice: ['strong'] })
-    const says = (overrides: FormOverrides, isNew: boolean) => {
-      const html = form({ options: opts, ...overrides }, isNew)
+    const says = (overrides: FormOverrides) => {
+      const html = form({ options: opts, ...overrides })
       const text = textOf(html)
       expect(html.includes('data-run-field="budget"')).toBe(!text.includes(truth))
-      return { promises: text.includes(isNew ? promise : old), warns: text.includes(truth) }
+      return { promises: text.includes(promise), warns: text.includes(truth) }
     }
-    for (const isNew of [true, false]) {
-      expect(says({}, isNew)).toEqual({ promises: true, warns: false })
-      expect(says({ itemModel: 'strong' }, isNew)).toEqual({ promises: false, warns: true })
-      expect(says({ itemModel: 'strong', values: { model: 'quick' } }, isNew)).toEqual({ promises: true, warns: false })
-      expect(says({ values: { model: 'strong' } }, isNew)).toEqual({ promises: false, warns: true })
-      // a limit that was refused stays where it can be put right
-      expect(says({ values: { model: 'strong' }, budgetProblem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } }, isNew)).toEqual({ promises: true, warns: false })
-    }
+    expect(says({})).toEqual({ promises: true, warns: false })
+    expect(says({ itemModel: 'strong' })).toEqual({ promises: false, warns: true })
+    expect(says({ itemModel: 'strong', values: { model: 'quick' } })).toEqual({ promises: true, warns: false })
+    expect(says({ values: { model: 'strong' } })).toEqual({ promises: false, warns: true })
+    // a limit that was refused stays where it can be put right
+    expect(says({ values: { model: 'strong' }, budgetProblem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })).toEqual({ promises: true, warns: false })
   })
 
   test('one repository and the limit stand there; workspace, branch and what it may do are folded away', () => {
-    const html = form({ options: options(oneRepository) }, true)
+    const html = form({ options: options(oneRepository) })
     const text = atFirst(html)
     expect(text).toContain('acme-dev/specs-demo')
     expect(text).toContain(en('specs.cloudRun.simple.limit'))
@@ -434,13 +429,13 @@ describe('the dialog on the new screens', () => {
   })
 
   test('several repositories are a choice that everybody sees', () => {
-    const html = form({ values: { repositoryId: REPO_2 } }, true).replace(/<details[\s\S]*<\/details>/, '')
+    const html = form({ values: { repositoryId: REPO_2 } }).replace(/<details[\s\S]*<\/details>/, '')
     expect(html).toMatch(/<select[^>]*data-run-field="repository"/)
     expect(html).toContain(`<option value="${REPO_2}" selected="">acme-dev/other</option>`)
   })
 
   test('without a workspace the agent gets one of its own, and who wants another one can set it up', () => {
-    const html = form({ options: options({ ...oneRepository, ...noWorkspace }) }, true)
+    const html = form({ options: options({ ...oneRepository, ...noWorkspace }) })
     expect(atFirst(html)).toContain(en('specs.plan.build.newWorkspace'))
     expect(textOf(html)).not.toContain(en('specs.cloudRun.dialog.noWorkspace', { repository: 'acme-dev/specs-demo' }))
     expect(html).toMatch(/<option value="" selected="">/)
@@ -448,17 +443,17 @@ describe('the dialog on the new screens', () => {
     expect(html).toContain(`href="${createWorkspaceHref('acme-dev', 'NEX', 'NEX-3', 'acme-dev/specs-demo').replace(/&/g, '&amp;')}"`)
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
     // somebody who has one can still ask for a new one
-    expect(atFirst(form({ values: { workspaceId: '' } }, true))).toContain(en('specs.plan.build.newWorkspace'))
+    expect(atFirst(form({ values: { workspaceId: '' } }))).toContain(en('specs.plan.build.newWorkspace'))
   })
 
   test('without a repository there is only the way to connect one', () => {
-    const html = form({ options: options({ ...noWorkspace, repositories: [] }) }, true)
+    const html = form({ options: options({ ...noWorkspace, repositories: [] }) })
     expect(textOf(html)).toBe(`${en('specs.cloudRun.dialog.noRepositories')} ${en('specs.cloudRun.dialog.repositorySettings')}`)
     expect(html).toContain('href="/o/acme-dev/specs/NEX/settings/repositories"')
   })
 
   test('only reading asks for no pull request', () => {
-    const html = form({ values: { mode: 'chat' } }, 'folded')
+    const html = form({ values: { mode: 'chat' } }, true)
     expect(html).toMatch(/<details[^>]*open=""/)
     expect(html).not.toContain('data-run-field="openPullRequest"')
     expect(textOf(html)).toContain(en('specs.cloudRun.simple.branchRead', { branch: 'main' }))

@@ -26,7 +26,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { unfoldInItem } from './support/item-screen.ts'
-import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const VIEWER = 'mention-viewer@acme.test'
@@ -245,7 +245,7 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     for (const [kind, path] of [['theme', `feedback/themes/THM-1`], ['feedback', `feedback/FB-1`]] as const) {
       await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/${path}`)
       // the new page of a theme has it under "More"
-      if (HAS_NEW_SCREENS && kind === 'theme') await page.locator('[data-desk-more="closed"]').getByRole('button').click()
+      if (kind === 'theme') await page.locator('[data-desk-more="closed"]').getByRole('button').click()
       await expect(page.locator(`[data-mentioned-in-section="${kind}"] [data-mentioned-in="${docs.requirements}"]`)).toBeVisible()
     }
   })

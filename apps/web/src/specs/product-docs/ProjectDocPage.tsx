@@ -7,40 +7,22 @@
  *
  * A name that cannot exist is WEB-01's not-found page at once (`paths.ts`); a name the project does not have (or no
  * longer has, after a delete) is the same page after the request. A document that somebody else renames while it is
- * open here is still the project's: the page follows it to its new name (`projectDocOfName`). With the new screens the
- * page itself is `ProjectDocScreen.tsx` (PGE-5).
+ * open here is still the project's: the page follows it to its new name (`projectDocOfName`). The page
+ * itself is `ProjectDocScreen.tsx` (PGE-5).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { ArrowLeft, FileText } from 'lucide-react'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
-import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { useSession } from '../../shell/session'
-import { ItemActions } from '../components/ItemActions'
-import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
-import { PartPlace } from '../contents/PartPlace'
-import { useOpenAtText } from '../editor/open-at-text'
-import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { useUnsentHold } from '../editor/unsent-hold'
-import { WithFeatureNavigator } from '../features/FeatureNavigator'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, productPath } from '../paths'
-import { seesLess } from '../permissions'
-import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
-import { RetirementPanel } from '../retirement/RetirementPanel'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocScreen } from './ProjectDocScreen'
-import { docCalled, PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
+import { docCalled, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
 import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
@@ -74,14 +56,11 @@ export default function ProjectDocPage({ projectKey, name, client = platform, ta
 }
 
 function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: ProjectDocTab; onRightsChanged?: () => void }) {
-  const { t } = useTranslation()
-  const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
   const round = useRef(0)
   // the document shown so far, to follow it when somebody else renames it
   const shownId = useRef<string | null>(null)
   const hold = useUnsentHold()
-  const isNew = useNewScreens()
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -115,107 +94,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
 
   useProjectEvents(org.orgId, project.id, () => void load(true))
 
-  const page = useRef<HTMLDivElement>(null)
-  // the page of the new screens has its text at the top
-  useOpenAtText(page, !isNew && doc.status === 'ready' ? doc.value.id : null)
-
   useShownAs(doc.status === 'ready' ? doc.value.title : null)
   if (doc.status === 'notFound') return <NotFoundPage />
-  if (isNew) return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
-  // from here on the screen of before; it goes with the switch (#1883)
-  const ready = doc.status === 'ready' ? doc.value : null
-  const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
-  const collection = tab === 'product' || tab === 'design' ? tab : null
-  const body = (
-    <>
-      {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
-      {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
-      {ready && (
-        <div ref={page} className={`flex min-w-0 flex-col gap-4 ${tab === 'product' ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
-          {/* DOC-7: its folders, its number, and the parts before and after it */}
-          {collection && <PartPlace client={client} orgId={org.orgId} orgSlug={org.slug} project={project} part={{ kind: 'document', id: ready.id }} />}
-          <div className={collection ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-4 ${collection === 'design' ? 'design-document-header' : 'justify-between'}` : undefined}>
-            {collection && (
-              <ShellLink href={(collection === 'design' ? designPath : productPath)(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground hover:text-accent">
-                <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-                {t(collection === 'design' ? 'specs.project.tabs.design' : 'specs.project.tabs.product')}
-              </ShellLink>
-            )}
-            <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-label-sm">
-              <div className={collection ? 'rounded-md bg-accent-tint px-2 py-1 font-medium text-accent' : 'flex gap-1.5'}>
-                <dt className={collection ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.kind')}</dt>
-                <dd>{t(PROJECT_DOC_KIND_KEYS[ready.kind])}</dd>
-              </div>
-              <div className="flex min-w-0 items-center gap-1.5">
-                <dt className={collection ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.file')}</dt>
-                <dd className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
-                  {collection && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
-                  <span className="wrap-anywhere">{projectDocFile(ready)}</span>
-                </dd>
-              </div>
-            </dl>
-            {/* a feature and a skill are renamed and deleted on their own pages */}
-            {collection && !seesLess(project) && (
-              <div className="flex flex-wrap items-center gap-2 empty:hidden">
-                <ItemActions
-                  showIcons={collection === 'design'}
-                  client={client}
-                  orgId={org.orgId}
-                  project={project}
-                  item={{ of: 'document', id: ready.id, title: ready.title, name: ready.name, locked: ready.lock !== 'none' }}
-                  onRenamed={(renamed) => {
-                    if (renamed && renamed !== ready.name) navigateShell(TAB_PATH[tab](org.slug, project.key, renamed), { replace: true })
-                    else void load(true)
-                  }}
-                  onDeleted={() => navigateShell((tab === 'design' ? designPath : productPath)(org.slug, project.key), { isGone: true })}
-                />
-              </div>
-            )}
-          </div>
-          {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
-          {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
-          {/* IMP-11: its way out of the product */}
-          {ready.kind === 'feature' && session && !seesLess(project) && (
-            <RetirementPanel key={`retirement:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} me={session.user.id} retired={ready.retiredAt !== undefined} onMoved={() => void load(true)} />
-          )}
-          {!seesLess(project) && <PointsOfDocument key={`points:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
-          {session && (
-            <SpecDocumentEditor
-              key={ready.id}
-              groupedControls={tab === 'design'}
-              orgId={org.orgId}
-              projectId={project.id}
-              allowed={project.allowed}
-              specId={null}
-              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: ready.kind === 'skill' ? 'SKILL.md' : `${ready.name}.md`, name: ready.name }}
-              approvedAt={null}
-              part={seesLess(project)}
-              user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-              orgSlug={org.slug}
-              projectKey={project.key}
-              // the room refused: the person's rights changed, or the document was deleted meanwhile (its deletion is
-              // not in the project's events for those who may no longer read it), so read the project and the list again
-              onRightsChanged={() => {
-                onRightsChanged?.()
-                void load(true)
-              }}
-              onUnsent={hold.onUnsent}
-            />
-          )}
-        </div>
-      )}
-    </>
-  )
-  return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title} connections={ready && tab !== 'skills' ? `document:${ready.id}` : null}>
-      {/* DOC-2.2: a feature's page has the feature tree in its left rail */}
-      {tab === 'features' ? (
-        <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentFeatureId={ready?.id ?? null}>
-          {body}
-        </WithFeatureNavigator>
-      ) : (
-        body
-      )}
-    </ProjectFrame>
-  )
+  return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
 }

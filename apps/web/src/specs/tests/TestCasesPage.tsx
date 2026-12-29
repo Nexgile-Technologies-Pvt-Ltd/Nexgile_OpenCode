@@ -15,7 +15,7 @@
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
 import { serverNow } from '../../server-clock'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -35,15 +35,13 @@ import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoo
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { FileUp, FlaskConical, Plus, Sparkles } from 'lucide-react'
+import { FileUp, Plus, Sparkles } from 'lucide-react'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
-import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { NothingFound } from '../help/NothingFound'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -147,10 +145,9 @@ export interface TestCasesViewProps {
 /** A group's key for folding (`none` for no value). */
 export const groupKey = (value: string | null) => value ?? 'none'
 
-/** `before` and `after`: what else stands in the line of the search on the new screens. */
+/** `before` and `after`: what else stands in the line of the search. */
 function Filters({ filters, people, labelNames, variants = [], onFilters, before, after }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
   const search = {
@@ -239,7 +236,7 @@ function Filters({ filters, people, labelNames, variants = [], onFilters, before
       )}
     </ul>
   )
-  if (newScreens) return (
+  return (
     <div className="flex min-w-0 flex-col gap-2.5" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
       <FilterFold
         count={[filters.status, filters.result, filters.assignee, filters.label, filters.variant].filter(Boolean).length}
@@ -251,17 +248,6 @@ function Filters({ filters, people, labelNames, variants = [], onFilters, before
         <LineSearch label={t('specs.tests.filters.search')} {...search} />
       </FilterFold>
       {links}
-    </div>
-  )
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch {...search} />
-      </div>
-      {fields}
-      {links}
-      {hasFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_FILTERS, group: filters.group })} data-tests-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
 }
@@ -425,9 +411,8 @@ export function TestCasesView(props: TestCasesViewProps) {
     return value ? labelNames.get(value) ?? t('specs.tests.list.someLabel') : t('specs.tests.list.noLabel')
   }
   const grouped = filters.group !== 'none'
-  const newScreens = useNewScreens()
   // HLP-3: a project without a test says what this place is for
-  const isBare = newScreens && list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const isBare = list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
   const nav = !props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
   const total = <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
   const selectAll = tick && (
@@ -437,18 +422,8 @@ export function TestCasesView(props: TestCasesViewProps) {
     </label>
   )
   return (
-    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
-      {newScreens && isBare && nav}
-      {!newScreens && <div className="flex flex-wrap items-center justify-between gap-2">
-        {nav}
-        {rights.write && !isBare && (
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
-            {props.draftShown && <SecondaryButton className="max-sm:basis-full" onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
-            {props.importShown && <SecondaryButton onClick={() => props.onImport?.()} data-import-cases-open="">{t('specs.tests.import.open')}</SecondaryButton>}
-            <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
-          </div>
-        )}
-      </div>}
+    <div className="flex min-w-0 flex-col gap-3.5" data-tests-list="">
+      {isBare && nav}
       {props.created && (
         <Notice tone="info">
           <span data-case-created={props.created.key}>
@@ -485,7 +460,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         </div>
         {isChoosing && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} onClear={() => props.onToggleAll(false)} />}
       </AtFoot>
-      <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : newScreens ? '' : t('specs.tests.list.noMatch')} />
+      <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : ''} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -499,16 +474,11 @@ export function TestCasesView(props: TestCasesViewProps) {
           { label: t('specs.help.empty.tests.write'), onPress: props.onNewCase, data: { 'data-new-case-open': '' } },
           props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
         ] : [])
-      ) : list.items.length === 0 && newScreens ? (
-        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : list.items.length === 0 ? (
-        <ProjectEmpty icon={FlaskConical} data-tests-empty="">
-          <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}</p>
-        </ProjectEmpty>
+        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 empty:hidden">
-            {!newScreens && total}
             {grouped && selectAll}
             {grouped && (
               <span className="ml-auto flex gap-2">
@@ -564,6 +534,18 @@ export function TestCasesView(props: TestCasesViewProps) {
 }
 
 const EMPTY_LIST: CasesList = { status: 'loading', items: [], next: null, total: 0, groups: [], allowed: [], problem: null, more: false }
+
+/** What the page's bar has for whoever writes tests. A project without a case has the ways to its first one in the empty place. */
+export function casesInBar(t: TFunction, { mayWrite, draftOn, importOn, onNew, onDraft, onImport }: { mayWrite: boolean; draftOn: boolean; importOn: boolean; onNew(): void; onDraft(): void; onImport(): void }): OwnInBar {
+  return {
+    fact: t('specs.tests.list.fact'),
+    action: mayWrite && { id: 'new', label: t('specs.tests.new.inBar'), icon: Plus, data: { 'data-new-case-open': '' }, onSelect: onNew },
+    entries: [
+      mayWrite && draftOn && { id: 'draft', label: t('specs.tests.draft.fromList'), icon: Sparkles, data: { 'data-draft-cases-open': '' }, onSelect: onDraft },
+      mayWrite && importOn && { id: 'import', label: t('specs.tests.import.open'), icon: FileUp, data: { 'data-import-cases-open': '' }, onSelect: onImport },
+    ],
+  }
+}
 
 function CasesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
@@ -727,14 +709,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     setCreated(null)
     setImporting(true)
   }
-  const own: OwnInBar = {
-    fact: t('specs.tests.list.fact'),
-    action: mayWrite && { id: 'new', label: t('specs.tests.new.inBar'), icon: Plus, data: { 'data-new-case-open': '' }, onSelect: newCase },
-    entries: [
-      mayWrite && draftOn && { id: 'draft', label: t('specs.tests.draft.fromList'), icon: Sparkles, data: { 'data-draft-cases-open': '' }, onSelect: draft },
-      mayWrite && importOn && { id: 'import', label: t('specs.tests.import.open'), icon: FileUp, data: { 'data-import-cases-open': '' }, onSelect: importCases },
-    ],
-  }
+  const own = casesInBar(t, { mayWrite, draftOn, importOn, onNew: newCase, onDraft: draft, onImport: importCases })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>

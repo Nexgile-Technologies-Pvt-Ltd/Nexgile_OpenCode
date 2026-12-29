@@ -24,7 +24,7 @@ import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { buildShop, DEMO_APPLICATIONS, repairShop, SECRET_ACCOUNT, SHOP_LINES, SHOP_SECRETS, startFile, TILL, writeFile } from './support/demo-apps.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 import { answered, bash, call, found, isTester, look, markOf, open, read, useBrowser, useTheShop, type Step } from './support/shop-agents.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
@@ -95,7 +95,6 @@ test('a shop is tried out by an agent that does not know the change: what does n
       for (const text of lines) await client.call('specs.lineTests.change', { params: { orgId: org.id, projectId }, body: { item: item.key, line: { criterion: null, text }, add: [testCase.id] } })
       return testCase
     }))
-    await setNewScreens(team, true)
     const { run: asked } = await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key: item.key }, body: { workspaceId: workspace.id, repositoryId: repo.id } })
     const card = (on: Page) => on.locator('[data-run-done-when]')
     const results = () => card(page).locator('ol [data-run-tried]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-run-tried')))
@@ -282,7 +281,6 @@ async function runAll({ page, browser: engine, specsTeam, fakeGithub, scriptedMo
     await expect.poll(async () => (await now()).filter((run) => run.status !== 'finished').map((run) => `${run.itemKey} ${run.status}`), { timeout: 780_000, intervals: [3_000] }).toEqual([])
     const ended = await now()
     for (const [i, run] of ended.entries()) test.info().annotations.push({ type: runs[i]!.title, description: `${run.tries[0]?.state}, ${tryStep(run).seconds} s: ${tryStep(run).summary}` })
-    await setNewScreens(team, true)
     await look(ended, (i) => openShown(page, team, `${specsPaths.item(org.slug, KEY, keyOf(i))}/runs/${ids[i]}`, page.locator('[data-run-did]')))
     expect(model.requests.filter((request) => MADE_PASSWORD.test(JSON.stringify(request)))).toEqual([])
   } finally {

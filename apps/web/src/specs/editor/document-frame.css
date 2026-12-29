@@ -691,8 +691,6 @@
 
 /* A phone has no room for a third line under the text: the filters share one */
 .document-frame[data-phone] .frame-foot {
-  & [data-review-filters] { flex-wrap: nowrap; & > * { min-width: 0; flex: 1 1 0; } }
-  & [data-review-filters] select { min-width: 0; flex: 1 1 0; text-overflow: ellipsis; }
 }
 
 /* ── at the text ──────────────────────────────────────────────────────────── */

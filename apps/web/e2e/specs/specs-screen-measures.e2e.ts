@@ -15,7 +15,7 @@
  * control that is too many goes into the page's menu, or away.
  *
  * To rebuild a page: give its row `reached`, with what the new page keeps (`'first'`, `'controls'` or both), and the `content`
- * of the new page when it is another. The page is then opened with the new screens on (`specs.new_screens`) and held to `TARGET`
+ * of the new page when it is another. The page is then held to `TARGET`
  * (or the row's own `target`, which may be for one size) in what it has reached, and to `today` in the rest.
  *
  * A message in the corner is closed first; a notice that is part of a page is counted, as a person sees it. The agent's panel is
@@ -32,9 +32,9 @@ import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { loadUntilShown } from '../support/load.ts'
 import { controlsAbove, firstTextLine, openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
-import { expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
-import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
+import { pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
 
 const DOCUMENT = '[data-spec-editor-content]'
 /** PGE-1: the column of the text, which begins with the document's name. */
@@ -46,10 +46,10 @@ const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/$
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
   // The home: what the project is in one sentence, and then its five numbers
-  'specs': { path: '', content: '[data-stages] [data-stage]', reached: ['first', 'controls'], target: { wide: [167, 15], laptop: [167, 15], phone: [226, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
-  // The page Requirements of the new screens: the four lists, the two views and the filters are one line above the table, and its headings are what
+  'home': { path: '', content: '[data-stages] [data-stage]', reached: ['first', 'controls'], target: { wide: [167, 15], laptop: [167, 15], phone: [226, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
+  // The page Requirements: the four lists, the two views and the filters are one line above the table, and its headings are what
   // is measured. Before: 200 and 13 on a computer to the line, on a phone 450 to the table
-  'list of requirements': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [182, 18], laptop: [182, 18], phone: [342, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
+  'specs': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [182, 18], laptop: [182, 18], phone: [342, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1 } },
   // WRK-4 reached two of the four. Not yet: `first` on a phone (236 pixels, two lines of controls; 161 on a computer), and `shown`
   // (34: 15 above the list, 14 items, the headings of 3 phases, New item under 2)
   'work items': { path: '/items', content: '[data-work-list]', reached: ['controls', 'rows'], today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
@@ -76,7 +76,7 @@ const PAGES: Record<string, Row> = {
   // On a phone the list of the chats stands above the open one
   'ask the agent': { path: '/ask', content: '[data-chat-column]', reached: ['first', 'controls'], target: { phone: [332, 15] }, today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
   // On a phone the bar ends at 145 pixels; the first words stand in a box, one gap and one edge of the box below it
-  'automations': { path: '/automations', content: '[data-automation-figure], [data-automations-list]', reached: ['first', 'controls'], target: { phone: [168, 15] }, today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
+  'automations': { path: '/automations', content: '[data-automation-figure]', reached: ['first', 'controls'], target: { phone: [168, 15] }, today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
   // Empty in this project: the state of the last check stands above what the place is for
   'security': { path: '/security', content: '[data-findings-empty]', reached: ['first', 'controls'], target: { wide: [263, 15], laptop: [263, 15], phone: [294, 15] }, today: { wide: [451, 22], laptop: [451, 22], phone: [621, 12] }, presses: { today: 2, target: 2 } },
   // Open points or oddities, the state and the filters are one line above the list; on a phone two
@@ -191,7 +191,7 @@ async function measureAll(browser: Browser, shop: BigProject, names: readonly st
         const { top: first, text: line } = await firstTextLine(page, row.content)
         const isList = row.list && size === 'wide'
         measured.push({
-          page: name, size, isNew: isNew(row), first, line,
+          page: name, size, first, line,
           controls: await controlsAbove(page, first),
           wide: await overflow(page),
           ...(isList ? { rows: await rowsShown(page, row.list!.row), shown: (await controlsAbove(page, SIZES[size].height)).length } : {}),
@@ -215,17 +215,12 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
   const readPresses = async () => {
     const asked = names.filter(name => PAGES[name]!.presses)
     const home = specsPaths.project(shop.team.orgSlug, shop.project.key)
-    const addressOf = (name: string) => (PAGES[name]!.presses!.to ? home + PAGES[name]!.presses!.to : pathOf(PAGES[name]!, shop))
+    const addressOf = (name: string) => pathOf(PAGES[name]!, shop)
     const counts = await pressesToEach(page, home, asked.map(addressOf))
     for (const name of asked) presses[name] = counts.get(addressOf(name))!
   }
-  // The pages that are not rebuilt yet are measured as they are today, also in a run that has the new screens on
-  await setNewScreens(shop.team, false)
-  const measured = await measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!)))
-  await setNewScreens(shop.team, true)
-  // The presses are counted in the side menu of the new screens (SHL-1)
-  const [rebuilt] = await Promise.all([measureAll(browser, shop, names.filter(name => isNew(PAGES[name]!))), readPresses()])
-  measured.push(...rebuilt)
+  // The presses are counted in the side menu (SHL-1)
+  const [measured] = await Promise.all([measureAll(browser, shop, names), readPresses()])
 
   const sizes = Object.keys(SIZES) as Size[]
   measured.sort((a, b) => names.indexOf(a.page) - names.indexOf(b.page) || sizes.indexOf(a.size) - sizes.indexOf(b.size))
@@ -234,7 +229,7 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
   const line = (cells: ReadonlyArray<string | number | undefined>) => cells.map((cell, at) => (at === 0 ? String(cell).padEnd(26) : String(cell ?? '').padStart(at === 1 ? 9 : 10))).join('')
   console.log([
     line(['page', 'size', 'first px', 'controls', 'rows', 'in window', 'presses']),
-    ...measured.map(each => line([each.page + (each.isNew ? ' (new)' : ''), `${SIZES[each.size].width}×${SIZES[each.size].height}`, each.first, each.controls.length, each.rows, each.shown, each.size === 'wide' && each.page in presses ? presses[each.page] ?? 'over 2' : undefined])),
+    ...measured.map(each => line([each.page, `${SIZES[each.size].width}×${SIZES[each.size].height}`, each.first, each.controls.length, each.rows, each.shown, each.size === 'wide' && each.page in presses ? presses[each.page] ?? 'over 2' : undefined])),
   ].join('\n'))
 
   const problems = measured.flatMap(each => problemsOf(PAGES[each.page]!, each))

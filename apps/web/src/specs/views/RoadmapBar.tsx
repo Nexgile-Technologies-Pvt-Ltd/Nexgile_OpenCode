@@ -3,7 +3,7 @@
  * dates) or one of its edges (one date), and in phase lanes up or down into another phase; a click opens its dates.
  * With the keyboard: the bar takes the focus, Alt+Left and Alt+Right move it by a day (Shift+Alt by a week), Enter
  * opens the dates to type them.
- * WRK-1: with the new screens the bar is a link (`href`), and a click or Enter opens the item beside the roadmap, where its dates
+ * WRK-1: the bar is a link (`href`), and a click or Enter opens the item beside the roadmap, where its dates
  * are too.
  */
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement } from 'react'

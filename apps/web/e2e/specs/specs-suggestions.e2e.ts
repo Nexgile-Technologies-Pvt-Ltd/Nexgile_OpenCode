@@ -410,8 +410,8 @@ test('#1116: a line cut and pasted elsewhere has the text as it stands; undone, 
   for (let i = 0; i < 6 && (await inserted(page)) === ''; i++) await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => inserted(page), soon()).toBe('5 minutes')
   await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(1)
-  // the bar of the screens before, or the card at the change (LIV-5)
-  await page.locator('[data-review-accept], [data-change-decision="accept"]').click()
+  // the card at the change (LIV-5)
+  await page.locator('[data-change-decision="accept"]').click()
   await untilStored(team, documentId, md => md.includes('The pager waits 5 minutes.\n\nIt calls Ana.'), 'the accepted suggestion')
 })
 

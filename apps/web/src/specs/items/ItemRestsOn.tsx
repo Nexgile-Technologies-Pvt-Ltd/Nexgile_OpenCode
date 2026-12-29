@@ -1,5 +1,5 @@
 /**
- * **What it rests on** (WRK-2): what explains a work item on the new screens, one line each: the requirements it is for, the
+ * **What it rests on** (WRK-2): what explains a work item, one line each: the requirements it is for, the
  * documents, files, feedback and themes of its Context (WI-3), the web addresses linked by hand (WI-7), and the security finding it was
  * made from (IMP-10). Shown only while there is something; what is added comes from **Add a field**.
  */

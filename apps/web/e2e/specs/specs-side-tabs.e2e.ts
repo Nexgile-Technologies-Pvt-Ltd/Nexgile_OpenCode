@@ -1,7 +1,7 @@
 /**
- * PGE-3 (#1877): the four tabs beside a document's text on the new screens (`setNewScreens`): Agent, Comments, Connections, History.
+ * PGE-3 (#1877): the four tabs beside a document's text: Agent, Comments, Connections, History.
  *
- * - Every kind of document has the same four, and every panel that it has on the screens of before is a section of one of them.
+ * - Every kind of document has the same four, and every panel that is registered for it is a section of one of them.
  * - A comment, a suggestion, an answer of the agent and a new version change the tabs without a reload, and so does what goes away.
  * - What was typed and not sent stays: its tab has a pencil, a comment a card over every tab that leads back to it.
  * - One press on a mark in the text shows the comment and its answers: beside its line where there is room, in the tab where there is
@@ -23,7 +23,7 @@ import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, runSelectionAction } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -106,7 +106,6 @@ async function shop(team: SpecsTeam, markdown = text()): Promise<Shop> {
   const next = await createSpec(team, project.id, { name: 'Pay by invoice', type: 'feature' })
   const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
   await seedDocument(team, documents.requirements!, markdown)
-  await setNewScreens(team, true)
   return { team, orgId: team.orgId, projectId: project.id, spec: { id: spec.id, slug: spec.slug }, documents, next: { slug: next.slug, title: 'Pay by invoice' }, url: (document = 'requirements', query = '') => `${specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, document)}${query}` }
 }
 
@@ -125,30 +124,27 @@ const focused = (page: Page) => page.evaluate(() => {
 
 test.afterEach(closeGuests)
 
+/** The panels that a document has beside its text, whatever they are called there, but the agent's work, which comes with some. */
+const panelsOf = (kind: string): string[] => [
+  'comments', 'suggestions', 'checks', 'approvals', 'sources', 'agent-chat', 'history', 'design-docs.links', 'design-docs.backlinks',
+  ...(/^(requirements|bugfix)/.test(kind) ? ['agent-analyze', 'spec-rule-changes'] : []),
+  ...(kind.startsWith('design') ? ['design-docs.feature'] : []),
+]
+
 test.describe('the four tabs beside a document', () => {
-  test('every kind of document has the four, and no panel of before is lost', async ({ page, browser, specsTeam }) => {
+  test('every kind of document has the four, and in them all its panels', async ({ page, browser, specsTeam }) => {
     test.setTimeout(300_000)
     const one = await shop(await specsTeam(browser, TEAM))
     const { team, projectId } = one
     const bug = await createSpec(team, projectId, { name: 'Basket shows an old price', type: 'bugfix' })
     const pages = [...['requirements', 'design', 'tasks'].map((kind) => [kind, one.url(kind)] as const), ...bug.documents.map(({ kind }) => [`${kind} of a bug`, specsPaths.spec(team.orgSlug, 'SHOP', bug.slug, kind)] as const)]
     await page.setViewportSize(NARROW)
-    const panels = new Map<string, string[]>()
-    await setNewScreens(team, false)
-    for (const [kind, url] of pages) {
-      await openShown(page, team, url, ready(page))
-      await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible()
-      const ids = await page.locator('[data-side-panel-tab]').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset.sidePanelTab!))
-      expect(ids.length, kind).toBeGreaterThan(4)
-      panels.set(kind, ids)
-    }
-    await setNewScreens(team, true)
     for (const [kind, url] of pages) {
       await openShown(page, team, url, ready(page))
       await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
       expect(await page.locator('[data-frame-tab] .frame-tab-words').allTextContents(), kind).toEqual(SIDE_TABS.map((name) => en(`specs.frame.${name}`)))
       // the agent's work on a document is there once it has some (below)
-      for (const id of panels.get(kind)!.filter((one) => one !== 'agent')) {
+      for (const id of panelsOf(kind)) {
         await openPanel(page, id)
         await expectPanelOpen(page, id)
       }
@@ -389,7 +385,7 @@ test.describe('the four tabs beside a document', () => {
         await expect(page.locator(`[data-frame-page="${which}"]`)).toBeVisible()
       }
     }
-    // a document has the tab of before again, without a press
+    // a document has the tab that was open again, without a press
     await openShown(page, team, url(), ready(page))
     await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
     await page.setViewportSize({ width: 390, height: 844 })

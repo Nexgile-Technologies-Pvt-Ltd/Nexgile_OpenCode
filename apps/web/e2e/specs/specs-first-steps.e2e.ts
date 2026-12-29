@@ -29,7 +29,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -58,9 +58,8 @@ const REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'Buy
 const DESIGN = '# Design Document\n\n## Overview\n\nThe basket is kept in a table of its own.\n'
 const TASKS = '# Implementation Plan\n\n- [ ] 1. Make the table\n  - _Requirements: 1.1_\n- [ ] 2. Show the basket\n  - _Requirements: 1.1_\n'
 
-/** The new screens and a project; with a model, the agent can be asked. */
+/** A project; with a model, the agent can be asked. */
 async function shop(team: SpecsTeam, key = 'SHOP') {
-  await setNewScreens(team, true)
   return createProject(team, { name: 'The shop', key })
 }
 const note = (team: SpecsTeam, projectId: string, as?: Page, name = 'decisions.md') =>
@@ -103,8 +102,6 @@ test('the steps stand beside every page of the project, the same after a reload 
   await expect(page.getByRole('complementary', { name: en('specs.menu.place.getStarted') })).toBeVisible()
   await expect(drawer(page).locator('[data-first-steps-count]')).toHaveText('2 of 6')
   expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
-  // the home has no second list of steps
-  await expect(page.locator('[data-home-checklist], [data-checklist-show]')).toHaveCount(0)
 
   // by the menu, without a new load
   for (const id of ['items', 'knowledge', 'tests', 'home']) {
@@ -352,13 +349,13 @@ test('a step that another person or a program does is ticked within five seconds
   await ticks('documents', () => Promise.all([note(team, project.id, page, 'one.md'), note(team, project.id, editor, 'two.md')]))
   await expect(step(page, 'documents')).toContainText(en('specs.firstSteps.files_other', { count: 2 }))
 
-  // a pull request that names the item: the sixth, on both screens
+  // a pull request that names the item: the sixth, on both pages
   await specsPrs.openPullRequest(repository.fullName, { title: `${item.key}: Make the table`, head: 'basket' })
   await expect.poll(async () => (await clientOf(team).call('specs.projects.firstSteps', { params })).steps.at(-1), { timeout: 60_000 }).toEqual({ step: 'build', done: true })
   await Promise.all([page, editor].map((one) => expect(built(one)).toBeVisible({ timeout: 5_000 })))
   await expect(said(page)).toHaveText(en('specs.firstSteps.saidAll', { steps: title('build') }))
   for (const one of [page, editor]) expect(await one.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true)
-  console.log(`[hlp-1] ticked on both screens after ${took.join(', ')}`)
+  console.log(`[hlp-1] ticked on both pages after ${took.join(', ')}`)
 })
 
 test('who has the steps: whoever may write in the whole project; an editor who may not connect code reads who can; nobody else, and nothing for another organisation', async ({ page, browser, specsTeam }) => {
@@ -621,15 +618,10 @@ test('two steps go through the settings of the organisation: one press leads bac
   await isAt(page, repositories)
   await expect(page.locator('[data-repository-select]')).toBeVisible({ timeout: 30_000 })
 
-  // whoever goes there from anywhere else is offered no project; nor is anybody on the screens of before
+  // whoever goes there from anywhere else is offered no project
   await bySwitcher()
   await expect(back(page)).toHaveAttribute('href', repositories)
   await page.goto(`/o/${team.orgSlug}/specs`)
-  await bySwitcher()
-  await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
-  await expect(back(page)).toHaveCount(0)
-  await setNewScreens(team, false)
-  await openShown(page, team, repositories, page.locator('[data-repository-select]'))
   await bySwitcher()
   await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
   await expect(back(page)).toHaveCount(0)
@@ -1041,7 +1033,6 @@ test('all six in a new project, from the first document to the pull request that
     // a limit in dollars is only asked for where the model has a price
     await shareModels(org, model, { [model.model]: { inputPrice: 1, outputPrice: 2 } }, model.model)
     const team = { orgId: org.id, orgSlug: org.slug, owner: { page } } as unknown as SpecsTeam
-    await setNewScreens(team, true)
     const next = drawer(page).locator('[aria-current="step"]')
     /** What **Go on** leads to, once `id` is the next one. */
     const goOn = async (id: ProjectFirstStep, control: Locator) => {

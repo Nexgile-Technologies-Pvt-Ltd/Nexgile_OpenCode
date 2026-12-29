@@ -1,5 +1,5 @@
 /**
- * The side menu of a project on the new screens (SHL-1, plan #1848): the project (press it to go to another one), Home, eight places in
+ * The side menu of a project (SHL-1, plan #1848): the project (press it to go to another one), Home, eight places in
  * four groups, the tools the person pinned, and at the end All tools, Settings and Get started.
  *
  * - Who has which place is said in `project-places.ts`, for this menu and for the tabs of before.
@@ -12,7 +12,7 @@
  * - Get started opens the six steps to the first change that is built (`first-steps/`), and goes when they are done.
  * - Somebody with a part of the project, and a guest, have few tools: those stand in the menu, and there is no All tools.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
 import type { ProjectMenuCounts, SpecProjectDetail } from '@nexgile/platform-client'

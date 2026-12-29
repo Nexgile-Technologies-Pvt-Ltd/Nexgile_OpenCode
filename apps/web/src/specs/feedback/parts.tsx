@@ -12,21 +12,19 @@ import { OrConnectAi } from '../agent/missing-ai'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { useAnsweredAgain } from '../hooks/use-comes-back'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { feedbackPath, themesPath } from '../paths'
 import { ALL_FEEDBACK, STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 
 export const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 export const TEXTAREA = 'rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-/** Inbox and Themes, the two lists of the Feedback tab. On the new screens (FDB-2) they stand behind the page that asks what should happen. */
+/** Inbox and Themes, the two lists of Feedback. They stand (FDB-2) behind the page that asks what should happen. */
 export function FeedbackNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'inbox' | 'themes' | null }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const links = [
-    ...(newScreens ? [{ id: 'desk', label: t('specs.feedback.desk.nav'), href: feedbackPath(orgSlug, projectKey), icon: MessageCircleQuestion }] : []),
-    { id: 'inbox', label: t(newScreens ? 'specs.feedback.desk.menu.allFeedback' : 'specs.feedback.nav.inbox'), href: feedbackPath(orgSlug, projectKey, newScreens ? ALL_FEEDBACK : ''), icon: Inbox },
-    { id: 'themes', label: t(newScreens ? 'specs.feedback.desk.menu.allThemes' : 'specs.feedback.nav.themes'), href: themesPath(orgSlug, projectKey), icon: Layers3 },
+    { id: 'desk', label: t('specs.feedback.desk.nav'), href: feedbackPath(orgSlug, projectKey), icon: MessageCircleQuestion },
+    { id: 'inbox', label: t('specs.feedback.desk.menu.allFeedback'), href: feedbackPath(orgSlug, projectKey, ALL_FEEDBACK), icon: Inbox },
+    { id: 'themes', label: t('specs.feedback.desk.menu.allThemes'), href: themesPath(orgSlug, projectKey), icon: Layers3 },
   ]
   return <SpecsSubNav name="feedback" label={t('specs.feedback.nav.label')} current={current} links={links} />
 }

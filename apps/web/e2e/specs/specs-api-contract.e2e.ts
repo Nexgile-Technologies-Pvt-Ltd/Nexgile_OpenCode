@@ -284,7 +284,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   expect(await isInDocumentMenu(page, '[data-contract-action="replace"]')).toBe(false)
   // #1121: the button to add one more stays, and says what keeps it from adding
   await (await inDocumentMenu(page, '[data-add-contract]')).click({ force: true })
-  await expect(page.locator('[data-add-contract-locked], [data-page-bar-entries] [data-add-contract] small')).toHaveText(en('specs.contracts.errors.locked'))
+  await expect(page.locator('[data-page-bar-entries] [data-add-contract] small')).toHaveText(en('specs.contracts.errors.locked'))
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-settings-dialog="add-contract"]')).toHaveCount(0)
 
@@ -295,7 +295,6 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await reopen.locator('[data-reopen-reason]').fill('The total moves to the invoice.')
   await reopen.locator('[data-reopen-confirm]').click()
   await expect(reopen).toBeHidden()
-  await expect(page.locator('[data-add-contract-locked]')).toHaveCount(0)
   const after = SMALL.replace('        total: { type: number }\n', '').replace('required: [id, total]', 'required: [id]').replace(/ {2}\/health:\n(?: {4}.*\n)+/, '')
   await (await inDocumentMenu(page, '[data-contract-action="replace"]')).click()
   const replace = page.getByRole('dialog')

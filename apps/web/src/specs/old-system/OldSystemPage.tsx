@@ -25,7 +25,6 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
 import { UnreadOfProject } from '../components/UnreadRepositories'
 import { focusControl } from '../first-steps/focus-control'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
@@ -165,8 +164,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const userId = useSession().session?.user.id
-  const isNew = useNewScreens()
-  const takesUploads = useFlag('specs.code_uploads', org.orgId) && isNew
+  const takesUploads = useFlag('specs.code_uploads', org.orgId)
   const id = useId()
   const heading = usePageHeadingFocus()
   const search = useShellSearch()

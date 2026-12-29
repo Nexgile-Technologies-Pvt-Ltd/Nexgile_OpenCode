@@ -84,8 +84,7 @@ export class FlagsStore {
         if (suspended || !products) continue
         const previous = this.values.get(orgId)
         if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']
-          && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct']
-          && previous?.['specs.new_screens'] === products['specs.new_screens']) continue
+          && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct']) continue
         const next = this.whileWriting(previous, { ...previous, ...products })
         if (JSON.stringify(previous) === JSON.stringify(next)) continue
         this.values.set(orgId, next)

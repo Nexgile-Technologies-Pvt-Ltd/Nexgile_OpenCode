@@ -56,7 +56,7 @@ import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -542,7 +542,7 @@ test.describe('agent drafting with runner containers', () => {
     // a narrow window: the Agent tab still reads, with nothing serious for axe (C18)
     const wide = editor.viewportSize()!
     await editor.setViewportSize({ width: 360, height: 800 })
-    // on the new screens the panel lies folded on a phone, until its button is pressed
+    // the panel lies folded on a phone, until its button is pressed
     await showTab(editor, 'agent')
     await expect(panel(editor).locator('[data-agent-run-header]')).toBeVisible()
     await expectNoSeriousViolations(editor)
@@ -802,7 +802,7 @@ test.describe('agent drafting with runner containers', () => {
     await expectNoSeriousViolations(editor)
     // the box fits a phone's width, the long Japanese name with its emoji included
     await editor.setViewportSize({ width: 320, height: 800 })
-    // on the new screens the panel lies folded on a phone, until its button is pressed
+    // the panel lies folded on a phone, until its button is pressed
     await showTab(editor, 'agent')
     await box.scrollIntoViewIfNeeded()
     expect(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -1162,16 +1162,10 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
     await selectText(page, 'Sessions end after a period of inactivity.')
     await expect(page.locator('[data-selection-menu] [data-document-action="agent.ask"]')).toHaveCount(0)
     // the Agent tab reads the document's jobs, without a button
-    if (HAS_NEW_SCREENS) {
-      // nothing was ever asked for, so nothing stands over the chats
-      await showTab(page, 'agent')
-      await expect(page.locator('[data-agent-drawer]')).toBeVisible()
-      await expect(panel(page).or(page.locator('[data-agent-job-last]'))).toHaveCount(0)
-    } else {
-      await openPanel(page, 'agent')
-      await expect(panel(page)).toContainText(en('specs.agent.panel.emptyReader'))
-      await expect(panel(page).locator('button')).toHaveCount(0)
-    }
+    // nothing was ever asked for, so nothing stands over the chats
+    await showTab(page, 'agent')
+    await expect(page.locator('[data-agent-drawer]')).toBeVisible()
+    await expect(panel(page).or(page.locator('[data-agent-job-last]'))).toHaveCount(0)
     await expectNoSeriousViolations(page)
     // the request from the browser's console, as the manual check sends it
     const answer = await page.evaluate(async ({ orgId, projectId, specId }) => {

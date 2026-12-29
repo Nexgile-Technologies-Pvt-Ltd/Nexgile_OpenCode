@@ -33,7 +33,6 @@ import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { OwnInBar } from '../components/FrameBar'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { localDay } from '../migration/model'
@@ -49,7 +48,6 @@ import {
   aboutOf,
   changedValues,
   changeProblem,
-  documentTitle,
   EMPTY_FORM,
   faultsOf,
   fieldOfNeed,
@@ -65,7 +63,7 @@ import {
   type Field,
   type RequestForm,
 } from './model'
-import { ChangedWords, ChangeStateBadge, CostFacts, EffectView, LINK, VerdictList, Words, type ChangesClient, type Place } from './parts'
+import { ChangedWords, CostFacts, EffectView, LINK, VerdictList, Words, type ChangesClient, type Place } from './parts'
 import type { Documents } from './PlacesField'
 import { focusField, RequestFields } from './RequestFields'
 
@@ -133,7 +131,6 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
 
 function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const on = useFlag('specs.change_requests', org.orgId)
   const mayWrite = project.allowed.includes('document.edit')
   const [about] = useState(() => aboutOf(typeof window === 'undefined' ? '' : window.location.search))
@@ -159,7 +156,6 @@ function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecPr
       title={t('specs.changes.new')}
       own={{ entries: [{ id: 'requests', label: t('specs.changes.back'), icon: GitPullRequestArrow, href: changesPath(org.slug, project.key), data: { 'data-changes-back': '' } }] }}
     >
-      {!isNew && <h2 className="text-xl font-semibold tracking-tight">{t('specs.changes.new')}</h2>}
       {!mayWrite || !on ? (
         <SpecsProblemNotice problem={{ key: on ? 'specs.project.errors.forbidden' : 'specs.changes.errors.off' }} />
       ) : start === null ? (
@@ -207,14 +203,13 @@ function NewForm({ ids, client, start, onMade, onCancel }: { ids: Ids; client: C
 
 // ---- one that is there ----
 
-/** `title` and `own`: what the bar of the new screens says; without them there is nothing to name yet. */
+/** `title` and `own`: what the page's bar says; without them there is nothing to name yet. */
 function Frame({ org, project, title, own, children }: { org: CurrentOrg; project: SpecProjectDetail; title?: string; own?: OwnInBar; children: ReactNode }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="changes" title={isNew ? title : undefined} own={own}>
-      <div className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-5'}`}>
-        {!(isNew && own) && <ShellLink href={changesPath(org.slug, project.key)} className="w-fit text-label-sm underline underline-offset-2" data-changes-back="">{t('specs.changes.back')}</ShellLink>}
+    <ProjectFrame orgSlug={org.slug} project={project} current="changes" title={title} own={own}>
+      <div className="flex min-w-0 flex-col gap-3">
+        {!own && <ShellLink href={changesPath(org.slug, project.key)} className="w-fit text-label-sm underline underline-offset-2" data-changes-back="">{t('specs.changes.back')}</ShellLink>}
         {children}
       </div>
     </ProjectFrame>
@@ -388,8 +383,6 @@ const WATCHED = new Set(['change_request.changed', 'approval.changed'])
 
 function Request({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: ChangesClient }) {
   const { t, i18n } = useTranslation()
-  const isNew = useNewScreens()
-  const { dateTime } = useVersionTimes()
   const [state, setState] = useState<Loaded>({ status: 'loading' })
   const [effect, setEffect] = useState<EffectState>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -513,34 +506,10 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   )
   return (
     <Frame org={org} project={project} title={r.title} own={inBar(r, { listHref: changesPath(org.slug, project.key), decide, may, copying: copy.busy, onOpen: setDialog, onCopy: copyIt })}>
-      <div className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-5'}`} data-change-request={r.key} data-change-request-state={shownState(r)}>
-        {isNew ? (
-          <>
-            {turn}
-            {copiedFrom && <p className="text-label-sm">{copiedFrom}</p>}
-            <SpecsProblemNotice problem={copy.problem} />
-          </>
-        ) : (
-          <header className="flex min-w-0 flex-col gap-2">
-            <p className="flex flex-wrap items-center gap-2 text-label-sm">
-              <span className="font-mono">{r.key}</span>
-              <ChangeStateBadge state={shownState(r)} />
-              {copiedFrom}
-            </p>
-            <h2 ref={heading} tabIndex={-1} className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none" dir="auto" data-change-heading="">{r.title}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.changes.createdBy', { name: r.createdBy.name ?? t('specs.members.unnamed'), time: dateTime(r.createdAt) })}</p>
-            {turn}
-            {(may('decide') || may('take_back') || may('finish') || may('copy')) && (
-              <div className="flex flex-wrap gap-2" data-change-actions="">
-                {may('decide') && <PrimaryButton onClick={() => setDialog('decide')} data-change-action="decide">{decide}</PrimaryButton>}
-                {may('take_back') && <SecondaryButton onClick={() => setDialog('takeBack')} data-change-action="take-back">{t('specs.changes.takeBack.open')}</SecondaryButton>}
-                {may('finish') && <SecondaryButton onClick={() => setDialog('finish')} data-change-action="finish">{t('specs.changes.finish.open')}</SecondaryButton>}
-                {may('copy') && <SecondaryButton onClick={copyIt} disabled={copy.busy} aria-busy={copy.busy} data-change-action="copy">{t('specs.changes.copy')}</SecondaryButton>}
-              </div>
-            )}
-            <SpecsProblemNotice problem={copy.problem} />
-          </header>
-        )}
+      <div className="flex min-w-0 flex-col gap-3" data-change-request={r.key} data-change-request-state={shownState(r)}>
+        {turn}
+        {copiedFrom && <p className="text-label-sm">{copiedFrom}</p>}
+        <SpecsProblemNotice problem={copy.problem} />
         <p role="status" className="sr-only" data-change-said="">{said}</p>
         {r.state === 'draft' && may('edit') ? (
           <Draft

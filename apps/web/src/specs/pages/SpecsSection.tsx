@@ -1,16 +1,14 @@
 /**
  * The specs of a project: the list with its filters, or the contents in folders (DOC-7), what may be done with all of them, and the
- * deleted ones. On the screens of before they stand on the project's page; on the new ones they have a page of their own, Requirements
- * (SHL-1, `RequirementsPage.tsx`).
+ * deleted ones. They have a page of their own, Requirements (SHL-1, `RequirementsPage.tsx`).
  *
  * The list shows its first page at once and sets `data-ready` once every page is in (500 specs at most). Task progress is not shown:
- * SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`). SPC-13's Export to repository, Import from repository and
- * Download project are above the list (`ProjectRepoActions`), with SPJ-1's **Copy project** for a person whose organisation role may
- * create projects and IMP-5's **Urgent fix** for people who may change work items; EDT-6's **Download as one file** (the requirements,
- * or every document, of the specs the filter shows) is under the filters.
+ * SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`).
  *
- * On the new screens the page's bar has **New change**, and all else in its menu; the filters stand in the line of the project's lists, and the
- * files at the end of the list.
+ * The page's bar has **New change**, and in its menu SPC-13's Export to repository, Import from repository and Download project
+ * (`useRepoEntries`), SPJ-1's **Copy project** for a person whose organisation role may create projects and IMP-5's **Urgent fix** for
+ * people who may change work items. The filters stand in the line of the project's lists, and EDT-6's **Download as one file** (the
+ * requirements, or every document, of the specs the filter shows) at the end of the list.
  *
  * DOC-7: a project with folders starts with its contents (`contents/ContentsView.tsx`), others with **Latest changes**, the flat list;
  * what the person chose is kept in this browser.
@@ -18,10 +16,10 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { Spec, SpecProjectDetail } from '@nexgile/platform-client'
-import { Copy, FileDown, FileText, FolderPlus, ListTree, Plus, Siren } from 'lucide-react'
+import { Copy, FileDown, FolderPlus, ListTree, Plus, Siren } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -32,8 +30,6 @@ import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
 import { NewSpecDialog, type NewSpecDialogProps } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ProjectEmpty } from '../components/ProjectEmpty'
-import { SPECS_CONTROL } from '../components/SpecsScreen'
 import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
 import { ContentsView } from '../contents/ContentsView'
 import { FolderDialog } from '../contents/FolderDialogs'
@@ -50,16 +46,15 @@ import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { BegunSays, useBegunChange } from '../new-change/BegunSays'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
-import { ProjectRepoActions, useRepoEntries } from '../repo/ProjectRepoActions'
+import { useRepoEntries } from '../repo/repo-entries'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { useMakeSummary } from '../summaries/ask-agent'
-import { UrgentFixButton, useUrgentFix } from '../urgent/RecordUrgentFix'
+import { useUrgentFix } from '../urgent/RecordUrgentFix'
 
 type TypeFilter = 'all' | Spec['type']
 
@@ -94,39 +89,32 @@ export interface SpecListProps {
   projectKey: string
   snapshot: ListSnapshot<Spec>
   now: number
-  mayCreate: boolean
-  actions?: ReactNode
-  onNewSpec(): void
   onRetry(): void
   /**
    * EDT-6's **Download as one file**: undefined `specIds` without a filter, else the ids the filter shows; `ready` once
    * every page of the list is in.
    */
   download?(specIds: readonly string[] | undefined, ready: boolean): ReactElement | null
-  /** DOC-7: the choice between the contents and this list, and the contents while they are chosen. */
-  switcher?: ReactNode
   contents?: ReactNode
-  /** HLP-3: what the new screens show in the place of the list while the project has no spec. */
+  /** HLP-3: what stands in the place of the list while the project has no spec. */
   whenEmpty?: ReactNode
   /** Which specs show; the contents have the same filter, and more in it. */
   filter?: PartFilter
   onFilter?(next: PartFilter): void
-  /** Where the filters stand on the new screens: in the line of the project's lists. Null while that line is not there yet. */
+  /** Where the filters stand: in the line of the project's lists. Null while that line is not there yet. */
   lineIn?: HTMLElement | null
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents, whenEmpty, filter = NO_FILTER, onFilter = () => {}, lineIn = null }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, onRetry, download, contents, whenEmpty, filter = NO_FILTER, onFilter = () => {}, lineIn = null }: SpecListProps) {
   const { t, i18n } = useTranslation()
   const documentName = useDocumentNames()
-  const newScreens = useNewScreens()
   const { type, phase } = inList(filter)
   const choices = useMemo(() => phaseChoices(snapshot.items, phase), [snapshot.items, phase])
   const shown = useMemo(() => filterSpecs(snapshot.items, type, phase), [snapshot.items, type, phase])
   const filtered = type !== 'all' || phase !== 'all'
   const shownIds = useMemo(() => (filtered ? shown.map(spec => spec.id) : undefined), [filtered, shown])
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
-  const showNewSpec = mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0
   const locale = i18n.language || 'en'
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
@@ -175,9 +163,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
           </tbody>
         </table>
       </div>
-      {shown.length === 0 && (newScreens
-        ? <NothingFound filters={[...(type === 'all' ? [] : [t('specs.project.filter.type')]), ...(phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={clear} />
-        : <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>)}
+      {shown.length === 0 && <NothingFound filters={[...(type === 'all' ? [] : [t('specs.project.filter.type')]), ...(phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={clear} />}
       {snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.specs.truncated', { count: snapshot.items.length })}</p>}
     </>
@@ -199,8 +185,8 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
     </select>
   )
   const count = <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
-  // The new screens: the page's bar has the name and what can be done, the line of the project's lists has the filters, and the files stand at the end
-  if (newScreens) return (
+  // The page's bar has the name and what can be done, the line of the project's lists has the filters, and the files stand at the end
+  return (
     <section aria-label={t('specs.project.specs.title')} className="flex min-w-0 flex-col gap-3" data-spec-list-section="">
       {contents}
       {!contents && snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
@@ -228,54 +214,6 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
       )}
     </section>
   )
-  return (
-    <section aria-labelledby="specs-list-heading" className="specs-intro flex flex-col gap-3" data-spec-list-section="">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <h2 id="specs-list-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.specs.title')}</h2>
-        {(actions || showNewSpec) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
-            {actions}
-            {showNewSpec && (
-              <PrimaryButton className={`${SPECS_CONTROL} gap-2`} onClick={onNewSpec} data-new-spec="">
-                <Plus aria-hidden="true" className="size-4 shrink-0" />
-                {t('specs.project.specs.newSpec')}
-              </PrimaryButton>
-            )}
-          </div>
-        )}
-      </header>
-      {switcher}
-      {contents}
-      {!contents && snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
-      {!contents && snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
-      {!contents && snapshot.status === 'ready' && snapshot.items.length === 0 && (
-        <ProjectEmpty icon={FileText} data-specs-empty="specs">
-          <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
-          <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
-          {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
-        </ProjectEmpty>
-      )}
-      {!contents && snapshot.status === 'ready' && snapshot.items.length > 0 && (
-        <>
-          <div className="spec-list-tools">
-            <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
-              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-                <span className="font-medium">{t('specs.project.filter.type')}</span>
-                {typeField}
-              </label>
-              <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-                <span className="font-medium">{t('specs.project.filter.phase')}</span>
-                {phaseField}
-              </label>
-              {count}
-            </div>
-            {download?.(shownIds, snapshot.complete || !filtered)}
-          </div>
-          {table}
-        </>
-      )}
-    </section>
-  )
 }
 
 interface OfProject {
@@ -295,8 +233,13 @@ export interface SpecsSectionProps extends OfProject {
   changes: number
   /** After something that was done here. The contents read an event of the project by themselves. */
   onChanged(): void
-  /** The page around it, on the new screens: `own` is what the page's bar has, `beside` stands in the line of the project's lists. */
+  /** The page around it: `own` is what the page's bar has, `beside` stands in the line of the project's lists. */
   frame?(own: OwnInBar, beside: ReactNode, content: ReactNode): ReactNode
+}
+
+/** The main button of the page's bar. Without a spec the ways to the first one stand in the empty place. */
+export function newChangeInBar(t: TFunction, { mayCreate, hasSpecs, href }: { mayCreate: boolean; hasSpecs: boolean; href: string }): OwnInBar['action'] {
+  return mayCreate && hasSpecs && { id: 'newChange', label: t('specs.newChange.title'), icon: Plus, href, data: { 'data-new-spec': '' } }
 }
 
 export function SpecsSection({ org, project, client, specs: { snapshot, store }, creating, onCreating, changes, onChanged, frame = (_, __, content) => content }: SpecsSectionProps) {
@@ -308,9 +251,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const [view, setView] = useViewState(project.id)
   const [filter, setFilter] = useChoicesInAddress<PartFilter>(NO_FILTER, FILTER_VALUES)
   const inFolders = contents.status === 'ready' && contents.contents.tree.folders.length > 0
-  const newScreens = useNewScreens()
   // HLP-3: without a spec and without a folder there is nothing to choose between
-  const isBare = newScreens && snapshot.status === 'ready' && snapshot.items.length === 0 && contents.status !== 'loading' && !inFolders
+  const isBare = snapshot.status === 'ready' && snapshot.items.length === 0 && contents.status !== 'loading' && !inFolders
   const shownView: SpecsView = isBare ? 'changes' : needsContents(filter) ? 'contents' : view.view ?? (inFolders ? 'contents' : 'changes')
   const folders = useMemo(() => foldersToChoose(contents), [contents])
   const [copying, setCopying] = useState(false)
@@ -319,29 +261,26 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   // SPJ-1: the server also checks that the person can view this project, which they do here
   const mayCopy = canCreateProject(org.role) && !part
   const mayFolders = !part && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit
-  // a project without folders is offered them beside its list too; the contents have the same offer of their own
-  const offersSetUp = mayFolders && shownView === 'changes' && !inFolders
   const [isMakingFolder, setMakingFolder] = useState(false)
   const isAgentOn = useContentsAgentOn(org.orgId)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
   const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
   const [summaryProblem, setSummaryProblem] = useState<SpecsProblem | null>(null)
-  const makeSummary = useMakeSummary({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, newScreens && mayCreate && !part, setSummaryProblem)
+  const makeSummary = useMakeSummary({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, mayCreate && !part, setSummaryProblem)
   const refresh = () => {
     onChanged()
     void reloadContents()
   }
-  // HLP-2: one door for a new change; the dialog stays on the screens of before
-  const create = (folderId: string | null) => (newScreens ? navigateShell(startChangePath(org.slug, project.key, { folderId })) : onCreating({ folderId }))
+  // HLP-2: one door for a new change
+  const create = (folderId: string | null) => (navigateShell(startChangePath(org.slug, project.key, { folderId })))
   const urgent = useUrgentFix({ org, project, client })
-  const repo = useRepoEntries({ client, orgId: org.orgId, project, onImported: refresh, isOff: !newScreens || part })
+  const repo = useRepoEntries({ client, orgId: org.orgId, project, onImported: refresh, isOff: part })
   /** The line of the project's lists; what shows below it puts its search and its filters in there. */
   const [line, setLine] = useState<HTMLElement | null>(null)
   const hasSpecs = snapshot.status === 'ready' && snapshot.items.length > 0
   const own: OwnInBar = {
     fact: t('specs.project.specs.fact'),
-    // without a spec the ways to the first one stand in the empty place
-    action: mayCreate && hasSpecs && { id: 'newChange', label: t('specs.newChange.title'), icon: Plus, href: startChangePath(org.slug, project.key), data: { 'data-new-spec': '' } },
+    action: newChangeInBar(t, { mayCreate, hasSpecs, href: startChangePath(org.slug, project.key) }),
     entries: part ? [] : [
       urgent && { id: 'urgent', label: t('specs.urgentFixes.record.title'), icon: Siren, data: { 'data-urgent-fix-open': '' }, onSelect: urgent.start },
       mayFolders && inFolders && { id: 'folder', label: t('specs.contents.newFolder'), icon: FolderPlus, data: { 'data-new-folder': '' }, onSelect: () => setMakingFolder(true) },
@@ -365,9 +304,9 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   )
   return frame(own, beside, (
     <>
-      {newScreens && urgent?.dialog}
-      {newScreens && repo.rest}
-      {newScreens && inFolders && snapshot.status === 'ready' && snapshot.items.length === 0 && !part && (
+      {urgent?.dialog}
+      {repo.rest}
+      {inFolders && snapshot.status === 'ready' && snapshot.items.length === 0 && !part && (
         <>
           <FeaturesSay org={org} project={project} client={client} />
           {mayCreate && <BegunSays org={org} project={project} />}
@@ -378,36 +317,11 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
         projectKey={project.key}
         snapshot={snapshot}
         now={serverNow()}
-        mayCreate={mayCreate}
-        actions={part ? undefined : (
-          <>
-            <UrgentFixButton org={org} project={project} client={client} className={SPECS_CONTROL} />
-            <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refresh} />
-            {mayCopy && (
-              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setCopying(true)} data-copy-project-open="">
-                <Copy aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                {t('specs.project.copy.open')}
-              </SecondaryButton>
-            )}
-          </>
-        )}
-        onNewSpec={() => create(null)}
         onRetry={() => void store.refresh()}
-        switcher={(
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 empty:hidden">
-            {switcher}
-            {offersSetUp && (
-              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setSettingUp(true)} data-set-up-folders="">
-                <ListTree aria-hidden="true" className="size-4 shrink-0" />
-                {t('specs.contents.setUp.open')}
-              </SecondaryButton>
-            )}
-          </div>
-        )}
         filter={filter}
         onFilter={setFilter}
         lineIn={line}
-        whenEmpty={newScreens ? <NoRequirements org={org} project={project} client={client} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} /> : undefined}
+        whenEmpty={<NoRequirements org={org} project={project} client={client} onWrite={mayCreate ? () => onCreating({ folderId: null }) : null} />}
         contents={shownView === 'contents' && (
           <ContentsView
             state={contents}

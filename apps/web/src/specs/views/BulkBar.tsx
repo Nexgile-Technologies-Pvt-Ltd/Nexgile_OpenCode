@@ -7,9 +7,9 @@ import { ChosenBar, LetGoButton } from '../components/AtFoot'
 import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriority } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { parseLabels, PICKABLE_STATUSES, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { parseLabels, PRIORITY_KEYS } from '../items/model'
 import { isStatusId, statusChoices, type StatusChoice } from '../items/statuses'
 
 type BulkSet = BulkUpdateWorkItemsBody['set']

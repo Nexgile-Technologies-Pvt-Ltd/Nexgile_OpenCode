@@ -43,22 +43,11 @@ export async function makeWaits(o: WaitsFor, steps: readonly MakeWait[]): Promis
   return JSON.parse(out.trim().split('\n').at(-1)!) as MadeWait[]
 }
 
-/** The kinds as the blocks of **Needs attention** call them, which the home has without the new screens. */
-const BLOCKS = {
-  approval: 'approvals',
-  suggestion: 'suggestions',
-  contract_clause: 'contractClauses',
-  expert_question: 'expertQuestions',
-  rule_check: 'ruleChecks',
-  question_set: 'questionSets',
-} as const satisfies Partial<Record<ProjectWaitKind, string>>
+/** The home says what waits for the person (`count`: how much). */
+export const homeSays = (page: Page, count?: number) => page.locator(count === undefined ? 'section[data-waits]:not([data-waits=""])' : `section[data-waits="${count}"]`)
 
-/** The home says what waits for the person, with the new screens or without (`count`: how much). */
-export const homeSays = (page: Page, count?: number) =>
-  page.locator(count === undefined ? '[data-home-attention][data-attention-total], section[data-waits]:not([data-waits=""])' : `[data-home-attention][data-attention-total="${count}"], section[data-waits="${count}"]`)
-
-/** Each thing of a kind that waits, on either home. */
-export const waitsAtHome = (page: Page, kind: keyof typeof BLOCKS) => page.locator(`[data-attention="${BLOCKS[kind]}"] [data-attention-entry], [data-wait-kind="${kind}"]`)
+/** Each thing of a kind that waits, on the home. */
+export const waitsAtHome = (page: Page, kind: ProjectWaitKind) => page.locator(`[data-wait-kind="${kind}"]`)
 
 /** What leads to it. */
-export const wayFromHome = (page: Page, kind: keyof typeof BLOCKS) => waitsAtHome(page, kind).locator('[data-attention-link], [data-wait-go]')
+export const wayFromHome = (page: Page, kind: ProjectWaitKind) => waitsAtHome(page, kind).locator('[data-wait-go]')

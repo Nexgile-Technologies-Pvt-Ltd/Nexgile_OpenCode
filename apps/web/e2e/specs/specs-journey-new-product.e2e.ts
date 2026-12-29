@@ -21,11 +21,12 @@ import { vttOf } from '../../../../packages/spec-model/src/__tests__/fixtures/me
 import { agentAtWork } from './support/changed-documents.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { pressStep, runDocumentAction, runSelectionAction } from './support/document-actions.ts'
+import { acceptAllChanges, agentQuestion, askAgent, firstStep, firstSteps, goOn, reviewDock } from './support/first-steps.ts'
 import { DESIGN, freeAddress, newShop, NOT_PAID, OPEN_QUESTION, openTheShop, RIGHT, TALK, TITLE, WRONG } from './support/new-shop.ts'
 import { onePage } from './support/one-page-summary.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const KEY = 'RL'
 const TIM = 'editor@acme.test'
@@ -40,35 +41,17 @@ const COMPLAINT_TOO = 'Three socks on the phone, one on the laptop. The rest was
 /** It begins like a photo, and nothing after that can be read. */
 const DAMAGED = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]), Buffer.alloc(3000, 0x5a)])
 
-const steps = (page: Page) => page.locator('aside[data-first-steps]')
-const nextStep = (page: Page) => steps(page).locator('[aria-current="step"]')
 const menu = (page: Page, place: string) => page.locator(`nav[data-project-menu] a[href$="/specs/${KEY}/${place}"]`)
-const dock = (page: Page) => page.locator('[data-review-dock]')
-const question = (page: Page) => page.locator('[data-chat-question]').filter({ visible: true })
 const runDialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
 
 /** The button of what waits on the home: of this kind, with these words. */
 const waiting = (page: Page, kind: ProjectWaitKind, words = '') => page.locator(`[data-waits] [data-wait-kind="${kind}"]`).filter({ hasText: words }).locator('[data-wait-go]').first()
 
-/** What **Go on** of the first steps leads to, once `id` is the next one. */
-async function goOn(page: Page, id: string): Promise<void> {
-  if (!(await steps(page).isVisible())) await page.locator('nav[data-project-menu] [data-place="getStarted"]').click()
-  await expect(nextStep(page)).toHaveAttribute('data-first-step', id, { timeout: 30_000 })
-  await nextStep(page).locator('[data-first-step-go]').click()
-}
-
-/** Sends what stands in the agent's box, or these words. */
-async function ask(page: Page, words?: string): Promise<void> {
-  if (words) await question(page).fill(words)
-  await page.locator('[data-chat-send]').filter({ visible: true }).click()
-}
-
 /** So many changes wait on this page once the agent is done writing, and all of them are accepted. */
 async function acceptAll(page: Page, changes: number): Promise<void> {
   await expect(page.locator('[data-chat-message]').last()).toContainText('It is on the page.', { timeout: 90_000 })
-  await expect(dock(page)).toContainText(new RegExp(`\\d of ${changes} change`), { timeout: 20_000 })
-  await dock(page).locator('[data-dock-accept-all]').click()
-  await expect(page.locator('[data-change-decision="accept"]').filter({ visible: true })).toHaveCount(0, { timeout: 20_000 })
+  await expect(reviewDock(page)).toContainText(new RegExp(`\\d of ${changes} change`), { timeout: 20_000 })
+  await acceptAllChanges(page)
 }
 
 /** The person approves the page that is open. */
@@ -111,7 +94,6 @@ async function tabTo(page: Page, target: Locator, max = 80): Promise<void> {
 
 /** The page as the agent left it: three changes wait, and one of them says something wrong. */
 async function threeChanges(team: SpecsTeam, model: ScriptedModel): Promise<{ specId: string; path: string }> {
-  await setNewScreens(team, true)
   await shareConnection(team, model)
   const project = await createProject(team, { name: 'Rain & Lamps', key: KEY })
   const spec = await createSpec(team, project.id, { name: TITLE, type: 'feature' })
@@ -148,7 +130,6 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
   const team = await specsTeam(browser, [{ email: TIM, orgRole: 'editor' }, { email: MARA, orgRole: 'viewer' }])
   const { org } = team
   const client = clientOf(team)
-  await setNewScreens(team, true)
   // she asks for what was decided before there is a model
   consoleGuard.allow(/status of 409/)
   let rosa = team.owner.page
@@ -165,7 +146,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await rosa.getByLabel(en('specs.project.form.name'), { exact: true }).fill('Rain & Lamps')
       await rosa.getByLabel(en('specs.project.form.key'), { exact: true }).fill(KEY)
       await rosa.getByRole('button', { name: en('specs.project.new.create') }).click()
-      await expect(steps(rosa)).toBeVisible({ timeout: 30_000 })
+      await expect(firstSteps(rosa)).toBeVisible({ timeout: 30_000 })
     })
     const projectId = (await client.call('specs.projects.list', { params: { orgId: org.id }, query: {} })).items[0]!.id
 
@@ -209,14 +190,14 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await goOn(rosa, 'code')
       await rosa.locator('[data-repository-select]').selectOption({ index: 1 })
       await rosa.locator('[data-connect-button]').click()
-      await expect(steps(rosa).locator('[data-first-step="code"]')).toHaveAttribute('data-done', 'true', { timeout: 30_000 })
+      await expect(firstStep(rosa, 'code')).toHaveAttribute('data-done', 'true', { timeout: 30_000 })
       return installed.repositories[0]!.fullName
     })
 
     await test.step('5. the idea written down, with help; she leaves while the agent writes', async () => {
       await openShown(rosa, team, specsPaths.project(org.slug, KEY), waiting(rosa, 'suggestion'))
       await waiting(rosa, 'suggestion').click()
-      await expect(dock(rosa)).toBeVisible({ timeout: 45_000 })
+      await expect(reviewDock(rosa)).toBeVisible({ timeout: 45_000 })
       expect(new URL(rosa.url()).pathname).toBe(pageOf('requirements'))
     })
 
@@ -228,9 +209,9 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await rosa.keyboard.type('higher', { delay: 20 })
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText(`SHALL keep ${RIGHT}`)
       // her own word goes with the rest
-      await expect(dock(rosa)).toContainText('2 of 3 changes')
-      await dock(rosa).locator('[data-dock-accept-all]').click()
-      await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
+      await expect(reviewDock(rosa)).toContainText('2 of 3 changes')
+      await reviewDock(rosa).locator('[data-dock-accept-all]').click()
+      await expect(reviewDock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
       // what was decided has her word, not the agent's
       await openPanel(rosa, 'suggestions')
       const hers = rosa.locator('[data-suggestions-decided] > li').filter({ hasText: 'with changed words' })
@@ -238,7 +219,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await expect(hers.locator('[data-suggestion-after]')).toContainText('higher')
       await expect(hers).not.toContainText('newer')
       await runDocumentAction(rosa, 'agent.chat')
-      await ask(rosa, 'Help me to write the requirements. What did we forget?')
+      await askAgent(rosa, 'Help me to write the requirements. What did we forget?')
       await expect(rosa.locator('[data-chat-message]').first()).toBeVisible({ timeout: 30_000 })
     })
 
@@ -250,14 +231,14 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await rosa.goto(specsPaths.project(org.slug, KEY))
       await expect(waiting(rosa, 'suggestion')).toBeVisible({ timeout: 120_000 })
       await waiting(rosa, 'suggestion').click()
-      await expect(dock(rosa)).toBeVisible({ timeout: 60_000 })
+      await expect(reviewDock(rosa)).toBeVisible({ timeout: 60_000 })
       expect(new URL(rosa.url()).pathname).toBe(pageOf('requirements'))
     })
 
     await test.step('9. what nobody decided stays visible as open', async () => {
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText(OPEN_QUESTION, { timeout: 60_000 })
-      await dock(rosa).locator('[data-dock-accept-all]').click()
-      await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
+      await reviewDock(rosa).locator('[data-dock-accept-all]').click()
+      await expect(reviewDock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
       // the answer of yesterday says what the agent assumes, and leads to it
       await runDocumentAction(rosa, 'agent.chat')
       await rosa.locator('[data-chat-item]').first().click()
@@ -333,8 +314,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
 
     await test.step('12. how it will be built, in words that she understands', async () => {
       await goOn(rosa, 'design')
-      await expect(question(rosa)).toHaveValue(/design/i, { timeout: 45_000 })
-      await ask(rosa)
+      await expect(agentQuestion(rosa)).toHaveValue(/design/i, { timeout: 45_000 })
+      await askAgent(rosa)
       await acceptAll(rosa, Object.keys(DESIGN).length)
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText('Nothing has to be pressed.')
       await approve(rosa, 'design')
@@ -344,8 +325,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
 
     await test.step('13. the pieces of work, and what must be true before each is finished', async () => {
       await goOn(rosa, 'work_items')
-      await expect(question(rosa)).toHaveValue(/plan/i, { timeout: 45_000 })
-      await ask(rosa)
+      await expect(agentQuestion(rosa)).toHaveValue(/plan/i, { timeout: 45_000 })
+      await askAgent(rosa)
       await acceptAll(rosa, 1)
       const make = rosa.locator('[data-create-work-items-button]')
       // the steps read again within a few seconds that the plan has its tasks
@@ -487,7 +468,7 @@ test('steps 7 and 11 with the keyboard alone: a word put right, each change deci
   const rosa = team.owner.page
   await rosa.setViewportSize({ width: 1440, height: 900 })
   const text = rosa.locator('[data-spec-editor-content]')
-  await openShown(rosa, team, path, dock(rosa))
+  await openShown(rosa, team, path, reviewDock(rosa))
   await tabTo(rosa, text)
 
   // the wrong word is the last but one of the page
@@ -499,15 +480,15 @@ test('steps 7 and 11 with the keyboard alone: a word put right, each change deci
   await expect(text).toContainText(RIGHT)
 
   // the caret stands in that change, which the bar shows: it is decided from there, and then the others
-  await expect(dock(rosa)).toContainText('3 of 3 changes')
+  await expect(reviewDock(rosa)).toContainText('3 of 3 changes')
   for (const left of [2, 1]) {
     await rosa.keyboard.press('Alt+Enter')
-    await expect(dock(rosa)).toContainText(`of ${left} change`, { timeout: 10_000 })
+    await expect(reviewDock(rosa)).toContainText(`of ${left} change`, { timeout: 10_000 })
     await rosa.keyboard.press('Alt+BracketLeft')
   }
   await rosa.keyboard.press('Alt+Enter')
-  await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
-  await tabTo(rosa, dock(rosa).locator('[data-dock-approve]'))
+  await expect(reviewDock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
+  await tabTo(rosa, reviewDock(rosa).locator('[data-dock-approve]'))
   await rosa.keyboard.press('Enter')
   await tabTo(rosa, rosa.locator('dialog[open] [data-approve-confirm]'))
   await rosa.keyboard.press('Enter')
@@ -522,7 +503,7 @@ test('steps 7 and 11 with a finger on a phone: a word put right, all of it accep
   const phone = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: new URL(team.owner.page.url()).origin })
   try {
     const rosa = await phone.newPage()
-    await openShown(rosa, team, path, dock(rosa))
+    await openShown(rosa, team, path, reviewDock(rosa))
     const line = rosa.locator('[data-spec-editor-content]').getByText(WRONG).first()
     await line.scrollIntoViewIfNeeded()
     // a tap at the end of the word puts the caret there, and the keys of the phone do the rest
@@ -532,9 +513,9 @@ test('steps 7 and 11 with a finger on a phone: a word put right, all of it accep
     await rosa.keyboard.type('higher', { delay: 20 })
     await expect(rosa.locator('[data-spec-editor-content]')).toContainText(RIGHT)
 
-    await dock(rosa).locator('[data-dock-accept-all]').tap()
-    await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
-    await dock(rosa).locator('[data-dock-approve]').tap()
+    await reviewDock(rosa).locator('[data-dock-accept-all]').tap()
+    await expect(reviewDock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
+    await reviewDock(rosa).locator('[data-dock-approve]').tap()
     await rosa.locator('dialog[open] [data-approve-confirm]').tap()
     await expect(rosa.locator('dialog[open]')).toHaveCount(0, { timeout: 20_000 })
     await isAgreed(team, specId, rosa)

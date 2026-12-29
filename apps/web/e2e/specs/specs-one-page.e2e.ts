@@ -1,5 +1,5 @@
 /**
- * PGE-5 (#1879): a feature, a design, a product page and a skill have the page of a spec, with the new screens (`setNewScreens`).
+ * PGE-5 (#1879): a feature, a design, a product page and a skill have the page of a spec.
  *
  * - The bar, the tree, the four tabs, the line above the text and the first heading stand at the same place for every kind, and the first
  *   line of the text under 160 pixels. One of each is opened after the other with the tree; Back and Forward lead through them.
@@ -11,14 +11,13 @@
  * - Rename, delete, move and publish are in the menu. A Viewer finds none of them, and reads the same facts.
  * - A feature without a word has the same page. Answers of three seconds: the line waits in its place, and nothing moves when they come.
  * - A phone: nothing is wider than 320 pixels, and what is pressed is 44 pixels high.
- * - With the switch off it is the page of before.
  * - axe finds nothing serious, light and dark.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, editorContent, seedDocuments, untilStored } from './support/spec-editor.ts'
 
@@ -65,7 +64,6 @@ async function shop(team: SpecsTeam) {
   const spec = await createSpec(team, project.id, { name: 'Basket on every device', type: 'feature' })
   const requirements = spec.documents.find(({ kind }) => kind === 'requirements')!
   await seedDocuments(team, [{ document: feature.id, markdown: FEATURE }, { document: design.id, markdown: DESIGN }, { document: product.id, markdown: PRODUCT }, { document: skill.id, markdown: SKILL }, { document: requirements.id, markdown: '# Requirements Document\n\n## Introduction\n\nCustomers find their basket again.\n' }], { links: true })
-  await setNewScreens(team, true)
   const at = specsPaths.project(team.orgSlug, KEY)
   return {
     client, params, project, spec, documents: { feature, empty, design, product, skill },
@@ -415,18 +413,3 @@ for (const width of [390, 320]) {
     await context.close()
   })
 }
-
-test('with the switch off each of them is the page of before, and with it on again the new one', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths } = await shop(team)
-  await setNewScreens(team, false)
-  for (const kind of ['feature', 'design', 'product', 'skill'] as const) {
-    await openShown(page, team, paths[kind], ready(page))
-    await expect(page.locator('[data-side-panel-tab]').first()).toBeVisible()
-    await expect(page.locator('[data-document-frame], [data-facts-line], [data-place-line], .frame-page-bar')).toHaveCount(0)
-  }
-  await setNewScreens(team, true)
-  await openShown(page, team, paths.feature, ready(page))
-  await expect(facts(page)).toBeVisible()
-})

@@ -1,5 +1,5 @@
 /**
- * WRK-3 (#1890): each line of what a work item is done when shows its tests (`setNewScreens`), on the item's page and in the sheet.
+ * WRK-3 (#1890): each line of what a work item is done when shows its tests, on the item's page and in the sheet.
  *
  * - The normal way: a line without a test gets a draft from the agent's proposal, somebody makes it Active, a run goes on while the item is
  *   open, and the chips follow without a reload. The person ticks the line; nothing else does. A failed line is two presses from its evidence.
@@ -20,7 +20,7 @@ import { dragInSteps } from './support/drag.ts'
 import { itemField } from './support/item-screen.ts'
 import { systemSql } from './support/shared-chats.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -42,7 +42,6 @@ type Result = 'pass' | 'fail' | 'blocked' | 'skipped'
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const org = { orgId: team.orgId }
   const at = { ...org, projectId: project.id }

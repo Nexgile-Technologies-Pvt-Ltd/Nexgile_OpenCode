@@ -607,9 +607,9 @@ describe('AGT-1: the Agent page and the drawer', () => {
     const drawer = view()
     expect(drawer).toContain('data-agent-chat-layout="stack"')
     expect(drawer).toContain('data-chat-history-toggle')
-    expect(drawer).toContain('data-chat-help')
     expect(page).not.toContain('data-chat-history-toggle')
-    expect(page).not.toContain('data-chat-help')
+    // neither has a second heading: the way to the help stands with the settings of the chat
+    for (const shown of [page, drawer]) expect(shown.match(/data-chat-help/g)).toHaveLength(1)
     expect(drawer).not.toContain('data-chat-split')
     expect(drawer).not.toContain('md:max-h-[60vh]')
   })
@@ -868,7 +868,7 @@ describe('AGT-3.2: skills', () => {
     for (const bit of ['data-chat-skill-suggestions', 'aria-autocomplete', 'data-chat-skill-hint']) expect(offChosen).not.toContain(bit)
   })
 
-  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat, the Agent page and the screens of before keep theirs', () => {
+  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat and the Agent page keep theirs', () => {
     const progress = { steps: {}, onRead: () => {}, onGoOn: () => {}, connectingAgain: false } as unknown as NonNullable<AskAgentViewProps['progress']>
     const written = { ...offer(), progress }
     const messages = [question, answer({ status: 'streaming', finishedAt: null })]

@@ -3,7 +3,7 @@
  * is when the search is empty again. When a page opens it says nothing of it. A screen reader reads the line that the test reads.
  */
 import { randomUUID } from 'node:crypto'
-import { clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const KEY = 'ALOUD'
 
@@ -11,7 +11,6 @@ test('a search in a list says how much is left, that nothing matches, and how mu
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const { page } = team.owner
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Web shop', key: KEY })
   const client = clientOf(team)
   const params = { orgId: team.orgId, projectId: project.id }

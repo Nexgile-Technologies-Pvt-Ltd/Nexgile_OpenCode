@@ -81,9 +81,9 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   const params = { orgId: team.orgId, projectId: project.id }
 
   await test.step('a Viewer has no button; a file that is no table is refused, and nothing is stored', async () => {
-    await openShown(reader, team, tests(team), reader.locator('[data-tests-empty], [data-place-empty]'))
+    await openShown(reader, team, tests(team), reader.locator('[data-place-empty]'))
     expect(await hasTool(reader, OPEN)).toBe(false)
-    await openShown(page, team, tests(team), page.locator('[data-tests-empty], [data-place-empty]'))
+    await openShown(page, team, tests(team), page.locator('[data-place-empty]'))
     await (await tool(page, OPEN)).press('Enter')
     await expect(submit(page)).toBeDisabled()
     await expectNoSeriousViolations(page)

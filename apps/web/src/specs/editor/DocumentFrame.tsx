@@ -1,5 +1,5 @@
 /**
- * The page of a document on the new screens (PGE-1): what there is, what it says, who helps. Three parts beside each
+ * The page of a document (PGE-1): what there is, what it says, who helps. Three parts beside each
  * other, each scrolling by itself, and one bar over the text. How much room each gets is decided in `document-frame.ts`.
  *
  *   <ProjectFrame whole …>
@@ -9,7 +9,7 @@
  * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="tree">` for the head of the
  *   tree (its name and its buttons), `outline` below the tree, `bar` for the bar, `phases` for the line of the phases under it (on a
  *   phone below the text), `margin` for a comment beside its line, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and the
- *   parts of the panel (`PARTS_OF_TAB`). `useDocumentFrame()` is null on the screens of before.
+ *   parts of the panel (`PARTS_OF_TAB`). `useDocumentFrame()` is null where a document stands without the frame (shared on its own, a note).
  * - The panel has the four tabs of every document (PGE-3, `side-panel-places.ts`). **Agent** shows the agent's drawer
  *   (`AgentDrawer.tsx`), which stays where it is in the page, so that a chat goes on from page to page; the frame only says where
  *   it lies (`setAgentSeat`). The tab is open exactly while the drawer is, and the tab that was open last takes its place when it
@@ -70,7 +70,7 @@ interface Frame {
 }
 const FrameContext = createContext<Frame | null>(null)
 
-/** The frame around, or null on a screen of before. */
+/** The frame around; null where a document stands without it. */
 export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showOutline' | 'showTree'> | null {
   return useContext(FrameContext)
 }

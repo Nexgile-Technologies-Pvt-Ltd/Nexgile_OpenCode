@@ -133,7 +133,7 @@ export interface AutomationFormProps {
   programme?: boolean
   busy: boolean
   isNew: boolean
-  /** What came of Save, said beside the button (new screens). */
+  /** What came of Save, said beside the button. */
   said?: ReactNode
   onSubmit(): void
   onCancel(): void

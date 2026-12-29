@@ -11,8 +11,8 @@
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { announced, deleteFile, everyFile, expectBroughtTo, expectStatus, listed, moveFile, newFolder, openFile, panel, searchFor } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { deleteFile, everyFile, expectBroughtTo, expectStatus, listed, moveFile, newFolder, openFile, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -84,7 +84,6 @@ test('a saved email becomes a file for itself and one for each attached file; ea
   // to an attached file and back, with the keyboard
   await (await list(editor, 'Offer.eml')).getByRole('button', { name: 'Offer - prices.csv' }).press('Enter')
   await expectBroughtTo(editor, 'Offer - prices.csv')
-  if (!HAS_NEW_SCREENS) await expect(announced(editor)).toHaveText('Showing Offer - prices.csv.')
   await (await openFile(editor, 'Offer - prices.csv')).getByRole('button', { name: 'Offer.eml' }).press('Enter')
   await expectBroughtTo(editor, 'Offer.eml')
   // the email inside is an email with a file of its own
@@ -93,11 +92,9 @@ test('a saved email becomes a file for itself and one for each attached file; ea
 
   // a file that is not in the folder shown is brought: All files opens on it
   await moveFile(editor, 'Offer - prices.csv', null)
-  if (!HAS_NEW_SCREENS) await expect(listed(editor, 'Offer - prices.csv')).toHaveCount(0)
   await expect(await list(editor, 'Offer.eml')).toBeVisible()
   await (await list(editor, 'Offer.eml')).getByRole('button', { name: 'Offer - prices.csv' }).click()
   await expectBroughtTo(editor, 'Offer - prices.csv')
-  if (!HAS_NEW_SCREENS) await expect(editor.locator('[data-knowledge-files-title]')).toHaveText('Files')
 
   // search finds the words of the email and of the files, and no whole address
   expect((await search(viewer, 'turquoise crates')).join('\n')).toContain('Offer.eml')

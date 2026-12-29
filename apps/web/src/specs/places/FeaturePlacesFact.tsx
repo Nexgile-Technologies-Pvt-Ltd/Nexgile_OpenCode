@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { FeaturePlaces } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
-import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { ShellLink } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { featurePath, placesPath } from '../paths'
@@ -16,7 +16,7 @@ import { useVersionTimes } from '../versions/parts'
 import { placeName, placesProblem, rememberedPlace, rememberPlace, shownFor, wordOf, type PlaceProblem } from './model'
 import { PlaceOptions } from './parts'
 
-export interface FeaturePlacesProps {
+interface FeaturePlacesProps {
   orgSlug: string
   projectKey: string
   answer: FeaturePlaces
@@ -79,17 +79,7 @@ export function ShownForPlace({ orgSlug, projectKey, answer, chosen }: Omit<Feat
   )
 }
 
-export function FeaturePlacesView(props: FeaturePlacesProps) {
-  const { t } = useTranslation()
-  return (
-    <section aria-label={t('specs.places.one.region')} className="flex min-w-0 flex-col gap-2" data-feature-places={liveIn(props.answer)}>
-      <FeaturePlacesLine {...props} />
-      <ShownForPlace {...props} />
-    </section>
-  )
-}
-
-export interface FeaturePlacesRead {
+interface FeaturePlacesRead {
   /** Null while it is read, and where the project has no places. */
   answer: FeaturePlaces | null
   problem: PlaceProblem | null
@@ -138,12 +128,4 @@ export function useFeaturePlaces(client: SpecsClient, orgId: string, projectId: 
     setChosen(placeId)
   }
   return { answer: on && answer !== null && answer.places.length > 0 ? answer : null, problem: on ? problem : null, isReading: on && !isRead, read, chosen, choose }
-}
-
-/** On the screens of before; with the new ones the facts of the feature say it (`features/FeatureFacts.tsx`). It goes with the switch (#1883). */
-export function FeaturePlacesPanel({ client, orgId, orgSlug, projectId, projectKey, documentId }: { client: SpecsClient; orgId: string; orgSlug: string; projectId: string; projectKey: string; documentId: string }) {
-  const { answer, problem, read, chosen, choose } = useFeaturePlaces(client, orgId, projectId, documentId)
-  if (problem && !answer) return <SpecsProblemNotice problem={problem} onRetry={() => void read()} />
-  if (!answer) return null
-  return <FeaturePlacesView orgSlug={orgSlug} projectKey={projectKey} answer={answer} chosen={chosen} onChoose={choose} />
 }

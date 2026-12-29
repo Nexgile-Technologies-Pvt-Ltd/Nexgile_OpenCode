@@ -13,14 +13,12 @@ import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -28,14 +26,13 @@ import { testBugPath } from '../paths'
 import { roleThatCounts } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
-import { bugFiltersOf, bugFiltersSearch, type BugFilters } from './bugs-model'
+import { bugFiltersOf, bugFiltersSearch } from './bugs-model'
 import { testsRights } from './model'
 import { TestsNav } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
 function BugsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const [filters, setFilters] = useInAddress(bugFiltersOf, (one) => bugFiltersSearch(one))
   const [creating, setCreating] = useState(false)
   const members = useProjectMembers(client, org.orgId, project.id)
@@ -55,13 +52,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
-      <div className={newScreens ? undefined : 'spec-list-panel'} data-test-bugs="">
-        {!newScreens && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {nav}
-            {rights.write && <PrimaryButton onClick={() => setCreating(true)} data-new-bug-open="">{t('specs.tests.bugs.new.open')}</PrimaryButton>}
-          </div>
-        )}
+      <div className={undefined} data-test-bugs="">
         <BugsSection
           orgSlug={org.slug}
           projectKey={project.key}

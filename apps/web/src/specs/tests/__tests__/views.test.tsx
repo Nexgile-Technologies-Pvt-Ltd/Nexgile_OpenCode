@@ -6,10 +6,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { TestCase, TestCaseSummary, TestsAction } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, namesInBar, render, textOf } from '../../__tests__/fixtures'
 import { checkCase, createBody, emptyCase, CaseFields } from '../NewTestCaseDialog'
-import { TestCasesView, type TestCasesViewProps } from '../TestCasesPage'
-import { TestCaseView, type TestCaseViewProps } from '../TestCasePage'
+import { casesInBar, TestCasesView, type TestCasesViewProps } from '../TestCasesPage'
+import { caseInBar, TestCaseView, type TestCaseViewProps } from '../TestCasePage'
 import { testsProblem } from '../errors'
 import { newStep, NO_FILTERS } from '../model'
 
@@ -73,6 +73,9 @@ function list(extra: Partial<TestCasesViewProps> = {}): string {
   )
 }
 
+const casesBar = (allowed: TestsAction[], on: { draftOn?: boolean; importOn?: boolean } = {}) =>
+  casesInBar(i18n.t, { mayWrite: rightsOf(allowed).write, draftOn: false, importOn: false, onNew: noop, onDraft: noop, onImport: noop, ...on })
+
 describe('the test case list', () => {
   test('each case links to its page by number, with its status; a writer has + Test case and tick boxes', () => {
     const html = list()
@@ -82,7 +85,8 @@ describe('the test case list', () => {
     expect(text).toContain('TC-1')
     expect(text).toContain(en('specs.tests.status.active'))
     expect(text).toContain(en('specs.tests.list.total', { count: 2 }))
-    expect(html).toContain('data-new-case-open=""')
+    expect(namesInBar(casesBar(EDITOR))).toEqual(['new'])
+    expect(casesBar(EDITOR).action).toMatchObject({ label: en('specs.tests.new.inBar'), data: { 'data-new-case-open': '' } })
     expect(html).toContain('aria-label="Select TC-1"')
     expect(html).toContain('aria-current="page"')
   })
@@ -90,6 +94,7 @@ describe('the test case list', () => {
   test('a viewer sees the cases without + Test case, tick boxes or a bulk bar, even with something ticked', () => {
     const html = list({ rights: rightsOf(VIEWER), selected: new Set([ID(1)]) })
     expect(html).not.toContain('data-new-case-open')
+    expect(namesInBar(casesBar(VIEWER, { draftOn: true, importOn: true }))).toEqual([])
     expect(html).not.toContain('data-case-tick')
     expect(html).not.toContain('data-tests-bulk=""')
     expect(textOf(html)).toContain('Case 1')
@@ -143,10 +148,12 @@ describe('the test case list', () => {
   })
 
   test('empty, no match, a criterion filter chip, and a failure with its sentence', () => {
-    expect(textOf(list({ list: { status: 'ready', items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false } }))).toContain(en('specs.tests.list.emptyWriter'))
-    expect(textOf(list({ rights: rightsOf(VIEWER), list: { status: 'ready', items: [], next: null, total: 0, groups: [], allowed: VIEWER, problem: null, more: false } }))).toContain(en('specs.tests.list.empty'))
+    expect(textOf(list({ list: { status: 'ready', items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false } }))).toContain(en('specs.help.empty.tests.sentence'))
+    expect(textOf(list({ rights: rightsOf(VIEWER), list: { status: 'ready', items: [], next: null, total: 0, groups: [], allowed: VIEWER, problem: null, more: false } }))).toContain(en('specs.help.empty.tests.sentence'))
     const filtered = list({ filters: { ...NO_FILTERS, criterion: 'cart:2.3' }, list: { status: 'ready', items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false } })
-    expect(textOf(filtered)).toContain(en('specs.tests.list.noMatch'))
+    expect(textOf(filtered)).toContain(en('specs.help.nothing.filters', { filters: en('specs.tests.filters.criterion', { ref: 'cart:2.3' }) }))
+    expect(textOf(filtered)).toContain(en('specs.help.nothing.clearAll'))
+    expect(textOf(filtered)).not.toContain(en('specs.help.empty.tests.sentence'))
     expect(textOf(filtered)).toContain(en('specs.tests.filters.criterion', { ref: 'cart:2.3' }))
     expect(filtered).toContain('aria-label="Stop filtering by cart:2.3"')
     const off = list({ list: { status: 'error', items: [], next: null, total: 0, groups: [], allowed: [], problem: testsProblem({ code: 'feature_disabled', status: 403 }), more: false } })
@@ -157,9 +164,13 @@ describe('the test case list', () => {
   })
 
   test('DBR-7: Import sits beside + Test case for a writer while it is on; an imported case shows its old key and folder', () => {
-    expect(list({ importShown: true })).toContain('data-import-cases-open=""')
-    expect(list()).not.toContain('data-import-cases-open')
-    expect(list({ importShown: true, rights: rightsOf(VIEWER) })).not.toContain('data-import-cases-open')
+    expect(casesBar(EDITOR, { importOn: true }).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.import.open'), data: { 'data-import-cases-open': '' } }))
+    expect(namesInBar(casesBar(EDITOR, { importOn: true }))).toEqual(['new', 'import'])
+    // a project without a case has it in the empty place, not a second time in the bar
+    const bare = { status: 'ready' as const, items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false }
+    expect(list({ importShown: true, list: bare })).toContain('data-import-cases-open=""')
+    expect(list({ list: bare })).not.toContain('data-import-cases-open')
+    expect(list({ importShown: true, list: { ...bare, allowed: VIEWER }, rights: rightsOf(VIEWER) })).not.toContain('data-import-cases-open')
     const html = list({ list: { status: 'ready', items: [summary(1, { origin: ORIGIN }), summary(2)], next: null, total: 2, groups: [], allowed: EDITOR, problem: null, more: false } })
     expect(html.match(/data-case-origin=/g)).toHaveLength(1)
     expect(textOf(html)).toContain('qTest TC-770')
@@ -242,7 +253,6 @@ function casePage(extra: Partial<TestCaseViewProps> = {}): string {
       onTitleBack={noop}
       onPickSpec={noop}
       onComment={async () => true}
-      onDelete={noop}
       {...extra}
     />,
   )
@@ -313,7 +323,13 @@ describe('the case page', () => {
     const commenter = casePage({ allowed: ['tests.read', 'tests.comment'] })
     expect(commenter).toContain('data-case-comment-input=""')
     expect(commenter).not.toContain('data-case-field=')
-    expect(casePage({ allowed: ADMIN })).toContain('data-case-delete=""')
+    const bar = (allowed: TestsAction[], tc: TestCase | null = testCase()) => caseInBar(i18n.t, { testCase: tc, rights: rightsOf(allowed), backPath: '/tests', saving: false, onDelete: noop })
+    expect(namesInBar(bar(ADMIN))).toEqual(['back', 'delete'])
+    expect(bar(ADMIN).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.page.delete'), danger: true, data: { 'data-case-delete': '' } }))
+    for (const allowed of [EDITOR, VIEWER, ['tests.read', 'tests.comment'] as TestsAction[]]) expect(namesInBar(bar(allowed))).toEqual(['back'])
+    // while the case is read there is nothing to delete, and no status
+    expect([namesInBar(bar(ADMIN, null)), bar(ADMIN, null).state]).toEqual([['back'], null])
+    expect(bar(EDITOR).state).toMatchObject({ label: en('specs.tests.status.active') })
   })
 
   test('Markdown is drawn as elements: no img and no javascript: link', () => {
@@ -414,14 +430,16 @@ describe('TST-7: the bugs a case guards against', () => {
 
 describe('TST-2.2: drafting with the agent', () => {
   test('Draft from requirements sits beside + Test case for a writer while drafting is on; never for a viewer', () => {
-    const html = list({ draftShown: true })
-    expect(html).toContain('data-draft-cases-open=""')
-    expect(textOf(html)).toContain(en('specs.tests.draft.fromList'))
-    // before + Test case, in the header's focus order
+    expect(namesInBar(casesBar(EDITOR, { draftOn: true, importOn: true }))).toEqual(['new', 'draft', 'import'])
+    expect(casesBar(EDITOR, { draftOn: true }).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.draft.fromList'), data: { 'data-draft-cases-open': '' } }))
+    expect(namesInBar(casesBar(EDITOR, { draftOn: false }))).not.toContain('draft')
+    expect(namesInBar(casesBar(VIEWER, { draftOn: true }))).toEqual([])
+    // in a project without a case it is the first of the ways
+    const bare = { status: 'ready' as const, items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false }
+    const html = list({ draftShown: true, list: bare })
+    expect(html.indexOf('data-draft-cases-open')).toBeGreaterThan(-1)
     expect(html.indexOf('data-draft-cases-open')).toBeLessThan(html.indexOf('data-new-case-open'))
-    expect(list({ draftShown: false })).not.toContain('data-draft-cases-open')
-    expect(list()).not.toContain('data-draft-cases-open')
-    expect(list({ draftShown: true, rights: rightsOf(VIEWER) })).not.toContain('data-draft-cases-open')
+    for (const without of [list({ draftShown: false, list: bare }), list({ list: bare }), list({ draftShown: true, list: { ...bare, allowed: VIEWER }, rights: rightsOf(VIEWER) })]) expect(without).not.toContain('data-draft-cases-open')
   })
 
   const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'

@@ -1,5 +1,5 @@
 /**
- * The fields of **Run in cloud** on the new screens. Somebody who never saw a workspace or a branch presses one button: the
+ * The fields of **Run in cloud**. Somebody who never saw a workspace or a branch presses one button: the
  * repository stands there, the limit is filled in, and without a workspace the agent gets one of its own. What a developer may want
  * to set is folded away below, and opens by itself when a refusal is about it.
  */

@@ -20,7 +20,6 @@ import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
-import { CountsLine } from '../CountsBar'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
 import { aboutWords } from '../../open-points/AddPointDialog'
 import { aboutOf, type RuleDecisions } from '../RuleDecision'
@@ -323,9 +322,6 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
     for (const c of [counts, { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 0 }, { read: 1, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 3 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
     expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
-    const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
-    expect(textOf(bar)).toContain('42 rules: 30 read, 9 concluded, 3 confirmed')
-    expect(textOf(bar)).toContain('Show the rules')
   })
 
   test('why, who and when, the words of an earlier wording, and what the code says since', () => {

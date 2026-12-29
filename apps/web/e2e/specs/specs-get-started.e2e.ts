@@ -44,7 +44,7 @@ import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -58,8 +58,8 @@ const chat = (page: Page) => drawer(page).locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const card = (page: Page) => chat(page).locator('[data-chat-questions]').last()
 const strip = (page: Page) => drawer(page).locator('[data-get-started-strip]')
-/** What the project's home always has: its features before the new screens, where the person was on them. */
-const homeOf = (page: Page) => page.locator(HAS_NEW_SCREENS ? '[data-home-continue]' : '[data-spec-list-section]')
+/** What the project's home always has: where the person was. */
+const homeOf = (page: Page) => page.locator('[data-home-continue]')
 const block = (page: Page) => page.locator('[data-get-started-block]')
 const button = (page: Page) => block(page).locator('[data-get-started]')
 
@@ -291,12 +291,12 @@ test.describe('Get started with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await ana.goto(j.home)
-    await expect(button(ana)).toHaveText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.button'), { timeout: 60_000 })
-    // the checklist above, and the menu of the new screens, have a "Get started" of their own: this button's name tells them apart
-    const name = en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.buttonLabel')
+    await expect(button(ana)).toHaveText(en('specs.agent.getStarted.planButton'), { timeout: 60_000 })
+    // the checklist above, and the side menu, have a "Get started" of their own: this button's name tells them apart
+    const name = en('specs.agent.getStarted.planButton')
     await expect(button(ana)).toHaveAccessibleName(name)
     await expect(ana.getByRole('button', { name, exact: true })).toHaveCount(1)
-    await expect(block(ana)).toContainText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planTitle' : 'specs.agent.getStarted.title'))
+    await expect(block(ana)).toContainText(en('specs.agent.getStarted.planTitle'))
     await expect(block(ana).locator('[data-get-started-resumes]')).toHaveCount(0)
     await expectNoSeriousViolations(ana)
 
@@ -460,7 +460,7 @@ test.describe('Get started with runner containers', () => {
     await drawer(ana).locator('[data-agent-drawer-close]').click()
     await expect(drawer(ana)).toHaveCount(0)
     await ana.reload()
-    await expect(HAS_NEW_SCREENS ? homeOf(ana) : ana.locator('[data-spec-row="tool-catalogue"]')).toBeVisible({ timeout: 60_000 })
+    await expect(homeOf(ana)).toBeVisible({ timeout: 60_000 })
     await expect(block(ana)).toHaveCount(0)
     await expect(drawer(ana), 'the drawer stays closed over the reload').toHaveCount(0)
 

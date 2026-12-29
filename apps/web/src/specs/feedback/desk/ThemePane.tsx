@@ -1,7 +1,7 @@
 /**
  * One theme beside the list (FDB-2): the question first, then what people said, how often, and what it is connected with. While
  * it is live, the message to the people who wrote stands in the place of the question (FDB-3). The
- * fields, the business case, the links and the history of the page of before stand in "More", which is open when it holds something.
+ * fields, the business case, the links and the history stand in "More", which is open when it holds something.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -69,7 +69,7 @@ export interface ThemePaneProps {
   takesFocus: boolean
 }
 
-/** What was folded away in the screen of the question: every field and action that the page of before had. */
+/** What was folded away in the screen of the question: every other field and action of a theme. */
 function More({ view, isOpen, onToggle }: { view: ThemeViewProps; isOpen: boolean; onToggle(): void }) {
   const { t } = useTranslation()
   const id = useId()

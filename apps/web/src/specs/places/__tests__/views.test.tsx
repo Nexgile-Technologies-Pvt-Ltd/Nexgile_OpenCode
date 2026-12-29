@@ -1,10 +1,10 @@
 /** RPL-7: what the page of the places shows: the matrix for readers and editors, a step that is over, the changes, the list, and a feature for one place. */
 import { describe, expect, test } from 'bun:test'
-import { createElement, type ComponentProps } from 'react'
+import { createElement, Fragment, type ComponentProps } from 'react'
 import type { Place } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { uid } from '../../parity/__tests__/fixtures'
-import { FeaturePlacesView } from '../FeaturePlacesPanel'
+import { FeaturePlacesLine, ShownForPlace } from '../FeaturePlacesFact'
 import { Matrix } from '../Matrix'
 import { groupsOf, matrixOf, placeName } from '../model'
 import { Changes, OpenStep, PlaceList } from '../PlacesPage'
@@ -87,7 +87,10 @@ describe('beside the matrix', () => {
 })
 
 describe('a feature for one place', () => {
-  const view = (chosen: string | null, over = {}) => render(createElement(FeaturePlacesView, { orgSlug: 'acme-dev', projectKey: 'NEW', answer: ofFeature(over), chosen, onChoose: nothing }))
+  const view = (chosen: string | null, over = {}) => {
+    const props = { orgSlug: 'acme-dev', projectKey: 'NEW', answer: ofFeature(over), chosen }
+    return render(createElement(Fragment, null, createElement(FeaturePlacesLine, { ...props, onChoose: nothing }), createElement(ShownForPlace, props)))
+  }
   test('the line, and with a place chosen what counts there, with a way to the old feature for who may read it', () => {
     const none = view(null)
     expect(textOf(none)).toContain('Live in 1 of 5 countries')

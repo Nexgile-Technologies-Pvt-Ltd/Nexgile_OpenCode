@@ -210,7 +210,7 @@ export interface ThemeWork {
 }
 
 /**
- * One theme and everything that can be done with it, for the page of before and for the screen that begins with the question
+ * One theme and everything that can be done with it, for the screen that begins with the question
  * (FDB-2, `desk/ThemePane.tsx`). `withLists`: its quotes and its items are read too; that screen reads what people said by itself.
  */
 export function useThemeWork({ org, project, themeKey, client, withLists = true }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient; withLists?: boolean }): ThemeWork {

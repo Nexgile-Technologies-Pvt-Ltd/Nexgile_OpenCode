@@ -50,7 +50,7 @@ export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: r
   )
 }
 
-/** `fold`: on the new screens (WRK-2) it is a folded section with its number, and not there while nothing mentions the item. */
+/** `fold` (a work item, WRK-2): it is a folded section with its number, and not there while nothing mentions the item. */
 export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemRef, client = platform, fold = false }: { orgId: string; projectId: string; orgSlug: string; projectKey: string; kind: MentionedInKind; itemRef: string; client?: Pick<SpecsClient, 'call'>; fold?: boolean }) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: Backlink[] } | { status: 'error'; error: unknown }>({ status: 'loading' })

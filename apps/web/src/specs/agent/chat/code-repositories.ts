@@ -158,9 +158,9 @@ export interface CodeRepositoriesPlace {
 
 /**
  * The project's states, read when the view mounts and each time `readKey` changes; without a project, none. `answering`: the
- * chat's answer is being written. `isWatched`: they are read again from time to time even while nothing moves.
+ * chat's answer is being written. They are read again from time to time even while nothing moves.
  */
-export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string, answering: boolean, isWatched = false): { state: CodeRepositoriesState; source: CodeRepositoriesSource | null; refresh: (() => Promise<void>) | null } {
+export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string, answering: boolean): { state: CodeRepositoriesState; source: CodeRepositoriesSource | null; refresh: (() => Promise<void>) | null } {
   const client = place?.client
   const orgId = place?.orgId
   const projectId = place?.projectId
@@ -169,7 +169,7 @@ export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey
   useEffect(() => {
     void source?.refresh()
   }, [source, readKey])
-  const every = codeMoves(state.code, answering) || state.asked ? CODE_MOVING_MS : isWatched ? CODE_STEADY_MS : null
+  const every = codeMoves(state.code, answering) || state.asked ? CODE_MOVING_MS : CODE_STEADY_MS
   useEffect(() => {
     if (!source || every === null) return
     // a little less than the time between two reads: a timer is never on the dot
@@ -179,12 +179,12 @@ export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey
     const timer = setInterval(() => read(every), every)
     // somebody who comes back to the page does not look at what was there before
     const onBack = () => read(CODE_MOVING_MS)
-    if (isWatched) document.addEventListener('visibilitychange', onBack)
+    document.addEventListener('visibilitychange', onBack)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onBack)
     }
-  }, [source, every, isWatched])
+  }, [source, every])
   return { state, source, refresh: source ? source.refresh : null }
 }
 

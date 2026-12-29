@@ -19,7 +19,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { connectModel } from './support/connect-model.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -76,9 +76,8 @@ const placeOf = (path: string) => PLACES.find(one => one.path === path)!
 /** What a place offers to somebody who may write, with the agent. */
 const labelsOf = (one: EmptyPlace, hasRequirement: boolean) => [...one.ways.map((way, index) => words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`)), ...(one.more ?? [])]
 
-/** The new screens and a project with nothing in it. */
+/** A project with nothing in it. */
 async function shop(team: SpecsTeam, key = 'SHOP') {
-  await setNewScreens(team, true)
   return createProject(team, { name: 'The shop', key })
 }
 
@@ -540,7 +539,7 @@ test('"Draft from a requirement" is the question itself: on the one page whose t
   }
 })
 
-test('what is switched off is not offered: without the agent the first way is to write, and on the screens of before nothing changes', async ({ page, browser, specsTeam }) => {
+test('what is switched off is not offered: without the agent the first way is to write', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [])
   const project = await shop(team)
@@ -564,12 +563,6 @@ test('what is switched off is not offered: without the agent the first way is to
     await expect(ways(page)).toHaveText([words('work.write')])
   } finally {
     await setFlag('specs.agent_writes', '--remove-deny-org', team.orgSlug)
-  }
-  await setNewScreens(team, false)
-  for (const { path } of PLACES) {
-    await openShown(page, team, `${home(team)}${path}`, page.locator('main h1, main h2').first())
-    await expect(empty(page), path).toHaveCount(0)
-    await expect(page.locator('[data-word-tip-open], [data-word-tip]'), path).toHaveCount(0)
   }
 })
 

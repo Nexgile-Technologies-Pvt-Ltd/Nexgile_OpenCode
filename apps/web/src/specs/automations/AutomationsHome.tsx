@@ -1,5 +1,5 @@
 /**
- * LRN-1: a project's automations on the new screens (docs/specs/automations.md): the numbers of the month, the six lines **From idea to live
+ * LRN-1: a project's automations (docs/specs/automations.md): the numbers of the month, the six lines **From idea to live
  * code** with their switches, beside them what **Improve our skills** proposes (LRN-5, `ProposalsBox.tsx`), the other automations of the team as rows, and the rest of the Recommended ones.
  *
  * It is read as one: the numbers and lines (`specs.automations.overview`) with the list, again when the person comes back and every so often. A

@@ -8,14 +8,14 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { TestCaseSummary, TestExecution, TestExecutionAnswer, TestExecutionSummary, TestRun, TestRunAnswer, TestsAction } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, namesInBar, render, textOf } from '../../__tests__/fixtures'
 import { CasePickerView, type CasePickerViewProps } from '../CasePicker'
 import { CaseRunsView } from '../CaseRuns'
 import { AddResultForm, ExecutionView, type AddResultFormProps, type ExecutionViewProps } from '../ExecutionPanel'
 import { checkRun, createRunBody, emptyRun } from '../NewTestRunDialog'
 import { NO_EXECUTION_FILTERS, NO_RUN_FILTERS } from '../runs-model'
-import { countsSentence, runActions, TestRunView, type TestRunViewProps } from '../TestRunPage'
-import { TestRunsView, type TestRunsViewProps } from '../TestRunsPage'
+import { countsSentence, runActions, runInBar, TestRunView, type TestRunViewProps } from '../TestRunPage'
+import { runsInBar, TestRunsView, type TestRunsViewProps } from '../TestRunsPage'
 import { rebaseRunValues, runChanges } from '../EditTestRunDialog'
 import { NO_SYSTEM } from '../run-system'
 
@@ -104,7 +104,6 @@ function runsList(extra: Partial<TestRunsViewProps> = {}, allowed: TestsAction[]
       onFilters={noop}
       onMore={noop}
       onRetry={noop}
-      onNewRun={noop}
       {...extra}
     />,
   )
@@ -115,8 +114,6 @@ function runPage(answer: Partial<TestRunAnswer> = {}, extra: Partial<TestRunView
   return render(
     <TestRunView
       onAssignedRead={noop}
-      orgSlug="acme-dev"
-      projectKey="NEX"
       answer={a}
       people={[{ userId: ID(7), displayName: 'Eddie Editor' }]}
       filters={NO_EXECUTION_FILTERS}
@@ -124,8 +121,6 @@ function runPage(answer: Partial<TestRunAnswer> = {}, extra: Partial<TestRunView
       selected={new Set()}
       collapsed={new Set()}
       now={now}
-      busy={null}
-      onAction={noop}
       onFilters={noop}
       onOpen={noop}
       onMore={noop}
@@ -203,7 +198,7 @@ describe('the run list', () => {
   test('each run links to its page with its status, owner and progress; a writer has + Test run; names are text', () => {
     const html = runsList()
     expect(html).toContain('href="/o/acme-dev/specs/NEX/tests/runs/00000000-0000-4000-8000-000000000001"')
-    expect(html).toContain('data-new-run-open=""')
+    expect(runsInBar(i18n.t, { rights: rightsOf(EDITOR), onNew: noop }).action).toMatchObject({ label: en('specs.tests.runs.new.title'), data: { 'data-new-run-open': '' } })
     expect(html).toContain('data-tests-nav-link="runs"')
     expect(html).toContain('aria-current="page" data-tests-nav-link="runs"')
     expect(textOf(html)).toContain(en('specs.tests.run.completion', { tested: 4, total: 5, percent: 80 }))
@@ -214,7 +209,7 @@ describe('the run list', () => {
   })
 
   test('a viewer has no + Test run; the empty list says what a run is to a writer', () => {
-    expect(runsList({}, VIEWER)).not.toContain('data-new-run-open')
+    expect(namesInBar(runsInBar(i18n.t, { rights: rightsOf(VIEWER), onNew: noop }))).toEqual([])
     const empty = (allowed: TestsAction[]) => textOf(runsList({ list: { status: 'ready', items: [], next: null, total: 0, allowed, problem: null, more: false } }, allowed))
     expect(empty(EDITOR)).toContain(en('specs.tests.runs.emptyWriter'))
     expect(empty(VIEWER)).toContain(en('specs.tests.runs.empty'))
@@ -233,12 +228,40 @@ describe("the run's page", () => {
     expect(runActions(answer('in_progress', false), rightsOf(VIEWER))).toEqual(['export'])
   })
 
-  test('the actions are buttons on a wide screen and in the "…" menu on a narrow one', () => {
-    const html = runPage()
-    expect(html).toContain('data-run-action="end"')
-    expect(html).toContain('data-run-menu-action="end"')
-    expect(html).toContain(`aria-label="${en('specs.tests.run.more')}"`)
-    expect(textOf(html)).toContain('staging, build 2.4.1')
+  test('the bar has Start or End as its main button and the rest in its menu, Delete last', () => {
+    const pressed: string[] = []
+    const bar = (status: TestRun['status'], allowed: TestsAction[], mayManage: boolean, more: { busy?: 'end'; scriptOn?: boolean } = {}) =>
+      runInBar(i18n.t, {
+        run: run({ status }),
+        actions: runActions({ run: run({ status }), mayManage }, rightsOf(allowed)),
+        agentButton: { show: false, disabledKey: null },
+        mayChange: rightsOf(allowed).write,
+        scriptOn: false,
+        busy: null,
+        backPath: '/runs',
+        onAction: (action) => pressed.push(action),
+        onAgent: noop,
+        onScript: noop,
+        onBug: noop,
+        ...more,
+      })
+    expect(namesInBar(bar('draft', EDITOR, true))).toEqual(['start', 'back', 'bug', 'edit', 'export'])
+    expect(namesInBar(bar('in_progress', EDITOR, true, { scriptOn: true }))).toEqual(['end', 'back', 'script', 'bug', 'edit', 'export'])
+    // a tester who does not own the run: no main button
+    expect(bar('in_progress', EDITOR, false).action).toBeFalsy()
+    // nothing is recorded any more once the run ended, by hand or by a script
+    expect(namesInBar(bar('completed', ADMIN, true, { scriptOn: true }))).toEqual(['back', 'bug', 'export', 'delete'])
+    expect(bar('completed', ADMIN, true).entries!.at(-1)).toMatchObject({ danger: true, data: { 'data-run-action': 'delete' } })
+    expect(namesInBar(bar('in_progress', VIEWER, false, { scriptOn: true }))).toEqual(['back', 'export'])
+    // what runs is said, and nothing else can be pressed meanwhile
+    const ending = bar('in_progress', EDITOR, true, { busy: 'end' })
+    expect(ending.action).toMatchObject({ label: en('specs.tests.run.endBusy'), busy: true })
+    expect(ending.entries).toContainEqual(expect.objectContaining({ id: 'edit', busy: true }))
+    const end = bar('in_progress', EDITOR, true).action
+    if (end) end.onSelect?.(null)
+    expect(pressed).toEqual(['end'])
+    expect(bar('in_progress', EDITOR, true)).toMatchObject({ state: { label: en('specs.tests.runStatus.inProgress') }, fact: en('specs.tests.run.completion', { tested: 4, total: 5, percent: 80 }) })
+    expect(textOf(runPage())).toContain('staging, build 2.4.1')
   })
 
   test("the run's owner and admins tick executions; a tester, a viewer and a completed run do not", () => {

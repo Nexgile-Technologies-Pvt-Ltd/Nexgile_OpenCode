@@ -114,7 +114,7 @@ describe('a project’s topics', () => {
   test('a covered topic leads to the words that cover it, and nothing is left to do about it', () => {
     const row = rowOf(view(list(ONE_OF_EACH)), 'wrong_input')
     expect(row).toContain('href="/o/acme/specs/WINE/s/orders/requirements?place=2.1"')
-    expect(textOf(row)).toContain('Orders, requirements.md, Criterion 2.1')
+    expect(textOf(row)).toContain('Orders, Requirements, Criterion 2.1')
     expect(textOf(row)).toContain('THE shop SHALL refuse a post code with letters')
     expect(buttons(row)).toEqual([])
     expect(row).not.toContain('data-topic-examples')

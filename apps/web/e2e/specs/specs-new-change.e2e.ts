@@ -1,5 +1,5 @@
 /**
- * HLP-2 (docs/specs/getting-started.md, "Say what you want to build"): **New change** on the new screens, on the local stack.
+ * HLP-2 (docs/specs/getting-started.md, "Say what you want to build"): **New change** on the local stack.
  *
  * - Without an AI key: the field has the focus and nothing else is asked; the words stay over a visit elsewhere, a reload and in a second
  *   tab, and are gone once the page is made; **Write it myself** is the main way and one line says who can connect a key. Light and dark,
@@ -34,7 +34,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { finishWith, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -64,10 +64,9 @@ const dropped = (page: Page, files: ReadonlyArray<{ name: string; mimeType: stri
 const specsOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
 const documentOf = async (team: SpecsTeam, specId: string) => (await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId } })).documents[0]!
 
-/** An organisation with the new screens, and one project. */
+/** An organisation, and one project. */
 async function shop(browser: Browser, specsTeam: (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>, members: readonly SpecsTeamMember[] = []) {
   const team = await specsTeam(browser, members)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'The shop', key: 'SHOP', visibility: 'organisation' })
   return { team, project, open: (page: Page) => openShown(page, team, pageOf(team, 'SHOP'), field(page)) }
 }

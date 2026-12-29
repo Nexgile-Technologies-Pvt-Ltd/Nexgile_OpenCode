@@ -24,7 +24,7 @@
 }
 .work-apart { padding-block-start: .75rem; }
 
-/* Above the list on the new screens: one line of controls without a rule under it, and no more room than it needs, so that the first
+/* Above the list: one line of controls without a rule under it, and no more room than it needs, so that the first
    items stand high in the window */
 [data-project-page]:has(.views-filters-quiet) { gap: .75rem; }
 

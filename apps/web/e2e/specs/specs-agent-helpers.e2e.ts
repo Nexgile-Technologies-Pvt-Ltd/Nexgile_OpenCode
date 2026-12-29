@@ -1,6 +1,6 @@
 /**
- * LIV-3 (#1895) and LIV-4 (#1896): the helpers of an answer, in the browser on the local stack, on the new screens
- * (`specs.new_screens`). What they do is played through the platform's own code (`support/answer-progress.ts`), so the test knows
+ * LIV-3 (#1895) and LIV-4 (#1896): the helpers of an answer, in the browser on the local stack.
+ * What they do is played through the platform's own code (`support/answer-progress.ts`), so the test knows
  * when each event came; the last test runs a real turn, whose agent asks three helpers, with a scripted model in a runner container.
  *
  * - One to four helpers show a card each within a second of their start, each with its own state, the same as the platform has,
@@ -9,7 +9,7 @@
  *   sentence. What one told the agent opens with its links. When all have ended, together, they are one line, which opens.
  *   Under the answer stands what it cost, as it is stored. A screen reader is told each state once.
  * - A title of 120 characters, a helper of half a second, 320 to 1440 pixels, the zoom of 200 % (640 pixels), light and dark,
- *   less motion, a finger's 44 pixels; with the switch off the chat is as before.
+ *   less motion, a finger's 44 pixels.
  * - The panel is closed or folded while they work: its button and its edge say so, on a page, in the editor and on a phone.
  * - An owner sets how many helpers an answer may have; everybody else reads it.
  * - A reader of the chat's copy on a work item sees cards without titles, results or costs.
@@ -29,7 +29,7 @@ import { holds } from '../support/waits.ts'
 import { answerPlayer, type AnswerPlayer } from './support/answer-progress.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -63,7 +63,6 @@ async function setUp({ browser, specsTeam, scriptedModel, consoleGuard }: Given,
   // where the stack has runners, a real turn must not write into the answer that is played: its model never answers
   await shareConnection(team, await scriptedModel(() => ({ content: '', holdUntil: new Promise<void>(() => undefined) }), { reply: 'ok' }))
   const target = await editorSpec(team, { [ANA]: 'editor', ...(withViewer ? { [VIEWER]: 'viewer' as const } : {}) }, key)
-  await setNewScreens(team, true)
   return { team, target, ana: team.people[ANA]!.page }
 }
 
@@ -260,7 +259,7 @@ test('LIV-4: one to four helpers: a card for each within a second, stop one with
   }
 })
 
-test('LIV-4: a title of 120 characters, half a second, four that end together, at every width, light and dark, with a finger and less motion; with the switch off as before', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+test('LIV-4: a title of 120 characters, half a second, four that end together, at every width, light and dark, with a finger and less motion', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(300_000)
   const { team, target, ana } = await setUp({ browser, specsTeam, scriptedModel, consoleGuard }, 'HPB')
   await openShown(ana, team, askPage(team, target), box(ana))
@@ -312,14 +311,6 @@ test('LIV-4: a title of 120 characters, half a second, four that end together, a
     await expect(card(ana, 'h4').locator('[data-helper-state-words]')).toHaveText(/^done, 0 s$/)
     expect(storedStates(await stored(team, chatId))).toEqual(await states(ana))
 
-    // the switch off: the chat of before
-    await setNewScreens(team, false)
-    await openShown(ana, team, askPage(team, target), box(ana))
-    if ((await answer(ana).count()) === 0) await chat(ana).locator('[data-chat-item]').first().click()
-    await player.play({ text: 'They agree.', end: { status: 'done', costUsd: 0.42 } })
-    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')
-    await expect(answer(ana).locator('[data-answer-body]')).toHaveText('They agree.')
-    for (const part of ['[data-answer-helpers]', '[data-answer-fold]', '[data-answer-cost]']) await expect(chat(ana).locator(part)).toHaveCount(0)
   } finally {
     await player.close()
   }
@@ -418,7 +409,7 @@ test('LIV-4: a reader of the chat’s copy on a work item sees that there were h
   await clientOf(team, team.people[ANA]!).call('specs.agentChats.share', { params: { orgId: team.orgId, chatId }, body: { item: item.key } })
   const victor = team.people[VIEWER]!.page
   const copy = victor.locator('[data-shared-message="agent"]')
-  // The chats of an item are folded on the new screens (WRK-2)
+  // The chats of an item are folded (WRK-2)
   const chats = victor.locator('[data-item-fold="chats"]').getByRole('button', { name: en('specs.workItems.sharedChats.title') })
   await openShown(victor, team, specsPaths.item(team.orgSlug, target.project.key, item.key), chats)
   await chats.click()
@@ -431,12 +422,6 @@ test('LIV-4: a reader of the chat’s copy on a work item sees that there were h
   await expect(copy).not.toContainText(/secret|Another plan|cost|told the agent/i)
   await expect(copy.locator('[data-helper-stop]')).toHaveCount(0)
   await expectNoSeriousViolations(victor)
-  // with the switch off the copy is as before
-  await setNewScreens(team, false)
-  await victor.reload()
-  await victor.locator('[data-shared-chat-toggle]').click()
-  await expect(copy).toContainText('They say the same.')
-  await expect(copy.locator('[data-answer-fold]')).toHaveCount(0)
 })
 
 test('LIV-3: an owner sets how many helpers an answer may have at work; a slow server is asked once; everybody else reads it', async ({ browser, specsTeam }) => {
@@ -521,7 +506,6 @@ test.describe('with a runner container', () => {
     await shareConnection(team, model)
     target = await editorSpec(team, { [ANA]: 'editor' }, 'HPE')
     await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\n## Requirements\n\n### Requirement 1: Prices\n\nA price SHALL be rounded up.\n')
-    await setNewScreens(team, true)
     const ana = team.people[ANA]!.page
     await openShown(ana, team, askPage(team, target), box(ana))
     await box(ana).fill(`Do the parts of ${mark} agree?`)

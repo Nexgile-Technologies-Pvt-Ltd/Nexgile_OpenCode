@@ -1,6 +1,6 @@
 /**
  * A work item with everything a person can do with it. It does not know where it stands: what is around it gets its parts and puts
- * them into a page (`WorkItemPage`) or into the sheet beside a list. How an item is drawn is in `WorkItemView`.
+ * them into a page (`WorkItemPage`) or into the sheet beside a list. How an item is drawn is in `ItemScreen`.
  *
  * - Each save sends the `version` that was read. A `version_conflict` keeps the person's change and offers "Reload and
  *   apply my change again" (the change sent again on top of the item as it is now); any other failure keeps the edit,
@@ -9,13 +9,12 @@
  *   and every 10 s while the tab is visible and a linked pull request is open, a draft or not read yet (checks and
  *   reviews change a link without an activity event).
  * - Run in cloud (HND-02): the button (`RunInCloudButton`; **View run** while a run is
- *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
- * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links; then "Mentioned in" (DOC-4): the documents whose
- *   text mentions the item.
- * - Context (WI-3): `ItemContext.tsx`, before the links: documents (and headings), knowledge files, feedback and
+ *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run (`CloudRunPanel`), read again with the item.
+ * - Attachments (SPC-17, `ItemAttachments.tsx`) and "Mentioned in" (DOC-4): the documents whose text mentions the item.
+ * - What it rests on (WI-3, `ItemRestsOn.tsx`): documents (and headings), knowledge files, feedback and
  *   themes of the project; read again with the item's history when the project's events say something changed.
- * - Agent chats (AGT-6): `ItemSharedChats.tsx`, after "Mentioned in": the chats their owners shared on the item,
- *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
+ * - Agent chats (AGT-6): `ItemSharedChats.tsx`: the chats their owners shared on the item,
+ *   read-only. **Start agent chat** opens the agent drawer on a new chat about the item.
  * - **Urgent fix** (IMP-5, `urgent/RecordUrgentFix.tsx`): records that the item went live before its spec.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -23,14 +22,13 @@ import { useTranslation } from 'react-i18next'
 import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'lucide-react'
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
-import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { SpecsProblemNotice } from '../components/parts'
 import { ButtonCannotSend } from '../feedback/connect/CannotSend'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
 import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -48,17 +46,11 @@ import { useReadSoon } from './run/run-live'
 import { CloudRunBox } from './run/CloudRunBox'
 import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { triedKey } from './run/try-model'
-import { ItemRequests } from '../requests/ItemRequests'
 import { AskProjectDialog } from '../requests/AskProject'
-import { RecordUrgentFixDialog, UrgentFixButton } from '../urgent/RecordUrgentFix'
+import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
-import { ItemAttachments } from './ItemAttachments'
-import { MentionedIn } from '../design-docs/MentionedIn'
-import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
-import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
-import { MakeTicket } from './MakeTicket'
 import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
 import { ItemMemoryContext, onTheirWay, useMemoryNow, type ItemMemory } from './item-memory'
@@ -66,10 +58,10 @@ import { SetThere } from './ItemFields'
 import { ItemState } from './ItemScreen'
 import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
-import { itemRights, reapply, runWords, setInJira, taskOwned, type ItemChange } from './model'
+import { endsOf, itemRights, reapply, runWords, type ItemChange } from './model'
 import { statusLabel } from './statuses'
 import { ItemOnScreen } from './ItemOnScreen'
-import { WorkItemView, type WorkItemViewProps } from './WorkItemView'
+import type { ItemViewProps } from './item-props'
 
 /** How often an open item page reads the item again while a linked pull request is open (SPC-12). */
 export const PR_FOLLOW_MS = 10_000
@@ -86,11 +78,9 @@ export interface ItemParts {
   item: WorkItemDetail | null
   /** 'missing': it does not exist, or this person may not see it. */
   is: 'loading' | 'ready' | 'missing' | { problem: WorkItemProblem; onRetry(): void; comesBack(): Promise<unknown> }
-  /** What can be done with the item as a whole: Work on this, Start agent chat, Urgent fix, Run in cloud. On the new screens that is `menu`. */
-  buttons: ReactNode
-  /** On the new screens: the state, for the line above the item, where it is changed too. Null until the item is read. */
+  /** The state, for the line above the item, where it is changed too. Null until the item is read. */
   state: { label: string; tone: StateTone; chip: ReactNode } | null
-  /** On the new screens: what else can be done with the item, for the menu of that line. */
+  /** What can be done with the item as a whole, for the menu of that line: Start agent chat, Work on this, Urgent fix, Cancel, Delete. */
   menu: readonly PageBarGroup[]
   /** Its runs, its fields, its text and all that belongs to it. */
   body: ReactNode
@@ -106,8 +96,8 @@ export interface WorkItemContentProps {
   memory: ItemMemory
   /** The item's row in the list beside it. */
   row?: WorkItemListItem | null
-  /** The level of the item's title on the new screens (WRK-2): 1 on its page, 3 in a sheet. Without it the item is drawn as before. */
-  heading?: ItemHeadingLevel
+  /** The level of the item's title (WRK-2): 1 on its page, 3 in a sheet. */
+  heading: ItemHeadingLevel
   /** It was read, or a change of it is stored; also when that comes after another item took its place. */
   onRead?(item: WorkItemDetail): void
   /** Something of the project changed (its event stream says so). */
@@ -285,7 +275,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     if (toDone && now.status !== 'done') {
       memory.set({ isSaving: true })
       const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
-      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], { signal: AbortSignal.timeout(10_000), withLines: !!heading && testsOn })
+      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], { signal: AbortSignal.timeout(10_000), withLines: testsOn })
       if (!turns.busy) memory.set({ isSaving: false })
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
@@ -325,7 +315,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     }, 0)
   }
 
-  const view: Omit<WorkItemViewProps, 'tasksHref' | 'attachments' | 'requests' | 'context' | 'makeTicket' | 'onDelete'> | null = item && {
+  const view: Omit<ItemViewProps, 'tasksHref' | 'attachments' | 'requests' | 'context' | 'makeTicket' | 'onDelete'> | null = item && {
     orgSlug: org.slug,
     project,
     statuses,
@@ -404,38 +394,16 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     setStarted(null)
     setRunDialog({ preferWorkspaceId: null })
   }
-  const buttons = heading ? null : (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}
-      {item && <ShellLink href={connectAgentPath(org.slug)} className="text-label-sm underline underline-offset-2" data-item-connect-agent="">{t('specs.connectAgent.workOnThis')}</ShellLink>}
-      {/* AGT-6: a new chat in the agent drawer, about this item */}
-      {item && agentChatOn && (
-        <SecondaryButton className="h-8 px-2.5 text-label-sm" onClick={(e) => startAgentChat({ from: e.currentTarget })} data-item-start-chat="">
-          {t('specs.workItems.page.startAgentChat')}
-        </SecondaryButton>
-      )}
-      {/* IMP-5: this item went live before its spec */}
-      {item && !part && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
-      {buttonState && (
-        <RunInCloudButton
-          ref={runButton}
-          state={buttonState}
-          onRun={() => startRun()}
-          onView={viewRun}
-        />
-      )}
-    </div>
-  )
   const newest = cloudRuns.runs[0]
   const runs = (
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
       {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
-      {/* the new screens show no button that is off, except to somebody whom a link sent here to run it: it says why they cannot */}
-      {heading && runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={() => startRun()} onView={viewRun} /></div>}
+      {/* no button that is off is shown, except to somebody whom a link sent here to run it: it says why they cannot */}
+      {runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={() => startRun()} onView={viewRun} /></div>}
       {/* no run was read: without a word the item would look as if none had been made */}
       {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
-      {newest && heading && hasSteps(newest) ? (
+      {newest && hasSteps(newest) ? (
         <CloudRunBox
           ref={runPanel}
           orgId={org.orgId}
@@ -516,7 +484,6 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           onView={viewRun}
         />
       )}
-      {!heading && runs}
       {doneDialog}
       {item && deleting && (
         <ConfirmDialog
@@ -537,79 +504,34 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       )}
       {item && !part && <ButtonCannotSend item={item} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
       {item && view && (
-        heading ? (
-          <ItemOnScreen
-            key={drawn}
-            {...view}
-            project={project}
-            org={org}
-            client={client}
-            heading={heading}
-            sending={onTheirWay(sending, item.version)}
-            unstored={turns.unstored?.change ?? null}
-            tasksHref={tasksHref}
-            spec={itemSpec && { title: itemSpec.title ?? itemSpec.slug, href: specPath(org.slug, project.key, itemSpec.slug, 'requirements') }}
-            part={part}
-            contextTick={contextTick}
-            tried={triedKey(cloudRuns.runs)}
-            modelWords={part ? null : lookups.modelWords}
-            run={runs}
-            toStart={toStart}
-            onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
-            onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
-            onRead={() => {
-              void load()
-              void eventList.refresh()
-            }}
-          />
-        ) : (
-          <WorkItemView
-            key={drawn}
-            {...view}
-            tasksHref={tasksHref}
-            attachments={
-              <>
-                <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} panel />
-                <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
-                {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={serverNow()} locale={i18n.language || 'en'} reload={contextTick} />}
-              </>
-            }
-            requests={part ? null : <ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
-            context={
-              <ItemContext
-                orgId={org.orgId}
-                orgSlug={org.slug}
-                projectId={project.id}
-                projectKey={project.key}
-                itemKey={item.key}
-                canWrite={itemRights(project.allowed).edit}
-                feedback={!part}
-                assumptions={item.assumptions}
-                oddities={item.oddities}
-                client={client}
-                reload={contextTick}
-                onChanged={() => void eventList.refresh()}
-              />
-            }
-            makeTicket={part ? null : (
-              <MakeTicket
-                key={item.key}
-                orgId={org.orgId}
-                itemKey={item.key}
-                client={client}
-                onMade={() => {
-                  void load()
-                  void eventList.refresh()
-                }}
-              />
-            )}
-            onDelete={() => setDeleting(true)}
-          />
-        )
+        <ItemOnScreen
+          key={drawn}
+          {...view}
+          project={project}
+          org={org}
+          client={client}
+          heading={heading}
+          sending={onTheirWay(sending, item.version)}
+          unstored={turns.unstored?.change ?? null}
+          tasksHref={tasksHref}
+          spec={itemSpec && { title: itemSpec.title ?? itemSpec.slug, href: specPath(org.slug, project.key, itemSpec.slug, 'requirements') }}
+          part={part}
+          contextTick={contextTick}
+          tried={triedKey(cloudRuns.runs)}
+          modelWords={part ? null : lookups.modelWords}
+          run={runs}
+          toStart={toStart}
+          onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
+          onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
+          onRead={() => {
+            void load()
+            void eventList.refresh()
+          }}
+        />
       )}
     </ItemMemoryContext.Provider>
   )
-  const known = item && heading ? withChange(item, onTheirWay(sending, item.version), { people, statuses }) : null
+  const known = item ? withChange(item, onTheirWay(sending, item.version), { people, statuses }) : null
   const shownState: ItemParts['state'] = known && view && {
     label: statusLabel(t, known),
     tone: STATE_TONES[known.status],
@@ -621,8 +543,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     ),
   }
   const isCanceled = item?.status === 'canceled'
-  const isTicketsState = !!item && setInJira(item, 'status')
-  const menu: ItemParts['menu'] = !item || !heading ? [] : [
+  const ends = item && endsOf(item, project.allowed)
+  const menu: ItemParts['menu'] = !item ? [] : [
     {
       id: 'work',
       entries: [
@@ -643,10 +565,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     {
       id: 'end',
       entries: [
-        canEdit && isCanceled && !isTicketsState && { id: 'restore', label: t('specs.workItems.page.restore'), icon: RotateCcw, busy: saving, onSelect: () => view?.onRestore() },
-        canEdit && !isCanceled && item.detachedAt !== null && { id: 'put-back', label: t('specs.workItems.page.putBack'), icon: RotateCcw, busy: saving, onSelect: () => view?.onRestore() },
-        canEdit && !isCanceled && !isTicketsState && { id: 'cancel', label: t('specs.workItems.page.cancelItem'), icon: Ban, busy: saving, data: { 'data-item-cancel': '' }, onSelect: () => view?.onCancel(false) },
-        itemRights(project.allowed).remove && !taskOwned(item) && !isTicketsState && { id: 'delete', label: t('specs.workItems.page.deleteItem'), icon: Trash2, danger: true, busy: saving, data: { 'data-item-delete': '' }, onSelect: () => setDeleting(true) },
+        ends?.restore && { id: 'restore', label: t('specs.workItems.page.restore'), icon: RotateCcw, busy: saving, onSelect: () => view?.onRestore() },
+        ends?.putBack && { id: 'put-back', label: t('specs.workItems.page.putBack'), icon: RotateCcw, busy: saving, onSelect: () => view?.onRestore() },
+        ends?.cancel && { id: 'cancel', label: t('specs.workItems.page.cancelItem'), icon: Ban, busy: saving, data: { 'data-item-cancel': '' }, onSelect: () => view?.onCancel(false) },
+        ends?.remove && { id: 'delete', label: t('specs.workItems.page.deleteItem'), icon: Trash2, danger: true, busy: saving, data: { 'data-item-delete': '' }, onSelect: () => setDeleting(true) },
       ],
     },
   ]
@@ -654,5 +576,5 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   if (gone) is = 'missing'
   else if (state.status === 'loading') is = 'loading'
   else if (state.status === 'error') is = { problem: workItemProblem(state.error), onRetry: () => void load(), comesBack: load }
-  return <>{children({ item, is, buttons, body, state: shownState, menu })}</>
+  return <>{children({ item, is, body, state: shownState, menu })}</>
 }

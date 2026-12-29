@@ -13,6 +13,7 @@
 import { formatNumber } from '../../format'
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS } from '@nexgile/spec-model/project-docs'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -28,8 +29,6 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { Boxes, Plus } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
@@ -81,7 +80,6 @@ export interface ProductListsProps {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, settingUp, setUpProblem, onSetUp, onNew, onRetry, download }: ProductListsProps) {
   const { t, i18n } = useTranslation()
-  const newScreens = useNewScreens()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.productDocs.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
@@ -110,8 +108,8 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
     const docs = items.filter((doc) => doc.kind === kind)
     const id = `product-docs-${kind}`
     return (
-      <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-2 ${newScreens ? '' : `${SPECS_PANEL} p-4 sm:p-5`}`} data-product-section={kind}>
-        <div className={newScreens ? 'flex min-w-0 flex-wrap items-baseline gap-x-3' : 'contents'}>
+      <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-product-section={kind}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
           <h2 id={id} className="text-label-lg font-semibold">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</h2>
           <p className="text-label-sm text-foreground/70">{t(kind === 'product' ? 'specs.productDocs.page.productHint' : 'specs.productDocs.page.steeringHint')}</p>
         </div>
@@ -175,26 +173,23 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
   const always = <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: formatNumber(total, { locale }) })}</p>
   return (
     <div className="flex flex-col gap-6" data-product-lists="">
-      {!newScreens && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {always}
-          <div className="flex flex-wrap items-start gap-2">
-            {download}
-            {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
-          </div>
-        </div>
-      )}
       {list('product')}
       {list('steering')}
-      {newScreens && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          {always}
-          {download}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        {always}
+        {download}
+      </div>
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
     </div>
   )
+}
+
+/** What the page's bar has: **New document**. A project without a document has the button in its empty place. */
+export function productInBar(t: TFunction, { mayCreate, count, onNew }: { mayCreate: boolean; count: number; onNew(): void }): OwnInBar {
+  return {
+    fact: t('specs.productDocs.page.fact'),
+    action: mayCreate && count > 0 && { id: 'new', label: t('specs.productDocs.page.newDocument'), icon: Plus, data: { 'data-new-project-doc': '' }, onSelect: onNew },
+  }
 }
 
 function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -251,11 +246,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
     }
   }
 
-  const own: OwnInBar = {
-    fact: t('specs.productDocs.page.fact'),
-    // a project without a document has the button in its empty place
-    action: mayCreate && state.status === 'ready' && state.items.length > 0 && { id: 'new', label: t('specs.productDocs.page.newDocument'), icon: Plus, data: { 'data-new-project-doc': '' }, onSelect: () => setCreating(true) },
-  }
+  const own = productInBar(t, { mayCreate, count: state.status === 'ready' ? state.items.length : 0, onNew: () => setCreating(true) })
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={own}>
       {!seesLess(project) && <GoalsLink client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} />}

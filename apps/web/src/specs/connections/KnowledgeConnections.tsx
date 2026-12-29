@@ -1,7 +1,6 @@
 /** The button **Connections** on the page of a knowledge file, and its sheet (LNK-2). The page is outside of a project's frame, so the project is read here. */
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsProject } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { ConnectionsSheet } from './ConnectionsSheet'
@@ -16,7 +15,7 @@ interface KnowledgeConnectionsProps {
 }
 
 export function KnowledgeConnections(props: KnowledgeConnectionsProps) {
-  return useNewScreens() ? <OfFile {...props} /> : null
+  return <OfFile {...props} />
 }
 
 function OfFile({ org, projectKey, fileId, client }: KnowledgeConnectionsProps) {

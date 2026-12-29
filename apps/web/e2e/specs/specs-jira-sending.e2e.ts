@@ -18,7 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addToItem, itemHistory, itemTitle } from './support/item-screen.ts'
 import { order, shop, SITE, ticketOf, wantsCostCentre } from './support/own-jira.ts'
-import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -239,22 +239,20 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
   const { key } = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title: 'Einen Korb teilen 🧺', status: 'ready', assigneeId: team.owner.userId } }, { idempotencyKey: randomUUID() })
   await inStep(team, trackerId, { status: 'nexgile', title: 'nexgile' })
   const make = page.locator('[data-item-make-ticket]')
-  /** The page read again, and the form that makes a ticket: a part of the page on the screens of before, on the new ones behind **Add a field**. */
+  /** The page read again, and the form that makes a ticket: it stands behind **Add a field**. */
   const again = async () => {
-    await reloadShown(page, team, HAS_NEW_SCREENS ? field(page, 'status') : make)
-    if (HAS_NEW_SCREENS) await addToItem(page, 'ticket')
+    await reloadShown(page, team, field(page, 'status'))
+    await addToItem(page, 'ticket')
     await expect(make).toBeVisible()
   }
 
   await test.step('nothing is offered before changes are sent', async () => {
     await openShown(page, team, item(team, key), field(page, 'status'))
     await expect(make).toHaveCount(0)
-    if (HAS_NEW_SCREENS) {
-      await page.locator('[data-item-add-field]').click()
-      await expect(page.locator('[data-item-add="labels"]')).toBeVisible()
-      await expect(page.locator('[data-item-add="ticket"]')).toHaveCount(0)
-      await page.keyboard.press('Escape')
-    }
+    await page.locator('[data-item-add-field]').click()
+    await expect(page.locator('[data-item-add="labels"]')).toBeVisible()
+    await expect(page.locator('[data-item-add="ticket"]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await start(team, trackerId, jira.writerToken)
   })
 

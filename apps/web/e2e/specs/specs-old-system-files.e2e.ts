@@ -1,6 +1,6 @@
 /**
  * OLD-7 (#1952) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **Publish** in the step of an old system.
+ * the fake GitHub): **Publish** in the step of an old system.
  *
  * - **Choose, publish, download**: what a choice holds, by keyboard; all four files with the same rules; the message and where it leads; a
  *   second publishing with what is different; whether a file is the one that was published; the names of people; a Viewer, an organisation

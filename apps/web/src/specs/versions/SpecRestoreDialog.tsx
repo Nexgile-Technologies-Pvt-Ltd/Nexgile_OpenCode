@@ -12,7 +12,6 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { isDocumentKind } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { useVersionTitle } from './parts'
@@ -46,7 +45,6 @@ export interface SpecRestoreDialogProps {
 export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }: SpecRestoreDialogProps) {
   const { t } = useTranslation()
   const documentName = useDocumentNames()
-  const isNew = useNewScreens()
   const id = useId()
   const titleOf = useVersionTitle()
   const [when, setWhen] = useState(() => localInputValue(new Date(serverNow() - 60 * 60_000)))
@@ -123,7 +121,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         <ul className="flex flex-col gap-1 text-label-sm" data-spec-restore-list="">
           {preview.documents.map((d) => (
             <li key={d.documentId} className="flex flex-wrap items-baseline gap-x-2" data-spec-restore-document={d.documentKind} data-spec-restore-action={d.action}>
-              <span className={isNew ? 'font-medium' : 'font-mono'}>{d.documentName ?? (isDocumentKind(d.documentKind) ? documentName(d.documentKind) : `${d.documentKind}.md`)}</span>
+              <span className="font-medium">{d.documentName ?? (isDocumentKind(d.documentKind) ? documentName(d.documentKind) : `${d.documentKind}.md`)}</span>
               <span className="text-foreground/70">
                 {d.action === 'restore' && d.version
                   ? t('specs.versions.specRestore.takes', { name: titleOf(d.version) })

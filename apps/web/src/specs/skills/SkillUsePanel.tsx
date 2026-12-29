@@ -1,5 +1,5 @@
 /**
- * LRN-2: the **Use** tab of a skill's page on the new screens (docs/specs/skills.md#how-often-a-skill-is-used): the last twelve months as bars,
+ * LRN-2: the **Use** tab of a skill's page (docs/specs/skills.md#how-often-a-skill-is-used): the last twelve months as bars,
  * where the skill was used, how people rated the comments that were made with it and what they wrote, whose skill it is, and the way to its
  * versions.
  *

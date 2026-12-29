@@ -10,7 +10,6 @@ import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
 import type { PagedListSnapshot } from '../../../settings/components/paged-list'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { workItemProblem } from '../../items/errors'
-import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { dayWords, ownerChoices } from '../../urgent/model'
 import { DateField } from '../AnswerDialogs'
 import { AskForm, type AskFormProps } from '../AskProject'
@@ -21,7 +20,6 @@ import { RequestView } from '../RequestPage'
 import { RequestsView, type RequestsViewProps } from '../RequestsPage'
 
 const noop = () => {}
-const done = async () => {}
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const NOW = Date.parse('2027-05-03T10:00:00.000Z')
 const AT = { orgSlug: 'acme', projectKey: 'ORD' }
@@ -302,7 +300,7 @@ describe('the settings', () => {
 describe('on the page of a work item', () => {
   const org = { orgId: ORG_ID, slug: 'acme' } as CurrentOrg
   const asked: WorkItemRequest = { id: id(1), key: 'ORD-R1', title: 'Look up <b>customers</b>', state: 'accepted', neededBy: '2027-05-15', acceptedFor: '2027-05-20', projectName: 'Customers', otherItemKey: 'CUS-4', warnings: ['late'] }
-  const section = (item: Partial<Parameters<typeof ItemRequestsSection>[0]['item']>, on = true) => render(<ItemRequestsSection on={on} org={org} project={project({ key: 'ORD' })} item={{ id: id(3), key: 'ORD-7', status: 'ready', ...item }} client={{} as SpecsClient} onSent={noop} />)
+  const section = (item: Partial<Parameters<typeof ItemRequestsSection>[0]['item']>, on = true) => render(<ItemRequestsSection on={on} org={org} project={project({ key: 'ORD' })} item={item} />)
 
   test('what it waits for and what it answers, with the date promised and what to look at', () => {
     const html = section({ requests: { asked: [asked], answers: [{ ...asked, id: id(2), key: 'SHP-R3', state: 'done', projectName: 'Shipping', otherItemKey: 'SHP-2', warnings: [] }] } })
@@ -314,20 +312,13 @@ describe('on the page of a work item', () => {
     expect(html).not.toContain('<b>customers')
   })
 
-  test('on the new screens it is folded with its number, and stands open while a date has to be looked at', () => {
-    const folded = (item: Partial<Parameters<typeof ItemRequestsSection>[0]['item']>) => render(<ItemRequestsSection on fold org={org} project={project({ key: 'ORD' })} item={{ id: id(3), key: 'ORD-7', status: 'ready', ...item }} client={{} as SpecsClient} onSent={noop} />)
-    expect(folded({})).toBe('')
-    const calm = folded({ requests: { asked: [{ ...asked, warnings: [] }], answers: [] } })
+  test('it is folded with its number, and stands open while a date has to be looked at', () => {
+    expect(section({})).toBe('')
+    const calm = section({ requests: { asked: [{ ...asked, warnings: [] }], answers: [] } })
     expect(calm).toContain('aria-expanded="false"')
     expect(calm).toContain('data-item-fold-count="1"')
-    expect(folded({ requests: { asked: [asked], answers: [] } })).toContain('aria-expanded="true"')
-    expect(folded({ requests: { asked: [], answers: [asked] } })).toContain('aria-expanded="true"')
-  })
-
-  test('an item that needs nothing says so and can ask; a done one cannot', () => {
-    expect(textOf(section({}))).toContain(en('specs.projectRequests.item.none'))
-    expect(section({})).toContain('data-request-ask')
-    expect(section({ status: 'done' })).not.toContain('data-request-ask')
+    expect(section({ requests: { asked: [asked], answers: [] } })).toContain('aria-expanded="true"')
+    expect(section({ requests: { asked: [], answers: [asked] } })).toContain('aria-expanded="true"')
   })
 
   test('while the switch is off, what was agreed stays without a link, and an item without requests shows nothing', () => {

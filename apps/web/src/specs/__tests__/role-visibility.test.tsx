@@ -3,14 +3,14 @@
  * here the matrix of docs/specs/roles.md) and PLT-04's `ROLE_ACTIONS`; the server still decides every request.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_ROLES, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { SPECS_ROLES, type OrgRole, type Spec, type SpecsRole } from '@nexgile/platform-client'
 import { RoleHelp } from '../components/RoleSelect'
-import { ProjectFrame } from '../components/ProjectFrame'
+import { PlaceEmpty } from '../help/PlaceEmpty'
 import { contentWords, SpecsHomeView } from '../pages/SpecsHomePage'
-import { SpecList } from '../pages/SpecsSection'
+import { newChangeInBar, SpecList } from '../pages/SpecsSection'
 import { SETTINGS_TABS } from '../paths'
 import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
-import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
+import { ALLOWED, en, i18n, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
 const ORG_ROLES: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
@@ -112,42 +112,44 @@ describe('what the pages show', () => {
 
   test('the project home: New spec only with spec.create', () => {
     for (const role of SPECS_ROLES) {
-      const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} mayCreate={projectAllows(rights(role), 'spec.create')} onNewSpec={() => {}} onRetry={() => {}} />)
-      expect({ role, button: html.includes('data-new-spec') }).toEqual({ role, button: ['owner', 'admin', 'editor'].includes(role) })
+      const inBar = (hasSpecs: boolean) => newChangeInBar(i18n.t, { mayCreate: projectAllows(rights(role), 'spec.create'), hasSpecs, href: '/o/acme-dev/specs/NEX/new' })
+      expect({ role, button: Boolean(inBar(true)) }).toEqual({ role, button: ['owner', 'admin', 'editor'].includes(role) })
+      // without a spec the ways to the first one stand in the empty place
+      expect(inBar(false)).toBeFalsy()
     }
   })
 
   test('the spec list: title, type, flow, the phase in words, and data-ready once complete', () => {
-    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} onRetry={() => {}} />)
     const text = textOf(html)
     expect(text).toContain('Dark mode toggle')
     expect(text).toContain('Feature')
     expect(text).toContain('Requirements-First')
-    expect(text).toContain('Waiting for requirements.md approval')
+    expect(text).toContain('Waiting for Requirements approval')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode-toggle"')
     expect(html).toContain('data-spec-list="" data-ready=""')
-    const partial = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()], { complete: false })} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const partial = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()], { complete: false })} now={now} onRetry={() => {}} />)
     expect(partial).not.toContain('data-ready')
   })
 
   test('the empty spec list says whether the person can create one', () => {
-    const creator = textOf(render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([])} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />))
-    expect(creator).toContain(en('specs.project.specs.emptyTitle'))
-    expect(creator).toContain(en('specs.project.specs.emptyCreate'))
-    const reader = textOf(render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([])} now={now} mayCreate={false} onNewSpec={() => {}} onRetry={() => {}} />))
-    expect(reader).toContain(en('specs.project.specs.emptyReadOnly'))
+    const list = (snapshot: ReturnType<typeof ready<Spec>>, mayMake = true) =>
+      render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={snapshot} now={now} onRetry={() => {}} whenEmpty={<PlaceEmpty place="specs" mayMake={mayMake} ways={[mayMake && { label: 'Write it', onPress: () => {} }]} />} />)
+    expect(textOf(list(ready([])))).toContain(en('specs.help.empty.requirements.heading'))
+    expect(textOf(list(ready([])))).toContain('Write it')
+    expect(textOf(list(ready([])))).not.toContain(en('specs.help.empty.who'))
+    expect(textOf(list(ready([]), false))).toContain(en('specs.help.empty.who'))
+    expect(textOf(list(ready([]), false))).not.toContain('Write it')
+    expect(list(ready([]))).not.toContain('data-spec-list=""')
+    // nothing says that there is no spec while they are read, or beside one
+    for (const other of [ready<Spec>([], { status: 'loading' }), ready([spec()])]) expect(textOf(list(other))).not.toContain(en('specs.help.empty.requirements.heading'))
   })
 
   test('an error shows the API sentence with Retry', () => {
     const failed = { status: 'error' as const, items: [], complete: false, error: { status: 503, code: 'unavailable' }, truncated: false }
-    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={failed} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={failed} now={now} onRetry={() => {}} />)
     expect(textOf(html)).toContain(en('specs.project.errors.unavailable'))
     expect(textOf(html)).toContain('Retry')
-  })
-
-  test("the project's Settings tab opens the first tab the person may see", () => {
-    expect(render(<ProjectFrame orgSlug="acme-dev" project={project({ myRole: 'owner' })} current="specs"><p /></ProjectFrame>)).toContain('href="/o/acme-dev/specs/NEX/settings/general"')
-    expect(render(<ProjectFrame orgSlug="acme-dev" project={project({ myRole: 'commenter' })} current="specs"><p /></ProjectFrame>)).toContain('href="/o/acme-dev/specs/NEX/settings/members"')
   })
 
   test('About roles lists each role in plain words, and the organisation rule', () => {

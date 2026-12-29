@@ -36,16 +36,6 @@ PowerShell (docs/cloud/local-stack.md).
 On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
 in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
 
-### With the screens of before
-
-```bash
-NEXGILE_E2E_NEW_SCREENS=0 bun run test:e2e:web -- specs/specs-comments.e2e.ts --project=chromium
-```
-
-The new screens of the project pages (`useNewScreens()`, plan #1848) are on for everyone. With this they are off for every team that a
-test makes with `specsTeam`, and for nobody else on the stack. The tests of a page that has a new screen pass both ways until the old
-ones go.
-
 ### On a slow computer
 
 ```bash

@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { CloudRun, CloudRunFilmNote, CloudRunTry } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { answerCloudRuns, answerFilms, FILM_ID, filmNote, readyRun, secondOnScreen, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
 const film = (page: Page) => page.locator('[data-run-film]')
@@ -30,7 +30,6 @@ async function anItem(browser: Parameters<SpecsTeamBuilder>[0], specsTeam: Specs
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Shop', key: KEY })
   const made = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Merge the older basket at sign-in', description: { purpose: 'People find one basket on every device.' } } })
-  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1280, height: 900 })
   const item = specsPaths.item(team.orgSlug, KEY, made.key)
   const at = { orgSlug: team.orgSlug, projectId: project.id, itemKey: made.key, userId: team.owner.userId }

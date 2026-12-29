@@ -15,7 +15,6 @@ import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecsSubNav } from '../components/SpecsSubNav'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeFilePath, oldSpecsPath, oldSpecsPlanPath } from '../paths'
 import { usd } from '../recovery/model'
@@ -242,12 +241,11 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
 
   // what the lists show comes from the runs: another number of them, or another state, and they are read again
   const version = plan && JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])
-  const isNew = useNewScreens()
   const state = query.state ?? 'open'
-  const differences = useDifferences(client, params, { kind: query.kind, state, words: query.words, document: query.document }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
+  const differences = useDifferences(client, params, { kind: query.kind, state, words: query.words, document: query.document }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: plan !== null })
 
   // what one file says otherwise is a list of its own, with the open point of each
-  const ofKinds = isNew && query.show === 'differs' && query.file === null
+  const ofKinds = query.show === 'differs' && query.file === null
   // the list of a kind stands under its bars: whoever comes for it, or presses a bar, sees it
   const list = useRef<HTMLDivElement>(null)
   const isListed = ofKinds && differences.numbers !== null
@@ -281,7 +279,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       {refused && <SpecsProblemNotice problem={refused} />}
       <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
       <PlanSummary projectId={params.projectId} plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
-      {isNew && plan.state !== 'draft' && differences.numbers && (
+      {plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
       )}
       <div ref={list} className="min-w-0 scroll-mt-4">

@@ -6,19 +6,20 @@
 import { useTranslation } from 'react-i18next'
 import type { FeatureRuleCodeWrong } from '@nexgile/platform-client'
 import { differenceSheet } from '../comments/OpenDifference'
-import { ShellLink } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { ItemLink } from '../items/ItemLink'
 import { differencePath } from '../paths'
 import type { DecisionPlace } from './RuleDecision'
 
 const LINK = 'min-w-0 rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-/** On the new screens the question opens beside the text (DFT-3). */
+/** The question opens beside the text (DFT-3). */
 function DifferenceOf({ orgSlug, projectKey, number, children }: DecisionPlace & { number: number; children: string }) {
-  const look = { href: differencePath(orgSlug, projectKey, number), className: LINK, 'data-rule-difference': number }
-  return useNewScreens() ? <SheetLink {...look} sheet={differenceSheet(number)}>{children}</SheetLink> : <ShellLink {...look}>{children}</ShellLink>
+  return (
+    <SheetLink href={differencePath(orgSlug, projectKey, number)} sheet={differenceSheet(number)} className={LINK} data-rule-difference={number}>
+      {children}
+    </SheetLink>
+  )
 }
 
 export function RuleCodeWrong({ wrong: w, place, date }: { wrong: FeatureRuleCodeWrong; place: DecisionPlace | null; date(iso: string): string }) {

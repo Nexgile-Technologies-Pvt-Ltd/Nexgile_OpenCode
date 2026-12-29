@@ -1,5 +1,5 @@
 /**
- * WRK-1 (#1881): a work item opens beside its list, with everything that its page has (`setNewScreens`). The sheet itself is
+ * WRK-1 (#1881): a work item opens beside its list, with everything that its page has. The sheet itself is
  * `specs-side-sheet.e2e.ts`; here is what a person does with an item in it.
  *
  * - Ten items are read with J and two of them changed: after closing, the list has the same filter, order, groups and place, and the
@@ -23,7 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { addToItem, drawsItsList, inItemMenu, itemField, itemRow, setItemField, shownDay } from './support/item-screen.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -71,7 +71,6 @@ async function shop(team: SpecsTeam, n: number, body: (i: number) => Partial<Cre
   const item: Shop['item'] = (one) => client.call('specs.workItems.get', { params: { orgId: team.orgId, key: one } })
   // One after the other: the list shows them in the order of their keys
   for (let i = 1; i <= n; i++) await make({ title: `Task ${i} of the shop`, description: { purpose: `What task ${i} is for.`, acceptance: [`Part ${i} works`] }, ...body(i) })
-  await setNewScreens(team, true)
   return {
     team, projectId: project.id, list: `${specsPaths.project(team.orgSlug, key)}/items`, make, item,
     change: async (one, more) => client.call('specs.workItems.update', { params: { orgId: team.orgId, key: one }, body: { version: (await item(one)).version, ...more } }),
@@ -560,7 +559,6 @@ test.describe('a work item beside its list', () => {
       await client.call('specs.phases.approve', { params: { ...at, phase }, body: { revision: phases.find((one) => one.phase === phase)!.revision! } })
     }
     await expect.poll(async () => (await client.call('specs.workItems.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: {} })).items.length, { timeout: 30_000 }).toBe(4)
-    await setNewScreens(team, true)
     const { page } = team.people[EDDIE]!
     await page.setViewportSize({ width: 1440, height: 900 })
     const path = `${specsPaths.project(team.orgSlug, 'RET')}/items/epics`

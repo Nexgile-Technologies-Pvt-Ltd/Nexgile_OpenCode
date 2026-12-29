@@ -18,7 +18,7 @@ import type { RequirementSource } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { documentActions, focusDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -266,7 +266,6 @@ test('LNK-3: a criterion split in two with Enter: both halves show the old sourc
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { target, documentId, fileId } = await setUp(team, { [EDITOR]: 'editor' })
   await addSource(team, documentId, '1.1', { kind: 'knowledge', fileId, quote: PERIOD })
-  await setNewScreens(team, true)
   await openDocument(page, team, target, 'requirements')
   await expect(mark(page, '1.1')).toBeVisible()
   const text = page.locator('[data-spec-editor-content]')

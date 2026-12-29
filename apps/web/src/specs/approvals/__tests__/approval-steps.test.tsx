@@ -7,7 +7,6 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { renderNew } from '../../__tests__/new-screens'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
@@ -83,7 +82,7 @@ describe('the workflow bar with steps', () => {
     const unwritten = bar(view({ starter: true, mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Business', 'waiting', { order: 2 })] }))
     expect(textOf(unwritten)).toContain('Not written yet')
     expect(groups(unwritten)).toBe('Legal: 0 of 1, Business: waiting')
-    expect(actionsIn(unwritten)).toEqual(['approve: Skip requirements.md'])
+    expect(actionsIn(unwritten)).toEqual(['approve: Skip Requirements'])
     const suggested = bar(view({ pendingSuggestions: 2 }))
     expect(textOf(suggested)).toContain('2 suggestions to review before approval')
     expect(groups(suggested)).toBe('Legal ✓ approved, Security: 1 of 2, Business: waiting')
@@ -94,12 +93,12 @@ describe('the workflow bar with steps', () => {
     expect(textOf(waiting)).toContain('Your turn comes after Legal, Privacy.')
     expect(actionsIn(waiting)).toEqual([])
     const open = bar(view({ mayApprove: true, maySendBack: true, steps: [status('Legal', 'done'), status('Security', 'open', { mine: true, mayApprove: true })] }))
-    expect(actionsIn(open)).toEqual(['approve: Approve requirements.md', 'sendBack: Send back requirements.md'])
+    expect(actionsIn(open)).toEqual(['approve: Approve Requirements', 'sendBack: Send back Requirements'])
     expect(open).not.toContain('data-step-waits')
     // they approved in Legal; Business, where they are named too, is not their turn to come
     const counted = bar(view({ approvedByMe: true, steps: [status('Legal', 'done', { mine: true }), status('Security', 'open', { order: 2 }), status('Business', 'waiting', { order: 3, mine: true })] }))
     expect(counted).not.toContain('data-step-waits')
-    expect(actionsIn(counted)).toEqual(['withdraw: Withdraw my approval of requirements.md'])
+    expect(actionsIn(counted)).toEqual(['withdraw: Withdraw my approval of Requirements'])
   })
 
   test('an approval of an earlier text that counts all the same says so', () => {
@@ -115,7 +114,7 @@ describe('the workflow bar with steps', () => {
     expect(lena.earlierNames).toEqual(['Sam Security'])
     const mine = bar(value, LENA)
     expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
-    expect(actionsIn(mine)).toEqual(['approve: Approve again requirements.md', 'withdraw: Withdraw my approval of requirements.md'])
+    expect(actionsIn(mine)).toEqual(['approve: Approve again Requirements', 'withdraw: Withdraw my approval of Requirements'])
     // their approval stands as long as they may not give another
     expect(stepsOf(view({ ...value.phases[0], mayApprove: false }), WORDS, LENA)[0]!.myOutdated).toBeNull()
   })
@@ -124,7 +123,7 @@ describe('the workflow bar with steps', () => {
     const value = view({ mayApprove: true, progress: { count: 0, required: 4 }, approvals: [approval(1, { outdated: true })], steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Security', 'waiting')] })
     const mine = bar(value, LENA)
     expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
-    expect(actionsIn(mine)).toEqual(['approve: Approve again requirements.md'])
+    expect(actionsIn(mine)).toEqual(['approve: Approve again Requirements'])
     expect(stepsOf(value, WORDS, LENA)[0]!.myOutdated).toEqual({ versionId: id(201) })
     const other = bar(value, SAM)
     expect(textOf(other)).toContain('Approved an earlier text: Lena Legal')
@@ -134,10 +133,10 @@ describe('the workflow bar with steps', () => {
 
   test('owners and admins read which step nobody can complete, and why', () => {
     const html = bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'requirements', id: 'security', name: 'Security', people: 1, required: 2 }, { phase: 'design', id: 'business', name: 'Business', people: 2, required: 1 }] }))
-    expect(textOf(html)).toContain('requirements.md: nobody can complete Security. Approvals it needs: 2. People who can approve there: 1.')
-    expect(textOf(html)).toContain('design.md: nobody can complete Business. Its people are needed in another step too')
+    expect(textOf(html)).toContain('Requirements: nobody can complete Security. Approvals it needs: 2. People who can approve there: 1.')
+    expect(textOf(html)).toContain('Design: nobody can complete Business. Its people are needed in another step too')
     // a phase without steps: one list of people, which has no name
-    expect(textOf(bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'tasks', name: '', people: 0, required: 1 }] })))).toContain('tasks.md: too few people may approve it. Approvals it needs: 1. People who can approve it: 0.')
+    expect(textOf(bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'tasks', name: '', people: 0, required: 1 }] })))).toContain('Tasks: too few people may approve it. Approvals it needs: 1. People who can approve it: 0.')
     expect(bar(view({}))).not.toContain('data-short-steps')
   })
 
@@ -283,7 +282,7 @@ describe('the Approvals panel with steps', () => {
   test('the policy as its steps in order, by phase where they differ', () => {
     expect(textOf(render(<PolicySummary policy={POLICY} phases={['requirements', 'design', 'tasks']} />))).toBe('Legal (1), then Security (2), then Business (1)')
     const own: ApprovalPolicy = { ...POLICY, steps: [step('Legal', 1), step('Security', 2), step('Privacy', 2)], phases: { tasks: { approverRoles: ['owner'], approvers: [], required: 2 } } }
-    expect(textOf(render(<PolicySummary policy={own} phases={['requirements', 'design', 'tasks']} />))).toBe('requirements.md, design.md: Legal (1), then Security (1) and Privacy (1) tasks.md: 2 approvals, no steps')
+    expect(textOf(render(<PolicySummary policy={own} phases={['requirements', 'design', 'tasks']} />))).toBe('Requirements, Design: Legal (1), then Security (1) and Privacy (1) Tasks: 2 approvals, no steps')
   })
 
   test('the history says the step of an approval, who sent the phase back, and why the system took approvals back', () => {
@@ -297,15 +296,13 @@ describe('the Approvals panel with steps', () => {
       },
     })
     const text = textOf(render(<ApprovalsHistory approvals={value} now={NOW} />))
-    expect(text).toContain('Lena Legal approved requirements.md in Legal')
-    expect(text).toContain('Sue Security sent requirements.md back from Security')
-    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: it no longer fitted the changed approval settings')
-    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: the text changed')
-    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: a step sent the file back')
+    expect(text).toContain('Lena Legal approved Requirements in Legal')
+    expect(text).toContain('Sue Security sent Requirements back from Security')
+    expect(text).toContain('The approval of Lena Legal on Requirements was withdrawn: it no longer fitted the changed approval settings')
+    expect(text).toContain('The approval of Lena Legal on Requirements was withdrawn: the text changed')
+    expect(text).toContain('The approval of Lena Legal on Requirements was withdrawn: a step sent the file back')
     expect(text).not.toContain('withdrew their approval')
-    const named = textOf(renderNew(<ApprovalsHistory approvals={value} now={NOW} />))
-    expect(named).toContain('Lena Legal approved Requirements in Legal')
-    expect(named).not.toContain('requirements.md')
+    expect(text).not.toContain('requirements.md')
   })
 
   test('IMP-1: an approval says how many entries of its impact report nobody had looked at, with a way to the report', () => {
@@ -329,7 +326,7 @@ describe('the fields of a policy', () => {
   test('a rule that is not on the page and lacks something is named: it keeps Save off', () => {
     const nameless = { ...draftOf(POLICY), phases: { design: { approverRoles: [], approvers: [], required: 1, steps: [{ id: 'step-1', name: '', together: false, approverRoles: [], approvers: [], required: 1 }] } } }
     const html = render(<PolicyFields draft={nameless} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />)
-    expect(textOf(html)).toContain('Something is missing in the settings of design.md.')
+    expect(textOf(html)).toContain('Something is missing in the settings of Design.')
     expect(textOf(fields(POLICY))).not.toContain('Something is missing')
   })
 
@@ -392,7 +389,7 @@ describe('the fields of a policy', () => {
   test('a guest who may approve is named with their mail domain and the files they were invited for (SGN-2)', () => {
     const guest: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', role: 'guest', guest: { domain: 'client.test', phases: ['requirements', 'tasks'] } }
     const text = textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], candidates: [...people, guest] }))
-    expect(text).toContain('Sue Client · Guest, client.test, for requirements.md, tasks.md')
+    expect(text).toContain('Sue Client · Guest, client.test, for Requirements, Tasks')
     expect(text).toContain('Lena Legal · Editor')
   })
 
@@ -423,7 +420,7 @@ describe('the fields of a policy', () => {
     const everyone = [...people, guest]
     const text = textOf(fields(client, { candidates: everyone, short: shortOf(draftOf(client), everyone, ['requirements', 'design', 'tasks']) }))
     expect(text).toContain('Nobody can complete Client. Approvals it needs: 1. People who can approve there: 0.')
-    expect(text).toContain('Sue Client is a guest who may not approve design.md or tasks.md. Under Set up, name somebody else there.')
+    expect(text).toContain('Sue Client is a guest who may not approve Design or Tasks. Under Set up, name somebody else there.')
   })
 
   test('a guest who is named and whose access is over: by name, counted nowhere, and only where they are named', () => {
@@ -517,11 +514,11 @@ describe('a deputy (SGN-8)', () => {
     const html = bar(view({ mayApprove: true, standsInFor: until, steps: [status('Legal', 'open', { mine: true, mayApprove: true, standsInFor: until })] }))
     expect(textOf(html)).toContain('You stand in for Kim Example until Jan 25, 2027')
     expect(textOf(html)).toContain('Approve for Kim Example')
-    expect(actionsIn(html)).toEqual(['approve: Approve for Kim Example: requirements.md'])
+    expect(actionsIn(html)).toEqual(['approve: Approve for Kim Example: Requirements'])
     // their own right: nothing about anybody else
     const own = bar(view({ mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true })] }))
     expect(own).not.toContain('data-step-stands-in')
-    expect(actionsIn(own)).toEqual(['approve: Approve requirements.md'])
+    expect(actionsIn(own)).toEqual(['approve: Approve Requirements'])
     // somebody whose name is gone
     expect(textOf(bar(view({ mayApprove: true, standsInFor: { ...until, displayName: null } })))).toContain('Approve for Someone')
   })
@@ -531,9 +528,9 @@ describe('a deputy (SGN-8)', () => {
     expect(textOf(approved)).toContain('Dana Example for Kim Example')
     const kim = bar(view({ approvals: [byDana], approvedByMe: true, approvedForMe: { userId: SAM, displayName: 'Dana Example' } }), KIM)
     expect(textOf(kim)).toContain('Dana Example approved for you')
-    expect(actionsIn(kim)).toEqual(['withdraw: Withdraw the approval for me: requirements.md, approved by Dana Example'])
+    expect(actionsIn(kim)).toEqual(['withdraw: Withdraw the approval for me: Requirements, approved by Dana Example'])
     // Dana takes back "my approval", as anybody
-    expect(actionsIn(bar(view({ approvals: [byDana], approvedByMe: true })))).toEqual(['withdraw: Withdraw my approval of requirements.md'])
+    expect(actionsIn(bar(view({ approvals: [byDana], approvedByMe: true })))).toEqual(['withdraw: Withdraw my approval of Requirements'])
   })
 
   test('an approval of an earlier text is the person\'s too, and what their deputy approved then', () => {
@@ -589,8 +586,8 @@ describe('a deputy (SGN-8)', () => {
       reviewRequests: [],
     }
     const text = textOf(render(<ApprovalsHistory approvals={view({}, { history })} now={NOW} />))
-    expect(text).toContain('Kim Example withdrew the approval of requirements.md that Dana Example gave for them')
-    expect(text).toContain('Dana Example for Kim Example withdrew their approval of requirements.md')
+    expect(text).toContain('Kim Example withdrew the approval of Requirements that Dana Example gave for them')
+    expect(text).toContain('Dana Example for Kim Example withdrew their approval of Requirements')
     expect(text).toContain('Dana Example for Kim Example approved')
     expect(text).toContain('Dana Example for Kim Example reopened')
     expect(text).toContain('Dana Example for Kim Example sent')

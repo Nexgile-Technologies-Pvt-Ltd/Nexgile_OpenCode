@@ -102,7 +102,6 @@ import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
 import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { setHomeNotice } from '../home-notice'
@@ -156,7 +155,6 @@ export default function ProjectSettingsPage({ projectKey, tab, client = platform
 
 function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const navList = useRef<HTMLDivElement>(null)
   // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
   const testsOn = useFlag('specs.tests', org.orgId)
@@ -191,8 +189,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (tab === null && first) navigateShell(projectSettingsPath(org.slug, project.key, first), { replace: true })
   }, [first, org.slug, project.key, tab])
 
-  // BTN-3: on the new screens the form is one of the ways of the page Connect, and the tab with its old links leads there
-  const isAtConnect = newScreens && tab === 'feedback-form' && allowed.includes(tab)
+  // BTN-3: the form is one of the ways of the page Connect, and the tab with its old links leads there
+  const isAtConnect = tab === 'feedback-form' && allowed.includes(tab)
   useEffect(() => {
     if (isAtConnect) navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ sender: null, open: 'form' })), { replace: true })
   }, [isAtConnect, org.slug, project.key])
@@ -217,19 +215,14 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={newScreens ? <SettingsBar org={org} project={project} client={client} controls={controls} /> : undefined}>
-      <div className={`flex min-w-0 flex-col ${newScreens ? 'gap-3' : 'gap-4'} md:flex-row md:items-start md:gap-6`} data-project-settings={tab}>
-        <nav aria-label={t('specs.project.settings.label')} className={`${newScreens ? 'max-md:rounded-md max-md:bg-background md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1' : SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
-          {/* on the new screens the bar right above says it */}
-          {!newScreens && (
-            <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
-              {t('specs.project.settings.label')}
-            </div>
-          )}
-          <label className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-medium md:hidden ${newScreens ? '' : 'p-3'}`}>
-            <span className={newScreens ? 'sr-only' : 'contents'}>{t('specs.project.settings.label')}</span>
+    <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={<SettingsBar org={org} project={project} client={client} controls={controls} />}>
+      <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
+        <nav aria-label={t('specs.project.settings.label')} className="max-md:rounded-md max-md:bg-background md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1 sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56">
+          {/* the bar right above says it */}
+          <label className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-medium md:hidden">
+            <span className="sr-only">{t('specs.project.settings.label')}</span>
             <select
-              className={newScreens ? 'min-h-11 w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm' : 'h-9 min-w-[min(9rem,100%)] flex-1 rounded-md border border-border bg-background px-2'}
+              className="min-h-11 w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm"
               value={tab}
               onChange={event => {
                 const next = tabs.find(item => item === event.target.value)
@@ -272,7 +265,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
             ))}
           </div>
         </nav>
-        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 ${newScreens ? 'sm:p-5' : 'sm:p-6'}`}>
+        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-5`}>
           {openedBy && (
             <section className="flex min-w-0 flex-col gap-2">
               <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>
@@ -523,7 +516,7 @@ function ArchiveDialog({ org, project, client, controls, onClose }: { org: Curre
   )
 }
 
-/** UIK-1: the project's settings in one line, on the new screens. What stood above them before is in it or in its menu. */
+/** UIK-1: the project's settings in one line. */
 function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()

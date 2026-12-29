@@ -1,5 +1,5 @@
 /**
- * EDT-1.2: what the Agent changes box of an Ask the agent chat shows and does (`AgentChangesBox.tsx`).
+ * EDT-1.2: what the list of the changed documents in an Ask the agent chat shows and does (`AgentChangesCard.tsx`).
  *
  * - `createChangesStore` reads the chat's changes (EDT-1.1's `specs.agentChats.changes`): every document where the
  *   chat's agent suggested or commented, with the chat's suggestions by status and its comments, and whether the

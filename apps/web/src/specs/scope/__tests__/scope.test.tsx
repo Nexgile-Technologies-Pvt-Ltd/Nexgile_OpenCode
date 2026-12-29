@@ -232,7 +232,7 @@ describe('the plan and the cut', () => {
   })
 })
 
-describe('the button of the new screens that opens the plan and the cut', () => {
+describe('the button that opens the plan and the cut', () => {
   const toggle = (b: ReturnType<typeof board>, isOpen = false) => render(<PlanToggle board={b} panel="plan" isOpen={isOpen} onToggle={noop} />)
   const words = (b: ReturnType<typeof board>) => textOf(toggle(b)).replace(/\s+/g, ' ').trim()
 

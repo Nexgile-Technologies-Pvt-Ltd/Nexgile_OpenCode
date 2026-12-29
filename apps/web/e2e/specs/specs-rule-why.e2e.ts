@@ -183,7 +183,7 @@ test('DBR-3.2: Why? beside a rule: asked by keyboard, once for two pages; the re
   await expectNoSeriousViolations(editor, { include: '[data-rules]' })
   await editor.screenshot({ path: test.info().outputPath('why-answered.png') })
   await editor.setViewportSize({ width: 320, height: 700 })
-  await openPanel(editor, 'feature-rules') // on the new screens a phone has it over the text, on a press
+  await openPanel(editor, 'feature-rules') // a phone has it over the text, on a press
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   await answer.scrollIntoViewIfNeeded()
   await editor.screenshot({ path: test.info().outputPath('why-320.png') })

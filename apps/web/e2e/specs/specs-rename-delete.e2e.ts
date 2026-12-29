@@ -22,7 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -39,7 +39,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   const editor = team.people[EDITOR]!
   const spec = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature', description: 'Kept text.' })
   const home = specsPaths.project(team.orgSlug, 'REN')
-  const list = HAS_NEW_SCREENS ? `${home}/requirements` : home
+  const list = `${home}/requirements`
 
   // the Editor: Rename, no Delete
   const as = editor.page
@@ -144,8 +144,7 @@ test('a product document and a design document get another title and name, and a
   }
 
   // both are in the list of what was deleted, the last one first, each with what it is
-  const home = specsPaths.project(team.orgSlug, 'RED')
-  await page.goto(HAS_NEW_SCREENS ? `${home}/requirements` : home)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/requirements`)
   await expect(page.locator('[data-deleted-document]')).toHaveCount(2)
   await expect(page.locator('[data-deleted-document]').first()).toContainText(en('specs.productDocs.kind.systemDesign'))
   await expect(deletedDocument(page, 'payments')).toContainText(en('specs.productDocs.kind.steering'))
@@ -156,7 +155,7 @@ test('a product document and a design document get another title and name, and a
     await expect(page.locator('[data-deleted-document]')).toHaveCount(left)
   }
   for (const at of ['product/payments', 'design/overview']) {
-    await page.goto(`${home}/${at}`)
+    await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/${at}`)
     await expect(page.getByRole('heading', { level: 1, name: 'Payments' }).first()).toBeVisible()
   }
 })
@@ -188,16 +187,10 @@ test('a feature that is deleted by mistake comes back to its place, with its sub
   await viewer.page.goto(features)
   await expect(viewer.page.locator('[data-feature-row="search"]')).toBeVisible()
 
-  // the Owner deletes it on its own page (before: on the page Features); the dialog says who can bring it back, how long, and where
+  // the Owner deletes it on its own page; the dialog says who can bring it back, how long, and where
   for (const guard of [consoleGuard, viewer.consoleGuard]) guard.allow(buying.documentId)
-  if (HAS_NEW_SCREENS) {
-    await page.goto(`${features}/buying`)
-    await (await inDocumentMenu(page, '[data-item-delete="feature"]')).click()
-  } else {
-    await page.goto(features)
-    await page.locator('[data-feature-row="buying"]').focus()
-    await page.locator('[data-feature-delete]').click()
-  }
+  await page.goto(`${features}/buying`)
+  await (await inDocumentMenu(page, '[data-item-delete="feature"]')).click()
   const ask = page.locator('[data-settings-dialog="delete-feature"]')
   await expect(ask).toContainText(en('specs.features.delete.effect'))
   await ask.locator('[data-delete-feature-confirm]').click()
@@ -206,7 +199,7 @@ test('a feature that is deleted by mistake comes back to its place, with its sub
   await expect.poll(() => rows(viewer.page), { timeout: 20_000 }).toEqual(['cards@1', 'invoices@1', 'search@1'])
 
   const home = specsPaths.project(team.orgSlug, 'BYM')
-  await page.goto(HAS_NEW_SCREENS ? `${home}/requirements` : home)
+  await page.goto(`${home}/requirements`)
   await expect(deletedDocument(page, 'buying')).toContainText(en('specs.productDocs.kind.feature'))
   await deletedDocument(page, 'buying').getByRole('button').click()
   await expect(said(page)).toHaveText(en('specs.deletedSpecs.restoredWithFeatures_other', { title: 'Buying', count: 2 }))
@@ -248,7 +241,7 @@ test('an API contract that is deleted by mistake comes back, also for a colleagu
 
   const newer = await client.call('specs.contracts.create', { params, body: { name } })
   const home = specsPaths.project(team.orgSlug, 'CBK')
-  await page.goto(HAS_NEW_SCREENS ? `${home}/requirements` : home)
+  await page.goto(`${home}/requirements`)
   const row = deletedDocument(page, name)
   await expect(row).toContainText(en('specs.deletedSpecs.contract', { spec: 'Checkout' }))
   consoleGuard.allow(/status of 409/)

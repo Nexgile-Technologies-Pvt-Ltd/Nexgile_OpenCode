@@ -5,7 +5,7 @@
  *
  * - The list as a person reads it, with the same number at home, beside the tree of the requirements and of the designs, and in it; the four
  *   views, the cards by document, pull request and person, a month; what stands there comes with the address, in a second tab too; what is
- *   found and decided meanwhile comes to the open page; 1280 and 1440 pixels, zoom 200 %, both themes; the old screens have no list.
+ *   found and decided meanwhile comes to the open page; 1280 and 1440 pixels, zoom 200 %, both themes.
  * - A Viewer chooses nothing; who works in another organisation reads nothing.
  * - Choosing with Space, Shift and the arrow keys, and what is said about it; requirements counted apart, and one by one.
  * - Searched: by a document, a file, what a side says and a number; an answer is only for what the search shows; nothing found; the address, a
@@ -23,7 +23,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { BEHIND, behindTheCode, decideDifference, found, QUESTION, RETRY_QUESTION, sideways, upToDate, wellMade, type ShopBehind } from './support/differences.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -64,7 +64,6 @@ const TOGETHER = /\/differences\/decide-together$/
 
 async function behind(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers): Promise<{ team: SpecsTeam; shop: ShopBehind; page: Page }> {
   const team = await build(browser, [...TEAM])
-  await setNewScreens(team, true)
   const shop = await behindTheCode(team, fakeGithub, ROLES)
   const { page } = team.owner
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -186,12 +185,6 @@ test('DFT-6: all that is out of step in one list, with the same number everywher
   await page.goBack()
   await page.goBack()
   await expect(list(page)).toBeVisible()
-
-  // without the new screens there is no list: its address leads to the project
-  await setNewScreens(team, false)
-  await openShown(page, team, listPath(team), page.getByRole('heading', { level: 1, name: 'Basket shop' }))
-  await expect(page).toHaveURL(new RegExp(`${project}$`))
-  await expect(page.locator('[data-differences-link], [data-differences-line]')).toHaveCount(0)
 })
 
 test('DFT-6: a Viewer reads the list and chooses nothing; somebody of another organisation reads nothing', async ({ browser, specsTeam, fakeGithub }) => {

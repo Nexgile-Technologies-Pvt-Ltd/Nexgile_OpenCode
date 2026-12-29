@@ -12,7 +12,6 @@ import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -24,7 +23,6 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PROJECT_REFRESH_MS, WithProject } from '../pages/ProjectHomePage'
 import { waitsPath } from '../paths'
@@ -176,7 +174,5 @@ function Waits({ org, project, client }: { org: CurrentOrg; project: SpecProject
 }
 
 export default function WaitsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  // the one list is part of the new screens
-  if (!useNewScreens()) return <NotFoundPage />
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Waits key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }

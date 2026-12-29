@@ -8,7 +8,7 @@
  * - An answer that settles two others, and Undo; the text changes under the card; somebody else answers meanwhile; one press on a mark.
  * - Whoever may only suggest answers too, a Viewer does not; somebody is asked and answers; an approved document; Accept at once.
  * - No AI connection: the change of the finding, and own words; the server refuses, answers after 3 seconds, is pressed twice.
- * - One finding, 40 findings; by keyboard alone; light and dark, 1280 and 1440, 200 % zoom, phones; nothing of it without the new screens.
+ * - One finding, 40 findings; by keyboard alone; light and dark, 1280 and 1440, 200 % zoom, phones.
  * - With runner containers: the scripted model writes the questions while the page says so; a finding that it leaves out has a card without
  *   answers; an answer that is no answer, and a text in the document that gives orders, change nothing.
  */
@@ -25,7 +25,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { bar, cards, comment, findingsPage, type FindingsPage } from './support/findings.ts'
 import { askAll, begin, choice, inWalkOrder, ownField, progress, question, QUESTIONS, questionsReply, takeButton, walk, walkRow } from './support/review-walk.ts'
 import { editorContent, lockDocument, openDocument, seedDocuments, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -750,19 +750,6 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await onCard(phone, first + 3)
     await context.close()
   }
-})
-
-test('without the new screens nothing of it is there, not even at its address', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const page = team.people[EDITOR]!.page
-  const made = await findingsPage(team, { [EDITOR]: 'editor' }, [], { hasOffers: true })
-  await askAll(made)
-  await setNewScreens(team, false)
-  await openDocument(page, team, made.target, 'requirements', '?walk=1')
-  await openPanel(page, 'comments')
-  await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
-  await expect(page.locator('[data-walk], [data-walk-start]')).toHaveCount(0)
-  await expect.poll(() => drawn(page)).toBe('')
 })
 
 /** The passages of the findings that a job asks about, in their numbers; null for any other request. */

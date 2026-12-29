@@ -225,7 +225,7 @@ export function hasFilters(filters: InboxFilters): boolean {
   return Boolean(filters.status || filters.theme || filters.source || filters.days || filters.query.trim())
 }
 
-/** FDB-2: the list of all feedback without a filter; on the new screens the plain address asks what should happen. */
+/** FDB-2: the list of all feedback without a filter; the plain address asks what should happen. */
 export const ALL_FEEDBACK = '?view=list'
 /** Whether the address asks for the list: by name, or with a filter as links of before have it. */
 export const asksForList = (search: string): boolean => new URLSearchParams(search).get('view') === 'list' || hasFilters(filtersOfSearch(search))
