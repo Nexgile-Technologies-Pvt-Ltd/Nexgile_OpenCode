@@ -16,6 +16,7 @@ on:
       - "packages/agent-runtime/src/sql-reader/**"
       - "packages/agent-runtime/src/watch/**"
       - "packages/agent-runtime/src/testing/**"
+      - "infra/dev/fake-warehouses/**"
       - "packages/adk/src/map/**"
       - "apps/agent-runtime/src/draft-map*.ts"
       - "apps/agent-runtime/src/__tests__/command-line-map*"
@@ -33,6 +34,7 @@ on:
       - "packages/agent-runtime/src/sql-reader/**"
       - "packages/agent-runtime/src/watch/**"
       - "packages/agent-runtime/src/testing/**"
+      - "infra/dev/fake-warehouses/**"
       - "packages/adk/src/map/**"
       - "apps/agent-runtime/src/draft-map*.ts"
       - "apps/agent-runtime/src/__tests__/command-line-map*"
@@ -58,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [mongodb, mysql, mariadb, oracle, sqlserver]
+        database: [dynamodb, mongodb, mysql, mariadb, oracle, sqlserver]
 
     steps:
       - name: Checkout

@@ -12,15 +12,15 @@ export interface TableOfAType {
   values: string[]
 }
 
-/** `make`: a table with the columns `id`, from 0 on, and `v`. */
-export async function expectFoundAgain(connector: SqlConnector, connections: string[], types: Record<string, string[]>, make: (table: string, one: TableOfAType) => Promise<unknown>): Promise<void> {
+/** `make`: a table with the columns `id`, from 0 on, and `v`. `beside`: what each read says too, such as `whole_table`. */
+export async function expectFoundAgain(connector: SqlConnector, connections: string[], types: Record<string, string[]>, make: (table: string, one: TableOfAType) => Promise<unknown>, beside: JsonObject = {}): Promise<void> {
   const wrong: string[] = []
   let asked = 0
   for (const [at, [type, values]] of Object.entries(types).entries()) {
     const table = `shop.again_${at}`
     await make(table, { type, values })
     for (const connection of connections) {
-      const read = async (where: JsonObject[]) => await connector.read(callOf({ table, columns: { id: 'id', v: 'v' }, where, order: [{ column: 'id', direction: 'up' }], limit: 100 }, {}, { outputSchema: null, connection }))
+      const read = async (where: JsonObject[]) => await connector.read(callOf({ table, columns: { id: 'id', v: 'v' }, where, order: [{ column: 'id', direction: 'up' }], limit: 100, ...beside }, {}, { outputSchema: null, connection }))
       const all = await read([])
       if (all.kind !== 'done') throw new Error(`${type}: ${all.message}`)
       const rows = all.output as { id: number; v: string }[]

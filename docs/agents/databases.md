@@ -1,11 +1,11 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake, Databricks, BigQuery and Redshift. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
-- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
+- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server, MongoDB, DynamoDB and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
 - The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
@@ -19,8 +19,10 @@ The rules that make this safe do not depend on a model:
 | [Databricks](#prepare-databricks) | Databricks keeps one version for all | A service principal, with OAuth | No |
 | [BigQuery](#prepare-bigquery) | Google keeps one version for all | The service account of the machine, without a key, or the key file of one | No |
 | [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
+| [MongoDB](#prepare-mongodb), also Atlas | 4.4 or later | Password, or a certificate of its own | No |
+| [DynamoDB](#prepare-dynamodb) | Amazon keeps one version for all | A role of AWS, without a key, or an access key | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c, and MongoDB with 4.4 and 8, and not in Atlas. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. **DynamoDB** was tried with the program that AWS gives to developers (3.3), behind a made-up service that checks the signatures and the rights as AWS describes them, and not yet with an account. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
 
 ## Connect a database on a page
 
@@ -34,7 +36,7 @@ With `features: [connections, settings]` in the area, administrators connect a d
 
 The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
 
-- An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for what the machine itself is: its service account (BigQuery), its role (Redshift), its identity in Azure and its ticket of a Windows account (SQL Server). A page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
+- An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for what the machine itself is: its service account (BigQuery), its role (Redshift, DynamoDB), its identity in Azure and its ticket of a Windows account (SQL Server). A page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
 - The key of a service account of Google is a whole file. Its address for tokens has to be one of Google, else the file is refused.
 - Operators and auditors see where a connection leads and how it signs in, and never a secret. Builders see which there are.
 
@@ -332,6 +334,99 @@ user: nexgile_reader
 - `SUPER` comes as JSON. Tables of files (Spectrum) can be read in a query, and the Console and the business map do not list them.
 - What a question did read comes from the list of its questions (`sys_query_history`), where the area, the agent and the run stand in `query_label`.
 
+## Databases of documents
+
+MongoDB and DynamoDB keep documents, and no tables with columns. A package reads them with the same call as a table: `table` is the collection or the table, and a column is a field.
+
+```yaml
+call:
+  table: orders
+  columns: { orderNo: order_no, city: ship_to.city, skus: positions.sku, items: positions }
+  where:
+    - { column: customer_no, is: equals, value: "${input.customerNo}" }
+    - { column: ship_to.country, is: one_of, value: [DE, AT] }
+  order: [{ column: placed_at, direction: down }]
+  limit: 20
+```
+
+- **Only these words reach the database.** A package names fields, ways to compare, an order and a limit, and the Runtime makes the question out of them. There is no place for a filter of your own, a stage, an expression or a statement, so `$where`, `$function` and a write cannot be asked for. A name that begins with `$` is refused.
+- A value is a value. When a model gives an object in place of one, the call is refused. A text that looks like an order, such as `{"$gt": ""}`, finds the documents in which exactly this text stands.
+- **A field inside of another one** is written with a point: `ship_to.city`. Of a list of documents, `positions.sku` gives the list of what stands there in each of them, and `positions.0.sku` only the first. A condition for a list is true when one of its items fits.
+- **Each document can have other fields than its neighbour.** Where one has no such field, the output has no value there. When no document of an answer has a field, a note says so, because perhaps its name is written wrong.
+- The same field can hold a number in one document and a text in another. A number is found in both writings (`7`, `"7"`). A larger or a smaller one is only looked for among values of the same sort. In the output such a field is best a text.
+- Every digit of a number is kept: 34 of them in MongoDB (`Decimal128`), and 38 in DynamoDB. Give such a field the type text, or `format: decimal` for an amount.
+- `is_empty` finds documents without the field, with `null` in it, with a text without a letter (`""`), or with an empty list.
+- Capital letters matter, also where the collection takes "open" and "Open" for the same.
+- They take no query of your own, and people cannot ask them [questions in plain language](questions.md). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
+
+## Prepare MongoDB
+
+MongoDB 4.4 or later, on your own servers or in Atlas. Make a user with the role `read` for one database:
+
+```js
+db.getSiblingDB("admin").createUser({ user: "nexgile_agents", pwd: "…", roles: [{ role: "read", db: "shop" }] })
+```
+
+In Atlas, an owner of the project adds a [database user](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/) with a password and with the specific privilege `read` on this one database, and lets in the address of the Runtime.
+
+```yaml
+system: mongodb
+host: shop.ab12c.mongodb.net
+srv: true                      # the name of a cluster, as in an address that begins with mongodb+srv://
+database: shop
+user: nexgile_agents
+auth_database: admin           # where the user was made; without it, admin
+```
+
+For one machine, `host` is its address and `srv` is left out. Without `port` it is 27017.
+
+- With `replica_set: rs0` the Runtime finds the machine of the set that takes the writes, and stays with the set when another one takes over. Without it, only the machine at `host` is asked. When this one is a copy, each answer says that nobody knows how far it is behind.
+- The machines that a set or a cluster names have to be in the domain of `host`, or be the same machine. Else the read is refused, so that no answer of a database leads the password elsewhere.
+- With `sign_in: certificate` the certificate is the account (X.509). Its user is made in the database `$external`, with the subject of the certificate as its name. The secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…"}`, with the certificate and its key as PEM, one below the other.
+- **MongoDB has no read that would hold back a write**, so an account that can change anything is refused, also in another database, with the right that is too much. The roles `readWrite`, `dbOwner` and `atlasAdmin` have such rights. A role of your own may have `find`, `listCollections`, `listIndexes`, `collStats` and what else only looks.
+- To see only some collections, make a role of your own: `db.createRole({ role: "agents", privileges: [{ resource: { db: "shop", collection: "orders" }, actions: ["find", "listIndexes", "collStats"] }], roles: [] })`.
+- A read without an index goes through the whole collection, and MongoDB ends it after 5 seconds. Make an index for what a read compares and sorts by.
+- `begins_with` is for texts. For whole numbers and days it means what a person means: "49" finds 4900012, and "2027-07" finds the days of July.
+- A `Date` is a moment, and comes in UTC. A day in a condition begins at midnight in the `time_zone` of the connection. An `ObjectId` and a `UUID` are texts in the output, and such a text finds them.
+- A view is read like a collection. What the database keeps for itself (`system.…`) is not read.
+
+## Prepare DynamoDB
+
+DynamoDB finds documents by a key. Make a role in AWS for the agents, with this policy. A table and its indexes are two entries:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "dynamodb:ListTables", "Resource": "*" },
+    { "Effect": "Allow",
+      "Action": ["dynamodb:DescribeTable", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan"],
+      "Resource": ["arn:aws:dynamodb:eu-central-1:123456789012:table/orders", "arn:aws:dynamodb:eu-central-1:123456789012:table/orders/index/*"] }
+  ]
+}
+```
+
+```yaml
+system: dynamodb
+region: eu-central-1
+sign_in: machine               # the role that the machine of the Runtime has in AWS; this one is usual
+most_megabytes: 20             # what one read may go through; without it, 20
+```
+
+- **Without a key that somebody keeps**: with `sign_in: machine` the Runtime signs each question with the role of its own machine (EKS, ECS, EC2), and nothing is stored. On a page this works when whoever runs the Runtime has named the host in `connectionHosts`, such as `dynamodb.eu-central-1.amazonaws.com`. With `sign_in: access_key` the secret of the connection is `{"access_key_id": "…", "secret_access_key": "…"}`.
+- For a role in another account of AWS, write `role`, and `external_id` when its owner gave you one. For a private endpoint, write its name into `host`, and the one of the service that gives the role into `sts_url`.
+- **A read names a key.** It compares the first part of the key of the table, or of one of its indexes, with `equals` or `one_of`. The second part can be compared too, with `equals`, `one_of`, a range or `begins_with`. All other conditions are looked at by the Runtime in what the database gives for the key. The Runtime chooses the key itself: the one that fits closest. Its own key goes before an index.
+- **A read without a key is refused**, with the keys that there are: "DynamoDB finds the documents of "orders" by a key, and this read names none. Compare with "equals" or "one_of": "order_no"; "customer_no", and then "placed_at" (index by_customer)." When it is right to go through the whole table, because it is a small one, the person who writes the package says so with `whole_table: true` in the call. A model cannot say it.
+- **What a read may cost** is `most_megabytes` of the connection, also with a key and also for a whole table. A read that comes to this limit ends with `too_expensive`. It gives no part of an answer, because a part would look like all.
+- `order` by the second part of the key comes from the database, and only so much is read as the `limit` needs. For any other order the Runtime reads everything that fits the key, and sorts it.
+- A read by the key of the table, or by a local index, is up to date. **A global index and a whole table can be a moment behind**, and the answer says so. An index has no document that lacks one of its fields, and the answer says that too.
+- An index that does not hold a field that the read wants costs more: the Runtime fetches these documents from the table.
+- At most 1,000 keys can be asked for in one read.
+- **AWS tells nobody their own rights, so the Runtime tries them** before the first read of a table, and then every ten minutes: it tries to write, to change and to delete a document that is not there, under a condition that no document can meet. AWS has to refuse each one. When one goes through, nothing has changed, and the account is refused with the right that is too much. You see these calls in CloudTrail when you log what happens to data.
+- DynamoDB has no type for times. A time is the text that somebody wrote, so a range works when all of them are written alike, such as `2027-07-01T10:00:00Z`.
+- Sets of texts and numbers come as lists. Bytes are left out with a note.
+- When the table has no more reads for this second, the Runtime waits a little and asks again until the time of the read is over.
+
 ## What a question may read
 
 A [question in plain language](questions.md#how-a-question-runs) is a query that no person has looked at, so it has a limit that the reads of a package do not have. Before it runs, the database plans it,
@@ -344,7 +439,7 @@ most_megabytes: 500            # without it, 500
 
 - PostgreSQL, MySQL and MariaDB say how they would go through their tables, and the Runtime makes bytes of it with the sizes of these tables. It is what the planner expects and no
   measurement, and a table that `analyze` never saw is guessed. So the time holds beside it: the database ends a question after five seconds.
-- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit.
+- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. MongoDB and DynamoDB take no questions in plain language.
 - A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
 
 ## Reads in the name of a person
@@ -452,5 +547,7 @@ Entries of the business map rest on tables, columns and queries. Once a day the 
 At the first look it already says when a read can never make its output of a column: a day of a time with a zone, a text of yes and no, yes and no of a number, a list of a single value. Such a read fails at every row with a value, so its entry is stopped until the read is repaired. What nobody can know before is not said: a text can hold a number, and in one row it does not.
 
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
+
+A database of documents has no catalogue of its fields, so there the Runtime looks at up to 200 documents, the oldest and the newest ones of a collection of MongoDB, or some of a table of DynamoDB, and at the rule for documents that MongoDB can have (`$jsonSchema`). A field that none of them has any more can still be in another one, so the owner of the entry is asked, and the entry goes on. It is stopped when the collection or the table is gone.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.

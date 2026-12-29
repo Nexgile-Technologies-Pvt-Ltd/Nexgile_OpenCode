@@ -160,4 +160,19 @@ describe('a warehouse', () => {
     warehouses.snowflake.sleep(12_000)
     expect(await run('--connection', at('house.yaml'), '--read', at('open.yaml'), '--input', '{"country":"FR"}')).toMatchObject({ code: 0, err: expect.stringMatching(/Time: 1\d\.\d s\./) })
   }, 60_000)
+
+  test('DynamoDB: a read without a key says which keys there are, and one that may read the whole table says what it took', async () => {
+    const { settings, secret } = warehouses.dynamodb.reads
+    write('secret', JSON.stringify(secret))
+    write('house.yaml', Bun.YAML.stringify({ settings, password: { file: at('secret') } }))
+    const open = (more = '') => write('open.yaml', read(more).replace(/where: .*/, 'where: [{ column: country, is: equals, value: DE }, { column: is_open, is: equals, value: true }]').replace(/input: .*/, 'input: { type: object, properties: {} }'))
+    open()
+    const without = await run('--connection', at('house.yaml'), '--read', at('open.yaml'), '--input', '{}')
+    expect([without.code, without.out]).toEqual([1, ''])
+    for (const word of ['"order_no"', 'index by_customer', 'whole_table: true']) expect(without.err).toContain(word)
+    open('\n  whole_table: true')
+    const { code, out, err } = await run('--connection', at('house.yaml'), '--read', at('open.yaml'), '--input', '{}')
+    expect([code, JSON.parse(out)]).toEqual([0, [{ orderNo: 'A-1000', amount: '10' }, { orderNo: 'A-1012', amount: '464.92' }]])
+    expect(err).toMatch(/Read: [\d,]+ bytes\. Time: \d+\.\d s\./)
+  }, 60_000)
 })

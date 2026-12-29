@@ -217,6 +217,7 @@ const READ_CALL: Shape = {
           where: { as: 'items', covers: ['column', 'is', 'value'], like: (item) => String(item.column), one: guards(), optional: true },
           person: value(guards(), { ...optional, covers: ['column'] }),
           order: value(neutral, { ...optional, covers: ['column', 'direction'] }),
+          whole_table: value(gives(), { ...optional, only: true }),
           ...rows,
         },
       },

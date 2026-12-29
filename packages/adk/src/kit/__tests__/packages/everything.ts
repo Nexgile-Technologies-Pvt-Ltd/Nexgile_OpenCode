@@ -86,6 +86,7 @@ export const byTable = read('by-table', {
     person: { column: 'BUYER_MAIL' },
     order: [{ column: 'ORDER_NO', direction: 'down' }],
     limit: 1000,
+    wholeTable: true,
     behind: '1d',
   }),
   input: ORDER_ID,

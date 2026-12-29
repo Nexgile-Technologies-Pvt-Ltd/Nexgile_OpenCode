@@ -10,6 +10,7 @@ const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, data
 /** What has another meaning there, or a place of its own. */
 const OWN: Record<string, Record<string, unknown>> = {
   // the name of a cluster says its port and its set, so those two have a test of their own
+  dynamodb: { host: 'vpce-1.dynamodb.eu-central-1.vpce.amazonaws.com', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/reads', external_id: 'x-1', sts_url: 'https://sts.eu-central-1.amazonaws.com' },
   mongodb: { auth_database: 'admin', replica_set: 'rs0', srv: false },
   redshift: {
     host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', region: 'eu-central-1', cluster: 'asks', workgroup: 'asks', role: 'arn:aws:iam::123456789012:role/reads', external_id: 'x-1',
@@ -69,6 +70,13 @@ test('the form of MongoDB asks for no user where there is a certificate, and tak
   expect(signIn.map(({ way, secret, fields: own }) => [way, written(secret), written(own)])).toEqual([
     ['password', ['password !'], ['user !', 'auth_database']], ['certificate', ['certificate !', 'certificate_password'], []],
   ])
+})
+
+test('the form of DynamoDB asks for a region and nothing else, and for no secret where the machine has a role', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'dynamodb')!
+  expect([port, ...fields.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)]).toEqual([443, 'region !', 'role', 'external_id', 'sts_url', 'most_megabytes', 'most_rows', 'host', 'port', 'tls', 'ca', 'time_zone', 'at_once'])
+  expect(signIn.map(({ way, secret, fields: own }) => [way, secret.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`), own])).toEqual([['machine', [], []], ['access_key', ['access_key_id !', 'secret_access_key !', 'session_token'], []]])
+  expect(fields.find(({ name }) => name === 'most_megabytes')).toMatchObject({ usual: 20, least: 1, most: 10_000 })
 })
 
 test('the form of Databricks asks for a service principal, and for no more seconds than one call may wait', () => {

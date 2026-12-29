@@ -331,12 +331,14 @@ def table(
     where: Sequence[Where] | None = None,
     person: Literal["row_rules"] | str | None = None,
     order: Sequence[tuple[str, Literal["up", "down"]]] | None = None,
+    whole_table: Literal[True] | None = None,
     behind: Duration | None = None,
 ) -> ReadCall:
     """The rows of a table or a view: ``call.table("shop.orders", {"orderId": "ORDER_NO"}, limit=100)``.
 
     ``columns`` says for each field of the output from which column it comes. ``person`` is for a connection with the rights of the person:
     the column that holds the person, or ``"row_rules"`` when the database has rules about rows. ``order`` sorts, by ``("ORDER_NO", "down")``.
+    ``whole_table`` lets the read go through a whole table: only DynamoDB asks for it, for a read without the key of the table or of an index.
     ``behind`` says how old the rows can be, when the database is a copy.
     """
     return ReadCall(
@@ -344,7 +346,7 @@ def table(
             table=name, columns=columns, where=None if where is None else [condition.value for condition in where],
             person=person if person is None or person == "row_rules" else {"column": person},
             order=None if order is None else [{"column": column, "direction": direction} for column, direction in order],
-            limit=limit, behind=maybe_duration(behind),
+            limit=limit, whole_table=whole_table, behind=maybe_duration(behind),
         )
     )  # fmt: skip
 

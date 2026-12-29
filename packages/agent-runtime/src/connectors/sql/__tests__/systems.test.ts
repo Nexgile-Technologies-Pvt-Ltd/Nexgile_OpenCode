@@ -117,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift" and "mongodb".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb" and "dynamodb".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -173,8 +173,33 @@ describe('settings', () => {
     ] as const) expect({ settings, problem: settingsProblem({ ...mongo, ...settings }) }).toEqual({ settings, problem: expect.stringContaining(says) as unknown as string })
   })
 
+  test('DynamoDB: a region is enough, and what belongs to a role needs one', () => {
+    const role = 'arn:aws:iam::123456789012:role/reads'
+    const dynamo = { system: 'dynamodb', region: 'eu-central-1' }
+    for (const settings of [{}, { sign_in: 'machine' }, { sign_in: 'access_key', role, external_id: 'x-1', sts_url: 'https://sts.eu-central-1.amazonaws.com' }, { host: 'vpce-1.dynamodb.eu-central-1.vpce.amazonaws.com', port: 8443 }, { most_megabytes: 10_000 }]) expect(settingsProblem({ ...dynamo, ...settings })).toBeNull()
+    for (const [settings, says] of [
+      [{ region: undefined }, 'region'],
+      [{ region: 'Frankfurt' }, 'region'],
+      // each of these would begin another part of the address
+      [{ region: 'eu-central-1.evil.test/' }, 'region'],
+      [{ region: 'a@evil.test#' }, 'region'],
+      [{ host: 'http://dynamodb.test' }, 'host'],
+      [{ external_id: 'x-1' }, '"external_id": This is only for a role'],
+      [{ sts_url: 'https://sts.eu-central-1.amazonaws.com' }, '"sts_url": This is only for a role'],
+      [{ role: 'reads' }, 'role'],
+      [{ sign_in: 'password' }, 'sign_in'],
+      [{ user: 'reads' }, 'user'],
+      [{ database: 'shop' }, 'database'],
+      [{ most_megabytes: 10_001 }, 'most_megabytes'],
+      [{ person_setting: 'app.person' }, 'person_setting'],
+    ] as const) expect({ settings, problem: settingsProblem({ ...dynamo, ...settings }) }).toEqual({ settings, problem: expect.stringContaining(says) as unknown as string })
+    const of = (settings: object) => { const own = SqlSettingsSchema.parse({ ...dynamo, ...settings }); return systemOf(own).addressOf!(own) }
+    expect([of({}), of({ region: 'us-gov-west-1' }), of({ host: 'vpce-1.test', port: 8443 }), of({ host: '127.0.0.1', port: 8000, tls: 'off' })]).toEqual(['https://dynamodb.eu-central-1.amazonaws.com', 'https://dynamodb.us-gov-west-1.amazonaws.com', 'https://vpce-1.test:8443', 'http://127.0.0.1:8000'])
+    for (const text of ['', 'a word', '{}', '{"access_key_id":"AKIA0000000000000000"}']) expect(() => secretOf(SqlSettingsSchema.parse({ ...dynamo, sign_in: 'access_key' }), text)).toThrow(/DynamoDB/)
+  })
+
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])

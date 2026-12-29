@@ -74,7 +74,7 @@ export function questionOf(operation: Operation, { input, forPerson }: Pick<Tool
   const order = (operation.order ?? []).filter(({ column }, at, all) => all.findIndex((one) => one.column === column) === at).map(({ column, direction }) => ({ column, down: direction === 'down' }))
   if (typeof operation.person === 'object') where.push({ column: operation.person.column, is: 'equals', value: scalar(person!.id, 'The person') })
   return {
-    question: { kind: 'table', table: tableParts(operation.table), columns: Object.entries(operation.columns), where, order },
+    question: { kind: 'table', table: tableParts(operation.table), columns: Object.entries(operation.columns), where, order, ...(operation.whole_table && { wholeTable: true }) },
     person,
     limit,
   }

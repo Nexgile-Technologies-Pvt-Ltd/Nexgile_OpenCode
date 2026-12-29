@@ -31,7 +31,7 @@ import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardly
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
-import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
+import { type MadeUpName, startWarehouses } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
 import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
@@ -734,11 +734,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** What somebody types to read a made-up warehouse, or the database of this Runtime, and the same of an account that may write. */
   async databases() {
-    const { snowflake, databricks, bigquery, redshift, postgresql } = await databases()
-    return { postgresql, ...Object.fromEntries(Object.entries({ snowflake, databricks, bigquery, redshift }).map(([system, { reads, writes }]) => [system, { reads, writes }])) }
+    const { snowflake, databricks, bigquery, redshift, dynamodb, postgresql } = await databases()
+    return { postgresql, ...Object.fromEntries(Object.entries({ snowflake, databricks, bigquery, redshift, dynamodb }).map(([system, { reads, writes }]) => [system, { reads, writes }])) }
   },
   /** `{ system, sleep, fault }`: nobody has asked for so many milliseconds, or the next calls go wrong. It answers how often it was called, and the questions that still run there. */
-  async warehouse({ system, sleep, fault }: { system: SystemName; sleep?: number; fault?: FaultOrder }) {
+  async warehouse({ system, sleep, fault }: { system: MadeUpName; sleep?: number; fault?: FaultOrder }) {
     const { [system]: one } = await databases()
     if (sleep !== undefined) one.sleep(sleep)
     if (fault) one.order(fault)

@@ -10,6 +10,7 @@ call:
   person: { column: BUYER_MAIL }
   order: [{ column: ORDER_NO, direction: down }]
   limit: 1000
+  whole_table: true
   behind: 1d
 input: { type: object, properties: { orderId: { type: string } } }
 output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }

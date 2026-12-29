@@ -1614,6 +1614,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `order[].column` | yes | text | The column that is sorted by. |
 | `order[].direction` | yes | `up`, `down` | "up": the smallest first. "down": the largest first. |
 | `limit` | yes | whole number | The most rows. |
+| `whole_table` |  | `true` | Yes, this read may go through a whole table. Only DynamoDB asks for it, where a read without the key of the table or of an index does so: it is slow there, and each part that is read is paid for. The connection has a limit for it. |
 | `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
 
 <!-- end -->

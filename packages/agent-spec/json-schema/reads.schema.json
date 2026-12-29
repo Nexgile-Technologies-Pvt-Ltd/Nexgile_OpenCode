@@ -628,6 +628,11 @@
               "maximum": 1000,
               "description": "The most rows."
             },
+            "whole_table": {
+              "type": "boolean",
+              "const": true,
+              "description": "Yes, this read may go through a whole table. Only DynamoDB asks for it, where a read without the key of the table or of an index does so: it is slow there, and each part that is read is paid for. The connection has a limit for it."
+            },
             "behind": {
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",

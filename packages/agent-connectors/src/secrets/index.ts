@@ -59,10 +59,12 @@ function ofWay(signIn: unknown): Part[] {
 }
 
 /** How an account signs in to a database when the settings do not name a way. */
-export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth', bigquery: 'machine' })[String(system)] ?? 'password'
+export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth', bigquery: 'machine', dynamodb: 'machine' })[String(system)] ?? 'password'
 
 /** Where BigQuery answers when the settings name no host. */
 export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
+/** Where DynamoDB answers in a region. China has a cloud of its own. */
+export const hostOfDynamo = (region: string): string => `dynamodb.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`
 
 /** What says which database it is, who reads there, and how the line is protected. The others are its limits, and what stands before a name that has none. */
 const WAY_OF_DATABASE = [
@@ -73,7 +75,7 @@ const WAY_OF_DATABASE = [
 /** When one of these is another one, a secret that was given for the database does not go with it, and a second administrator has to agree. */
 export function wayOfDatabase(settings: Readonly<Record<string, unknown>>): Array<[field: string, value: unknown]> {
   const { system } = settings
-  const usual: Record<string, unknown> = { sign_in: usualWay(system), tls: 'verify', ...(system === 'bigquery' && { host: HOST_OF_BIGQUERY }) }
+  const usual: Record<string, unknown> = { sign_in: usualWay(system), tls: 'verify', ...(system === 'bigquery' && { host: HOST_OF_BIGQUERY }), ...(system === 'dynamodb' && typeof settings.region === 'string' && { host: hostOfDynamo(settings.region) }) }
   return WAY_OF_DATABASE.map((field) => [field, settings[field] ?? usual[field] ?? null])
 }
 
