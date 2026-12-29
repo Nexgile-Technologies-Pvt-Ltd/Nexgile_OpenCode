@@ -72,7 +72,7 @@ export function RunTags({ area, known }: { area: AreaOfMe; known: Shown<Answer<'
         </ul>
         <form onSubmit={add} className="flex min-w-0 items-center gap-2">
           <input value={written} maxLength={LONGEST} autoComplete="off" aria-label={t('runs.tags.new')} placeholder={t('runs.tags.new')} onChange={(event) => setWritten(event.target.value)} className={`${FIELD} max-w-48`} />
-          <Button type="submit" disabled={isSending}>
+          <Button type="submit" disabled={isSending} className="shrink-0">
             {t('runs.tags.add')}
           </Button>
         </form>

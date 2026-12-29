@@ -118,6 +118,9 @@ test('a key that was taken back: the page says that nothing comes in, and still 
   // every call named its case, so there is no notice about that
   await expect(door).not.toContainText('named no case')
   await expect(region(page, 'The agent')).toContainText('Governed:')
+  await expect(main(page).getByRole('link', { name: 'Book a refund', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await fits(page)
 })
 
 test('in German on a phone: the level, what it does not give and the calls without a case fit and can be read', async ({ browser, bench }) => {

@@ -250,6 +250,15 @@ test('a tag is found again, and nobody who has only a role of the package sees i
   await expect(own).toBeVisible()
   await expect(main(page).getByRole('textbox', { name: 'New tag' })).toHaveValue('')
   await expectAccessible(page)
+  // the button beside the field is no narrower than its word, on the narrowest phone too
+  const { width, height } = page.viewportSize()!
+  const language = page.getByRole('banner').getByRole('combobox')
+  await language.selectOption('Deutsch')
+  await page.setViewportSize({ width: 320, height })
+  await expect(main(page).getByRole('button', { name: 'Hinzufügen' })).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width, height })
+  await language.selectOption('English')
   await page.goto(`${bench.address}/areas/knoll/runs?tag=${encodeURIComponent(tag)}`)
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).first()).toContainText(tag)
