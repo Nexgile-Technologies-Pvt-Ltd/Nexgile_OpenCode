@@ -202,7 +202,9 @@ test.describe('the shell', () => {
     await report.check(testInfo)
   })
 
-  test('reduced motion stops the shell\'s transitions and the loader\'s spinner', async ({ page, browser }) => {
+  test('reduced motion stops the shell\'s transitions and the loader\'s spinner', async ({ page, browser, consoleGuard }) => {
+    // The page asks for the parts of each organisation of the person; another test may just have deleted one of its own
+    consoleGuard.allow(/\/api\/v1\/orgs\/[0-9a-f-]{36}\/flags$/)
     // The notification settings' switches move (`transition-colors`, `transition-transform`)
     await signInAs(page, 'owner@acme.test', '/account/notifications')
     await expect(page.locator('[data-account-panel="notifications"]')).toBeVisible({ timeout: 30_000 })

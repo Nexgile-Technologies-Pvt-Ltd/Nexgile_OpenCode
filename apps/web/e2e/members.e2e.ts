@@ -543,13 +543,16 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await search.clear()
   await expect(rows).toHaveCount(50)
   const more = page.getByRole('button', { name: en('web.settings.table.loadMore') })
-  // Load more with the keyboard: the button keeps the focus while there is more (it is never `disabled`, which would
-  // drop the focus to the page), and the last page, which takes the button away, moves it to the first new row
+  // Load more with the keyboard: the new rows push the button out of sight, so the first of them has the focus
+  // (focus-new-lines.ts). The button is never `disabled`, which would drop the focus to the page. The last page takes
+  // the button away: the first new row has the focus then too
   await more.focus()
   await page.keyboard.press('Enter')
   await expect(rows).toHaveCount(100)
-  await expect(more).toBeFocused()
+  await expect(rows.nth(50)).toBeFocused()
+  await expect(rows.nth(50)).toHaveAttribute('tabindex', '0')
   await expect(more).not.toHaveAttribute('disabled')
+  await more.focus()
   await page.keyboard.press('Enter')
   await expect(rows).toHaveCount(110)
   await expect(more).toHaveCount(0)

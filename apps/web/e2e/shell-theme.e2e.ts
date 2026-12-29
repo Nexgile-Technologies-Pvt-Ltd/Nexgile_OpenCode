@@ -17,7 +17,11 @@ test('a page follows the device at once, and keeps to what a person chose', asyn
   const ink = () => page.evaluate(() => getComputedStyle(document.body).color)
   const light = await ink()
   // The names of the products fade when the pointer comes. When the page turns dark nothing does: it would be half light for a moment
-  await page.evaluate(() => document.addEventListener('transitionrun', ({ target, propertyName }) => { document.documentElement.dataset.faded = `${propertyName} of ${(target as Element).outerHTML.slice(0, 200)}` }, true))
+  // (A notice that comes at that moment, from what another test does with the same person, fades in and is not meant)
+  await page.evaluate(() => document.addEventListener('transitionrun', ({ target, propertyName }) => {
+    if ((target as Element).closest('[data-sonner-toaster]')) return
+    document.documentElement.dataset.faded = `${propertyName} of ${(target as Element).outerHTML.slice(0, 200)}`
+  }, true))
   const faded = () => page.evaluate(() => document.documentElement.dataset.faded)
 
   await device(page, 'dark')
