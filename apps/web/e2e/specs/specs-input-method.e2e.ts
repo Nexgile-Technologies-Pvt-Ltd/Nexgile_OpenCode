@@ -95,6 +95,8 @@ for (const [role, email] of [['editor', EDITOR], ['commenter', COMMENTER]] as co
     const colleague = await owner.context().newCDPSession(owner)
     await compose(colleague, ['と', 'とと'])
     await colleague.send('Input.insertText', { text: '都' })
+    // their caret stands in the word on the other page
+    await caretAtEndOf(owner, 'Requirements Document')
     for (const at of [page, owner]) await expect.poll(marked(at, 'insert')).toBe('30分|日都本')
     // the text itself has only what the colleague wrote
     await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(text.replace('once.', 'once. Really.'))

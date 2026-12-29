@@ -71,6 +71,26 @@ describe('createRegistrar', () => {
     expect(win.has('online')).toBe(false)
   })
 
+  test('one that is added while another is on its way is sent after it, also when that one is refused', async () => {
+    const sent: string[] = []
+    const answers: (() => void)[] = []
+    const r = createRegistrar({
+      register: (b) => {
+        sent.push(b.id)
+        return new Promise((done, refuse) => answers.push(b.id === 'b' ? () => refuse(err(404, 'not_found')) : () => done(undefined)))
+      },
+      storageKey: 'q',
+    })
+    for (const id of ['a', 'b', 'c']) r.add(body(id))
+    expect(sent).toEqual(['a'])
+    for (const all of [['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c']]) {
+      answers.pop()!()
+      await settle()
+      expect(sent).toEqual(all)
+    }
+    expect(r.pending()).toEqual([])
+  })
+
   test('ids left in storage by a closed page are sent when it starts; a lasting refusal drops the id and reports it', async () => {
     const storage = memoryStorage()
     storage.setItem('q', JSON.stringify([body('old1'), body('old2'), { not: 'a body' }]))
