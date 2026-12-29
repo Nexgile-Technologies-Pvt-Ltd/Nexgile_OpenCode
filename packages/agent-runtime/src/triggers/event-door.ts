@@ -44,7 +44,7 @@ const WORDS = {
   // only at an address that the area has set up (event-addresses)
   wrong_key: () => 'The key is wrong, or none came. Perhaps the sender has another one, or somebody tries.',
   wrong_organization: () => 'The message is from another organisation than the one that this address names.',
-  no_certificate: () => 'No certificate came with it. Either the sender did not show one, or the proxy in front of the Runtime does not hand it on: "events.clientCertificateHeader" of the settings says in which header it does.',
+  no_certificate: () => 'No certificate came with it. Either the sender did not show one, or the proxy in front of the Runtime does not hand it on: "clientCertificateHeader" of the settings file says in which header it does.',
   wrong_certificate: () => 'The certificate is not the one that this address names, and no certificate that it names has issued it for this sender.',
   old_certificate: () => 'The certificate of the sender is not valid today. Whoever runs that system renews it.',
 }

@@ -316,6 +316,8 @@ export const eventAddressRoutes = [
       value: z.record(z.string(), z.unknown()).nullable(),
       /** What the workflow of the address wants to know, as its file has it. Null: no active release has it. */
       input: z.record(z.string(), z.unknown()).nullable(),
+      /** A message with which the address can be tried: every value of the run stands where the address looks for it. */
+      example: z.record(z.string(), z.unknown()),
       /** Its setting, as `settings.list` has it, for whoever can change it. Null for everybody else. */
       setting: Setting.nullable(),
       /** The change that waits for another administrator. Null: none does. */
@@ -332,11 +334,11 @@ export const eventAddressRoutes = [
       const address = await eventAddresses.one(area, id)
       if (!address) throw notThere()
       const name = `eventAddresses.${address.name}`
-      const [workflow, waits] = await Promise.all([eventAddresses.workflow(area, address), store.inArea(area, (tx: AreaTx) => getSettingProposal(tx, { waitsFor: name }), 'event_addresses.proposal')])
+      const [workflow, { madeUp }, waits] = await Promise.all([eventAddresses.workflow(area, address), eventAddresses.look(area, address.name, address.value ?? { sign: { form: 'standard' } }), store.inArea(area, (tx: AreaTx) => getSettingProposal(tx, { waitsFor: name }), 'event_addresses.proposal')])
       const who = await whoOf(runtime, area, [...makersOf([address]), waits?.by ?? null])
       const isForThem = hasFeature(settings, area, 'settings') && rolesOf(caller, area).has('administrator')
       return {
-        address: toSee(runtime, area, address, who), value: address.value && { ...address.value }, input: workflow && { ...workflow.input },
+        address: toSee(runtime, area, address, who), value: address.value && { ...address.value }, input: workflow && { ...workflow.input }, example: madeUp,
         setting: isForThem ? (await settingsToSee(runtime, area, [settingsDesk.one(area, name)]))[0]! : null, waits: waits && { by: who(waits.by), at: waits.at, reason: waits.reason },
         mayChange: mayChange(runtime, area, caller), mayAct: mayAct(caller, area), maySeeValues: maySeeValues(caller, area),
       }
