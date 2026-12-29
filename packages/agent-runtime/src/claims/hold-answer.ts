@@ -61,8 +61,10 @@ export async function holdAnswer(texts: readonly AnswerText[], sources: readonly
         if (!verdict) mine.is = 'none'
         else if (verdict.is === 'no') Object.assign(mine, { is: 'none', by: verdict.passages, says: verdict.says })
         else if (verdict.is === 'nothing') {
-          // whatever a model says: a sentence with a number or a day says something
+          // whatever a model says: a sentence with a number or a day says something. "Please check invoice 17" is right when 17 stands where the model says
+          const there = verdict.passages.length > 0 ? index.beside(claim, verdict.passages) : null
           if (claim.facts.length === 0) mine.is = 'nothing'
+          else if (there !== null && there.missing.length === 0) Object.assign(mine, { is: 'held', by: [...new Set([...verdict.passages, ...there.more])], missing: [] })
           else if (isLast) mine.is = 'none'
           else again.push({ ...one, note: `it names ${claim.facts.map(({ text }) => JSON.stringify(text)).join(' and ')}, so it says something. Say "yes" with the passages that say it, or "no"` })
         } else {

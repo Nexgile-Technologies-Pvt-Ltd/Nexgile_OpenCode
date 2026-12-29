@@ -173,6 +173,21 @@ It needs no switch, and it asks the model for the role `judge`. An answer counts
 - **What an agent writes into an action.** The words that an agent gives a tool, such as the text of a mail, are no answer. Let the agent answer with the text and a step of the workflow send it: then it is held before it goes.
 - **Every wrong sentence.** A program finds each number that no source says. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
 
+## How well it finds them
+
+A program and two models of DeepSeek looked at 180 made-up answers in which every sentence is right, and at the same 180 with one false sentence each: another number, a promise that nobody made, a condition that is left out, the opposite, or what is right for something else. They are letters and notes in five languages from 45 cases, such as returns, invoices, accidents and rents. The question to the model was made better with 35 of the cases. The other ten were written afterwards.
+
+| Model on 2026-12-29, without thinking | Cases | False sentences found | Right answers held up | A question took |
+| --- | --- | --- | --- | --- |
+| deepseek-flash | the 25 first | 99 of 100 | 2 of 100 | 1.0 seconds |
+| | 10 more | 39 of 40 | 2 of 40 | 1.0 seconds |
+| | 10 written afterwards | 37 of 40 | 2 of 40 | 1.0 seconds |
+| deepseek-v4-pro | the 25 first | 99 of 100 | 1 of 100 | 2.3 seconds |
+| | 10 written afterwards | 38 of 40 | 3 of 40 | 2.6 seconds |
+
+15 of the first 100 false sentences have a number that no source says. The program finds these without a model. What a model did not find was mostly a rule that it applied the wrong way to a case, such as "the company pays half" for a course that it pays in full. With thinking, `deepseek-flash` was three times as slow and held up more. Try your own model with
+`packages/agent-runtime/src/claims/__tests__/measure.ts`; about 190 short questions cost 1 to 20 US cents.
+
 ## What it costs, and how long it takes
 
 One more question to a model for each answer, with everything that the agent has read: about as much as the last question of the agent itself. The answer to it is short, some 30 tokens for each sentence. A question with more than 24 sentences is split and asked side by side. When the numbers of a sentence stand somewhere else than the model says, one more question follows for these.

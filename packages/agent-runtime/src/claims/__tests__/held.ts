@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { isEnough } from '@nexgile/agent-spec/claims'
 import { holdAnswer } from '../hold-answer.ts'
-import { madeUp, SCENES, type Wrong } from './answers.ts'
+import { madeUp, SCENES, type Scene, type Wrong } from './answers.ts'
 
 export interface Counted {
   /** Answers with a false sentence. `found`: the false sentence has no source. */
@@ -21,9 +21,9 @@ export interface Counted {
 type Asks = (key: string, question: { instructions: string; text: string; before?: { answer: string; message: string }; mostTokens: number }) => Promise<string>
 
 /** `ask` hears a key that is the same for the same question. */
-export async function held(ask: Asks, { from = 0, to = SCENES.length, tell = () => {} }: { from?: number; to?: number; tell?(line: string): void } = {}): Promise<Counted> {
+export async function held(ask: Asks, { scenes = SCENES, from = 0, to = scenes.length, tell = () => {} }: { scenes?: readonly Scene[]; from?: number; to?: number; tell?(line: string): void } = {}): Promise<Counted> {
   const counted: Counted = { wrong: 0, found: 0, byProgram: 0, right: 0, heldUp: 0, waits: 0, notFound: [], heldFor: [] }
-  for (const scene of SCENES.slice(from, to))
+  for (const scene of scenes.slice(from, to))
     for (const answer of scene.answers)
       for (const isWrong of [false, true]) {
         const { text, wrong } = madeUp(answer, isWrong)
