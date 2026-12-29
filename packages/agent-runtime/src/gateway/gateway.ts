@@ -32,6 +32,7 @@ import {
   ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
+  type FoundInFile,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { ANSWER } from '../connectors/a2a/index.ts'
@@ -55,6 +56,7 @@ import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { inputPutBack } from './put-back.ts'
+import { foundIn, heldInFiles, inOpenedFile } from './in-files.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -170,6 +172,8 @@ interface CheckedInput {
   raisesApproval: boolean
   /** The servers of the company because of which a person is asked. */
   checks: CheckFinding[]
+  /** What stands in the files that leave with it, where that is a reason to ask a person. */
+  inFiles: FoundInFile[]
 }
 
 export class Gateway implements ActionGateway {
@@ -347,7 +351,10 @@ export class Gateway implements ActionGateway {
     await this.access(p, tool)
     await this.state(p, who, tool) // 4
     const input = await this.input(p, tool) // 5
-    if (input.needsPerson) throw new Refused('content', 'A person has to allow that this leaves, and nobody is asked for a read.')
+    if (input.needsPerson) {
+      const { inFiles } = input
+      throw new Refused('content', `${inFiles.length === 0 ? '' : `${heldInFiles(inFiles)} `}A person has to allow that this leaves, and nobody is asked for a read.`, inFiles.length === 0 ? undefined : { files: inFiles as unknown as JsonObject[] })
+    }
     // What was asked is kept beside what was seen, and the database takes no such text. The same read would fail in the same way each time, so
     // the system is not asked at all, and the asker hears that the input is wrong and not that it should try again later
     const unkept = unsaveableIn(input.shown)
@@ -830,38 +837,43 @@ export class Gateway implements ActionGateway {
       })
       throw new Refused('bad_input', `The input does not fit. ${said.join(' ')}`)
     }
-    const answers = [checked, ...(await this.openedFiles(p, tool, sent.value as JsonObject))]
+    const { answers: ofFiles, inFiles } = await this.openedFiles(p, tool, sent.value as JsonObject)
+    const answers = [checked, ...ofFiles]
     const needsPerson = answers.some(({ verdict }) => verdict === 'ask')
-    return { value: value as JsonObject, shown: p.shown, needsPerson, checks: answers.flatMap(({ checks = [] }) => checks.filter(({ says }) => says === 'ask')), raisesApproval: needsPerson || answers.some(({ raisesApproval }) => raisesApproval) || (p.run.isMarked && p.undoes === null) }
+    return { value: value as JsonObject, shown: p.shown, needsPerson, checks: answers.flatMap(({ checks = [] }) => checks.filter(({ says }) => says === 'ask')), raisesApproval: needsPerson || answers.some(({ raisesApproval }) => raisesApproval) || (p.run.isMarked && p.undoes === null), inFiles }
   }
 
   /**
-   * Of the files of the case that the system gets with this, what the checks of the content say to what stands in them. In an area whose rules hold
-   * something back, one that nobody can read needs a person: what it holds would leave unseen. Of one that the system only hears the name of, they
-   * look at the name.
+   * Of the files of the case that the system gets with this, what the checks of the content say to what stands in them. What a rule hides in a text
+   * cannot be hidden in a file, so a person decides about it. In an area whose rules hold something back, one that nobody can read needs a person
+   * too: what it holds would leave unseen. Of one that the system only hears the name of, they look at the name.
    */
-  private async openedFiles(p: Passage, tool: PreparedTool, input: JsonObject): Promise<ContentAnswer[]> {
+  private async openedFiles(p: Passage, tool: PreparedTool, input: JsonObject): Promise<{ answers: ContentAnswer[]; inFiles: FoundInFile[] }> {
     const { scope } = p.request
     const { opened, named } = await this.systems.opens(this.asking(p), tool, input)
     const ids = [...opened, ...named]
-    if (ids.length === 0) return []
+    const answers: ContentAnswer[] = []
+    const inFiles: FoundInFile[] = []
+    if (ids.length === 0) return { answers, inFiles }
     const { filesToSend, content } = this.parts
     const files = await filesToSend?.of(scope, ids)
     const fieldOfFile = (id: string): string => fieldOf(filePlaces(tool.input, input).find((place) => place.id === id) ?? { path: ['file'] })
     const missing = ids.filter((id) => !files?.has(id))
     if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? NO_SUCH_FILE : 'No file can leave here.'}`)
-    if (!(await filesToSend!.mustBeRead(scope))) return []
-    const answers: ContentAnswer[] = []
+    const rules = await filesToSend!.rulesFor(scope)
+    if (rules === 'nothing') return { answers, inFiles }
     for (const id of ids) {
       const field = fieldOfFile(id)
-      const texts = named.includes(id) ? [] : await filesToSend!.textsOf(scope, id, p.signal)
+      const isOpened = !named.includes(id)
+      const texts = isOpened ? await filesToSend!.textsOf(scope, id, p.signal) : []
       const checked = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: { [field]: [files!.get(id)!.name, ...(texts ?? [])] }, about: aboutOf(p.request, p.run) }, p.signal)
-      const answer: ContentAnswer = texts !== null ? checked : { ...checked, verdict: checked.verdict === 'pass' ? 'ask' : checked.verdict, gaps: [...checked.gaps, { kind: 'file', count: 1, paths: [`/${field}`] }] }
+      const answer = isOpened ? inOpenedFile(checked, texts === null ? { field, needsPerson: rules === 'holds_back' } : null) : checked
       await this.noteContent(p, answer)
       if (answer.verdict === 'refuse') throw new Refused('content', `The file in "${field}" holds something that must not leave.`, { file: id, found: answer.found.map(({ kind, count }) => ({ kind, count })), by: answer.refusedBy?.name ?? null })
+      if (answer.verdict === 'ask' && isOpened) inFiles.push(foundIn(id, answer))
       answers.push(answer)
     }
-    return answers
+    return { answers, inFiles }
   }
 
   /**
@@ -951,7 +963,7 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
       ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
       together: isAsked && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],

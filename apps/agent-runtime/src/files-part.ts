@@ -2,7 +2,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentChecksOptions, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
+import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
@@ -41,8 +41,8 @@ export type FileDesk = Files & {
   printer: Printer
   printed: PrintedFiles
   shownToModels(of: ContentOf): Promise<ShownToModels>
-  /** The rules of the area, of the package or of the company look at what goes to a system. */
-  looksBeforeSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
+  /** What the rules of the area, of the package and of the company do to a file that goes to a system. */
+  rulesForSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles>
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
@@ -63,7 +63,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
     office,
-    looksBeforeSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => companyLooks(areaId, 'to_system') || holdsBackFromSystems(await policyOf(areaId, { areaId, caseId, about: { run: runId } })),
+    rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),
     papers: new PapersOfFiles(documents),
     documents,
     printer,

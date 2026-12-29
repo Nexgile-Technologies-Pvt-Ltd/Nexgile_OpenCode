@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { filePlaces } from '../../files/index.ts'
 import type { Action, AgentPackage, DataSchema, Read } from '@nexgile/agent-spec/schema'
-import { DEFAULT_CONTENT_POLICY, type ContentPolicy } from '../../content-checks/index.ts'
+import { DEFAULT_CONTENT_POLICY, NOTHING_ASKED, type ContentPolicy, rulesForFiles } from '../../content-checks/index.ts'
 import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, placeOfFile, type RunScope, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { Files, StoredCameAlong, USUAL_FILE_RULES } from '../../files/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
@@ -52,6 +52,10 @@ class MadeUpArchive implements ToolConnector {
     return { kind: 'done', output, at: '2027-01-04T09:00:00.000Z', version: null, more: false, notes: [] }
   }
 }
+/** The beginning of a picture. */
+const PHOTO = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])
+/** A made-up number that passes the check digit. */
+const CARD = '4111 1111 1111 1111'
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 function archivePackage(change: { output?: unknown; scan?: unknown } = {}): AgentPackage {
@@ -80,7 +84,7 @@ let w: GatewayWorld
 let files: Files
 let archive: MadeUpArchive
 let scope: RunScope
-let mustBeRead: () => boolean
+let content: ContentPolicy
 beforeAll(async () => {
   w = await gatewayWorld()
   await w.people.give('otto', 'operator')
@@ -89,7 +93,7 @@ beforeAll(async () => {
   w.parts.connectors = { of: async (area, name) => (name === 'archive' ? archive : of(area, name)) }
   files = new Files({ store, keys: w.keys, clock: w.people.clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => { throw error } })
   w.parts.cameAlong = new StoredCameAlong({ store, files, clock: w.parts.clock, record: w.record })
-  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), mustBeRead: async () => mustBeRead() })
+  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), rulesFor: async () => rulesForFiles(content) })
 }, 30_000)
 afterAll(async () => {
   await files?.stop()
@@ -99,8 +103,8 @@ afterAll(async () => {
 const DAY_MS = 86_400_000
 async function begin(change: Parameters<typeof archivePackage>[0] & { content?: ContentPolicy } = {}): Promise<void> {
   archive = new MadeUpArchive()
-  mustBeRead = () => change.content !== undefined
-  Object.assign(w, { package: archivePackage(change), content: change.content ?? DEFAULT_CONTENT_POLICY })
+  content = change.content ?? DEFAULT_CONTENT_POLICY
+  Object.assign(w, { package: archivePackage(change), content })
   w.broken.clear()
   await openConnections(w.people.t.store, 'finance', w.package)
   w.people.clock.forward(8 * DAY_MS)
@@ -225,15 +229,54 @@ describe('what stands in a file leaves with it', () => {
 
   test('one that nobody can read, or that is too long to be looked through, needs a person too', async () => {
     await begin({ content: holds('refuse') })
-    const [picture, long] = [await fileIn(scope, 'photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])), await fileIn(scope, 'long.txt', 'a line of it\n'.repeat(MOST_TO_LOOK_THROUGH / 12))]
+    const [picture, long] = [await fileIn(scope, 'photo.png', PHOTO), await fileIn(scope, 'long.txt', 'a line of it\n'.repeat(MOST_TO_LOOK_THROUGH / 12))]
     expect(await act(put('photo', { paper: picture }))).toMatchObject({ kind: 'waiting' })
     expect(await act(put('long', { paper: long }))).toMatchObject({ kind: 'waiting' })
     expect(codeOf(await act(get('compare-paper', { folder: 'x', paper: picture })))).toBe('refused content')
     expect((await eventsOf('content.checked')).map(({ verdict, gaps }) => [verdict, gaps])).toEqual([['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]], ['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]], ['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]]])
     expect(archive.calls).toEqual([])
-    // the rules hold nothing back, so nobody is asked
+    // where the rules hold nothing back, nobody is asked. Where they hide something, the record says that nobody could look
+    await begin({ content: NOTHING_ASKED })
+    const [free, also] = [await fileIn(scope, 'photo.png', PHOTO), await fileIn(scope, 'card.txt', `Paid with ${CARD}.`)]
+    expect(await act(put('free', { paper: free, more: [also] }))).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('content.checked')).toEqual([])
     await begin()
-    expect(await act(put('free', { paper: await fileIn(scope, 'photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47])) }))).toMatchObject({ kind: 'done' })
+    expect(await act(put('noted', { paper: await fileIn(scope, 'photo.png', PHOTO) }))).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('content.checked')).toMatchObject([{ verdict: 'pass', found: [], gaps: [{ kind: 'file', count: 1, paths: ['/paper'] }] }])
+  })
+
+  test('what a rule would hide in a text cannot be hidden in a file: a person decides, and a read is refused', async () => {
+    await begin()
+    const [bill, clean] = [await fileIn(scope, 'bill.txt', `Paid with ${CARD}.`), await fileIn(scope, 'clean.txt', 'Paid in cash.')]
+    expect(await act(put('in cash', { paper: clean }))).toMatchObject({ kind: 'done' })
+    archive.calls.length = 0
+    const request = put('by card', { paper: clean, more: [bill] })
+    const waits = await act(request)
+    if (waits.kind !== 'waiting') throw new Error(`not waiting: ${JSON.stringify(waits)}`)
+    const asked = (await w.people.approvals.get('finance', waits.approvalId!))!
+    expect(asked.request).toMatchObject({ askedBy: 'content-check', people: { role: 'operator' }, inFiles: [{ file: bill, found: [{ kind: 'card', count: 1 }] }] })
+    expect(archive.calls).toEqual([])
+    expect(await eventsOf('file.sent')).toMatchObject([{ file: clean, requestKey: 'work/in cash' }])
+    const read = await act(get('compare-paper', { folder: 'x', paper: bill }))
+    expect(read).toMatchObject({ kind: 'refused', code: 'content', message: `The file ${bill} holds something that the rules of this area hide or ask about, and in a file nothing can be hidden. A person has to allow that this leaves, and nobody is asked for a read.` })
+    expect(archive.calls).toEqual([])
+    // the record says of which kind it was, that a person is asked, and never what stood there
+    const checked = await eventsOf('content.checked')
+    expect(checked[0]).toMatchObject({ verdict: 'ask', place: 'to_system', found: [{ kind: 'card', rule: 'ask', count: 1, paths: ['/more.1/1'] }] })
+    expect(JSON.stringify([checked, asked, read])).not.toContain(CARD)
+    // the yes of an operator is for this file and this folder, and the file goes with its very bytes
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waits.approvalId!, person: 'otto', answer: 'yes', reason: null })
+    expect(await act({ ...request, approvalId: waits.approvalId! })).toMatchObject({ kind: 'done' })
+    expect(archive.kept.get('by card')).toMatchObject([{ name: 'clean.txt' }, { name: 'bill.txt', digest: sha256(utf8(`Paid with ${CARD}.`)) }])
+    expect(await act({ ...put('twice', { paper: bill }), approvalId: waits.approvalId! })).toMatchObject({ kind: 'refused', code: 'approval_refused' })
+  })
+
+  test('the name of a file is looked at too, and an area can say that a kind goes out in files', async () => {
+    await begin()
+    expect(await act(put('by name', { paper: await fileIn(scope, `bill ${CARD}.txt`, 'Nothing.') }))).toMatchObject({ kind: 'waiting' })
+    await begin({ content: { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_system: { ...DEFAULT_CONTENT_POLICY.places.to_system, card: 'note' } } } })
+    expect(await act(put('counted', { paper: await fileIn(scope, 'bill.txt', `Paid with ${CARD}.`) }))).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('content.checked')).toMatchObject([{ verdict: 'pass', found: [{ kind: 'card', rule: 'note' }] }])
   })
 })
 

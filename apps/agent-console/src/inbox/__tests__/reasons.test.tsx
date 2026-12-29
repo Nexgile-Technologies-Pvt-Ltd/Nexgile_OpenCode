@@ -1,0 +1,47 @@
+/** Why a person is asked, when a file leaves with something in it: which file, and what stands there. What was found itself is nowhere. */
+import { expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { Language } from '../../i18n/all.ts'
+import '../../i18n/all.ts'
+import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
+import { createMemory } from '../../state/storage.ts'
+import { WhyAsked } from '../pages/Reasons.tsx'
+import type { Approval } from '../words.ts'
+
+const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isCalculated: false, inFiles: [] } as unknown as Approval
+const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], isUnread: false, ...more })
+
+function read(language: Language, more: Partial<Approval>): string[] {
+  const memory = createMemory()
+  memory.set('language', language)
+  const window = { location: { pathname: '/agents/', search: '' }, history: {}, addEventListener() {}, removeEventListener() {} } as unknown as ConsoleOptions['window']
+  const html = renderToStaticMarkup(
+    <ConsoleProvider console={createConsole({ base: 'http://runtime.test/agents/', build: '', memory, window })}>
+      <WhyAsked view={{ ...view, ...more }} />
+    </ConsoleProvider>,
+  )
+  return [...html.matchAll(/<p[^>]*>(.*?)<\/p>/gs)].map(([, text]) => text!.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))
+}
+
+test('each file is named with the kinds of what stands in it, in place of the general sentence', () => {
+  const inFiles = [file({ found: [{ kind: 'iban', by: null, count: 2 }, { kind: 'own', by: 'Case numbers', count: 1 }] }), file({ id: 'file_2', name: 'photo.png' }), file({ id: 'file_3', name: 'locked.zip', isUnread: true })]
+  expect(read('en', { inFiles })).toEqual([
+    'In the file “letter.pdf” the check of the content found 2 bank accounts and 1 × “Case numbers”. A file goes out as it is, with that in it.',
+    'In the file “photo.png” the check of the content found something that a person has to look at. A file goes out as it is, with that in it.',
+    'Nobody can read the file “locked.zip”, so nobody knows what goes out with it. Open it before you decide.',
+  ])
+  expect(read('de', { inFiles })[0]).toContain('letter.pdf')
+})
+
+test('without files the general sentence stands there, and another rule keeps its own beside the files', () => {
+  const [general] = read('en', {})
+  expect(general).toContain('content')
+  const both = read('en', { askedBy: 'approval-rule', inFiles: [file({ isUnread: true })] })
+  expect(both).toHaveLength(2)
+  expect(both[0]).not.toBe(general!)
+})
+
+test('a name from outside turns no text around, and a file without a name is said as one', () => {
+  expect(read('en', { inFiles: [file({ name: 'a\u202efdp.exe', isUnread: true })] })[0]).toContain('a[U+202E]fdp.exe')
+  expect(read('en', { inFiles: [file({ name: null, isUnread: true })] })[0]).toContain('“without a name”')
+})

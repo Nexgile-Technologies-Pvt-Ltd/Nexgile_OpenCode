@@ -4,6 +4,7 @@
  */
 import { isDangerous, kindOfBytes } from '@nexgile/agent-spec/file-kinds'
 import type { CaseFiles, FileOfCase } from '../agent-step/index.ts'
+import type { RulesForFiles } from '../content-checks/index.ts'
 import type { RunScope, SentFile } from '../contracts/index.ts'
 import { LEFT_OUT } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
@@ -19,7 +20,7 @@ export interface FilesToSendOptions {
   keys: RuntimeKeys
   /** Reads them for the checks of the content, as for an agent. */
   texts: Pick<CaseFiles, 'read'>
-  mustBeRead(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
+  rulesFor(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles>
 }
 
 export class StoredFilesToSend {
@@ -29,8 +30,8 @@ export class StoredFilesToSend {
     this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
   }
 
-  mustBeRead(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean> {
-    return this.options.mustBeRead(scope)
+  rulesFor(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles> {
+    return this.options.rulesFor(scope)
   }
 
   async of({ areaId, caseId }: RunScope, ids: readonly string[]): Promise<Map<string, SentFile>> {

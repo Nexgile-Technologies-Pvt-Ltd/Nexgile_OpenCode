@@ -117,7 +117,7 @@ models:
   `Falkenhorster`, and `K-[0-9]{6}` not in `K-1234567`.
 - **A sign** such as `[own 1 kfzqt]` takes the place of what is hidden, and an action gets the true value back, as with the other kinds.
 - **A pattern that takes too long** in a text ends. It counts as a check that failed, so `outsideCheckFails` says what follows. The other rules hold.
-- **A file that goes to a system** is looked at as the input is, when the area holds something back there: its name and its text. One that nobody can read waits for a person. [Files](files.md#files-that-go-to-a-system-and-that-come-from-one) has the details.
+- **A file that goes to a system** is looked at as the input is: its name and its text. Nothing in it can be hidden, so a person decides about an action with a file in which the area would hide something, and a read with one is refused. One that nobody can read waits for a person where the area refuses something there or asks about it. [Files](files.md#files-that-go-to-a-system-and-that-come-from-one) has the details.
 - **The answer of an agent** is looked at too, for its own words, patterns and topics of the place `to_system`. When it holds something with
   `refuse` or `ask`, its model reads the name of the rule and writes the answer again, at most as often as after an answer that does not
   fit. Then the step ends with `content_refused`.

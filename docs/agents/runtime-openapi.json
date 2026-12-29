@@ -107434,6 +107434,64 @@
                     "isCalculated": {
                       "type": "boolean"
                     },
+                    "inFiles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "found": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "by",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "isUnread": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "found",
+                          "isUnread"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "takenBack": {
                       "anyOf": [
                         {
@@ -108359,6 +108417,7 @@
                     "checks",
                     "hasOpenDocuments",
                     "isCalculated",
+                    "inFiles",
                     "takenBack",
                     "because",
                     "ownAllowed",
@@ -109771,6 +109830,64 @@
                         "isCalculated": {
                           "type": "boolean"
                         },
+                        "inFiles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "found": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "by",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "isUnread": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "found",
+                              "isUnread"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -110696,6 +110813,7 @@
                         "checks",
                         "hasOpenDocuments",
                         "isCalculated",
+                        "inFiles",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -111907,6 +112025,64 @@
                         "isCalculated": {
                           "type": "boolean"
                         },
+                        "inFiles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "found": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "by",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "isUnread": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "found",
+                              "isUnread"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -112832,6 +113008,7 @@
                         "checks",
                         "hasOpenDocuments",
                         "isCalculated",
+                        "inFiles",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -114024,6 +114201,64 @@
                         "isCalculated": {
                           "type": "boolean"
                         },
+                        "inFiles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "found": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "by",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "isUnread": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "found",
+                              "isUnread"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -114949,6 +115184,7 @@
                         "checks",
                         "hasOpenDocuments",
                         "isCalculated",
+                        "inFiles",
                         "takenBack",
                         "because",
                         "ownAllowed",

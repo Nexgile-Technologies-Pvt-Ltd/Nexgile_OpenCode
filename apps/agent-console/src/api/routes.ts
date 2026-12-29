@@ -13390,6 +13390,16 @@ export interface ApiRoutes {
       }>
       hasOpenDocuments: boolean
       isCalculated: boolean
+      inFiles: Array<{
+        id: string
+        name: string | null
+        found: Array<{
+          kind: string
+          by: string | null
+          count: number
+        }>
+        isUnread: boolean
+      }>
       takenBack: {
         person: string | null
         at: string
@@ -13721,6 +13731,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string
@@ -14027,6 +14047,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string
@@ -14331,6 +14361,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string

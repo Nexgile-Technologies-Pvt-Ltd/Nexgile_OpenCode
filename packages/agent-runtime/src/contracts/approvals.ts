@@ -1,4 +1,4 @@
-import type { CheckFinding } from './content.ts'
+import type { CheckFinding, FoundInFile } from './content.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
@@ -82,6 +82,8 @@ export interface ApprovalRequest {
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */
   isCalculated?: boolean
+  /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
+  inFiles?: FoundInFile[]
   /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway'>>
   /**

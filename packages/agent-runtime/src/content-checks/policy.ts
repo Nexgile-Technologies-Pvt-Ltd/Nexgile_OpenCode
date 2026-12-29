@@ -78,12 +78,16 @@ export const keepsFromModels = ({ places, own, topics, harm }: ContentPolicy): b
   CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) ||
   (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
 /**
- * Whether the area holds something back from a system, or lets a person decide about it. Then a file that nobody can read needs a person too. What is
- * only hidden goes to a system as it is, and stands as a sign in the record.
+ * What the rules of an area do to a file that goes to a system. `holds_back`: one refuses something there, or lets a person decide about it, so a file
+ * that nobody can read needs a person too. `hides`: a value in the input of a call goes as it is and stands as a sign in the record. In a file no sign
+ * can stand, so somebody looks into it, and a person decides when there is something. `nothing`: nobody looks into it.
  */
-export const holdsBackFromSystems = ({ places, own, topics, harm }: ContentPolicy): boolean =>
-  CONTENT_SHAPES.some((kind) => holdsBack(places.to_system[kind])) || own.some((rule) => holdsBack(rule.places.to_system)) || topics.some((topic) => topic.places.includes('to_system')) ||
-  (harm !== null && Object.values(harm.places.to_system).some((levels) => Object.values(levels).some(holdsBack)))
+export type RulesForFiles = 'nothing' | 'hides' | 'holds_back'
+export function rulesForFiles({ places, own, topics, harm }: ContentPolicy): RulesForFiles {
+  const rules = [...CONTENT_SHAPES.map((kind) => places.to_system[kind]), ...own.map((rule) => rule.places.to_system), ...(harm === null ? [] : Object.values(harm.places.to_system).flatMap((levels) => Object.values(levels)))]
+  if (rules.some(holdsBack) || topics.some((topic) => topic.places.includes('to_system'))) return 'holds_back'
+  return rules.some(changes) ? 'hides' : 'nothing'
+}
 const holdsBack = (rule: ContentRule | HarmRule): boolean => rule === 'ask' || rule === 'refuse'
 const changes = (rule: ContentRule | HarmRule): boolean => rule !== 'let_through' && rule !== 'note'
 
