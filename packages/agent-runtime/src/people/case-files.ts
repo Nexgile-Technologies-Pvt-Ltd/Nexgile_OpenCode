@@ -12,8 +12,8 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { ContentOf, RunScope } from '../contracts/index.ts'
-import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, WHY_UNREADABLE } from '../documents/index.ts'
-import { FileParts } from '../files/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isReadOnce, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
+import { FileLost, FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, loadFile, type Store } from '../store/index.ts'
@@ -94,6 +94,8 @@ export class StoredCaseFiles implements CaseFiles {
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
   private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
+    const early = await this.piecewise(found, owner.areaId, signal)
+    if (early !== null && !early.scans) return toldOf(early)
     const bytes = await bytesOf(this.parts, this.deps.store, owner.areaId, found)
     if (bytes === null) return { kind: 'no_text', why: 'lost' }
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
@@ -107,9 +109,22 @@ export class StoredCaseFiles implements CaseFiles {
     }
     const reader = readerTypeOf({ type, name })
     if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
-    const { scans, about, files, papers = [], ...read } = await this.reader.readWhole(reader, bytes, signal)
+    const whole = early ?? (await this.reader.readWhole(reader, bytes, signal))
+    const { scans, about, files, papers = [], ...read } = whole
     if (scans) return { ...(await this.recognised(file, [{ ...alone, form: 'pdf', count: scans.of, scans: scans.pages }], { read }, signal)), about }
-    return { ...(papers.some((paper) => paper.scans.length > 0) ? await this.recognised(file, papers, { read, ...(files && { files }) }, signal) : { ...asOfCase(read), ...(read.kind === 'text' && files && { files }) }), about }
+    return papers.some((paper) => paper.scans.length > 0) ? { ...(await this.recognised(file, papers, { read, ...(files && { files }) }, signal)), about } : toldOf(whole)
+  }
+
+  /** A file that one process reads goes there piece by piece, so that a large one never lies here as a whole. Null: it is another kind, or not of a run, or its bytes are lost. */
+  private async piecewise({ ofRun }: FileFound, areaId: string, signal?: AbortSignal): Promise<WholeFile | null> {
+    const type = ofRun && !PICTURE_TYPES.includes(plainType(ofRun.type)) ? readerTypeOf(ofRun) : null
+    if (type === null || !isReadOnce(type)) return null
+    try {
+      return await this.reader.readWhole(type, () => this.parts.proven(areaId, ofRun!, signal), signal)
+    } catch (error) {
+      if (error instanceof FileLost) return null
+      throw error
+    }
   }
 
   /** `papers`: the file itself, or those in an archive or on an email. `written`: what stands in the same file as a text. */
@@ -164,6 +179,7 @@ export const bytesOf = (parts: FileParts, { objects }: Pick<Store, 'objects'>, a
   ofRun ? parts.whole(areaId, ofRun) : loadFile(objects, areaId, ofAnswer!)
 
 type Told = FileOfCase extends infer File ? (File extends { name: string } ? Omit<File, 'name'> : never) : never
+const toldOf = ({ scans: _, about, files, papers: __, ...read }: WholeFile): Told => ({ ...asOfCase(read), ...(read.kind === 'text' && files && { files }), about })
 const asOfCase = (read: ReadFile): Told => (read.kind === 'text' ? { kind: 'text', parts: read.parts, notes: read.notes } : { kind: 'no_text', why: read.why })
 
 /** What stands as a text in a file that has pictures too. `files`: how many of its parts are of which file in it. */

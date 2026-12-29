@@ -5,11 +5,11 @@
  * own, whose folder is deleted afterwards.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
-import type { OwnProcess } from '../../own-process/index.ts'
+import type { WorksOnBytes } from '../../own-process/index.ts'
 import { MOST_BYTES, OfficeOrder, type OfficeState } from './order.ts'
 
 export interface OfficeServiceOptions {
-  reader: Pick<OwnProcess, 'run'>
+  reader: WorksOnBytes
   /** So many the reader does at the same time. As many again may wait here with their file, and more are sent away. */
   atOnce: number
   /** The Runtime sends it with each request. */

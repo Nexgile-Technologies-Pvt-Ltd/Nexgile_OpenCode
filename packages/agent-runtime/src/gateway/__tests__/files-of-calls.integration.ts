@@ -1,5 +1,7 @@
 /** Files of a case go to a system with a call, and files come back with an answer (CNX-5). The system is a made-up archive that keeps papers in folders. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rename } from 'node:fs/promises'
+import { join } from 'node:path'
 import { filePlaces } from '../../files/index.ts'
 import type { Action, AgentPackage, DataSchema, Read } from '@nexgile/agent-spec/schema'
 import { DEFAULT_CONTENT_POLICY, NOTHING_ASKED, type ContentPolicy, rulesForFiles } from '../../content-checks/index.ts'
@@ -259,6 +261,53 @@ describe('what stands in a file leaves with it', () => {
     await begin()
     expect(await act(put('noted', { paper: await fileIn(scope, 'photo.png', PHOTO) }))).toMatchObject({ kind: 'done' })
     expect(await eventsOf('content.checked')).toMatchObject([{ verdict: 'pass', found: [], gaps: [{ kind: 'file', count: 1, paths: ['/paper'] }] }])
+  })
+
+  test('a long text is not even opened, and of large files one is read after the other', async () => {
+    await begin()
+    const opened: string[] = []
+    let [now, most] = [0, 0]
+    const texts = {
+      read: async (_: unknown, id: string) => {
+        opened.push(id)
+        most = Math.max(most, ++now)
+        await Bun.sleep(20)
+        now--
+        return { name: 'x', kind: 'text', parts: [{ place: '', text: id }], notes: [] } as const
+      },
+    }
+    const toSend = new StoredFilesToSend({ store: w.people.t.store, keys: w.keys, texts, rulesFor: async () => rulesForFiles(content) })
+    const long = await fileIn(scope, 'long.txt', 'a line of it\n'.repeat((3 * MOST_TO_LOOK_THROUGH) / 13 + 1))
+    expect([await toSend.textsOf(scope, long), opened]).toEqual([null, []])
+    const large = await Promise.all(['a.zip', 'b.zip', 'c.zip'].map((name) => fileIn(scope, name, new Uint8Array(8 * 1024 * 1024 + 1))))
+    expect(await Promise.all(large.map((id) => toSend.textsOf(scope, id)))).toEqual(large.map((id) => [id]))
+    expect(most).toBe(1)
+    const small = await Promise.all(['a.txt', 'b.txt'].map((name) => fileIn(scope, name, name)))
+    await Promise.all(small.map((id) => toSend.textsOf(scope, id)))
+    expect(most).toBe(2)
+    await expect(toSend.textsOf(scope, 'file-of-nobody')).resolves.toEqual(['file-of-nobody'])
+  })
+
+  test('where files are read whole: a file whose bytes are gone, or were changed in the object store, is one that nobody could look into', async () => {
+    await begin()
+    const { store } = w.people.t
+    const texts = new StoredCaseFiles({ store, keys: w.keys, pictures: { isOn: () => true, pages: { read: async () => [] } } })
+    const toSend = new StoredFilesToSend({ store, keys: w.keys, texts, rulesFor: async () => rulesForFiles(content) })
+    // more than one part, so that the first one has gone to the reader when the second one is missing
+    const words = 'a line of words\n'.repeat(80_000)
+    for (const how of ['there', 'gone', 'changed', 'another'] as const) {
+      const id = await fileIn(scope, 'note.txt', words)
+      const [row] = (await w.people.sql`select parts::text as parts from files where id = ${id}`) as [{ parts: string }]
+      const parts = JSON.parse(row.parts) as Array<[string, number]>
+      expect(parts).toHaveLength(2)
+      const last = `finance/files/${id}/${parts[1]![0]}`
+      if (how === 'gone') await rename(join(w.people.t.folder, last), join(w.people.t.folder, `${last}-gone`))
+      if (how === 'changed') await store.objects.put(last, new Uint8Array(100))
+      // each part is right, and all of them are not the file
+      if (how === 'another') await w.people.sql`update files set digest = ${'0'.repeat(64)} where id = ${id}`
+      const found = await toSend.textsOf(scope, id)
+      expect([how, found?.join('\n').includes('a line of words') ?? null]).toEqual([how, how === 'there' ? true : null])
+    }
   })
 
   test('what a rule would hide in a text cannot be hidden in a file: a person decides, and a read is refused', async () => {

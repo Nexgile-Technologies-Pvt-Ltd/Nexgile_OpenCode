@@ -6,6 +6,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { FileSink } from 'bun'
 import { endFirst, roomInContainer, usedByAll } from './memory.ts'
 
 export interface OwnProcessOptions {
@@ -28,9 +29,17 @@ export type OwnProcessAnswer =
    */
   | { ok: false; why: 'too_much' | 'no_room' | 'broken'; said?: string }
 
-export interface OwnProcess {
-  /** Rejects only when the signal ends it. */
+/** What the process works on: all of it, or a way to read it piece by piece, for something large that shall not lie in this program as a whole. */
+export type GivenBytes = Uint8Array | (() => AsyncIterable<Uint8Array>)
+
+/** The same for whoever needs all bytes at hand, such as a service that gets them in one request. */
+export interface WorksOnBytes {
   run(bytes: Uint8Array, options?: RunOptions): Promise<OwnProcessAnswer>
+}
+
+export interface OwnProcess {
+  /** Rejects when the signal ends it, and when the pieces cannot be read. */
+  run(bytes: GivenBytes, options?: RunOptions): Promise<OwnProcessAnswer>
 }
 
 export interface RunOptions {
@@ -52,6 +61,22 @@ const LOOK_MS = 100
 const KEPT_FREE = 128 * 1024 * 1024
 /** A process that has less than this is not the one that fills the container. */
 const LITTLE = 200 * 1024 * 1024
+
+/** The process takes no more: it has ended. */
+class NotTaken extends Error {}
+
+/** One piece after the other, each when the one before it was taken. */
+async function give(pieces: AsyncIterable<Uint8Array>, into: FileSink): Promise<void> {
+  for await (const piece of pieces) {
+    try {
+      void into.write(piece)
+      await into.flush()
+    } catch (error) {
+      throw new NotTaken('The process has ended', { cause: error })
+    }
+  }
+  await Promise.resolve(into.end()).catch(() => {})
+}
 
 /** One that is at work. All of this program share the memory of one container, whatever they do. */
 interface AtWork {
@@ -119,7 +144,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     else open--
   }
 
-  async function start(bytes: Uint8Array, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer> {
+  async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer> {
     signal?.throwIfAborted()
     // a machine on which nobody may write has none, and then it starts nothing
     const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(() => null) : null
@@ -127,7 +152,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
       env: { ...env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
-      stdin: bytes, stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
+      stdin: typeof bytes === 'function' ? 'pipe' : bytes, stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
     const kill = () => {
       try {
@@ -150,9 +175,18 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     const time = setTimeout(end, mostMs, 'too_much')
     const cancel = () => end('canceled')
     signal?.addEventListener('abort', cancel, { once: true })
+    let lost: { why: unknown } | null = null
+    const giving = typeof bytes !== 'function' ? null : give(bytes(), process.stdin as FileSink).catch((error: unknown) => {
+      // it has ended before it had all of them, and its answer or its end says why
+      if (error instanceof NotTaken) return
+      lost = { why: error }
+      kill()
+    })
     try {
       const said = await new Response(process.stdout).text()
       const code = await process.exited
+      await giving
+      if (lost !== null) throw (lost as { why: unknown }).why
       signal?.throwIfAborted()
       // nobody here has ended it: that was the system, which had no memory left
       const before = said !== '' && { said }
