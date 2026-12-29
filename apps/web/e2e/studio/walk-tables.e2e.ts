@@ -29,6 +29,7 @@ test.beforeEach(async ({ page, org }) => {
   for (const group of ['cht', 'dat'] as const) await setGaps(page.request, org, group, true)
 })
 test.afterEach(async ({ page, org }) => {
+  await page.goto('about:blank').catch(() => {})
   for (const group of ['cht', 'dat'] as const) await setGaps(page.request, org, group, false)
   await leaveStudio(page, org)
 })
