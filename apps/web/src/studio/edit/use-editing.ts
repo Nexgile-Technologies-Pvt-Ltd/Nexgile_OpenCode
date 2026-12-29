@@ -33,6 +33,8 @@ export interface Editing {
   files: PackageFiles
   model: PackageModel
   findings: readonly Finding[]
+  /** What the findings are about, where that is not yet `files`. */
+  checkedFiles?: PackageFiles
   /** Nothing can be changed: first the person says whose words stay where two people changed the same. */
   isLocked: boolean
   /** Emails in the words of the package, and people outside the company who may answer, are offered (FLW-9). */
@@ -165,5 +167,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

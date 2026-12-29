@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
-import { CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
+import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
 
 const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
@@ -295,6 +295,34 @@ describe('rescueCutLoads', () => {
     const allowed: RegExp[] = []
     return { allowed, allow: (pattern: RegExp) => { allowed.push(pattern) } }
   }
+
+  it('does a press and its check again when the page was loaded anew meanwhile, and only then', async () => {
+    const { page: p, emitter } = page()
+    const stop = rescueCutLoads(p, fast)
+    let presses = 0
+    const press = async () => { presses++ }
+    // the first press is lost with the page that a cut load replaced
+    await againWhenRescued(p, press, async () => {
+      if (presses > 1) return
+      emitter.emit('requestfailed', request('http://localhost:5180/knowledge.js'))
+      await settle()
+      throw new Error('not focused')
+    })
+    expect(presses).toBe(2)
+    // nothing was loaded again since: what is wrong stays wrong, at once
+    presses = 0
+    await expect(againWhenRescued(p, press, async () => { throw new Error('the wrong control') })).rejects.toThrow('the wrong control')
+    expect(presses).toBe(1)
+    // loaded again each time: it gives up
+    presses = 0
+    await expect(againWhenRescued(p, press, async () => {
+      emitter.emit('requestfailed', request('http://localhost:5180/knowledge.js'))
+      await settle()
+      throw new Error('never there')
+    })).rejects.toThrow('never there')
+    expect(presses).toBe(4)
+    stop()
+  })
 
   it('loads a page whose app did not start again once its modules were cut, allows the cut import, and logs the first', async () => {
     const { page: p, emitter, seen } = page()

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { watchPresses, type Presses } from './after-press'
 import type { CheckAnswer } from './checking'
 import { startCheck } from './workers'
 
@@ -30,18 +31,23 @@ export function useCheck(files: PackageFiles, first: readonly Finding[]): Check 
   const client = useRef<ReturnType<typeof startCheck> | null>(null)
   const [checked, setChecked] = useState<Checked>(() => ({ ...answerOf(first), files, isStopped: false }))
   const [turn, setTurn] = useState(0)
+  const presses = useRef<Presses | null>(null)
 
   useEffect(() => {
     client.current = startCheck()
+    presses.current = watchPresses(window)
     return () => {
       client.current?.close()
       client.current = null
+      presses.current?.stop()
+      presses.current = null
     }
   }, [])
   useEffect(() => {
     let isOld = false
     client.current!.run(files, undefined).then(
-      (answer) => { if (answer && !isOld) setChecked({ ...answer, files, isStopped: false }) },
+      // What is wrong stands above and between the fields, so it comes and goes when nobody presses anything
+      (answer) => { if (answer) presses.current?.after(() => { if (!isOld) setChecked({ ...answer, files, isStopped: false }) }) },
       () => { if (!isOld) setChecked((last) => ({ ...last, isStopped: true })) },
     )
     return () => { isOld = true }

@@ -14,6 +14,7 @@ import { FIRST_STEPS_CONNECTORS, PROJECT_FIRST_STEPS, type ProjectFirstStep, typ
 import { autoModeVerdict, lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { againWhenRescued } from '../support/load.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -177,13 +178,12 @@ test('each button leads to the exact control in one press, or to the document wi
     await openSteps(page, team, `${base}/releases`)
     await go(page, id).click()
   }
-  const leadsTo = async (id: ProjectFirstStep, path: string, control: Locator) => {
-    await press(id)
+  const leadsTo = (id: ProjectFirstStep, path: string, control: Locator) => againWhenRescued(page, () => press(id), async () => {
     await expect(page, id).toHaveURL((url) => url.pathname === path)
     await expect(control, id).toBeFocused({ timeout: 30_000 })
     await expect(control, id).toBeInViewport()
     await expect(control, id).toHaveAttribute('data-led-here', '')
-  }
+  })
   const asks = async (id: ProjectFirstStep, path: string, words: string) => {
     await press(id)
     await expect(page, id).toHaveURL((url) => url.pathname === path)
@@ -265,9 +265,10 @@ test('a page that learns late that it has no files offers its button anew: that 
       await late.promise
       await route.continue()
     })
-    await openSteps(page, team, `${home(team)}/releases`)
-    await go(page, 'documents').click()
-    await expect(fromBar).toBeFocused()
+    await againWhenRescued(page, async () => {
+      await openSteps(page, team, `${home(team)}/releases`)
+      await go(page, 'documents').click()
+    }, () => expect(fromBar).toBeFocused())
     // longer than a heading takes that wants the focus too
     await holds(() => fromBar.evaluate((one) => document.activeElement === one), true, 1_200, 'the button of the bar')
     if (goesOn) await page.keyboard.press('Shift+Tab')

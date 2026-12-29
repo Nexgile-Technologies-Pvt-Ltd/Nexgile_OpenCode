@@ -15,6 +15,7 @@ import { CalculateRow } from './CalculateRow'
 import { WriteFilesRow } from './WriteFilesRow'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
+import { valueIn } from './things'
 import type { Editing } from './use-editing'
 
 /** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. */
@@ -48,7 +49,7 @@ const isWriting = ({ value }: FormField): boolean => typeof value === 'object' &
 
 export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, systems } = editing
+  const { files, findings, checkedFiles, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, systems } = editing
   const { part } = partOfPath(file)!
   // The path is a new list each time the page is drawn
   const place = path.join('.')
@@ -59,6 +60,8 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
     for (const finding of findings) if (finding.file === file && isError(finding) && !ABOUT_RIGHTS.has(finding.code) && !found.has(finding.path.join('.'))) found.set(finding.path.join('.'), finding.message)
     return found
   }, [findings, file])
+  /** The value is written and not yet checked, so "is missing" is about the time before. It would come for a moment, and move what stands below. */
+  const isJustGiven = (at: StepPath) => checkedFiles !== undefined && checkedFiles !== files && valueIn(checkedFiles, file, at) === undefined && valueIn(files, file, at) !== undefined
   const titles = useMemo(() => (part === 'workflows' ? titlesOf(pictureOf(file, lookAt(files, file)?.value)) : undefined), [part, files, file])
   const kind = part === 'connections' && field?.input.kind === 'group' ? field.input.fields.find((one) => one.path.at(-1) === 'kind')?.value : undefined
   const call = part === 'reads' ? (lookAt(files, file)?.value as { call?: unknown } | undefined)?.call : undefined
@@ -115,7 +118,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (!hasFiles && isOfSentFiles(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at, one) => (writesFile(at, one) ? placesBelow(at) : part === 'agents' && at.join('.') === 'tools' ? <>{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}</> : one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />)}
-      problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
+      problemAt={(at) => (at.length > path.length && !isJustGiven(at) ? (problems.get(at.join('.')) ?? null) : null)}
     />
   )
 }
