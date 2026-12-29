@@ -1000,6 +1000,8 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   expect(homeOrder.slice(0, 2), 'the first Tab is the skip link, the second in the header').toEqual(['skip', 'header'])
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.newProject(team.orgSlug)}`)
+  // forty presses take less time than the code of a page that comes for the first time
+  await expect(page.locator('input[name="name"]')).toBeVisible()
   await tabTo(page, 'input[name="name"]')
   await page.keyboard.type('Keyboard walk')
   await page.keyboard.press('Tab')

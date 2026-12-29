@@ -252,7 +252,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     opens: (page) => alertCard(page, 'untested').or(page.locator('[data-document-alerts-folded]')),
     async does(page) {
       const folded = page.locator('[data-document-alerts-folded]')
-      if (await folded.isVisible()) await folded.click()
+      // the line unfolds by itself once the agent is through, also under the pointer
+      await expect(async () => {
+        if (await folded.isVisible()) await folded.click({ timeout: 1_000 })
+        await expect(alertCard(page, 'untested')).toBeVisible({ timeout: 1_000 })
+      }).toPass({ timeout: 45_000 })
       await putAside(page, 'untested', 'not_a_problem')
     },
   },
@@ -428,7 +432,8 @@ test('somebody was faster a second ago: the button opens the place, and a line s
   const { project, url, o, page } = await shopOf(team, 'FAST')
   const { requirements, design } = await savedBasket(team, project.id)
   const [, item] = await makeWaits(o, [['aSuggestion', design], ['aBlockedItem', { title: 'Send the receipt' }], ['aComment', requirements, { body: 'How long does the basket stay?' }]])
-  const toast = page.locator('[data-sonner-toast]')
+  // a message of the inbox that arrives late is a toast, too
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: w('done.by', { name: '', when: '' }).replace(/\.$/, '').trim() })
 
   await openShown(page, team, url, read(page, 3))
   const letGo = await holdHome(page, project.id)
