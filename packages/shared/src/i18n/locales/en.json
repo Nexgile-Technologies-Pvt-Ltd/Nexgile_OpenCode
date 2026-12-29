@@ -17987,6 +17987,8 @@
   "specs.editor.attachments.uploadFailed": "Upload failed",
   "specs.editor.attachments.uploading": "Uploading image… {{percent}}%",
   "specs.editor.attachments.uploadsPaused": "Uploads are paused for now. Try again later.",
+  "specs.editor.copied.picture": "Picture: {{words}}",
+  "specs.editor.copied.pictureOnly": "Picture",
   "specs.editor.downloadMarkdown": "Download its Markdown",
   "specs.editor.duplicateTaskId": "Duplicate id {{id}}",
   "specs.editor.editorLabel": "{{title}}, document text",

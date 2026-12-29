@@ -294,12 +294,21 @@ In Editing (EDT-5):
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
 - **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, a
   block of code its language, and the text its pictures.
+- **Tasks pasted in a plan** leave the requirements and details of a task with that task. Tasks copied from their text on join the text at the
+  caret; tasks of a text in Markdown come behind the task you are in, or before it from the start of its text.
+- **Lines that start with a box** (`☐`, `☑`, as Word and mails have them) are tasks.
 - **Everything at once.** Ctrl+A in a document with front matter selects all of the text after it, so your own text, pasted over a
   template, takes the template's place and the front matter stays. A section selected from its heading on is replaced with its heading.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
   cell ([Tables](#tables)). A selection that only begins or ends in one of them, such as a whole template with a diagram at its
   end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
+
+**In another program** (Word, Outlook, Excel, a chat) what you copied looks as it does here: a criterion and a task keep their number, a task its
+box, a table its lines and its alignment, marked words their colour. A link to a document or to code leads there, and one that leads nowhere is
+its words. A picture of the document is a link to it, because other programs cannot fetch it without your sign-in. Where only plain text
+fits, numbers, bullets and boxes stand before the lines (`- [x] 2. Merge`), a tab between the cells of a row, and `~~` around struck words. Text with
+suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
 
 **In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
 write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and

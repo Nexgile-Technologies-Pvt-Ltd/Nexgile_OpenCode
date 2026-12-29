@@ -27,7 +27,7 @@ export { BLOCK_SUGGESTION_NODES, END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NOD
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, serializeSpecDocWithLines, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { isSourceDoc, lineChanges, sourceBlockText, sourceLines, type TextChange } from './source-text.ts'
-export { SpecSerializeError } from './serialize.ts'
+export { itemNumbers, SpecSerializeError } from './serialize.ts'
 export { deleteAcrossTasks, insertTask, leaveList, readSpecTasks, removeMetaLine, removeTask, removeTaskLine, setTaskMeta, setTaskState, splitListLine, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'

@@ -84,7 +84,9 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump-in-text'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { copyOutPlugin } from './copy-out'
 import { linkForGuests, type GuestLinks } from './guest-links'
+import { clipboardOf } from './our-page'
 import { picturesLeftOut } from './pasted-html'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
@@ -366,7 +368,7 @@ export function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: 
         const pasted = plain.length > text.length ? plain : text
         if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) {
           // a picture alone comes as a file ("Copy image"); pictures among text come as addresses only
-          const html = event.clipboardData?.getData('text/html') ?? ''
+          const html = event.clipboardData ? clipboardOf(event.clipboardData).getData('text/html') : ''
           if (html && isSuggesting(view.state) && picturesLeftOut(html) > 0) onRefused?.('picturesEditingOnly')
           else if (html && picturesLeftOut(html, keep) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
           return false
@@ -513,6 +515,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         suggestionCopyPlugin(),
+        copyOutPlugin(setup.t),
         pastedHtmlPlugin(() => setup.onRefused?.('hiddenLeftOut')),
         pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments?.orgId),
         // after the guard: a paste too large is refused before any image of it is uploaded

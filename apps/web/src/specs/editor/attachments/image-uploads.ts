@@ -31,6 +31,7 @@ import { N } from '@nexgile/spec-editor'
 import { htmlHasText } from '@nexgile/ui/copied-files'
 import type { UploadFile } from '../../../host/files/large-files'
 import type { Translate } from '../nodes/SpecTaskItemView'
+import { clipboardOf } from '../our-page'
 import { isSuggesting } from '../../suggestions/suggest-remote'
 import { documentFilesOf, insertEmbedAt, isEmbedFile } from './embed-files'
 import { attachmentFailureKey, AttachmentUploadError, uploadAttachment, uploadFailureKey, waitUntilReady, type AttachmentUploadDeps, type UploadProgressEvent } from './upload'
@@ -504,7 +505,7 @@ export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationS
       handlePaste(view: EditorView, event: ClipboardEvent): boolean {
         const images = pasted
         pasted = null
-        const files = pastedFiles(Array.from(event.clipboardData?.files ?? []), event.clipboardData?.getData('text/html') ?? '')
+        const files = pastedFiles(Array.from(event.clipboardData?.files ?? []), event.clipboardData ? clipboardOf(event.clipboardData).getData('text/html') : '')
         if (files.length > 0) {
           uploads.start(files)
           return true

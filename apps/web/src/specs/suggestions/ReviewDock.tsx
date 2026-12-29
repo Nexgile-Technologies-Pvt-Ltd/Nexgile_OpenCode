@@ -47,7 +47,7 @@ import { ChangeCard, sourcesOfChange } from './ChangeCard'
 import { bringIntoView } from './change-view'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { lockedFileOf, useDecideRight } from './decide'
-import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
+import { decidesHere, isMine, isTakenBackHere, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
@@ -690,7 +690,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   useEffect(() => {
     const was = before.current
     before.current = { key: filtersKey, list, shownId }
-    const went = was.key === filtersKey && was.list.length > 0 ? was.list.filter((r) => !marks.has(r.id) && !isMine(r.id)) : []
+    const went = was.key === filtersKey && was.list.length > 0 ? was.list.filter((r) => !marks.has(r.id) && !isMine(r.id) && !isTakenBackHere(r, me)) : []
     if (went.length === 0) return
     if (shownId !== null && went.some((r) => r.id === was.shownId)) {
       // the person was about to decide on the one that went: the next one is theirs to read first

@@ -252,6 +252,58 @@ function nestLists(body: HTMLElement): void {
   }
 }
 
+/** A box in front of a line, as Word, a mail or the documents of ours in another program have it; `◐` is begun and not done. */
+const BOX_SIGN = /^\s*([☐☑☒🗹◐])[\s\u00a0\u200b\ufe0e\ufe0f]*/u
+const LINE_SIGN = /^\s*(?:•|(\d{1,9})[.)])[\s\u00a0]+/
+
+/** Lines that start with a box as tasks, with the points and the tasks that stand deeper below them. */
+function boxLines(body: HTMLElement): void {
+  const firstText = (line: Element): Text | null => {
+    const walker = body.ownerDocument.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    let text = walker.nextNode() as Text | null
+    while (text && isBlank(text.nodeValue)) text = walker.nextNode() as Text | null
+    return text
+  }
+  const depthOfLine = (line: Element): number => Math.round(Number(/(?:^|;)\s*margin(?:-left\s*:|\s*:(?:\s*[\d.a-z]+){3})\s*([\d.]+)px/.exec(styleOf(line))?.[1] ?? 0) / 24)
+  // the box of a line, as Markdown writes it; the bullet that our own copy has in its place goes
+  const readSign = (line: Element) => {
+    const text = firstText(line)
+    if (!text) return
+    const written = text.nodeValue ?? ''
+    const box = BOX_SIGN.exec(written)
+    text.nodeValue = box ? (/[☑☒🗹]/u.test(box[1]!) ? '[x] ' : '[ ] ') + written.slice(box[0].length) : written.replace(/^\s*•[\s\u00a0]+/, '')
+  }
+  for (const item of body.querySelectorAll('li')) if (BOX_SIGN.test(firstText(item)?.nodeValue ?? '')) readSign(item)
+  for (const start of Array.from(body.querySelectorAll('p'))) {
+    if (!body.contains(start) || start.closest('td, th, li') || !BOX_SIGN.test(firstText(start)?.nodeValue ?? '')) continue
+    const run: Element[] = [start]
+    for (let next = start.nextElementSibling; next?.tagName === 'P'; next = next.nextElementSibling) {
+      const text = firstText(next)?.nodeValue ?? ''
+      if (!BOX_SIGN.test(text) && !(LINE_SIGN.test(text) && depthOfLine(next) > depthOfLine(start))) break
+      run.push(next)
+    }
+    const root = body.ownerDocument.createElement('ul')
+    start.before(root)
+    const open = [{ depth: depthOfLine(start), list: root }]
+    for (const line of run) {
+      const depth = depthOfLine(line)
+      while (open.length > 1 && open.at(-1)!.depth > depth) open.pop()
+      if (open.at(-1)!.depth < depth && open.at(-1)!.list.lastElementChild) {
+        const list = body.ownerDocument.createElement('ul')
+        open.at(-1)!.list.lastElementChild!.append(list)
+        open.push({ depth, list })
+      }
+      readSign(line)
+      const item = body.ownerDocument.createElement('li')
+      const paragraph = body.ownerDocument.createElement('p')
+      paragraph.append(...Array.from(line.childNodes))
+      item.append(paragraph)
+      line.remove()
+      open.at(-1)!.list.append(item)
+    }
+  }
+}
+
 const TEX = 'annotation[encoding="application/x-tex"]'
 
 /** The source of a formula, once: as text while it reads as text, else as code. */
@@ -329,6 +381,7 @@ export function tidyPage(html: string, into: ListAround | 'table' = null): TidyP
   for (const heading of body.querySelectorAll('p[role="heading"][aria-level]')) rename(heading, `h${Math.max(1, Math.min(6, Number(heading.getAttribute('aria-level')) || 1))}`)
   nestLists(body)
   emptyLines(body)
+  boxLines(body)
 
   for (const image of body.querySelectorAll('img[data-stringify-emoji]')) image.replaceWith(body.ownerDocument.createTextNode(emojiOf(image)))
   for (const icon of body.querySelectorAll('.ak-editor-panel__icon')) icon.remove()

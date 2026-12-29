@@ -10,7 +10,8 @@ import { EditorState, TextSelection, type Plugin, type Transaction } from '@tipt
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
 import { codeFromClipboard, codeOfHtml, fenceLanguage, type ClipboardLike } from '../pasted-code'
-import { looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
+import { looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
+import { deleteInTasks } from '../task-ids'
 
 const schema = specSchema('design')
 
@@ -117,6 +118,66 @@ describe('Markdown pasted as plain text', () => {
 
   test('Markdown over the codec’s limit gives no slice (the size guard refuses the paste before)', () => {
     expect(markdownSlice('- a\n'.repeat(200_000), schema)).toBeNull()
+  })
+})
+
+describe('pasted in a task of a plan', () => {
+  const tasks = specSchema('tasks')
+  const PLAN = '- [ ] 1. Table\n  - Make it\n  - _Requirements: 1.1_\n- [x] 2. Merge\n  - [ ] 2.1 Test\n'
+  /** The plan with everything from the start of `from` to the end of `to` marked; the same text twice: a caret behind it. */
+  const marked = (markdown: string, from: string, to = from, caret = false) => {
+    const doc = tasks.nodeFromJSON(parseSpecMarkdown(markdown, 'tasks').doc)
+    const at = (text: string) => {
+      let found = -1
+      doc.descendants((node, pos) => {
+        if (node.isText && node.text!.includes(text)) found = pos + node.text!.indexOf(text)
+      })
+      return found
+    }
+    const end = at(to) + to.length
+    const state = EditorState.create({ schema: tasks, doc })
+    return state.apply(state.tr.setSelection(TextSelection.create(doc, caret ? end : at(from), end)))
+  }
+  const behind = (markdown: string, text: string) => marked(markdown, text, text, true)
+  const paste = (state: EditorState, slice: Slice) => serializeSpecDoc(state.apply(pasteTransaction(state, slice)).doc)
+  const copied = (markdown: string, from: string, to: string) => marked(markdown, from, to).selection.content()
+
+  test('what stands below the task stays with it: the tasks that were copied do not get its requirements', () => {
+    const others = copied('- [ ] 1. Alpha\n  - its line\n- [ ] 2. B\n', 'Alpha', 'B')
+    expect(paste(behind(PLAN, 'Table'), others)).toBe('- [ ] 1. TableAlpha\n  - Make it\n  - _Requirements: 1.1_\n  - its line\n- [ ] 2. B\n- [x] 2. Merge\n  - [ ] 2.1 Test\n')
+  })
+
+  test('whole tasks of Markdown stand beside the task: behind it and what is its own, before it from the start of its text', () => {
+    const two = markdownSlice('- [ ] 3. A\n- [ ] 4. B', tasks)!
+    const NEW = '- [ ] 3. A\n- [ ] 4. B\n'
+    const [first, second] = ['- [ ] 1. Table\n  - Make it\n  - _Requirements: 1.1_\n', '- [x] 2. Merge\n  - [ ] 2.1 Test\n']
+    for (const at of ['Table', 'Tab', 'Make']) expect(paste(behind(PLAN, at), two)).toBe(first + NEW + second)
+    expect(paste(behind(PLAN, 'Test'), two)).toBe(PLAN + NEW)
+    const start = marked(PLAN, 'Merge')
+    expect(paste(start.apply(start.tr.setSelection(TextSelection.create(start.doc, start.selection.from))), two)).toBe(first + NEW + second)
+    // over the words of a task: they take its place
+    expect(paste(marked(PLAN, 'Test'), two)).toBe(`${PLAN.replace('  - [ ] 2.1 Test\n', '')}${NEW}`)
+  })
+
+  test('cut and pasted back, a plan is what it was; over other tasks, theirs go with them', () => {
+    const state = marked(PLAN, 'Table', 'Test')
+    const slice = state.selection.content()
+    let after = state
+    expect(deleteInTasks(state, tr => (after = state.apply(tr)), -1)).toBe(true)
+    expect(serializeSpecDoc(after.doc)).toBe('- [ ] 1. \n  - _Requirements: 1.1_\n')
+    expect(paste(after, slice)).toBe(PLAN)
+    expect(paste(state, slice)).toBe(PLAN)
+    expect(paste(marked(PLAN, 'Merge', 'Test'), copied('- [ ] 1. A\n  - _Requirements: 9_\n- [ ] 2. B\n', 'A', 'B'))).toBe('- [ ] 1. Table\n  - Make it\n  - _Requirements: 1.1_\n- [x] 2. A\n  - _Requirements: 9_\n- [ ] 2. B\n')
+  })
+
+  test('on an empty line with requirements they take its place, and the requirements stay', () => {
+    expect(paste(marked(PLAN, 'Table').apply(marked(PLAN, 'Table').tr.deleteSelection()), markdownSlice('- [ ] 3. A\n- [ ] 4. B', tasks)!)).toBe('- [ ] 3. A\n  - Make it\n  - _Requirements: 1.1_\n- [ ] 4. B\n- [x] 2. Merge\n  - [ ] 2.1 Test\n')
+  })
+
+  test('one task is its words, and a task without lines of its own takes them as before', () => {
+    expect(pasteInPlan(behind(PLAN, 'Table'), copied(PLAN, 'Merge', 'Merge'))).toBeNull()
+    expect(pasteInPlan(behind(PLAN, 'Test'), copied(PLAN, 'Merge', 'Test'))).toBeNull()
+    expect(pasteInPlan(behind(PLAN, 'Make'), copied(PLAN, 'Merge', 'Test'))).toBeNull()
   })
 })
 

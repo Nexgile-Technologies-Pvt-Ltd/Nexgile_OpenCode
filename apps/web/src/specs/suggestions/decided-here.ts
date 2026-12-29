@@ -2,6 +2,7 @@
  * LIV-5: what the person decides in the open document, in the review bar, at the change or in the Suggestions panel. Undo knows it
  * (`undo-stack.ts`), and the bar does not say of a change that they decided themselves that it went.
  */
+import type { Suggestion } from '@nexgile/platform-client'
 import { useSession } from '../../shell/session'
 import { useShellPath } from '../../shell/router'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
@@ -13,6 +14,17 @@ import { undoStackFor, type Decision, type UndoStack } from './undo-stack'
 const mine = new Set<string>()
 
 export const isMine = (id: string): boolean => mine.has(id)
+
+const takenOut = new Set<string>()
+
+/** The marks of these went with the person's own step in the text: Undo, or a word of theirs deleted again. */
+export function takesOutHere(gone: readonly string[], back: readonly string[]): void {
+  for (const id of gone) takenOut.add(id)
+  for (const id of back) takenOut.delete(id)
+}
+
+/** A suggestion that the person made and took out again: nobody has to tell them. */
+export const isTakenBackHere = (record: Pick<Suggestion, 'id' | 'source' | 'authorUserId'>, me: string | null): boolean => takenOut.has(record.id) && record.source === 'person' && me !== null && record.authorUserId === me
 
 /** Said before the server is asked; the function returned takes it back for those that it did not decide. */
 export function decidesHere(ids: readonly string[]): (decided: readonly string[]) => void {
