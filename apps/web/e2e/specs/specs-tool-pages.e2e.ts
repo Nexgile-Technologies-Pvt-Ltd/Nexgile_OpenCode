@@ -1,12 +1,12 @@
 /**
- * SHL-6: five smaller tools on the new screens, on the local stack: Scope, Releases with one release and its comparison, Change requests
- * with one request, Demand lists with one list, and What happened. Their names, buttons and menus stand in the page's bar, and the page begins with its content (docs/specs/screen-pieces.md).
+ * SHL-6: smaller tools on the new screens, on the local stack: Scope, Releases with one release and its comparison, Change requests
+ * with one request, Demand lists with one list, What happened, one bug of a test and the project's settings. Their names, buttons and menus stand in the page's bar, and the page begins with its content (docs/specs/screen-pieces.md).
  *
  * - The owner: each page with the switch off and on; what stands in the bar and its menu; every dialog from there and the focus after it;
  *   the days of Scope behind their button, which keeps what was typed; the filters of Change requests and What happened.
  * - A Viewer: nothing that would be refused, and why the board cannot be changed.
  * - Light and dark, 1440 to 320 pixels, a finger on a phone.
- * What the tools do is in their own files (specs-scope, specs-release, specs-change-request, specs-demands, specs-versions).
+ * What the tools do is in their own files (specs-scope, specs-release, specs-change-request, specs-demands, specs-versions, specs-tests).
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -343,6 +343,8 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
       await expect(row).toBeVisible()
       expect(await row.locator('[data-result]').evaluate((el) => Math.round(el.getBoundingClientRect().right))).toBeLessThanOrEqual(390)
       expect(await touched.locator('[data-run-table]').evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
+      // the box for all of them stands alone above the cards, and says what it is
+      await expect(touched.locator('[data-run-table] thead').getByText(en('specs.tests.bulk.all'))).toBeInViewport()
       // what is not there has no name either: it was not finished yet
       await expect(row.locator('td[data-field]')).toHaveCount(2)
       await expectNoSeriousViolations(touched)
@@ -478,5 +480,119 @@ test('SHL-6: the page of one release, of its comparison and of one change reques
       }
     }
     await page.setViewportSize(size)
+  })
+})
+
+test("SHL-6: the page of one bug of a test, and the project's settings", async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
+  const { target } = await till(team)
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: target.project.id }
+  const { bug } = await client.call('specs.testBugs.create', { params, body: { title: 'The voucher counts twice', description: 'Open a basket with two jackets.\n\nThe total is **20 %** lower.' } })
+  const [page, vic] = [team.owner.page, team.people[VIC]!.page]
+  const oneBug = pageOf(team, `/tests/bugs/${bug.number}`)
+  const description = (at: Page) => at.locator('[data-bug-section="description"]')
+  const fields = (at: Page) => at.locator('[data-bug-fields-section]')
+
+  await test.step('with the switch off both are the pages of before', async () => {
+    await setNewScreens(team, false)
+    await openShown(page, team, oneBug, page.locator('[data-test-bug]'))
+    await expect(page.locator('[data-bug-danger] [data-bug-delete]')).toBeVisible()
+    await expect(page.locator('nav [data-bug-back]')).toBeVisible()
+    expect(await topOf(fields(page))).toBeLessThan(await topOf(description(page)))
+    await openShown(page, team, pageOf(team, '/settings/general'), page.locator('[data-general-settings]'))
+    await expect(page.locator('[data-project-settings] nav')).toContainText(en('specs.project.settings.label'))
+    await expect(bar(page)).toHaveCount(0)
+    await setNewScreens(team, true)
+  })
+
+  await test.step('a bug: its name and state in the bar, and what went wrong first', async () => {
+    await openShown(page, team, oneBug, page.locator('[data-test-bug]'))
+    await expect(name(page)).toHaveText(`${bug.key} The voucher counts twice`)
+    await expect(name(page)).toBeFocused()
+    await expect(bar(page)).toContainText(en('specs.tests.bugs.status.unresolved'))
+    expect(await topOf(description(page))).toBeLessThanOrEqual(130)
+    // what is known about it stands beside it
+    expect(await topOf(fields(page))).toBe(await topOf(description(page)))
+    await expect(page.locator('[data-bug-danger]')).toHaveCount(0)
+    expect(await entriesOf(page)).toEqual(['back', 'delete'])
+    await expectNoSeriousViolations(page)
+    // the bar says what the fields say, and the keyboard stays where it is
+    const status = page.locator('[data-bug-field="status"]')
+    await status.focus()
+    await status.selectOption('planned')
+    await expect(bar(page)).toContainText(en('specs.tests.bugs.status.planned'))
+    await expect(status).toBeFocused()
+    // without a title it is called what its description begins with
+    await page.locator('[data-bug-field="title"]').fill('')
+    await page.locator('[data-bug-field="title"]').press('Enter')
+    await expect(name(page)).toHaveText(`${bug.key} Open a basket with two jackets.`)
+  })
+
+  await test.step('a Viewer reads it: the way back, and nothing that would be refused', async () => {
+    await openShown(vic, team, oneBug, vic.locator('[data-test-bug]'))
+    expect(await entriesOf(vic)).toEqual(['back'])
+    await expect(vic.locator('[data-test-bug] :is(select, input, textarea)')).toHaveCount(0)
+    await expect(bar(vic)).toContainText(en('specs.tests.bugs.status.planned'))
+    await expectNoSeriousViolations(vic)
+    await (await menu(vic)).locator('[data-bug-back]').click()
+    await expect(vic.locator('[data-bug-row]')).toHaveCount(1)
+  })
+
+  await test.step('at every width, light and dark: the fields go below it when there is no room beside it', async () => {
+    const size = page.viewportSize()!
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expectNoSeriousViolations(page)
+    }
+    for (const width of [1440, 1024, 768, 640, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(() => sideways(page), { message: `no sideways scroll at ${width} px` }).toEqual([])
+    }
+    expect(await topOf(description(page))).toBeLessThan(await topOf(fields(page)))
+    expect(await topOf(fields(page))).toBeLessThan(await topOf(page.locator('[data-bug-discussion]')))
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize(size)
+  })
+
+  await test.step('Delete is in the menu, asks first, and leads back to all bugs', async () => {
+    await lookAt(page, 'delete', 'delete-test-bug')
+    await (await menu(page)).locator('[data-bug-delete]').click()
+    await dialog(page, 'delete-test-bug').getByRole('button', { name: en('specs.tests.bugs.delete') }).click()
+    await expect(page).toHaveURL(/\/tests\/bugs$/)
+    await expect(page.locator('[data-bug-row]')).toHaveCount(0)
+  })
+
+  await test.step('the settings: whose they are says the bar alone, and the first field stands higher', async () => {
+    await openShown(page, team, pageOf(team, '/settings/general'), page.locator('[data-general-settings]'))
+    await expect(name(page)).toHaveText(en('specs.project.settings.label'))
+    await expect(page.locator('[data-project-settings] nav')).not.toContainText(en('specs.project.settings.label'), { useInnerText: true })
+    expect(await topOf(page.locator('[data-general-settings] form'))).toBeLessThanOrEqual(215)
+    await expectNoSeriousViolations(page)
+  })
+
+  await test.step('on a phone the list of the settings is one field, which keeps the keyboard', async () => {
+    const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    try {
+      const touched = await phone.newPage()
+      await touched.goto(pageOf(team, '/settings/general'))
+      const which = touched.getByRole('combobox', { name: en('specs.project.settings.label') })
+      await expect(which).toBeVisible()
+      expect((await which.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect(await topOf(touched.locator('[data-general-settings] form'))).toBeLessThanOrEqual(330)
+      await which.focus()
+      await which.selectOption('statuses')
+      await expect(touched.locator('[data-project-settings="statuses"]')).toBeVisible()
+      await expect(touched).toHaveURL(/\/settings\/statuses$/)
+      await expect(which).toBeFocused()
+      // it stays in sight above a long page, and nothing shines through it
+      await touched.evaluate(() => document.querySelector('[data-project-settings]')!.lastElementChild!.scrollIntoView({ block: 'end' }))
+      await expect.poll(() => which.evaluate((el) => { const at = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)) })).toBe(true)
+      await expect.poll(() => sideways(touched)).toEqual([])
+      await expectNoSeriousViolations(touched)
+    } finally {
+      await phone.close()
+    }
   })
 })

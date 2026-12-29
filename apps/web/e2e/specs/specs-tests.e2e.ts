@@ -1155,6 +1155,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   const seen = viewer.locator('[data-test-bug="BUG-2"]')
   await expect(seen.locator('[data-bug-found-case]')).toContainText('TC-2')
   await expect(seen.locator('select, [data-bug-promote], [data-bug-comment-input], [data-bug-delete], [data-item-attach]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-bug-delete]')).toBe(false)
   await expectNoSeriousViolations(viewer)
   const bug2 = (await asEditor.call('specs.testBugs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { q: 'BUG-2', limit: 1 } })).items[0]!
   await expect(clientOf(team, team.people[VIEWER]!).call('specs.testBugs.linkWorkItem', { params: { orgId: team.orgId, bugId: bug2.id }, body: { create: true } })).rejects.toMatchObject({ status: 403 })
@@ -1202,7 +1203,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   // the project's owner deletes a bug after a confirmation; it is gone from the list
   const owner = team.owner.page
   await owner.goto(bugUrl(team, key, 2))
-  await owner.locator('[data-bug-delete]').click()
+  await pressTool(owner, '[data-bug-delete]')
   const confirm = owner.locator('[data-settings-dialog="delete-test-bug"]')
   await expectNoSeriousViolations(owner)
   await confirm.getByRole('button', { name: en('specs.tests.bugs.delete') }).click()

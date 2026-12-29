@@ -22,6 +22,9 @@ export const BUG_STATUS_KEYS: Readonly<Record<TestBugStatus, string>> = {
   resolved: 'specs.tests.bugs.status.resolved',
 }
 
+/** How the page's bar says it, on the new screens. */
+export const BUG_STATUS_TONES = { unresolved: 'bad', planned: 'accent', declined: 'neutral', resolved: 'good' } as const satisfies Readonly<Record<TestBugStatus, string>>
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**

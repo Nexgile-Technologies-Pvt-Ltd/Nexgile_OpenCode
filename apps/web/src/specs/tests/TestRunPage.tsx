@@ -468,7 +468,8 @@ export function TestRunView(props: TestRunViewProps) {
   const tickAll = tick && (
     <label className="inline-flex items-center gap-2 text-label-sm">
       <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-run-tick-all="" />
-      <span className={isInHead ? 'sr-only' : undefined}>{t('specs.tests.bulk.all')}</span>
+      {/* on a phone the box stands alone above the cards */}
+      <span className={isInHead ? 'md:sr-only' : undefined}>{t('specs.tests.bulk.all')}</span>
     </label>
   )
   const notices = (

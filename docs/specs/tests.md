@@ -641,6 +641,8 @@ The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`),
   with its status, made from the bug or linked, a deleted one struck through, **Unlink**) with **Promote to work item**
   (link a work item by its key, or **Create a work item** for people who may write work items), the discussion with
   mentions, the history behind **Show logs**, and **Delete bug** for admins after a confirmation.
+  On the new screens the description comes first, with the evidence below it and the rest beside it; **All bugs** and
+  **Delete bug** are in the menu with three dots at the top.
 - Every field is checked as the API checks it before anything is sent; a field takes any text within its limit, emoji
   too. A change made meanwhile (409) keeps the person's change and offers **Reload and apply my change again**. The
   pages read the bugs again when the project's event stream says something changed, so a bug resolved by itself shows
