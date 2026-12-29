@@ -137,7 +137,8 @@ describe('send-to-studio.sh', () => {
     const id = await p.r.m.project([])
     const { code, out, err } = await withRuntime(async () => id, run(repository(), ['agents/refunds', 'failing'], { STUDIO_PROJECT: id }), ['small-refund'])
     expect([code, err.trim()]).toEqual([1, 'The tests do not allow a release.'])
-    expect(out).toMatch(/report: failed\n[\s\S]*2 of 3 runs passed/)
+    // with the first thing that was wrong, on a line of its own
+    expect(out).toMatch(/report: failed\n[\s\S]*2 of 3 runs passed\n {4}why: \S.*\n/)
     expect(requests.some((one) => one.endsWith('/releases'))).toBe(false)
   })
 

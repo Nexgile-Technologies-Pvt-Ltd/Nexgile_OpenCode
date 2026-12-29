@@ -115,7 +115,8 @@ run=$(of .tests.run.id)
 echo "tests: $run"
 wait_for "$run"
 [ "$(of .run.state)" = done ] || fail 1 "The tests ended without a report: $(of '.run.message // .run.state')"
-of '"report: \(.report.result)", (.report.reasons[]? | "  \(.message)"), (.report.notPassed[]? | "  \(.title // .id): \(.passed) of \(.runs) runs passed")'
+# why a test failed may quote an answer of the model: it stays on one line that begins with our word, and gives the build server no command ("::", "##")
+of '"report: \(.report.result)", (.report.reasons[]? | "  \(.message)"), (.report.notPassed[]? | "  \(.title // .id): \(.passed) of \(.runs) runs passed", (.why // empty | "    why: \(gsub("[[:cntrl:]]+"; " ") | gsub("##+"; "#") | .[0:500])"))'
 [ "$(of '.report.result != "failed" and (.report.reasons | length) == 0')" = true ] || fail 1 "The tests do not allow a release."
 [ "$until" = release ] || exit 0
 
