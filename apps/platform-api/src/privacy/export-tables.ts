@@ -17,6 +17,7 @@ import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
 import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
+import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import type { ExportKind } from './exports.ts'
@@ -397,6 +398,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
+  // QAL-4: where knowledge comes from, meetings, Figma, measurements, the trackers, how feedback arrives, what automations did
+  ...KNOWLEDGE_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
@@ -613,6 +616,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
     meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
     meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
+    // knowledge-words.json (QAL-4, knowledge/own-words-export.ts): what the person said about knowledge, and about what an automation asked
+    knowledge_source_asks: ['project_id', 'note', 'asked_at'],
+    document_mark_removals: ['document_id', 'reason', 'removed_at'],
+    knowledge_picture_descriptions: ['file_id', 'description', 'decided_at'],
+    knowledge_recordings: ['file_id', 'version', 'agreed_at'],
+    automation_pending_calls: ['tool', 'status', 'note', 'decided_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)

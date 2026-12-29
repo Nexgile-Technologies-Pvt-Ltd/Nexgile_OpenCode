@@ -83,6 +83,12 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 - in `tables/`, one file each with a JSON object per line: the documents with their versions, suggestions and comments,
   the sources of requirements, work items, approvals and signatures, open points, change requests, releases, guests and
   the activity;
+- in `tables/` too, where Knowledge comes from and what people decided about it: connections and sources, labels, notes on
+  pictures, who said that everybody in a recording agreed, what was deleted for good and why; what was read out of
+  meetings, without names where the project keeps none; the files of Figma, and what was measured of the system of today;
+  which project of Jira or Azure DevOps Boards is followed, by which rules, and which ticket belongs to which work item (the
+  tickets themselves are there and not in the zip); how feedback arrives, without its keys; and each run of an automation
+  with its notes and what somebody let it do or not;
 - in `specs/<project key>/`, the feedback and the automations.
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
