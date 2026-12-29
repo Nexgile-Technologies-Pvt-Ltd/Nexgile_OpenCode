@@ -36,11 +36,13 @@ const correctedIn = async (bench: Bench, page: Page, area: string, run: string):
   return events.map(({ event }: any) => event).filter(({ type }: any) => type === 'file.corrected')
 }
 const phone = (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> => browser.newContext({ hasTouch: true, isMobile: true, locale: 'de-DE', ...options })
+/** The parts of the page of a run. The menu of the area has a page "Files" too. */
+const tabs = (page: Page): Locator => page.getByRole('navigation', { name: 'How much of it' })
 
 test('a photo that was taken askew: one word to check, a person says what stands there, and the values of the agent are found on it', async ({ context, bench }) => {
   await listen(context)
   const { page, run, files } = await open(bench, context, { area: 'album', caseKey: 'delivery-4711', files: [{ name: 'receipt.png', pages: [['Coffee | 4,20 EUR']] }, NOTE], gives: NOTE_VALUES })
-  await expect(page.getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
+  await expect(tabs(page).getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
   // of what is sure it says no share
   await expect(row(page, 'receipt.png')).toContainText('Text recognised')
   await expect(row(page, 'receipt.png')).not.toContainText('%')
@@ -109,7 +111,7 @@ test('with the keyboard alone: from the tab to the word, Escape goes back to whe
   const { page } = await open(bench, context, { area: 'album', files: [{ name: 'note.png', pages: [['Pumps | l2?', 'Hoses | 3O?', 'Seals | 4']] }] })
   await drawn(page)
   const first = page.getByRole('button', { name: 'l2', exact: true })
-  await page.getByRole('link', { name: 'Files' }).focus()
+  await tabs(page).getByRole('link', { name: 'Files' }).focus()
   for (let i = 0; i < 20 && !(await first.evaluate((one) => one === document.activeElement)); i++) await page.keyboard.press('Tab')
   await expect(first).toBeFocused()
   await page.keyboard.press('Enter')
@@ -386,7 +388,7 @@ test('a thousand files are there in a second and can be searched; a run without 
   const without = await context.newPage()
   await without.goto(`${bench.address}/areas/north/runs/${id}`)
   await expect(without.getByRole('link', { name: 'Steps' })).toBeVisible()
-  await expect(without.getByRole('link', { name: 'Files' })).toHaveCount(0)
+  await expect(tabs(without).getByRole('link', { name: 'Files' })).toHaveCount(0)
 })
 
 test('on a phone in German, and at twice the size: names and values break, nothing moves sideways, and a thumb hits every button', async ({ browser, bench }) => {

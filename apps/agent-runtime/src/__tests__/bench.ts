@@ -1474,11 +1474,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const [byKind, by] = [installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then 'person' else 'event' end`, installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then ${person ?? ''} else 'trigger-1' end`]
     if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`found-${area}-1`}`).length > 0) return
     await installation.owner.begin(async (sql) => {
-      // the rows are written as they stand at last
+      // the rows are written as they stand at last. The reads get slower with the first minute of a day in the area, at whatever time the tests run
       await sql`set local session_replication_role = replica`
       await sql`create temporary table made on commit drop as
         select i, 'found-' || ${area}::text || '-' || i as id, at, case when i % 40 = 7 then 'failed' when i % 60 = 3 then 'waiting' else 'done' end as state, case when i % 4 = 0 then 'pay' else 'look' end as workflow,
-          800 + (i * 7919 % 1500) as own, (120 + (i * 104729 % 200)) * case when at > now() - ${days}::int * interval '8 hours' then 10 else 1 end as read, (20 + i % 60)::numeric / 1000 as usd, ${byKind} as by_kind, ${by} as by
+          800 + (i * 7919 % 1500) as own, (120 + (i * 104729 % 200)) * case when at >= date_trunc('day', now() - ${days}::int * interval '8 hours', (select time_zone from areas where id = ${area})) then 10 else 1 end as read, (20 + i % 60)::numeric / 1000 as usd, ${byKind} as by_kind, ${by} as by
         from generate_series(1, ${count}::int) i cross join lateral (select now() - (i - 0.9) * ${days}::int * interval '1 day' / ${count}::int as at) t`
       await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'bookings', workflow, 'LETTER-' || i, id, at, at from made`
       await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at, cost_usd, error)

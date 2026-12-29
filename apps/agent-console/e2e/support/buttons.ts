@@ -618,7 +618,7 @@ async function ownModel(bench: Bench, context: BrowserContext, { isThere = true,
   const key = model.replaceAll(/[^a-z0-9]+/g, '-')
   if (isThere) await bench.tell('settings', { area, by: id, changes: [{ name: `modelFacts.${key}`, value: { connection: 'in-our-network', model, prices: { input: '0.10', output: '0.40' } }, reason: 'What it costs us' }] })
   if (isToTry) {
-    await bench.tell('testedBookings', { area, models: ['large'] })
+    await bench.tell('testedBookings', { area, models: ['large'], talks: true })
     await studioToTry(bench, context, area, [{ id: forTests, name: 'Maquette' }])
     // one session has both areas
     await bench.signInAs(context, unique('Pia'), { [area]: ['administrator'], [forTests]: ['administrator'] })
