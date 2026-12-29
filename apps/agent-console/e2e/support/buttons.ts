@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
+import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts'
 import { settled } from './settled.ts'
@@ -254,10 +255,11 @@ async function withSite(bench: Bench, context: BrowserContext, { path, first }: 
 /** Long enough that a model finds a question in it. */
 const toAsk = (key: string): GivenText => ({ key, title: `Rule for ${key}`, text: `# ${key}\n\nWhoever waits longer than ten days for an order of the kind ${key} gets a fifth of the price back, and the whole price after thirty days.` })
 /** And one with a question that a model has written, before a person has looked at it. */
-async function withDraft(bench: Bench, context: BrowserContext) {
+async function withDraft(bench: Bench, context: BrowserContext, count = 1) {
   await bench.tell('holdMeaning', { isHeld: false, writesMs: 0 })
-  const opened = await ofBase(bench, context, '/test/questions?state=draft', { area: 'papyrus', changes: [[toAsk('late')]] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count: 1 }))
-  await read(main(opened.page).locator('[data-question]'))
+  const opened = await ofBase(bench, context, '/test/questions?state=draft', { area: 'papyrus', changes: [Array.from({ length: count }, (_, i) => toAsk(`late-${i}`))] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count }))
+  await expect(main(opened.page).locator('[data-question]')).toHaveCount(count)
+  await read(main(opened.page).locator('[data-question]').first())
   return opened
 }
 
@@ -285,6 +287,18 @@ async function factsBeingRead(bench: Bench, context: BrowserContext, mostUsd: nu
   return { ...opened, reading, state: async (): Promise<string> => (await opened.facts()).readings[0].state }
 }
 
+/** A measurement that takes a while: each question waits for a draft of its answer. */
+async function measuring(bench: Bench, context: BrowserContext, path: string) {
+  await bench.tell('holdMeaning', { isHeld: false, writesMs: 3_000 })
+  const opened = await withQuestion(bench, context, path, async (send, id) => {
+    const { seen } = await (await context.request.get(`${bench.address}/api/v1/areas/papyrus/knowledge-bases/${id}/settings`)).json()
+    await send('PATCH', `knowledge-bases/${id}/settings`, { draft: true, seen })
+    for (let i = 0; i < 12; i++) await send('POST', `knowledge-bases/${id}/questions`, { question: `And what of number ${i}?`, right: [{ document: 'late' }] })
+    await send('POST', `knowledge-bases/${id}/measurements`, {})
+  }, 'papyrus')
+  return { ...opened, state: async (): Promise<string> => (await opened.its('/measured')).newest.state }
+}
+
 /** An approval that waits for a role of its own, open on the page. */
 async function approval(bench: Bench, context: BrowserContext, more: object = {}) {
   const role = unique('lead')
@@ -302,6 +316,31 @@ async function talkCard(bench: Bench, context: BrowserContext) {
   const button = (name: string): Locator => talk.card('Book a refund: EUR 20.00').getByRole('button', { name, exact: true })
   await read(button('Yes, do it'))
   return { ...talk, button, decisions: async (): Promise<number> => (await answerOf(talk, 1)).parts.find(({ kind }: { kind: string }) => kind === 'approval').decisions.length }
+}
+
+/** An answer in a conversation, below which a person says what they think of it. `isBad`: they have said already that it is not good. */
+async function answerToMark(bench: Bench, context: BrowserContext, isBad = false) {
+  const talk = await talking(bench, context, 'Hello', { area: 'desk-one' })
+  const answer = talk.page.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'We are open until six.' })
+  const thumb = (): Locator => answer.getByRole('button', { name: 'This answer is not good' })
+  await read(thumb())
+  if (isBad) {
+    await thumb().click()
+    await expect(thumb()).toHaveAttribute('aria-pressed', 'true')
+  }
+  const marks = async (): Promise<any[]> => (await talk.get(`runs/${(await answerOf(talk, 1)).run}/quality`)).marks
+  return { ...talk, answer, thumb, marks }
+}
+
+/** The tab "Sources" of a base for places in SharePoint, for an administrator there. `isThere`: with a source that is read already. */
+async function withLibrary(bench: Bench, context: BrowserContext, isThere: boolean) {
+  await bench.signInAs(context, 'Adam Admin', { [DOCUMENT_AREA]: ['administrator', 'support'] }, { email: 'adam.admin@acme.test' })
+  const [base, library] = [await documentBase(bench, context), await madeLibrary(bench, { 'Guides/Laptops.md': '# Laptops\n\nA lost laptop is locked within 15 minutes.\n' })]
+  const source = isThere ? await base.add('company-sharepoint', ['IT Service', library.name, 'Guides']) : null
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${DOCUMENT_AREA}/knowledge-bases/${base.id}/sources/${source?.id ?? 'new'}`)
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  return { page, library, button, sources: async (): Promise<any[]> => (await base.get('/sources')).sources }
 }
 
 async function question(bench: Bench, context: BrowserContext, form: object, more: object = {}) {
@@ -1068,6 +1107,32 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => others.getByRole('button', { name: /^Say yes to 2/ }), shows: says(page, 'You said yes to 2 requests.'), count: async () => (await Promise.all(small.map((id) => get(`approvals/${id}`)))).filter(({ state }) => state === 'given').length / 2 }
     },
   },
+  'a thumb below an answer in a conversation': {
+    route: 'quality.mark',
+    hears: /^You said that this answer is not good\.$/,
+    async open(bench, context) {
+      const { page, thumb, marks } = await answerToMark(bench, context)
+      return { page, button: thumb, shows: () => expect(thumb()).toHaveAttribute('aria-pressed', 'true'), count: async () => (await marks()).length }
+    },
+  },
+  'a thumb below an answer in a conversation that is taken back': {
+    route: 'quality.unmark',
+    hears: /^You took back what you said about this answer\.$/,
+    async open(bench, context) {
+      const { page, thumb, marks } = await answerToMark(bench, context, true)
+      return { page, button: thumb, shows: () => expect(thumb()).toHaveAttribute('aria-pressed', 'false'), count: async () => 1 - (await marks()).length }
+    },
+  },
+  'why an answer in a conversation was not good': {
+    route: 'quality.mark',
+    hears: /^Your reason was taken\.$/,
+    async open(bench, context) {
+      const { page, answer, marks } = await answerToMark(bench, context, true)
+      const written = (): Locator => answer.getByRole('textbox', { name: /^What was wrong/ })
+      await written().fill('We close at five.')
+      return { page, button: () => answer.getByRole('button', { name: 'Send', exact: true }), written, words: 'We close at five.', shows: isGone(written), count: async () => (await marks()).filter(({ why }) => why === 'We close at five.').length }
+    },
+  },
   'the answer to a question': {
     route: 'questions.answer',
     hears: /^Your answer to “.*” is in\.|^Your answer arrived\./,
@@ -1635,6 +1700,24 @@ export const BUTTONS: Record<string, PressedButton> = {
       await most.fill('3')
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Save', exact: true }), 'Reason, for the record', 'Save now')
       return { page, ...form, shows: () => expect(main(page).getByText('You have changed this connection. It is not saved yet.')).toHaveCount(0), count: async () => ((await one()).settings.at_once === 3 ? 1 : 0) }
+    },
+  },
+  'the secret for the events of a ready connection': {
+    route: 'connections.put_secret',
+    hears: /^The new secret is kept\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { todoist } = await bench.tell('systems')
+      const name = unique('told')
+      const { page, get } = await at(bench, context, 'coppersmith', `connections/all/${name}`, ['administrator'], {
+        first: (send) => send('PUT', `connections/${name}`, { kind: 'app', settings: { app: 'todoist', sign_in: 'key', made_up: todoist.url }, secret: { token: todoist.key }, test: true, replaces: null, reason: 'First' }),
+      })
+      const card = main(page).getByRole('region', { name: 'Secret of its events' })
+      await card.getByRole('button', { name: 'Give the secret' }).click()
+      const written = (): Locator => card.getByLabel(/^Secret of its events/)
+      await written().fill('first-of-the-events-0123456789')
+      // a second time does no harm: it counts whether there is one
+      return { page, button: () => card.getByRole('button', { name: 'Keep the new secret' }), written, words: 'first-of-the-events-0123456789', shows: () => expect(card).toContainText('The new secret is kept.'), count: async () => Number((await get(`connections/${name}`)).eventSecret.state === 'kept') }
     },
   },
   'another secret of a service': {
@@ -2777,6 +2860,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: name, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: () => expect(chosen()).toHaveText(name), count: async () => ((await view(name)) ? 1 : 0) }
     },
   },
+  'a view of the runs that shows something else from now on': {
+    route: 'run_views.change',
+    hears: /^The view “.+” is saved\./,
+    async open(bench, context) {
+      const { page, view, viewName, chosen } = await views(bench, context)
+      await page.goto(page.url().replace('5000', '9000'))
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Save this view' }).click()
+      await dialog(page).getByRole('radio', { name: `Change the view “${viewName}”` }).check()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(chosen()).toHaveText(viewName) }, count: async () => (await view()).version - 1 }
+    },
+  },
   'a view of the runs that is shared': {
     route: 'run_views.change',
     hears: /^The view “.+” is changed\./,
@@ -3015,6 +3110,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, button, typeCode, seen } = await stranger(bench, context)
       await typeCode()
       return { page, button: button('Open the page'), shows: () => expect(page.getByRole('heading', { name: 'Jonas Weber, you are asked for an answer' })).toBeVisible(), count: async () => ((await seen()).openedAt === null ? 0 : 1) }
+    },
+  },
+  'the answer of somebody outside to a question': {
+    route: 'outside_page.answer',
+    hears: /^Your answer has arrived\./,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, seen } = await stranger(bench, context, { isOpen: true })
+      await page.getByRole('radio', { name: 'new' }).check()
+      const written = (): Locator => page.getByLabel('From when?')
+      await written().fill('2027-02-01')
+      return { page, written, words: '2027-02-01', button: button('Send the answer'), shows: says(page, 'Your answer has arrived.'), count: async () => ((await seen()).state === 'answered' ? 1 : 0) }
     },
   },
   'the answer of somebody outside': {
@@ -3342,6 +3449,30 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: button('Add and read it'), written, words: site.origin, shows: () => expect(main(page).locator('[data-source]')).toHaveCount(1), count: async () => (await all()).length }
     },
   },
+  'a folder of SharePoint that a knowledge base reads': {
+    route: 'knowledge_bases.add_source',
+    hears: /^The source is added, and SharePoint is being read now\./,
+    async open(bench, context) {
+      const { page, library, button, sources } = await withLibrary(bench, context, false)
+      await main(page).getByRole('radio', { name: /^SharePoint/ }).check()
+      const item = (name: string): Locator => main(page).getByRole('tree').getByRole('treeitem', { name }).last()
+      for (const name of ['IT Service', library.name]) await item(name).locator('[data-door]').click()
+      await item('Guides').click()
+      const written = (): Locator => main(page).getByLabel('Name of the source').filter({ visible: true })
+      await written().fill('Guides of the IT')
+      return { page, button: button('Add and read it'), written, words: 'Guides of the IT', shows: () => expect(main(page).locator('[data-source]')).toHaveCount(1), count: async () => (await sources()).length }
+    },
+  },
+  'when a folder of SharePoint is read again': {
+    route: 'knowledge_bases.set_source',
+    hears: /^The source is saved\./,
+    async open(bench, context) {
+      const { page, button, sources } = await withLibrary(bench, context, true)
+      const written = (): Locator => main(page).getByLabel('Name of the source').filter({ visible: true })
+      await written().fill('Guides of the IT')
+      return { page, button: button('Save'), written, words: 'Guides of the IT', shows: isGone(button('Save')), count: async () => ((await sources())[0].title === 'Guides of the IT' ? 1 : 0) }
+    },
+  },
   'which pages of a website are read': {
     route: 'knowledge_bases.set_source',
     hears: /^The source is saved, and it is being read now\./,
@@ -3532,6 +3663,14 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: button('Throw away'), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(0), count: async () => 1 - (await its('/questions')).counts.drafts }
     },
   },
+  'all drafts of questions, which are no good': {
+    route: 'knowledge_bases.remove_questions',
+    hears: /^Deleted\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await withDraft(bench, context, 2)
+      return { page, ...(await confirm('Throw away all drafts', 'Delete')), shows: () => expect(main(page).locator('[data-question]')).toHaveCount(0), count: async () => 1 - (await its('/questions')).counts.drafts / 2 }
+    },
+  },
   'a measurement of a knowledge base': {
     route: 'knowledge_bases.measure',
     hears: /^The measurement runs\./,
@@ -3558,15 +3697,16 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'knowledge_bases.stop_measuring',
     hears: /^Stopped\. What was measured stays\./,
     async open(bench, context) {
-      await bench.tell('holdMeaning', { isHeld: false, writesMs: 3_000 })
-      // each question waits for a draft of its answer
-      const { page, button, its } = await withQuestion(bench, context, '/test', async (send, id) => {
-        const { seen } = await (await context.request.get(`${bench.address}/api/v1/areas/papyrus/knowledge-bases/${id}/settings`)).json()
-        await send('PATCH', `knowledge-bases/${id}/settings`, { draft: true, seen })
-        for (let i = 0; i < 12; i++) await send('POST', `knowledge-bases/${id}/questions`, { question: `And what of number ${i}?`, right: [{ document: 'late' }] })
-        await send('POST', `knowledge-bases/${id}/measurements`, {})
-      }, 'papyrus')
-      return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/measured')).newest.state === 'open' ? 0 : 1) }
+      const { page, button, state } = await measuring(bench, context, '/test')
+      return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await state()) === 'open' ? 0 : 1) }
+    },
+  },
+  'a measurement that is stopped on its own page': {
+    route: 'knowledge_bases.stop_measuring',
+    hears: /^Stopped\. What was measured stays\./,
+    async open(bench, context) {
+      const { page, button, state } = await measuring(bench, context, '/test/1')
+      return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await state()) === 'open' ? 0 : 1) }
     },
   },
   'the kinds of things of which facts are': {
