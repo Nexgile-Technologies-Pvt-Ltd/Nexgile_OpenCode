@@ -243,8 +243,9 @@ describe('refusals', () => {
 
   test('why nobody reads a file: each reason of the server has its sentence and what to do; an unknown one reads as general ones', () => {
     // the reasons as the server's code has them: one that is added there alone fails here
-    const server = (path: string) => readFileSync(resolve(import.meta.dir, '../../../../../platform-api/src/knowledge', path), 'utf8')
-    const [, list] = /CLOSED_REASONS = \[([\s\S]*?)\] as const/.exec(server('connectors/readers.ts'))!
+    const source = (path: string) => readFileSync(resolve(import.meta.dir, '../../../../../..', path), 'utf8')
+    const server = (path: string) => source(`apps/platform-api/src/knowledge/${path}`)
+    const [, list] = /CLOSED_REASONS = \[([\s\S]*?)\] as const/.exec(source('packages/document-systems/src/readers.ts'))!
     const named = [list!.replace(/\/\/.*/g, ''), ...[...(server('readers/store.ts') + server('readers/closed.ts')).matchAll(/^export const (?:NOT_READ_YET|SOURCE_GONE|CHECK_FAILED|ACCESS_ENDED|NOBODY_HERE|NOBODY_CHOSEN) = ('[a-z_]+')$/gm)].map((m) => m[1]!)]
     const reasons = [...named.join(' ').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!)
     expect(reasons).toHaveLength(17)

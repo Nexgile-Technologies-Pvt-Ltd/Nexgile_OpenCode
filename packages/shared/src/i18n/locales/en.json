@@ -38603,6 +38603,7 @@
   "studio.canvas.size.label": "Size of the picture",
   "studio.canvas.size.larger": "Larger",
   "studio.canvas.size.smaller": "Smaller",
+  "studio.canvas.sourcesModel": "The model {{model}} says whether a source says a sentence.",
   "studio.canvas.start.api": "A program starts it",
   "studio.canvas.start.app": "What happens in “{{connection}}” starts it",
   "studio.canvas.start.byWorkflow": "Another workflow starts it",
