@@ -543,8 +543,16 @@ test('a model writes drafts of questions, and none of them counts before a perso
   // one that is nearly right is changed first, and stays a draft until it is approved
   await drafts.getByRole('button', { name: 'Change' }).click()
   await dialog(page).getByRole('textbox', { name: 'Question' }).fill('When do I get all my money back?')
+  // the list comes a second later than the answer: nobody can press a button beside the old words meanwhile, and be told that somebody else was faster
+  const isList = (url: URL): boolean => url.pathname.endsWith('/questions') && url.searchParams.get('state') === 'draft'
+  await page.route(isList, async (route) => {
+    await new Promise((later) => setTimeout(later, 1_000))
+    await route.continue()
+  })
   await dialog(page).getByRole('button', { name: 'Keep the question' }).click()
-  await expect(drafts).toContainText('When do I get all my money back?')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(drafts.getByRole('heading')).toHaveText('When do I get all my money back?', { timeout: 1 })
+  await page.unroute(isList)
   await drafts.getByRole('button', { name: 'Right, use it' }).click()
   await expect(main(page)).toContainText('No draft waits.')
   await button(page, 'Known (2)').click()

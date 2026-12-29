@@ -47,7 +47,7 @@ export function KnownQuestions({ area, base }: OfBase) {
   }
   const isLong = useIsLong(search !== '' || (data !== undefined && data.count > 10))
   const nothing = t(search !== '' ? 'bases.known.foundNone' : state === 'draft' ? 'bases.known.noDrafts' : 'bases.known.noneYet')
-  const refresh = (): void => void known.refresh()
+  const refresh = (): Promise<void> => known.refresh()
   const act = useAct(known)
   const stopping = useAct(known)
   const decide = ({ id: question, changedAt }: KnownQuestion, isGood: boolean): void =>
@@ -141,7 +141,7 @@ interface CardProps {
   question: KnownQuestion
   at: number | null
   isThere(id: string): boolean
-  refresh(): void
+  refresh(): Promise<void>
   isBusy: boolean
   /** A person has looked at a draft. */
   onDecided(question: KnownQuestion, isGood: boolean): void
