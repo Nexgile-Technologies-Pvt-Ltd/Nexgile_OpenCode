@@ -20,18 +20,14 @@ export class FallingPrograms {
     await killProcess(program, signal)
   }
 
-  /**
-   * Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. With
-   * `isBusy`, most of them fall while something is on its way.
-   */
-  async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number, isBusy: () => boolean = () => true): Promise<number> {
+  /** Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. */
+  async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number): Promise<number> {
     let falls = 0
     let working = true
     const loops = [0, 400].map(async (wait) => {
       await Bun.sleep(wait)
       for (let program = await this.start(); ; program = await this.start()) {
         await Bun.sleep(100 + Math.random() * 900)
-        for (const last = Date.now() + 1_500; !isBusy() && Date.now() < last; ) await Bun.sleep(5)
         if (!working && falls >= atLeast) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
