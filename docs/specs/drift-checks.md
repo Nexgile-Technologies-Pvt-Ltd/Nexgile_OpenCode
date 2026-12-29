@@ -513,8 +513,9 @@ of its own.
 | Gone | The sides agree again. | Nobody decides this. A push to the default branch or a change of a document did it, and the difference names which. |
 
 - **It ends by itself.** After each push to the default branch, and with each change of a document, Nexgile compares the sides
-  again: `90 days` and `90 * DAY` are the same, `60` is not. When they agree the difference is gone, whatever was decided before; the
-  decision stays with it to be read.
+  again: `90 days` and `90 * DAY` are the same, `60` is not. A share is the same in both ways of writing it: `0.35`, `.35` as old
+  programs have it, and `35 %`. When they agree the difference is gone, whatever was decided before; the decision stays with it to be
+  read.
 - **It also ends when the change of the code is taken back**, for sides that cannot be compared like that, such as two sentences: when the
   code of the difference is again what [the rules on its other sides were read from](rule-evidence.md#after-a-push), and was not when the difference was found. A rule that got
   other words since, a document whose text is no rule, and a difference that a person found or called "not a difference" wait for a person.

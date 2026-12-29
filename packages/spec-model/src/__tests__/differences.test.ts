@@ -107,6 +107,22 @@ describe('values', () => {
     expect(followValue('A basket is kept for ninety days.', 'A basket is kept for sixty days.', '90 days', 'requirement')).toBe('60 days');
     expect(followValue("const STATE = 'archived'", "const STATE = 'deleted'", 'archived', 'code')).toBe('deleted');
   });
+  test('that are a share are the same in percent, as old code has them without a zero before the point', () => {
+    const line = (share: string) => `           05  WS-SMOKER-SURCHARGE     PIC V99   VALUE ${share}.`;
+    for (const [a, b] of [['0.35', '35%'], ['0.35 (35%)', '35 %'], ['.35', '35 percent'], ['0.075', '7.5%'], ['1.2', '120%']] as const) expect([a, b, sameValue(a, b), sameValue(b, a), sidesAgree([{ says: 'x', value: a }, { says: 'y', value: b }])]).toEqual([a, b, true, true, true]);
+    for (const [a, b] of [['0.35', '45%'], ['35', '3500%'], ['0.35 EUR', '35%'], ['more than 0.35', 'at least 35%'], ['1.04', '4%']] as const) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, false, false]);
+    for (const [value, now] of [['35%', '45%'], ['0.35 (35%)', '0.45'], ['0.35', '0.45'], ['35 percent', '45 percent']] as const) {
+      expect([value, followValue(line('.35'), line('.45'), value, 'code'), holdsValue(line('.35'), value), holdsValue(line('.45'), value)]).toEqual([value, now, true, false]);
+      expect(followValue(line('.35'), line('.35').replace('SMOKER', 'SMOKING'), value, 'code')).toBe(value);
+    }
+    // the 05 that begins the line is no 5 %
+    expect([followValue(line('.05'), line('.075'), '5%', 'code'), followValue(line('.05'), line('1.5'), '5%', 'code'), codeIdentity(line('.05'), { value: '5%' }).names]).toEqual(['7.5%', '150%', ['ws-smoker-surcharge']]);
+    expect([followValue('Smokers pay 35% more.', 'Smokers pay 45% more.', '0.35', 'requirement'), holdsValue('Smokers pay 35% more.', '0.35'), holdsValue('Smokers pay 35 euros more.', '0.35')]).toEqual(['0.45', true, false]);
+    expect([changedAgainst('Smokers pay 35% more.', line('.35'), line('.45')), changedAgainst('The rate is 0.0021.', line('.0021'), line('.0023'))]).toEqual([{ text: '35', code: '45' }, { text: '0.0021', code: '0.0023' }]);
+    expect([numbersOf(line('.0021'), 'code'), numbersOf('x = a[.5] + 1..2', 'code'), numbersOf('Version 2.35, and .5 of it', 'requirement')]).toEqual([['5', '0.0021', '0.21'], ['0.5', '50', '1', '2'], ['2.35', '0.5']]);
+    // what is kept of a line for its shape is as it was
+    expect(codeIdentity(line('.35'), { value: '35%' }).shapes).toEqual(['#WS-SMOKER-SURCHARGEPICV99VALUE.#.']);
+  });
   test('are not guessed: taken out, several new ones, or never said', () => {
     expect(followValue(KEEP, 'const KEEP_DAYS = settings.keepDays', '60 days', 'code')).toBeNull();
     expect(followValue(KEEP, 'const KEEP_DAYS = guest ? 30 : 90', '60 days', 'code')).toBeNull();

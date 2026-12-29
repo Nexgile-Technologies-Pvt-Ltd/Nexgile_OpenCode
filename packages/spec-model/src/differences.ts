@@ -30,8 +30,8 @@ const ENGLISH = new Map<string, number>([['one', 1], ...SMALL.map((w, i): [strin
 /** `ninety`, `forty-five`; "one" alone is as often a word as a number. */
 const ENGLISH_NUMBER = new RegExp(`\\b(${TENS.join('|')})(?:[-\\s](one|${SMALL.slice(0, 8).join('|')}))?\\b|\\b(${SMALL.join('|')})\\b`, 'gi');
 
-/** In this order: an ID (`AC-002.2`), a name (`sha256`), a day, a time, a hexadecimal number, a number. Only the last four count. */
-const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
+/** In this order: an ID (`AC-002.2`), a name (`sha256`), a day, a time, a hexadecimal number, a number, also one that begins with its point (`VALUE .35.`). Only the last four count. */
+const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*|(?<![\w$.)\]])\.\d+(?!\.?\d))/g;
 
 interface NumberAt {
   /** The number as it is compared: `1,000` and `1_000` are `1000`. */
@@ -63,9 +63,10 @@ const inDigits = (text: string): string =>
     String(small ? ENGLISH.get(small.toLowerCase())! : ENGLISH.get(tens!.toLowerCase())! + (one ? ENGLISH.get(one.toLowerCase())! : 0)),
   );
 
-/** The numbers a side says, in its order: days, times and numbers, no part of an ID or a name. */
+/** The numbers a side says, in its order: days, times and numbers, no part of an ID or a name. A share in code counts in percent as well, as a document writes it. */
 export function numbersOf(text: string, side: DifferenceSide): string[] {
-  return numbersAt(side === 'code' ? withoutComments(text) : inDigits(text)).map((n) => n.is);
+  if (side !== 'code') return numbersAt(inDigits(text)).map((n) => n.is);
+  return numbersAt(withoutComments(text)).flatMap(({ is }) => [is, ...(Math.abs(Number(is)) < 1 ? [inPercent(is) ?? []].flat() : [])]);
 }
 
 // ---- values ----
@@ -114,6 +115,10 @@ const NO_UNIT: ReadonlySet<string> = new Set('after before for in on at of per f
 const TIMES = /^(?:k|m|mn|bn|thousand|million|billion|trillion)s?$/i;
 /** A unit as it is compared, in small letters. */
 const unitOf = (word: string): string => SIGNS.get(word.toLowerCase()) ?? word.toLowerCase();
+
+/** A share in percent, 35 for `0.35`; null for a number that is none. */
+const inPercent = (is: string): string | null => (Number.isInteger(Number(is)) || !Number.isFinite(Number(is)) ? null : String(Number((Number(is) * 100).toFixed(6))));
+const ofPercent = (is: string): string => String(Number((Number(is) / 100).toFixed(8)));
 
 /** What a number means where it stands. `text`: in digits. */
 function amountAt(text: string, n: NumberAt): Amount {
@@ -168,6 +173,9 @@ const isOneUnit = (a: string, b: string): boolean => singular(a) === singular(b)
 /** The same end with and without its last number: "more than 60" and "at least 60", "less than 60" and "at most 60". */
 const isOneApart = (a: Bound, b: Bound): boolean => a !== null && b !== null && a !== b && a !== 'after' && b !== 'after' && a[0] === b[0];
 
+/** A share as code has it and as a document writes it: `.35` is 35 %. A whole number without a unit is none. */
+const isShare = (n: Amount, m: Amount): boolean => n.unit === '' && m.unit === '%' && inPercent(n.is) === m.is;
+
 /** Whether two numbers come to the same. Where both say which numbers they mean, that counts; of "28 days" beside "the 29th day" nobody can tell. */
 function compareAmounts(x: Amount, y: Amount): 'same' | 'other' | 'unknown' {
   const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
@@ -177,7 +185,7 @@ function compareAmounts(x: Amount, y: Amount): 'same' | 'other' | 'unknown' {
   if (from !== null && to !== null && isOne(from, to)) return 'same';
   // the 61st day comes one day before "more than 61 days"
   const isBeside = from !== null && to !== null && x.isNth !== y.isNth;
-  if (isOne(x.is, y.is) && !isBeside && !isOneApart(x.bound, y.bound)) return 'same';
+  if ((isOne(x.is, y.is) || isShare(x, y) || isShare(y, x)) && !isBeside && !isOneApart(x.bound, y.bound)) return 'same';
   const isPlain = (n: Amount) => n.bound === null && !n.isNth;
   return (isPlain(x) && to !== null && isOne(x.is, to)) || (isPlain(y) && from !== null && isOne(from, y.is)) ? 'unknown' : 'other';
 }
@@ -249,7 +257,7 @@ function compareValues(a: string, b: string): Compared {
 const isTime = (kind: string): boolean => kind === 'time' || COUNTED.has(kind);
 
 /**
- * Whether two sides come to the same: `90 days`, `90` and `2160 hours` do; `90 days` and `90 hours` do not. Where both say which
+ * Whether two sides come to the same: `90 days`, `90` and `2160 hours` do, and so do `0.35` and `35 %`; `90 days` and `90 hours` do not. Where both say which
  * numbers they mean, that counts: "more than 60 days" is "from the 61st day", and neither "at least 60 days" nor "the 60th day".
  * Of several numbers each has to be the same: "two letters from the 61st day" is "2 letters after more than 60 days". Beside one that says a time
  * only, the time counts: "two letters from more than 28 days late" is "more than 28 days late". Whoever knows what the question is
@@ -302,8 +310,8 @@ export function holdsValue(text: string, value: string): boolean {
   const digits = inDigits(text);
   const there = numbersAt(digits);
   return amounts.every((n) => there.some((at) => {
-    if (at.is !== n.is) return false;
     const after = digits.slice(at.at + at.length, at.at + at.length + 60).match(/^[\s-]*%|^[^\n.;:|]*/)?.[0] ?? '';
+    if (at.is !== n.is) return n.unit === '%' ? inPercent(at.is) === n.is && !after.includes('%') : n.unit === '' && inPercent(n.is) === at.is && after.endsWith('%');
     if (n.unit === '' || !/[\p{L}%]/u.test(after)) return true;
     const units = after.match(/%|\p{L}+/gu)!.slice(0, WORDS_TO_UNIT).map((w) => singular(unitOf(w)));
     const own = units.find((u) => DURATIONS.has(u) || DURATIONS.has(`${u}s`) || u === '%');
@@ -380,13 +388,16 @@ const edgeOf = ({ is, bound }: Amount): string | null => {
  */
 export function changedAgainst(text: string, before: string, now: string): { text: string; code: string } | null {
   const said = new Set(numbersOf(text, 'requirement'));
+  /** As the text writes it: 35 for the share `.35`. */
+  const written = (n: Amount, as: Amount = n) => (said.has(as.is) ? n.is : inPercent(n.is));
+  const isSaid = (n: Amount) => said.has(n.is) || said.has(inPercent(n.is) ?? n.is);
   const [was, is] = [numbersIn(before, 'code'), numbersIn(now, 'code')];
   const has = (all: readonly Amount[], n: Amount) => all.some((x) => x.is === n.is);
-  const lost = was.filter((n) => said.has(n.is) && !has(is, n));
+  const lost = was.filter((n) => isSaid(n) && !has(is, n));
   const came = is.filter((n) => !has(was, n));
   if (new Set(lost.map((n) => n.is)).size !== 1 || new Set(came.map((n) => n.is)).size !== 1) return null;
   const [old, next] = [lost[0]!, came[0]!];
-  return edgeOf(old) !== null && edgeOf(old) === edgeOf(next) ? null : { text: old.is, code: next.is };
+  return edgeOf(old) !== null && edgeOf(old) === edgeOf(next) ? null : { text: written(old)!, code: written(next, old) ?? next.is };
 }
 
 const nthEnd = (n: number): string => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
@@ -406,6 +417,13 @@ function valueWith(value: Amount & { text: string }, now: Amount): string | null
 function numberNow(n: Amount, before: string, after: string, side: DifferenceSide): Amount | null {
   const [was, is] = [numbersIn(before, side), numbersIn(after, side)];
   const numbers = (all: readonly Amount[]) => all.map((x) => x.is);
+  // the value is in percent and the text has its share, or the other way round; the `05` that begins a line of COBOL is no 5 %
+  const share = was.some((x) => x.is === n.is && (x.unit === '%' || n.unit !== '%')) ? undefined : was.find((x) => isShare(x, n) || isShare(n, x));
+  if (share) {
+    const as = { ...n, is: share.is, unit: share.unit };
+    const now = numberNow(as, before, after, side);
+    return now === as ? n : now && { ...now, is: n.unit === '%' ? (inPercent(now.is) ?? String(Number(now.is) * 100)) : ofPercent(now.is), unit: n.unit };
+  }
   if (!numbers(was).includes(n.is)) return null;
   if (!less(numbers(was), numbers(is)).includes(n.is)) return n;
   const came = less(numbers(is), numbers(was));
@@ -567,7 +585,7 @@ function shapeOf(line: string): string {
   let out = '';
   let from = 0;
   for (const n of numbersAt(line)) {
-    out += `${line.slice(from, n.at)}#`;
+    out += `${line.slice(from, n.at)}${line[n.at] === '.' ? '.' : ''}#`;
     from = n.at + n.length;
   }
   return codeSigns(withoutStrings(out + line.slice(from))).slice(0, SHAPE_MAX_CHARS);
@@ -599,11 +617,13 @@ export interface CodeOf {
 /** The lines of a piece that say what differs, each with the place of its number. */
 function tellingLines(lines: readonly string[], of: CodeOf): Array<{ line: number; at?: number }> {
   const all = lines.flatMap((text, line) => (codeSigns(text).length >= 3 ? [{ line, numbers: numbersAt(text) }] : []));
-  const n = of.value ? numberOfValue(of.value)?.is : undefined;
+  const n = of.value ? numberOfValue(of.value) : null;
   const known = new Set((of.texts ?? []).flatMap((t) => (t ? numbersOf(t, 'requirement') : [])));
-  const own = n === undefined ? [] : all.flatMap((l) => l.numbers.filter((x) => x.is === n).map((x) => ({ line: l.line, at: x.at })));
+  const having = (is: (x: NumberAt) => boolean) => all.flatMap((l) => l.numbers.filter(is).map((x) => ({ line: l.line, at: x.at })));
+  const share = n?.unit === '%' ? having((x) => inPercent(x.is) === n.is) : [];
+  const own = share.length > 0 || n === null ? share : having((x) => x.is === n.is);
   if (own.length > 0) return own;
-  const others = known.size === 0 ? [] : all.flatMap((l) => l.numbers.filter((x) => !known.has(x.is)).map((x) => ({ line: l.line, at: x.at })));
+  const others = known.size === 0 ? [] : having((x) => !known.has(x.is) && !known.has(inPercent(x.is) ?? x.is));
   return others.length > 0 ? others : all;
 }
 
