@@ -919,7 +919,7 @@ describe('when something is wrong', () => {
   test('one kind that cannot be read is named, on the home and in the list; the rest is there, and the next answer has all', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p))
-    for (const [table, ...kinds] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference', 'wrong_code'], ['test_bugs', 'wrong_code'], ['spec_alert_answers', 'page_alert']] as const) {
+    for (const [table, ...kinds] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference', 'wrong_code', 'page_alert'], ['test_bugs', 'wrong_code'], ['spec_alert_answers', 'page_alert']] as const) {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const { waits, needsAttention } = await homeOf(P.mia, p)
