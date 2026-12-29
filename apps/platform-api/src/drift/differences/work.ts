@@ -36,7 +36,7 @@ import { testsJobEnv } from '../../testing/routes.ts'
 import { linkBugWorkItem, unlinkBugWorkItem } from '../../testing/bugs.ts'
 import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/service.ts'
 import { differenceUrl } from './address.ts'
-import { bugAcceptance, bugAlso, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
+import { bugAcceptance, bugAgain, bugAlso, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
 import { differencesEnv, type DifferencesEnv } from './env.ts'
 import { askToWithdraw } from './queue.ts'
 import { readersOfLess, repositoriesOf } from './repositories.ts'
@@ -186,7 +186,9 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   const writesTests = env.testsOn(tx.orgId, reader.userId) && (await mayOnTests(tx, reader.userId, row.projectId, 'tests.write'))
   const canDraft = criterion !== null && writesTests
   const there = await onSameLines(tx, row, mistakeOf(row, known.places, known.right))
-  const joins = isWorkedOn(earlier) ? null : there.item
+  // as `makeBug` does it, for the answer that the first side is right
+  const again = earlier && known.right && (isWorkedOn(earlier) || !there.item) ? await wordsAgain(tx, row, earlier, wordsOf(await bugOf(tx, env, { ...known, row: { ...row, decidedBy: reader.userId } }, known.right, criterion))) : null
+  const joins = again ? null : there.item
   const hasTest = criterion !== null && (await hasActiveTest(tx, row.projectId, criterion))
   const runsOn = env.runsOn(tx.orgId)
   const start = reader.mayStart && runsOn(reader.userId) ? 'may' : (await whoMayStart(tx, { projectId: row.projectId, not: reader.userId, themeAssigneeId: null, itemId: null }, runsOn)).length > 0 ? 'ask' : 'off'
@@ -197,7 +199,7 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   return {
     assignee: author ? { userId: author.id, name: author.name } : null,
     test: hasTest ? 'exists' : canDraft ? 'draft' : null,
-    item: earlier && !joins ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
+    item: earlier && again ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
     ...(joins ? { joins: { id: joins.id, key: keyOf(joins), title: joins.title, status: joins.status, difference: there.difference } } : {}),
     ...(there.bugs.length > 0 ? { bugs: there.bugs.slice(0, DIFFERENCE_LIMITS.places), plansBugs: writesTests } : {}),
     start,
@@ -243,10 +245,10 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
   }
 }
 
-/** Whether somebody wrote something else into the item since it was made. */
+/** Whether somebody wrote something else into the item since it was made. What a new answer wrote into it is nobody's own. */
 async function hasOwnWords(tx: OrgTx, itemId: string): Promise<boolean> {
   const [row] = await tx.named('drift.differences.item_words')<{ id: string }>`
-    select id from work_item_events where org_id = ${tx.orgId} and item_id = ${itemId} and field in ('title', 'purpose', 'acceptance', 'outOfScope') limit 1`
+    select id from work_item_events where org_id = ${tx.orgId} and item_id = ${itemId} and field in ('title', 'purpose', 'acceptance', 'outOfScope') and coalesce(source_ref, '') not like ${`${REF}%`} limit 1`
   return row !== undefined
 }
 
@@ -279,8 +281,24 @@ async function othersOn(tx: OrgTx, itemId: string, differenceId: string): Promis
 /** Two people who answer two differences about one mistake at one moment make one bug: the second one sees what the first one made. */
 const oneAtATime = (tx: OrgTx, projectId: string) => tx.named('drift.differences.bugs_lock')`select pg_advisory_xact_lock(hashtextextended(${`difference-bugs:${projectId}`}, 0))`
 
-const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>, words: { title: string; description: { purpose: string; acceptance: string[] } }): boolean =>
+interface BugWords {
+  title: string
+  description: { purpose: string; acceptance: string[] }
+}
+const wordsOf = (bug: BugInput): BugWords => ({ title: bugTitle(bug), description: { purpose: bugPurpose(bug), acceptance: bugAcceptance(bug) } })
+const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>, words: BugWords): boolean =>
   item.title === words.title && item.purpose === words.description.purpose && JSON.stringify(item.acceptance) === JSON.stringify(words.description.acceptance)
+
+/**
+ * What becomes of the words of an earlier answer's bug when it is taken up again: they are right already (`same`; since a push the code may
+ * stand at another commit, and then they are not), they are brought up to date (`new`), or they are somebody's by now and stay (`own`). Null: it
+ * says what another answer waits for, so this one needs a bug of its own.
+ */
+async function wordsAgain(tx: OrgTx, row: Pick<DifferenceRow, 'id'>, earlier: WorkItemRow, words: BugWords): Promise<'same' | 'new' | 'own' | null> {
+  if (saysTheSame(earlier, words)) return 'same'
+  if (await hasOwnWords(tx, earlier.id)) return 'own'
+  return (await othersOn(tx, earlier.id, row.id)).length === 0 ? 'new' : null
+}
 
 /** A person said that the code is wrong today: of what is to be built it comes before what nobody waits for. Who has the bug may change it. */
 const BUG_PRIORITY = 'high'
@@ -291,7 +309,7 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   if (!right) return noWork(tx, row, NO_BUG.side)
   const criterion = await criterionOf(tx, known)
   const bug = await bugOf(tx, env, known, right, criterion)
-  const words = { title: bugTitle(bug), description: { purpose: bugPurpose(bug), acceptance: bugAcceptance(bug) } }
+  const words = wordsOf(bug)
   const project = await findLiveProject(tx, row.projectId)
   if (!project) throw new ApiError('not_found')
   const author = await authorOf(tx, env.db, row, await projectPeople(tx, project))
@@ -300,17 +318,14 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   await oneAtATime(tx, row.projectId)
   const there = await onSameLines(tx, row, mistakeOf(row, known.places, right))
   const earlier = await ownItem(tx, row)
-  const isStale = earlier !== null && !saysTheSame(earlier, words) && !(await hasOwnWords(tx, earlier.id))
+  const again = earlier && (isWorkedOn(earlier) || !there.item) ? await wordsAgain(tx, row, earlier, words) : null
   let item: WorkItemRow | null = null
-  if (isWorkedOn(earlier)) {
-    // it is brought up to date, unless another answer that says what this one said before waits for it
-    if (!isStale) item = earlier
-    else if ((await othersOn(tx, earlier.id, row.id)).length === 0) item = await updateWorkItem(tx, env.workItems, by, earlier.id, words)
-  }
-  const joins = item === null ? there.item : null
-  if (joins) item = await join(tx, env, by, joins, known, bug, criterion)
-  // one that was canceled comes back when it says what this answer says
-  else if (!item && earlier?.status === 'canceled' && !isStale) item = await restoreWorkItem(tx, env.workItems, by, earlier.id)
+  if (earlier && again) {
+    const isBegun = earlier.status !== 'canceled'
+    item = isBegun ? earlier : await restoreWorkItem(tx, env.workItems, by, earlier.id)
+    if (again === 'new') item = await updateWorkItem(tx, env.workItems, by, earlier.id, words, { sourceRef: refOf(row.id) })
+    if (isBegun || again === 'own') await say(tx, env, by, item, known, (isShort) => bugAgain(bug, again, isShort))
+  } else if (there.item) item = await join(tx, env, by, there.item, known, bug, criterion)
   if (!item) {
     const specId = known.documents.get(right.documentId ?? '')?.specId ?? null
     item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', priority: BUG_PRIORITY, ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never, { sourceRef: refOf(row.id) })
@@ -332,13 +347,18 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   }
 }
 
-/** Adds what this difference says to a work item that is there for the same lines: its words are somebody else's and stay. */
-async function join(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, item: WorkItemRow, { row, right, documents }: Known, bug: BugInput, criterion: Criterion | null): Promise<WorkItemRow> {
+/** Says in a comment what is right by this difference: in a few words where not everybody who reads the item may, or where a rule refuses the whole ones. */
+async function say(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, item: WorkItemRow, { row, right, documents }: Known, words: (isShort: boolean) => string): Promise<void> {
   // the item of another spec is read by people of parts and by guests who may not open this one's document
   const less = await readersOfLess(tx, item.projectId)
   const isElsewhere = item.specId === null || item.specId !== documents.get(right?.documentId ?? '')?.specId
   const isShort = isElsewhere && (less.parts || less.guests)
-  if (!(await comment(tx, env, by, item.id, row.id, bugAlso(bug, isShort))) && !isShort) await comment(tx, env, by, item.id, row.id, bugAlso(bug, true))
+  if (!(await comment(tx, env, by, item.id, row.id, words(isShort))) && !isShort) await comment(tx, env, by, item.id, row.id, words(true))
+}
+
+/** Adds what this difference says to a work item that is there for the same lines: its words are somebody else's and stay. */
+async function join(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, item: WorkItemRow, known: Known, bug: BugInput, criterion: Criterion | null): Promise<WorkItemRow> {
+  await say(tx, env, by, item, known, (isShort) => bugAlso(bug, isShort))
   const isNamed = !criterion || item.specId !== criterion.specId || item.requirementIds.includes(criterion.id) || item.requirementIds.length >= WORK_ITEM_LIMITS.requirementIds
   return isNamed ? item : updateWorkItem(tx, env.workItems, by, item.id, { requirementIds: [...item.requirementIds, criterion.id] })
 }

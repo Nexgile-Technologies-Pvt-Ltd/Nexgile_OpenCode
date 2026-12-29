@@ -616,7 +616,10 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.
 - **Taking an answer back** takes its work back as far as nobody started on it: the bug is canceled and its draft of a test deleted, the
   agent is stopped, and suggestions that wait are withdrawn. A bug that somebody works on stays, with a comment. What was accepted stays.
-  The same answer again takes up the same bug.
+- **An answer after that takes up the same bug**, also when the code or the words changed since: the bug says what is right by the new answer.
+  Its history shows both. Words that somebody wrote into the bug stay; what is right by the new answer then stands in a comment. When somebody
+  had begun the bug, a comment says that the difference is decided again. A second bug is made only when another answer still waits for the
+  first one, and that one says something else.
 - **[Undoing](suggestions.md#undo-a-decision) a decision about its suggestions** has the difference wait with them: the answer that they followed
   from counts again, also when the difference had ended or was open again because of it. When somebody gave another answer meanwhile,
   that one stays, and the suggestion is withdrawn.

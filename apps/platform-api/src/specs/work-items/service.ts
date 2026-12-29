@@ -438,6 +438,8 @@ export interface UpdateOptions {
   source?: WorkItemEventSource
   /** Skip the version check (sync and the system apply what the document or the platform says). */
   ignoreVersion?: boolean
+  /** What wrote it in a person's name, for the history (`difference:<id>`); else what the actor says of itself. */
+  sourceRef?: string
 }
 
 type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
@@ -578,9 +580,9 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, source, actor.userId, changes, at, clientRefOf(actor, source))
+  await writeEvents(tx, row, source, actor.userId, changes, at, opts.sourceRef ?? clientRefOf(actor, source))
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, source, actor.userId, at, clientRefOf(actor, source))
+  await writeStatusEvent(tx, row, after, source, actor.userId, at, opts.sourceRef ?? clientRefOf(actor, source))
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
   if ((after.statusId ?? null) !== (row.statusId ?? null) && !fields.includes('status')) fields.push('status')
