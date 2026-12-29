@@ -7,7 +7,7 @@ import './kept-bar.css'
 
 /** The box that scrolls around it, or the page itself. */
 function scrollerOf(bar: HTMLElement): HTMLElement {
-  for (let up = bar.parentElement; up && up !== document.body; up = up.parentElement) if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up
+  for (let up = bar.parentElement; up && !up.matches('body'); up = up.parentElement) if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up
   return document.documentElement
 }
 
