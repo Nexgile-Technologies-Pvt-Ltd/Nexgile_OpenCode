@@ -254,6 +254,8 @@ const Form = z.object({
   isInYourName: z.boolean(),
   /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
   files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
+  /** Inputs to try it with, from the tests of the package. Only a Runtime for trials has them: its made-up systems hold what they need. Elsewhere it is empty. */
+  examples: z.array(z.object({ id: z.string(), title: z.string(), input: z.record(z.string(), z.unknown()) })),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -310,7 +312,7 @@ export const startRoutes = [
       const openTo = openFor(caller, area)
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, isInYourName: openTo !== null, files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
+      return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
     },
   }),
   route({

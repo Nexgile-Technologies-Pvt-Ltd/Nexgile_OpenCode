@@ -1,5 +1,5 @@
 # The machine of a trial (HST-1; docs/agents/trial-runtime-operators.md says how it is built and switched on): the
-# Runtime, a PostgreSQL of its own and the made-up business system that packages use, started by infra/trial/index.ts.
+# Runtime, a PostgreSQL of its own and the made-up systems that packages use, started by infra/trial/index.ts.
 #
 # - The Runtime comes out of its own image (infra/Dockerfile.agent-runtime), which the build gets as the context
 #   `agent-runtime`, by digest. Without that context the build ends: there is no image of that name anywhere.
@@ -7,9 +7,11 @@
 # - The platform starts it as it starts a runner: the same user, the same command at the same place, a read-only root,
 #   and the volume at /data. nftables and tini are for infra/runner/security/fly-init.sh, as in infra/Dockerfile.runner.
 # - The gateway through which a machine reaches Studio, and nothing else, runs from this image too
-#   (`GATEWAY_COMMAND` of infra/runner/security/docker-egress.ts). It is one file, bundled before the build.
+#   (`GATEWAY_COMMAND` of infra/runner/security/docker-egress.ts).
+# - The gateway and the made-up systems are one file each, bundled before the build.
 #
 #   bun build apps/cloud-runner/src/egress-gateway.ts --target=bun --outfile infra/trial/dist/egress-gateway.ts
+#   bun build infra/dev/trial-systems.ts --target=bun --outfile infra/trial/dist/systems.ts
 #   docker build -f infra/trial/Dockerfile --build-context agent-runtime=docker-image://<image>@sha256:<digest> \
 #     --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json> .
 FROM postgres:16.16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
@@ -24,10 +26,8 @@ RUN set -eu; \
 COPY --from=agent-runtime /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=agent-runtime /app /app
 COPY --from=agent-runtime /usr/share/doc/nexgile /usr/share/doc/nexgile
-COPY packages/server-core/src/office/x509.ts /app/packages/server-core/src/office/x509.ts
-COPY infra/dev/guard.ts infra/dev/certificates.ts infra/dev/fake-business.ts /app/infra/dev/
-COPY infra/dev/fake-business /app/infra/dev/fake-business
 COPY infra/trial/index.ts /app/infra/trial/index.ts
+COPY infra/trial/dist/systems.ts /app/infra/dev/trial-systems.ts
 COPY infra/trial/dist/egress-gateway.ts /app/apps/cloud-runner/src/egress-gateway.ts
 RUN echo "import '/app/infra/trial/index.ts'" > /app/apps/cloud-runner/src/index.ts
 

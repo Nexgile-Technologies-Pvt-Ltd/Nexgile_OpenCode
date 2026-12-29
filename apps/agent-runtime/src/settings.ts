@@ -35,7 +35,7 @@ import { alertProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
-import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
+import { checkSwitches, CONNECTION_NAME, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
@@ -132,6 +132,8 @@ export interface AreaSettings {
   runQuestions: RunQuestionsSetting
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
+  /** Connections that an area for tests goes without: a release that names one becomes active, and a step that calls it says that there is none. */
+  connectionsLeftOut: string[]
   /** The new parts that are on here. */
   features: AreaFeature[]
   /** Of the files with which runs begin. They count where the feature `files` is on. */
@@ -635,6 +637,7 @@ function schemas({ folder, env }: SettingsSource) {
       // without days of its own, a summary goes with its messages
       .transform((v) => (v ? { ...v, summaryDays: v.summaryDays ?? v.messageDays } : { textsFor: [], releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null })),
     forTests: z.boolean().default(false),
+    connectionsLeftOut: z.array(z.string().regex(CONNECTION_NAME, 'is not the name of a connection')).max(200).nullish().transform((v) => v ?? []),
     features: z
       .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
@@ -644,7 +647,10 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches)
+  }).superRefine(checkSwitches).superRefine(({ forTests, connections, connectionsLeftOut }, ctx) => {
+    if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
+    for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })
+  })
 
   return {
     address: Web.transform((value) => {

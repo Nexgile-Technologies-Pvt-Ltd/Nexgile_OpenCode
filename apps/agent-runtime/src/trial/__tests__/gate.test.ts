@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createGate, DOOR_KEY_HEADER, PERSON_HEADER, type State } from '../gate.ts'
+import type { SendAnswer } from '../releases.ts'
 import { newSigningKey, TrialSignIn } from '../sign-in.ts'
 
 const KEY = 'the-key-of-the-door-and-nobody-else-has-it'
@@ -9,6 +10,8 @@ let runtime: ReturnType<typeof Bun.serve>
 let gate: (request: Request) => Promise<Response>
 const state: State = { database: true, answers: false, version: '1.14.0' }
 let isUp: boolean
+let sent: unknown[]
+const ANSWER: SendAnswer = { ok: true, release: 'r', systems: [] }
 let came: Array<{ method: string; path: string; headers: Record<string, string>; body: string }>
 
 beforeAll(async () => {
@@ -22,25 +25,25 @@ beforeAll(async () => {
     },
   })
   const signIn = new TrialSignIn({ issuer: `${ORIGIN}/.nexgile/sign-in`, redirectUri: `${ORIGIN}/sign-in/callback`, clientId: 'trial', clientSecret: 's', key: await newSigningKey(), now: Date.now })
-  gate = createGate({ doorKey: KEY, state, signIn, runtime: () => (isUp ? `http://127.0.0.1:${runtime.port}` : null) })
+  gate = createGate({ doorKey: KEY, state, signIn, runtime: () => (isUp ? `http://127.0.0.1:${runtime.port}` : null), send: async (asked) => (sent.push(asked), ANSWER) })
 })
 afterAll(() => runtime.stop(true))
 beforeEach(() => {
-  ;[isUp, came] = [true, []]
+  ;[isUp, came, sent] = [true, [], []]
 })
 
 const go = (path: string, headers: Record<string, string> = {}, init: RequestInit = {}) => gate(new Request(`http://machine${path}`, { ...init, headers: { [DOOR_KEY_HEADER]: KEY, [PERSON_HEADER]: ada, ...headers } }))
 
 test('without the key of the door nothing answers, not even how far the machine is', async () => {
-  for (const path of ['/', '/api/v1/me', '/.nexgile/state', '/.nexgile/sign-in/authorize']) {
+  for (const path of ['/', '/api/v1/me', '/.nexgile/state', '/.nexgile/sign-in/authorize', '/.nexgile/releases']) {
     for (const key of ['', 'another', `${KEY} `.padEnd(60, 'x')]) expect((await go(path, { [DOOR_KEY_HEADER]: key })).status).toBe(403)
   }
-  expect(came).toEqual([])
+  expect([came, sent]).toEqual([[], []])
 })
 
 test('it says how far it is, and has no other page of its own', async () => {
   expect(await (await go('/.nexgile/state')).json()).toEqual({ database: true, answers: false, version: '1.14.0' })
-  for (const path of ['/.nexgile', '/.nexgile/', '/.nexgile/keys', '/.nexgile/sign-in/token', '/.nexgile/enter']) expect((await go(path)).status).toBe(404)
+  for (const path of ['/.nexgile', '/.nexgile/', '/.nexgile/keys', '/.nexgile/releases', '/.nexgile/sign-in/token', '/.nexgile/enter']) expect((await go(path)).status).toBe(404)
   expect(came).toEqual([])
 })
 
@@ -69,4 +72,14 @@ test('only a person whom the door names is signed in', async () => {
   expect(answer.headers.get('location')).toStartWith(`${ORIGIN}/sign-in/callback?code=`)
   expect((await go(path, { [PERSON_HEADER]: '' })).status).toBe(400)
   expect((await go('/.nexgile/sign-in/authorize?client_id=trial')).status).toBe(400)
+})
+
+test('it takes a release of Studio, and nothing that only looks like one', async () => {
+  const asked = { digest: 'a'.repeat(64), keys: [{ name: 'Finance', publicKey: 'k' }], by: 'Ada' }
+  const send = (body: unknown) => go('/.nexgile/releases', { 'content-type': 'application/json' }, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
+  expect(await (await send(asked)).json()).toEqual(ANSWER)
+  expect(sent).toEqual([asked])
+  for (const wrong of ['', '{', null, {}, { ...asked, digest: 'A'.repeat(64) }, { ...asked, keys: [] }, { ...asked, by: '' }, { ...asked, area: 'finance' }]) expect((await send(wrong)).status).toBe(400)
+  expect(sent).toHaveLength(1)
+  expect(came).toEqual([])
 })
