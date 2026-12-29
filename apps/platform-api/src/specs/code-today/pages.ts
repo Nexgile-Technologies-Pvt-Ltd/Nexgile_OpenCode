@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_TODAY_LIMITS as L, isOtherToday, type CodeToday, type OldSpecDifference, type OpenPoint } from '@nexgile/platform-client'
+import { readersOfLess } from '../../drift/differences/repositories.ts'
 import { actionsOf } from '../../drift/differences/rights.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { cutText } from '../cut-text.ts'
@@ -51,9 +52,13 @@ export async function sayTodayOfOldSpecs(tx: OrgTx, userId: string, projectId: s
   }
 }
 
-/** Why the rule of a point is not what the code does today, whoever reads it; without what was decided at the point itself. */
+/**
+ * Why the rule of a point is not what the code does today, whoever reads it; without what was decided at the point itself. What the code comes to
+ * is left out while the project has a guest, or somebody with a role on a part of it.
+ */
 export async function otherThanRule(tx: OrgTx, projectId: string, rule: { documentId: string; ref: string | null }, point: number): Promise<CodeToday[]> {
   if (rule.ref === null) return []
-  const known = (await codeToday(tx, projectId, [rule.documentId], { readable: await readableIn(tx), decisions: true })).get(placeKey(rule.documentId, rule.ref)) ?? []
+  const less = await readersOfLess(tx, projectId)
+  const known = (await codeToday(tx, projectId, [rule.documentId], { readable: less.guests || less.parts ? new Set() : await readableIn(tx), decisions: true })).get(placeKey(rule.documentId, rule.ref)) ?? []
   return known.filter((c) => isOtherToday(c) && !(c.openPoint === point && c.differences.length === 0))
 }

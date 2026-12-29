@@ -880,8 +880,11 @@ describe('Still right', () => {
     expect((await source()).code!.earlier).toBe(true)
     for (const who of [P.viewer, P.commenter]) expect((await say(who, { words: 'A refund is at most 500 euros.' })).status).toBe(403)
     for (const body of [{}, { words: '' }, { words: 'A refund is at most 500 euros.', changedAt: new Date().toISOString() }]) expect((await say(P.editor, body)).status).toBe(400)
-    const said = await say(P.editor, { words: 'A refund is at most 500 euros.', note: 'The limit is in euros.' })
-    expect(said.status).toBe(200)
+    // pressed twice at the same moment: it is said once
+    const [said, again] = await Promise.all([0, 1].map(() => say(P.editor, { words: 'A refund is at most 500 euros.', note: 'The limit is in euros.' })))
+    if (!said || !again) throw new Error('two answers')
+    expect([said.status, again.status]).toEqual([200, 200])
+    expect(again.body).toEqual(said.body)
     expect(RequirementSource.parse(said.body)).toMatchObject({ code: { state: 'checked', text: seen.code!.text }, confirmed: { note: 'The limit is in euros.' } })
     expect(said.body.code.earlier).toBeUndefined()
     expect(await events(id)).toEqual([{ verb: 'specs.source.confirmed', actor: P.editor.userId }])

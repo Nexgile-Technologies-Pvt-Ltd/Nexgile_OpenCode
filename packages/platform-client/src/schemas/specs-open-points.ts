@@ -413,6 +413,8 @@ export const OpenPoint = z.strictObject({
   reliedOnBy: z.string().max(L.reliedOnByChars * 4).nullable(),
   /** IMP-7, of an oddity: its files and lines; empty for the other kinds (a rule has its own, `rule.evidence`). */
   code: z.array(OpenPointCode).max(L.codePlaces),
+  /** It has a place in the code (of its rule, or of its own) that this reader does not see: a guest of the project sees no code. */
+  hidesCode: z.literal(true).optional(),
   /** IMP-7: the work item that holds it with a test, unless that was canceled. */
   test: z.strictObject({ item: z.string().regex(WORK_ITEM_KEY_PATTERN), status: z.enum(WORK_ITEM_STATUSES) }).nullable(),
   ownerId: Id.nullable(),

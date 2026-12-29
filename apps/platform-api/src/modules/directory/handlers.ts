@@ -409,13 +409,18 @@ export function directoryHandlers(deps: AppDeps): { [K in ScimRoute | Extract<ke
         const at = new Date(deps.now())
         const { audit } = tokenMaker(deps)
         const tokens = (await tokensWithScope(tx, DIRECTORY_SCOPE, 1000, deps.now())).filter((t) => t.state === 'active')
+        let revoked = 0
         for (const { id } of tokens) {
-          for (const row of await revokeWhere(tx, { orgId: tx.orgId, id }, 'revoked', userId, at)) await audit(ctx, tx, 'api_token.revoked', row, { kind: row.kind, reason: 'revoked' })
+          for (const row of await revokeWhere(tx, { orgId: tx.orgId, id }, 'revoked', userId, at)) {
+            revoked += 1
+            await audit(ctx, tx, 'api_token.revoked', row, { kind: row.kind, reason: 'revoked' })
+          }
         }
         const gone = await forgetAll(tx)
-        if (tokens.length + gone.people + gone.groups === 0) return undefined
+        // nothing was left to forget, or somebody else did it at the same moment
+        if (revoked + gone.people + gone.groups === 0) return undefined
         await deps.auditSink.record(
-          { action: 'directory.forgotten', orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { ...gone, connections: tokens.length }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
+          { action: 'directory.forgotten', orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { ...gone, connections: revoked }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
           tx,
         )
         return undefined

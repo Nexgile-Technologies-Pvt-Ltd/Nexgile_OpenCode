@@ -47,7 +47,7 @@ export const todayBeside = (point: Pick<OpenPoint, 'rule' | 'number'>): CodeToda
 /** A rule that was to stay, whose words or code are others since: somebody looks again. After a fix that is what was asked for. */
 const changedSince = (point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>): boolean => point.state === 'decided' && point.verdict === 'keep' && point.rule?.changed === true
 
-export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'number' | 'state' | 'verdict'>; at: Place }) {
+export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'number' | 'state' | 'verdict' | 'hidesCode'>; at: Place }) {
   const { t } = useTranslation()
   const [all, setAll] = useState(false)
   const { rule } = point
@@ -73,7 +73,7 @@ export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'nu
       )}
       <CodeTodayNote today={todayBeside(point)} at={at} />
       {rule.evidence.length === 0 ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.openPoints.rule.noCode')}</p>
+        <p className="text-label-sm text-foreground/70" data-point-code-hidden={point.hidesCode}>{t(point.hidesCode ? 'specs.openPoints.codeForMembers' : 'specs.openPoints.rule.noCode')}</p>
       ) : (
         <ul className="flex min-w-0 flex-col gap-3 text-label-sm" aria-label={t('specs.openPoints.rule.code')} data-point-rule-code={rule.evidence.length}>
           {shown.map((code, i) => (

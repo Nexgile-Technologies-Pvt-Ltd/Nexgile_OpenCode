@@ -97,6 +97,10 @@ describe('the page of a rule that looks wrong', () => {
     const gone = show(point({ rule: rule({ id: null, now: null, document: null, evidence: [] }) }))
     expect(textOf(gone)).toContain('This rule is no longer in the text of its document.')
     expect(textOf(gone)).toContain('No lines of code are named for this rule.')
+    // a guest reads that there are some
+    const hidden = textOf(show(point({ rule: rule({ evidence: [] }), hidesCode: true }), { isGuest: true }))
+    expect(hidden).toContain('It has a place in the code. The code is for members only.')
+    expect(hidden).not.toContain('No lines of code are named')
     // nothing to decide about it any more
     expect(actions(gone)).toEqual(['dismiss', 'edit', 'link'])
     const many = show(point({ rule: rule({ evidence: Array.from({ length: OPEN_POINT_LIMITS.ruleEvidence }, (_, i) => ({ ...CODE, lineFrom: i + 1 })) }) }))

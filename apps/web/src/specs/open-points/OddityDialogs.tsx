@@ -60,6 +60,8 @@ export interface AddOddityDialogProps {
   client: SpecsClient
   at: Place
   projectId: string
+  /** A guest of the project names no files: they see no code. */
+  isGuest: boolean
   members: Members
   specs: ReadonlyArray<{ id: string; title: string }>
   me: string
@@ -70,7 +72,7 @@ export interface AddOddityDialogProps {
   onAdded(point: OpenPoint): void
 }
 
-export function AddOddityDialog({ client, at, projectId, members, specs, me, rights, specId = null, onClose, onAdded }: AddOddityDialogProps) {
+export function AddOddityDialog({ client, at, projectId, isGuest, members, specs, me, rights, specId = null, onClose, onAdded }: AddOddityDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [texts, setTexts] = useState<OddityTexts>({ title: '', note: '', reliedOnBy: '' })
@@ -148,19 +150,21 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
         <LineField name="title" autoFocus label={t('specs.oddities.add.title')} hint={t('specs.oddities.add.titleHint')} value={texts.title} fault={tried ? faults.title : null} busy={busy} onChange={(title) => change({ title })} />
         <TextArea name="note" rows={2} label={t('specs.oddities.add.why')} hint={t('specs.oddities.add.whyHint')} value={texts.note} fault={tried ? faults.note : null} busy={busy} onChange={(note) => change({ note })} />
         <TextArea name="relied-on-by" rows={2} label={t('specs.oddities.reliedOnBy.label')} hint={t('specs.oddities.reliedOnBy.hint')} value={texts.reliedOnBy} fault={tried ? faults.reliedOnBy : null} busy={busy} onChange={(reliedOnBy) => change({ reliedOnBy })} />
-        <PlaceFields
-          client={client}
-          at={at}
-          projectId={projectId}
-          places={places}
-          tried={tried}
-          busy={busy}
-          refused={refusedPlaces(problem?.places, sent, t)}
-          onChange={(next) => {
-            setProblem(null)
-            setPlaces(next)
-          }}
-        />
+        {!isGuest && (
+          <PlaceFields
+            client={client}
+            at={at}
+            projectId={projectId}
+            places={places}
+            tried={tried}
+            busy={busy}
+            refused={refusedPlaces(problem?.places, sent, t)}
+            onChange={(next) => {
+              setProblem(null)
+              setPlaces(next)
+            }}
+          />
+        )}
         <div className="grid min-w-0 gap-4 sm:grid-cols-3">
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.oddities.add.owner')}</label>
@@ -188,7 +192,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
   )
 }
 
-export function EditOddityDialog({ point, client, at, projectId, onClose, onSend, onDone }: DialogProps<TextChange> & { client: SpecsClient; at: Place; projectId: string }) {
+export function EditOddityDialog({ point, client, at, projectId, isGuest, onClose, onSend, onDone }: DialogProps<TextChange> & Pick<AddOddityDialogProps, 'client' | 'at' | 'projectId' | 'isGuest'>) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend({ onSend, onDone })
   const [texts, setTexts] = useState<OddityTexts>({ title: point.title, note: point.note ?? '', reliedOnBy: point.reliedOnBy ?? '' })
@@ -223,7 +227,7 @@ export function EditOddityDialog({ point, client, at, projectId, onClose, onSend
       {words && <LineField name="title" autoFocus label={t(oddity ? 'specs.oddities.add.title' : 'specs.openPoints.add.title')} value={texts.title} fault={tried ? faults.title : null} busy={busy} onChange={(title) => change({ title })} />}
       {words && <TextArea name="note" rows={2} label={t(oddity ? 'specs.oddities.add.why' : 'specs.openPoints.add.note')} hint={t(oddity ? 'specs.oddities.add.whyHint' : 'specs.openPoints.add.noteHint')} value={texts.note} fault={tried ? faults.note : null} busy={busy} onChange={(note) => change({ note })} />}
       <TextArea name="relied-on-by" rows={2} autoFocus={!words} label={t('specs.oddities.reliedOnBy.label')} hint={t('specs.oddities.reliedOnBy.hint')} value={texts.reliedOnBy} fault={tried ? faults.reliedOnBy : null} busy={busy} onChange={(reliedOnBy) => change({ reliedOnBy })} />
-      {oddity && <PlaceFields client={client} at={at} projectId={projectId} places={places} tried={tried} busy={busy} refused={refusedPlaces(problem?.places, sent, t)} onChange={setPlaces} />}
+      {oddity && !isGuest && <PlaceFields client={client} at={at} projectId={projectId} places={places} tried={tried} busy={busy} refused={refusedPlaces(problem?.places, sent, t)} onChange={setPlaces} />}
     </Shell>
   )
 }

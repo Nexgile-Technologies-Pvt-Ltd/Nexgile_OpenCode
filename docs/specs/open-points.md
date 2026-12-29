@@ -58,7 +58,8 @@ Only a signed-in person does any of this: the routes take no API token, and no a
 dismiss. An agent only proposes.
 
 **A side is shown only to people who may open its source**, checked at each read. Anyone else reads "A source you cannot
-open" in its place, and the rest of the point. So a title or a decision that repeats a restricted sentence is read by
+open" in its place, and the rest of the point. The lines of code of a rule or an oddity are for the project's members: its
+[guests](guests.md) read that there is a place in the code. So a title or a decision that repeats a restricted sentence is read by
 everyone in the project: the form says that the reason is read by everyone.
 
 The policy for personal data ([personal-data.md](personal-data.md)) applies to notes, comments, decisions and reasons as

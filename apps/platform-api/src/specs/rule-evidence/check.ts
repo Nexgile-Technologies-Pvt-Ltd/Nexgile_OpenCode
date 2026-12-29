@@ -36,6 +36,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { readsCode } from '../authz.ts'
 import { databaseCopySql } from '../code-imports/kinds.ts'
 import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/document-release.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
@@ -300,7 +301,8 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
   const { orgId, projectId, userId, byAgent = false, documentId, inRepository } = input
   const { repositories, release } = await env.db.withOrg(
     orgId,
-    async (tx) => ({ repositories: await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
+    // a guest of the project (SGN-10) reads no code, and neither does an agent for them: naming lines would show what they say
+    async (tx) => ({ repositories: userId && !(await readsCode(tx, userId, projectId)) ? [] : await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
     { name: 'specs.rule_evidence.repositories' },
   )
   const byName = new Map<string, CodeRepository>()

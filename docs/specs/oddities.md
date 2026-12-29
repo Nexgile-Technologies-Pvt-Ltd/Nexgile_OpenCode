@@ -26,7 +26,8 @@ project reads it, so it is the wrong place for a person's name.
 entry (422 `source_refused`, `details.places` says which and why); a host that does not answer does not, and the place then
 says that it could not be read. The lines are shown as they were then, with credentials masked, and
 [follow the code after a push](#after-a-push). **An entry counts for its whole file**: whoever changes another line of it is told too.
-An entry without a place warns nobody, and its page says so.
+An entry without a place warns nobody, and its page says so. A [guest](guests.md) of the project reads that there is a place, not which,
+and names none.
 
 **Not twice.** The same words, or the same lines of the same file, are named with a way to the entry that is there,
 whatever became of it (409 `open_point_exists`). A person can add it all the same; an agent gets that entry as its answer.

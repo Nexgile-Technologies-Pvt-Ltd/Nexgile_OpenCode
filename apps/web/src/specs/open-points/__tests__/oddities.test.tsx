@@ -112,6 +112,17 @@ describe('the page of an oddity', () => {
     expect(whole).not.toMatch(/lines/i)
   })
 
+  test('for a guest of the project: that there is a place in the code, not which; nothing where there is none', () => {
+    const markup = show(point({ code: [], hidesCode: true }), { isGuest: true })
+    expect(textOf(markup)).toContain('It has a place in the code. The code is for members only.')
+    expect(markup).toContain('data-point-code-hidden="true"')
+    for (const none of ['No file is named', 'src/', 'acme/hello-world']) expect(textOf(markup)).not.toContain(none)
+    const bare = textOf(show(point({ code: [] }), { isGuest: true }))
+    for (const none of ['Where the code does it', 'The code is for members only.', 'No file is named']) expect(bare).not.toContain(none)
+    // a member of the same project, where somebody named no file, is told so
+    expect(textOf(show(point({ code: [] })))).toContain('No file is named')
+  })
+
   test('words are text, whatever they look like', () => {
     const markup = show(point({ title: '<img src=x onerror=alert(1)>', reliedOnBy: '<b>all</b>', code: [code({ text: '</pre><script>x</script>' })] }))
     for (const raw of ['<img src=x', '<b>all', '<script>']) expect(markup).not.toContain(raw)

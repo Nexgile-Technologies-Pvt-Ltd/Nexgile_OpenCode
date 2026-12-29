@@ -25162,6 +25162,7 @@
   "specs.openPoints.checked.reason": "How do you know?",
   "specs.openPoints.checked.reasonHint": "Who said it, or where it is written. Everyone who can open the project reads it beside the point.",
   "specs.openPoints.checked.reasonMissing": "Say how you know.",
+  "specs.openPoints.codeForMembers": "It has a place in the code. The code is for members only.",
   "specs.openPoints.confirm.decisionHint": "What holds from now on, in one or two sentences. Change the words if the answer says more.",
   "specs.openPoints.confirm.intro": "The assumption becomes a fact with your name and today's date. What rests on it names it as its source.",
   "specs.openPoints.confirm.submit": "Confirm",

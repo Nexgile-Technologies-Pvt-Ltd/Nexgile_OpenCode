@@ -17,7 +17,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { translator } from '../../specs/doc-files/words.ts'
 import { OPEN_POINTS_FLAG } from '../../specs/open-points/service.ts'
-import { historyOf, listPointRows, newOddities, pointsFor, readPoint } from '../../specs/open-points/store.ts'
+import { historyFor, listPointRows, newOddities, pointsFor, readPoint } from '../../specs/open-points/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -50,7 +50,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     if (input.point !== undefined) {
       const row = await readPoint(tx, projectId, Number(input.point.slice('OP-'.length)))
       if (!row) throw new McpToolFailure('not_found', `The project ${projectKey} has no open point ${input.point}.`)
-      const history = (await historyOf(tx, row.id)).slice(-SPECS_MCP_LIMITS.openPointHistory)
+      const history = (await historyFor(tx, reader, row)).slice(-SPECS_MCP_LIMITS.openPointHistory)
       return { points: await pointsFor(tx, reader, projectId, [row]), history, total: 1, nextCursor: null, oddities: 0 }
     }
     const spec = input.spec === undefined ? null : await findSpec(tx, projectId, input.spec)

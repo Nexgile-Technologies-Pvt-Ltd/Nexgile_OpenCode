@@ -280,6 +280,13 @@ describe('holdOddityItem', () => {
     expect(item.acceptance[0]).toBe('A test with OP-12 in its name holds what the product does today, and fails when that is changed.');
   });
 
+  test('where people who see no code read it, it leads to the decision', () => {
+    const item = holdOddityItem({ key: 'OP-12', what: 'The export has the total first.', reason: null, places: [place], isHidden: true });
+    expect(item.purpose).toContain('Where it is in the code is at OP-12.');
+    expect(item.purpose + item.acceptance.join('\n')).not.toMatch(/src\/|acme\/shop/);
+    expect(holdOddityItem({ key: 'OP-12', what: 'The export has the total first.', reason: null, places: [], isHidden: true }).purpose).toContain('No code is named for it.');
+  });
+
   test('without a reason and without code; the values of a limit; a long text is cut', () => {
     const item = holdOddityItem({ key: 'OP-1', what: `Orders over $50 ship free. ${'x'.repeat(900)}`, reason: null, places: [] });
     expect(item.purpose).not.toContain('Why it stays');

@@ -16,6 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import { openPointKey, testBugKey, type WorkItem, type WorkItemOddity } from '@nexgile/platform-client'
 import { escapeUntrustedData } from '@nexgile/spec-model/agent-jobs'
 import { filesOfDesign } from '@nexgile/spec-model/spec-overlaps'
+import { readsCode } from '../authz.ts'
 import { reportsOf } from '../impact/store.ts'
 import { visibleProjectKeys } from '../project-requests/store.ts'
 import { briefSectionIds, registerBriefSection, unregisterBriefSection } from '../work-items/brief.ts'
@@ -81,6 +82,8 @@ export async function odditiesOfItem(tx: OrgTx, item: Item, viewerId: string): P
   }
 
   const points = await warnedOf(tx, { ids: [...near.keys()], ruleIds })
+  // a guest of the project, and their agent, read what is kept and why, not where in the code it is
+  const seesPlaces = await readsCode(tx, viewerId, item.projectId)
   const others = points.flatMap((p) => (p.projectId === item.projectId ? [] : [p.projectId]))
   const visible = await visibleProjectKeys(tx, viewerId, others)
   const rankOf = (p: Warned) => Math.min(near.get(p.id) ?? 3, p.ruleId !== null && ruleIds.includes(p.ruleId) ? 0 : 3)
@@ -92,7 +95,7 @@ export async function odditiesOfItem(tx: OrgTx, item: Item, viewerId: string): P
       const isFixedHere = point.fix?.bug?.workItems.some((w) => w.id === item.id) ?? false
       return {
         point,
-        places: places.filter((p) => p.pointId === point.id),
+        places: seesPlaces ? places.filter((p) => p.pointId === point.id) : [],
         project: point.projectId === item.projectId ? null : visible.get(point.projectId)!,
         isFixedHere,
         isChangedHere: !isFixedHere && point.verdict !== 'keep' && point.ruleId !== null && changedHere.has(point.ruleId),

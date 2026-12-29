@@ -893,7 +893,7 @@ class NotWritten extends Error {}
  * A suggestion whose marks the caller writes (`createBlockSuggestion`; RUL-1's numbers of rules, one suggestion with an
  * id at each line): `write` reads the live document and answers what writes them, in the same change. The same checks,
  * limits, record, activity and notifications as `createSuggestion`; with `quiet`, nobody is told that it waits (it is
- * accepted at once).
+ * accepted at once). A suggestion with an `id` of the caller's is written once: `write` is not asked when the document has marks of it.
  */
 export async function createWrittenSuggestion(
   env: SuggestionsEnv,
@@ -914,7 +914,7 @@ export async function createWrittenSuggestion(
         live,
         kind,
         (tr) => {
-          if (!write(tr, id, kind)) {
+          if ((input.id && suggestionsIn(tr.doc, id).has(id)) || !write(tr, id, kind)) {
             skipped = 'changed'
             return
           }

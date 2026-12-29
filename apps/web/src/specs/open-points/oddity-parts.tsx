@@ -71,7 +71,7 @@ function CodePlace({ code }: { code: OpenPointCode }) {
 }
 
 /** Where the product does it: the files with their lines as they were read when somebody named them. */
-export function OddityCode({ code, short = false }: { code: readonly OpenPointCode[]; short?: boolean }) {
+export function OddityCode({ code, isHidden = false, short = false }: { code: readonly OpenPointCode[]; /** It has places that this reader does not see. */ isHidden?: boolean; short?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   if (short) {
@@ -88,7 +88,7 @@ export function OddityCode({ code, short = false }: { code: readonly OpenPointCo
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-point-places={code.length}>
       <h3 id={id} className="text-label font-semibold">{t('specs.oddities.place.legend')}</h3>
       {code.length === 0 ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.oddities.place.none')}</p>
+        <p className="text-label-sm text-foreground/70" data-point-code-hidden={isHidden || undefined}>{t(isHidden ? 'specs.openPoints.codeForMembers' : 'specs.oddities.place.none')}</p>
       ) : (
         <>
           <p className="text-label-sm text-foreground/70 empty:hidden">{[...(code.some((c) => c.isConnected) ? [t('specs.oddities.place.warns')] : []), ...(code.some((c) => c.text !== null) ? [t('specs.oddities.place.asNamed')] : [])].join(' ')}</p>

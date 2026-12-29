@@ -25,6 +25,7 @@ import type { OrgTx } from '@nexgile/db'
 import { codeTodayWords, FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, TEST_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { rightRule, rightWords } from '../rule-checks/correction.ts'
+import { readersOfLess } from '../../drift/differences/repositories.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { addTestBugComment, createTestBug } from '../../testing/bugs.ts'
@@ -180,6 +181,16 @@ export async function projectAddress(tx: OrgTx, projectId: string): Promise<stri
   return `/o/${encodeURIComponent(at?.slug ?? '')}/specs/${encodeURIComponent(at?.key ?? '')}`
 }
 
+/**
+ * The part of a bug that says where it is in the code. A bug is read by everybody who sees the project's bugs: also by its
+ * guests (SGN-10), who see no code. While the project has one, the bug leads to the point, which shows members where it is.
+ */
+export async function whereLines(tx: OrgTx, projectId: string, places: readonly string[], none: string, link: string): Promise<string[]> {
+  if (places.length === 0) return [none, '']
+  const less = await readersOfLess(tx, projectId)
+  return less.guests || less.parts ? [`The place in the code is at ${link}.`, ''] : ['In the code:', '', ...places, '']
+}
+
 export const cutBug = (title: string, lines: readonly string[]): BugText => ({ title: cut(title.replace(/\s+/g, ' '), TEST_BUG_LIMITS.titleChars).trim(), description: cut(lines.join('\n'), TEST_BUG_LIMITS.descriptionChars) })
 
 /** What a bug says when somebody relies on how it is today: never who, a bug can go to a tracker outside. `link` leads to the point. */
@@ -202,7 +213,7 @@ export async function bugText(tx: OrgTx, point: DecidedFix & Pick<OpenPointRow, 
     ...(isAhead || others.length > 0
       ? ['## Which rule', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '', ...(isAhead ? ['The rule was given these words after its lines of code were read: nothing shows that the code does what they say.'] : others.map((c) => plain(codeTodayWords(c, t, (at) => at.slice(0, 10))))), '']
       : ['## What the product does today', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '']),
-    ...(rule.evidence.length > 0 ? ['In the code:', '', ...rule.evidence.slice(0, L.ruleEvidence).map(whereOf), ''] : ['No lines of code are named for this rule.', '']),
+    ...(await whereLines(tx, point.projectId, rule.evidence.slice(0, L.ruleEvidence).map(whereOf), 'No lines of code are named for this rule.', link)),
     '## What is right',
     '',
     plain(point.decision ?? ''),

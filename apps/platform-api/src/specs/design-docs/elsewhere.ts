@@ -29,6 +29,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { codeReferenceTarget, repositoryReference } from '@nexgile/spec-model/code-reference'
 import { atMost } from '../at-most.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
+import { freeSuggestionId } from '../made-suggestion-ids.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import type { SuggestionActor, SuggestionsEnv } from '../suggestions.ts'
@@ -201,7 +202,12 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
     if (!text) continue
     tried++
     const rewrite = rewriteLinks(text.markdown, kind, elsewhereRewriter(text.path, found))
-    const made = await suggestRewrite(env, actor, { orgId, documentId, kind, markdown: text.markdown }, rewrite, (paths) => noteOf(paths, found))
+    // two people press at the same moment: what both would suggest has one id, and is written once
+    const idOf = async ({ from, markdown }: { from: number; markdown: string }) => {
+      const free = await freeSuggestionId(env.db, { orgId, userId }, [SOURCE_KEY, documentId, from, markdown], true)
+      return typeof free === 'string' ? null : free.id
+    }
+    const made = await suggestRewrite(env, actor, { orgId, documentId, kind, markdown: text.markdown }, rewrite, (paths) => noteOf(paths, found), undefined, idOf)
     out.suggestions += made
     if (made > 0) out.documents++
   }

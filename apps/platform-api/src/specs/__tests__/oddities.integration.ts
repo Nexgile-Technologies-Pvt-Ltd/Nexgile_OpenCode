@@ -20,7 +20,8 @@ import { signAppJwt } from '../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
-import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -42,6 +43,8 @@ const SECRET = { what: 'The wombat export has the total before the name', why: '
 const EXPORT = ['export function orderExport(rows: Row[]): string {', "  const columns = ['total', 'name', 'date']", '  // wombat order', '  return rows.map((r) => columns.map((c) => r[c]).join(";")).join("\\n")', '}', ''].join('\n')
 const ROUNDING = ['export const cents = (n: number) => Math.floor(n * 100)', '', "export const apiToken = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'", 'export const rate = 0.19', ''].join('\n')
 const DAY = 86_400_000
+/** What only somebody who reads the code may read: a file, a line of it, its address at the host. */
+const CODE_WORDS = /src\/|octo-org|columns = |Math\.floor|\/blob\//
 
 let gh: FakeGitHub
 let w: OrgsWorld
@@ -164,6 +167,12 @@ async function aProject(opts: { repository?: boolean; team?: boolean } = {}): Pr
 
 type Via = Pick<WorldApp, 'call'>
 const base = (p: Project) => `${org()}/spec-projects/${p.id}/open-points`
+/** Somebody from outside with a role on the whole project (SGN-10). */
+async function aGuest(p: Project, role: 'viewer' | 'commenter' | 'editor'): Promise<Person> {
+  const guest = await w.signIn(uniqueEmail(`odd-${role}`, 'customer.test'))
+  await guestRows(w.t.admin, { orgId: A, projectId: p.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role, now: w.clock.now })
+  return guest
+}
 const answer = (res: { status: number; body: any }) => [res.status, res.body?.error?.code ?? null]
 const invalidAt = (res: { status: number; body: any }) => [res.status, ...(res.body?.error?.details ?? []).map((d: { path: string }) => d.path)]
 const day = (i: number) => new Date(w.clock.now + i * DAY).toISOString().slice(0, 10)
@@ -873,5 +882,100 @@ describe('who may, and the switch', () => {
     expect(await ok(decide(P.editor, p, rule, { outcome: 'keep', rule: rule.rule!.now, reason: 'So' }, off))).toMatchObject({ verdict: 'keep' })
     expect((await list(p, 'state=all', P.viewer, off)).items.length).toBe(3 - 1)
     expect(await ok(decide(P.editor, p, point, { outcome: 'dismissed', reason: 'No' }, off))).toMatchObject({ state: 'dismissed' })
+  })
+})
+
+describe('a guest of the project (SGN-10) reads what is odd, not where in the code it is', () => {
+  let p: Project
+  const G = {} as Record<'viewer' | 'commenter' | 'editor', Person>
+  beforeAll(async () => {
+    p = await aProject()
+    for (const role of ['viewer', 'commenter', 'editor'] as const) G[role] = await aGuest(p, role)
+  })
+  const guests = () => [G.viewer, G.commenter, G.editor]
+
+  test('the point, the lists, what waits and the history name no file, no line and no commit; a member reads them all', async () => {
+    const point = await added(p, { title: 'With a place', code: [COLUMNS] })
+    const bare = await added(p, { title: 'Without a place' })
+    const { point: rule } = await aRulePoint(p, 'src/export/orders.ts')
+    const moved = await ok(change(P.editor, p, point, { code: [{ path: 'src/billing/rounding.ts', lineFrom: 1 }] }))
+    await w.t.admin`
+      insert into open_point_events (id, org_id, project_id, point_id, event, source, body, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${point.id}, 'code_gone', 'system', 'src/export/orders.ts, line 2', ${new Date(w.clock.now)})`
+    for (const guest of guests()) {
+      const mine = await read(p, moved.number, guest)
+      expect(mine.point).toEqual({ ...moved, code: [], hidesCode: true })
+      expect(mine.history.map((h) => [h.event, h.body])).toEqual([['created', null], ['edited', null], ['code_gone', null]])
+      expect((await read(p, bare.number, guest)).point).toEqual(bare)
+      const ofRule = (await read(p, rule.number, guest)).point
+      expect(ofRule).toMatchObject({ rule: { text: rule.rule!.text, evidence: [] }, hidesCode: true })
+      for (const path of [`${base(p)}/${moved.number}`, `${base(p)}/${rule.number}`, `${base(p)}?view=oddities&state=all`, `${base(p)}?state=all`, `${org()}/spec-projects/${p.id}/home`, `${org()}/spec-projects/${p.id}/activity`]) {
+        const res = await w.call(guest, 'GET', path)
+        expect([path, res.status]).toEqual([path, 200])
+        expect([path, CODE_WORDS.exec(JSON.stringify(res.body))?.[0] ?? null]).toEqual([path, null])
+      }
+    }
+    const member = await read(p, moved.number)
+    expect(member.point.hidesCode).toBeUndefined()
+    expect(member.point.code.map((c) => c.path)).toEqual(['src/billing/rounding.ts'])
+    expect(member.history.slice(1).map((h) => h.body)).toEqual([expect.stringContaining('src/'), expect.stringContaining('src/')])
+    expect((await read(p, rule.number)).point.rule!.evidence.map((e) => e.path)).toEqual(['src/export/orders.ts'])
+  })
+
+  test('the answer to a change, also to one that came too late', async () => {
+    const point = await added(p, { title: 'Changed twice', code: [COLUMNS] })
+    const done = await decide(G.editor, p, point, { outcome: 'keep', reason: 'So' })
+    expect(done.status).toBe(200)
+    const late = await decide(G.editor, p, point, { outcome: 'keep', reason: 'Late' })
+    expect(answer(late)).toEqual([409, 'version_conflict'])
+    for (const res of [done, late]) expect(JSON.stringify(res.body)).not.toMatch(CODE_WORDS)
+    expect(late.body.error.details.current).toMatchObject({ code: [], hidesCode: true })
+    expect((await read(p, point.number)).point.code).toHaveLength(1)
+  })
+
+  test('a guest who edits one keeps its places, and cannot take away what they do not see', async () => {
+    const point = await added(p, { title: 'Edited by a guest', code: [COLUMNS] })
+    const edited = await ok(change(G.editor, p, point, { title: 'Edited by a guest, twice', reliedOnBy: 'A shop' }))
+    expect(answer(await change(G.editor, p, edited, { code: [] }))).toEqual([403, 'forbidden'])
+    expect((await read(p, point.number)).point).toMatchObject({ title: 'Edited by a guest, twice', reliedOnBy: 'A shop', code: [{ path: 'src/export/orders.ts' }] })
+    const bare = await added(p, { title: 'With nothing to take away' }, G.editor)
+    expect((await ok(change(G.editor, p, bare, { code: [] }))).updatedAt).toBe(bare.updatedAt)
+  })
+
+  test('naming a file tells nothing about it: the same answer for one that is there and one that is not, and nothing is written', async () => {
+    const before = (await list(p, 'view=oddities&state=all')).items.length
+    for (const guest of [G.commenter, G.editor]) {
+      const mine = await added(p, { title: `Of ${guest.userId}` }, guest)
+      const tried = [
+        await create(guest, p, { title: 'With code', code: [COLUMNS] }),
+        await create(guest, p, { title: 'With code', code: [{ path: 'src/none.ts' }] }),
+        await change(guest, p, mine, { code: [COLUMNS] }),
+        await change(guest, p, mine, { code: [{ path: 'src/none.ts', lineFrom: 90 }] }),
+      ]
+      expect(tried.map(answer)).toEqual(tried.map(() => [422, 'source_refused']))
+      const said = tried.map((r) => JSON.stringify(r.body.error.details))
+      expect(new Set(said).size).toBe(1)
+      expect((await read(p, mine.number)).point.code).toEqual([])
+    }
+    expect((await list(p, 'view=oddities&state=all')).items.length).toBe(before + 2)
+  })
+
+  test('the bug and the item for its test, which guests read too, lead members to the place', async () => {
+    const fix = await ok(decide(P.editor, p, await added(p, { title: 'Totals are cut', code: [{ path: 'src/billing/rounding.ts', lineFrom: 1 }] }), { outcome: 'fix', right: 'Totals are rounded', reason: 'The law' }))
+    const { point: rule } = await aRulePoint(p, 'src/billing/rounding.ts')
+    const fixed = await ok(decide(P.editor, p, rule, { outcome: 'fix', rule: rule.rule!.text, right: 'Amounts are rounded to the nearest cent', reason: 'The law' }))
+    for (const point of [fix, fixed]) {
+      const [bug] = (await w.t.admin`select description from test_bugs where id = ${point.fix!.bug!.id}`) as Array<{ description: string }>
+      expect(bug!.description).toMatch(new RegExp(`The place in the code is at \\[${point.key}\\]\\(\\S+/open-points/${point.key}\\)\\.`))
+      expect(bug!.description).not.toMatch(CODE_WORDS)
+    }
+    const stays = await kept(p, { title: 'Columns stay' })
+    const { point: held } = OpenPointDetail.parse((await w.call(P.editor, 'POST', `${base(p)}/${stays.number}/test`, { updatedAt: stays.updatedAt })).body)
+    const made = await item(held.test!.item, G.viewer)
+    expect(made.description.purpose).toContain(`Where it is in the code is at ${stays.key}.`)
+    expect(made.oddities!.map((o) => o.number)).toEqual([stays.number])
+    expect(made.brief).toContain(`- Kept on purpose: ${stays.key}, Columns stay.`)
+    expect(JSON.stringify(made)).not.toMatch(CODE_WORDS)
+    expect((await item(held.test!.item, P.viewer)).brief).toContain('In `src/export/orders.ts, line 2`')
   })
 })

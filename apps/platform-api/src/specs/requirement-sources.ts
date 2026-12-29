@@ -1386,13 +1386,17 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       // a person the document is shared with sees neither the project's code nor its files
       if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
       const read = async () => (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
-      const row = await read()
-      if (!row) throw await removedBy(tx, documentId, sourceId)
-      const isCode = row.kind === 'code'
+      const named = await read()
+      if (!named) throw await removedBy(tx, documentId, sourceId)
+      const isCode = named.kind === 'code'
       if (isCode && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
       const at = new Date(env.now())
       // what the lines are read beside is the text of now: the rules are not read up to it at once after a change
       if (isCode) await syncFeatureRules(tx, documentId, at)
+      // two people say it at the same moment: the second reads what the first one said
+      await tx.named('specs.sources.confirm_lock')`select id from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId} for update`
+      const row = await read()
+      if (!row) throw await removedBy(tx, documentId, sourceId)
       const [before] = await sourcesFor(tx, reader, doc.id, doc.projectId, [row])
       // nobody says of words they cannot read that they are still right
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')

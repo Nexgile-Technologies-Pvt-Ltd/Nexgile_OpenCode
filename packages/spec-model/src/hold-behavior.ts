@@ -370,6 +370,8 @@ export interface HeldOddity {
   reason: string | null;
   /** Null lines: the whole file. */
   places: ReadonlyArray<{ repository: string; path: string; from: number | null; to: number | null }>;
+  /** People who see no code read the item: it leads to the decision, which shows the others the places. */
+  isHidden?: boolean;
 }
 
 const oddityPlace = (p: HeldOddity['places'][number]) =>
@@ -379,7 +381,7 @@ const oddityPlace = (p: HeldOddity['places'][number]) =>
  * The item that asks for a test of a kept oddity. Who relies on it is not said here, only where it stands: an item can go
  * to a tracker outside, and the names of customers must not.
  */
-export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldItemText {
+export function holdOddityItem({ key, what, reason, places, isHidden = false }: HeldOddity): HoldItemText {
   const said = cut(oneLine(what), RULE_CHARS);
   const values = limitsOfRule(what).map((l) => `${list(l.values)} (${code(l.words)})`);
   const purpose = [
@@ -394,7 +396,11 @@ export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldI
     `- Name the test after the decision, with ${key} in the name, so that whoever sees it fail finds out why it is so.`,
     ...(values.length > 0 ? [`- Values to test: ${values.join('; ')}`] : []),
     '',
-    ...(places.length > 0 ? ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)] : [`No code is named for it. Find it first, and name it in ${key}.`]),
+    ...(places.length === 0
+      ? [`No code is named for it. Find it first, and name it in ${key}.`]
+      : isHidden
+        ? [`Where it is in the code is at ${key}.`]
+        : ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)]),
   ];
   return {
     title: cut(oneLine(`Hold ${key} with a test: ${what}`), 200),

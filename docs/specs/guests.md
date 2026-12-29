@@ -103,6 +103,9 @@ and the last day, which has to be named here.
   an Editor makes gets the project's first repository and its folder, as a member's does; they are not told which one that is. Beside a requirement that rests on code, and in a [difference between code and a
   document](drift-checks.md), they see that there is a place in the code, not which. The bug of such a difference holds the code only while
   the project has no guest: look through the open bugs before you invite the first one.
+- On **Open points** and **Oddities** it is the same: what is odd, why, who relies on it and what was decided, and that there is a place in
+  the code. A guest who adds an oddity describes it; a member adds the place. While the project has a guest, the bug and the
+  work item for the test that such a decision makes lead to the point and name no file.
 - They read the [API contracts](api-contracts.md) of a spec, and an Editor writes in them. Adding, renaming, replacing and deleting one, its
   file in a repository, **Changes** and **Callers** are for members.
 - They can be [asked questions](question-sets.md), like every guest, and answer them on the page **Shared with you** leads to.

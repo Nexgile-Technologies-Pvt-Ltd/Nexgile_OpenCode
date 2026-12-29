@@ -314,7 +314,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (
-        <AddOddityDialog client={client} at={at} projectId={project.id} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />
+        <AddOddityDialog client={client} at={at} projectId={project.id} isGuest={project.guest === true} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />
       )}
       {adding && view === null && (
         <AddPointDialog

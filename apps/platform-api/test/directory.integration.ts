@@ -515,7 +515,8 @@ describe('what the owners see', () => {
     expect((await people('?q=%25')).body.items).toEqual([])
     expect((await app.call(c.admin, 'GET', `/api/v1/orgs/${c.org.id}/directory/people`)).status).toBe(403)
 
-    expect((await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/directory`, undefined)).status).toBe(204)
+    // pressed twice at the same moment: it is written down once
+    expect((await Promise.all([0, 1].map(() => app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/directory`, undefined)))).map((r) => r.status)).toEqual([204, 204])
     expect(await settingsOf(c)).toMatchObject({ tokens: [], people: { member: 0, waiting: 0, off: 0, removed: 0 }, groups: { total: 0 } })
     expect((await scim(c, 'GET', '/Users')).status).toBe(401)
     // whoever is a member stays one

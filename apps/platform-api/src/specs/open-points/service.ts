@@ -62,7 +62,7 @@ import { testsOfPoint } from '../../testing/rule-sightings.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, readsCode, type SpecsProjectRef } from '../authz.ts'
 import type { CodeRefusal } from '../rule-evidence/check.ts'
 import { codeLabel, codeUrl, type CheckedCode } from '../rule-evidence/rows.ts'
 import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROBLEM_TEXT, QuotedFiles, recordSourcesAdded, SourceRefused, type CheckedSource, type RequirementSourcesEnv, type SourceReader } from '../requirement-sources.ts'
@@ -77,7 +77,7 @@ import { notifyAssigned, notifyDecided, notifyNoLongerAsked } from './notify.ts'
 import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
 import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
 import { alikeOf, isOutdated, pointsLike } from './alike.ts'
-import { assumptionsByQuestion, decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
+import { assumptionsByQuestion, decisionDocumentOf, historyFor, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -397,7 +397,7 @@ export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPoin
   const alike = await alikeOf(tx, point)
   return {
     point,
-    history: await historyOf(tx, row.id),
+    history: await historyFor(tx, reader, row),
     log: await decisionDocumentOf(tx, row),
     tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [],
     oldDifference: await differenceOfPoint(tx, row),
@@ -647,6 +647,8 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   const placesBefore = places === undefined ? [] : ((await placesOfPoints(tx, [before.id])).get(before.id) ?? [])
   const code = places !== undefined && !samePlaces(placesBefore, places)
   if (!text && !owner && !due && !code) return pointDetail(tx, reader, before)
+  // a guest does not see which places they would take away
+  if (code && !(await readsCode(tx, reader.userId, projectId))) throw new ApiError('forbidden', 'Which files an oddity is in is for members of the project.')
   if (owner) {
     if (!rights.edit && body.ownerId && body.ownerId !== reader.userId) throw new ApiError('forbidden', 'You need to be an editor of the project to assign a point to somebody else.')
     await requireOwner(tx, rights.project, next.ownerId)

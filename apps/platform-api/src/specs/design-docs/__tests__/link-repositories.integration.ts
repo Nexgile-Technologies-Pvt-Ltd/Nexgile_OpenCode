@@ -696,6 +696,25 @@ describe('links that are missing here, looked up in the other repositories', () 
     expect(await elsewhere(m)).toEqual({ ...NOTHING, several: 1, nowhere: 1 })
   })
 
+  test('pressed by two people at the same moment: suggested once; again once somebody rejected it', async () => {
+    const m = await aProject(['web', 'api'])
+    const id = await aDesign(m.projectId, '# Pressed twice\n\nFirst: #[[file:src/api.ts]].\n\nBetween.\n\nFirst: #[[file:src/api.ts]].\n')
+    await runChecks()
+    w.clock.now += 61_000
+    const press = (who: Person) => w.call(who, 'POST', `${org()}/spec-projects/${m.projectId}/links/elsewhere`)
+    const both = await Promise.all([press(P.editor), press(P.owner)])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    // the same words twice are two places
+    expect(both.reduce((n, r) => n + LinksElsewhere.parse(r.body).suggestions, 0)).toBe(2)
+    const made = await suggestionsOf(id)
+    expect(made.map((s) => s.status)).toEqual(['pending', 'pending'])
+    const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${id}`) as Array<{ markdown: string }>
+    expect(doc!.markdown.match(/src\/api\.ts/g)).toHaveLength(2)
+    for (const s of made) expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${s.id}/reject`, {})).status).toBe(200)
+    expect((await elsewhere(m)).suggestions).toBe(2)
+    expect((await suggestionsOf(id)).filter((s) => s.status === 'pending')).toHaveLength(2)
+  })
+
   test('a skill of the project is no document of its design: the paths in its text are examples, counted and looked up by nobody', async () => {
     const m = await aProject(['web', 'api'])
     const id = await aDesign(m.projectId, 'For example `src/api.ts`, so #[[file:src/api.ts]] and #[[file:src/gone.ts]].\n', { kind: 'skill', scope: undefined })

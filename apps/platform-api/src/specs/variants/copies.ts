@@ -6,14 +6,12 @@
  * A suggestion's id is made of the document, the variant and the difference. So a difference whose suggestion waits is
  * not suggested twice, and one that a person rejected is not suggested again.
  */
-import { createHash } from 'node:crypto'
-import type { Db } from '@nexgile/db'
-import type { SuggestionStatus } from '@nexgile/platform-client'
 import { togetherInCopy, writeCopyDifferences } from '@nexgile/spec-editor/variant-copies'
 import { variantRules, type VariantRules } from '@nexgile/spec-editor/variant-lines'
 import { documentLanguage } from '@nexgile/spec-model/ears-languages'
 import { compareCopies, type CopyComparison, type CopyDifference } from '@nexgile/spec-model/variant-copies'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
+import { freeSuggestionId } from '../made-suggestion-ids.ts'
 import { createWrittenSuggestion, type MadeSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 
 export interface CopyOfVariant {
@@ -49,24 +47,6 @@ export function copyGroup(rules: VariantRules, input: CopyOfVariant, first: stri
   return togetherInCopy(rules, found.filter((d) => left.has(d.id) && d.kind !== 'other')).find((g) => g.includes(mine))!
 }
 
-/** A suggestion was rejected, taken back or accepted before, and the same difference is there again. */
-const TRIES = 20
-
-function idOf(documentId: string, code: string, difference: string, n: number): string {
-  const hash = createHash('sha256').update(JSON.stringify(['spec-variant-copy', documentId, code, difference, n])).digest('hex')
-  // UUID version 8: made by its own rule
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
-}
-
-/** The next free id for a difference; or that it waits or was rejected. */
-async function freeId(db: Db, orgId: string, userId: string, documentId: string, code: string, difference: string): Promise<string | 'waiting' | 'rejected'> {
-  const ids = Array.from({ length: TRIES }, (_, n) => idOf(documentId, code, difference, n))
-  const rows = await db.withOrg(orgId, (tx) => tx.named('specs.variants.copy_suggestions')<{ id: string; status: SuggestionStatus }>`select id, status from spec_suggestions where org_id = ${tx.orgId} and id = any(${ids})`, { userId, name: 'specs.variants.copy_suggestions' })
-  if (rows.some((r) => r.status === 'pending')) return 'waiting'
-  if (rows.some((r) => r.status === 'rejected')) return 'rejected'
-  return ids.find((id) => !rows.some((r) => r.id === id)) ?? 'rejected'
-}
-
 /**
  * Suggests the differences with these ids, each as one suggestion; criteria of one list that has marks already are one
  * together. `write` runs each write (the limits of an agent's answer).
@@ -87,19 +67,21 @@ export async function suggestDifferences(
   }
   while (left.size > 0) {
     const [first = ''] = left
-    const id = await freeId(env.db, orgId, actor.userId, documentId, input.code, first)
-    if (id === 'waiting' || id === 'rejected') {
-      not(first, id)
+    const free = await freeSuggestionId(env.db, { orgId, userId: actor.userId }, ['spec-variant-copy', documentId, input.code, first])
+    if (typeof free === 'string') {
+      not(first, free)
       continue
     }
     let group: CopyDifference[] = []
-    let why: NotSuggested = 'gone'
+    // nothing is asked to write when the same press at the same moment has written it
+    let why: NotSuggested = 'waiting'
     const made = await write(() =>
       createWrittenSuggestion(env, actor, orgId, documentId, {
-        id,
+        id: free.id,
         note: input.note,
         write: () => (tr, suggestion, kind) => {
           const rules = variantRules(tr.doc, kind)
+          why = 'gone'
           if (!rules) return false
           const found = copyGroup(rules, input, first, left)
           why = typeof found === 'string' ? found : 'blocked'

@@ -532,7 +532,7 @@ function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: 
 
 /**
  * A rewrite of a document's links as whole-block suggestions on the live document, each with `note` of the paths its
- * blocks were rewritten for, and what `details` says of them in its source. Answers how many were made: it stops, without an error, at what a person may run into (the
+ * blocks were rewritten for, what `details` says of them in its source, and the id of `idOf` (null: it is there already). Answers how many were made: it stops, without an error, at what a person may run into (the
  * document's pending cap, the hourly pause, the switch turned off, the document deleted).
  */
 export async function suggestRewrite(
@@ -542,6 +542,7 @@ export async function suggestRewrite(
   rewrite: MovedRewrite,
   note: (paths: ReadonlySet<string>) => string,
   details?: (paths: ReadonlySet<string>) => SuggestionSourceRef,
+  idOf?: (planned: { from: number; markdown: string }) => Promise<string | null>,
 ): Promise<number> {
   const plan = planSuggestions({ base: doc.markdown, reply: rewrite.markdown, kind: doc.kind })
   const own = new Set<string>()
@@ -549,7 +550,10 @@ export async function suggestRewrite(
     const paths = new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())
     const by = details ? { ...actor, sourceDetails: { ...actor.sourceDetails, ...details(paths) } } : actor
     try {
+      const id = idOf && (await idOf({ from: planned.hunk.baseFrom, markdown: planned.markdown }))
+      if (id === null) continue
       const out = await createBlockSuggestion(env.suggestions, by, doc.orgId, doc.documentId, {
+        ...(id ? { id } : {}),
         note: note(paths),
         place: (live) => {
           const at = placeHunk(live, plan.baseKeys, planned.hunk, own)

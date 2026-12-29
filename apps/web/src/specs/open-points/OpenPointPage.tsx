@@ -98,6 +98,8 @@ export interface PointViewProps {
   at: Place
   detail: OpenPointDetail
   me: string
+  /** A guest of the project (SGN-10), who sees no code. */
+  isGuest?: boolean
   rights: PointRights
   members: Members
   now: number
@@ -138,7 +140,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -242,7 +244,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
         {assumption ? (
           <div className={`${SPECS_SECTION} empty:hidden`}><AssumptionTexts point={point} /></div>
         ) : oddity ? (
-          <div className={`${SPECS_SECTION} empty:hidden`}><OddityCode code={point.code} /></div>
+          <div className={`${SPECS_SECTION} empty:hidden`}>{(!isGuest || point.hidesCode) && <OddityCode code={point.code} isHidden={point.hidesCode} />}</div>
         ) : behaviour ? (
           <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
             <section aria-labelledby={`${id}-rule`} className={SPECS_SECTION}>
@@ -524,6 +526,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           at={at}
           detail={detail}
           me={me}
+          isGuest={project.guest === true}
           rights={rights}
           members={members}
           now={serverNow()}
@@ -602,7 +605,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
         />
       )}
       {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
-      {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
+      {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} isGuest={project.guest === true} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'edit' && !(isOddityKind(point.kind) && odditiesOn) && <EditDialog point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'link' && (
         <LinkDialog

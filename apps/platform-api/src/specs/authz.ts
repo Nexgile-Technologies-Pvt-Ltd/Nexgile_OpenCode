@@ -63,7 +63,7 @@ import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
-import { guestDocument, guestProjectRole } from '../authz/guest.ts'
+import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
@@ -502,6 +502,18 @@ export async function findLiveDocumentProject(tx: OrgTx, projectId: string): Pro
     select id, visibility, kind, private_of as "areaOf", private_to as "areaTo" from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   const row = rows[0]
   return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind, ...(row.areaOf ? { area: { projectId: row.areaOf, userId: row.areaTo } } : {}) } : null
+}
+
+/**
+ * Whether somebody who reads the project reads its code as well: which files and lines a rule or an oddity is in. A guest (SGN-10) and
+ * somebody with a role on parts of the project (SGN-7) do not: they are told that there is a place in the code, not which.
+ */
+export async function readsCode(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  const project = await findLiveDocumentProject(tx, projectId)
+  if (!project) return false
+  const { role, areas, guest } = await effectiveAccess(tx, { userId }, project)
+  // with no role at all: a service token whose maker has left, or a guest of one document
+  return role ? !areas && !guest : (await guestStay(tx, userId)) === null
 }
 
 /** RPL-9: a live project that can be changed: what a job writes into it stops when its system is switched off. */

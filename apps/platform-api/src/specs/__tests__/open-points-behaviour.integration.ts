@@ -24,8 +24,9 @@ import {
   type FeatureRuleDecision,
   type OpenPoint,
 } from '@nexgile/platform-client'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
@@ -647,6 +648,23 @@ describe('a rule that the code does not do today (QAL-2)', () => {
     expect((await markOf(f))?.stage).toBe('code')
     await push(f.code!, 'return Math.trunc(cents)')
     expect(await markOf(f)).toBeNull()
+  })
+
+  test('while the project has a guest: they read that the code does something else, not what, and so does the bug', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    const number = await difference(f, 'code_wrong')
+    const guest = await w.signIn(uniqueEmail('today', 'customer.test'))
+    const { guestId } = await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'commenter', now: w.clock.now })
+    const { point } = await get(p.number, guest)
+    expect(point).toMatchObject({ hidesCode: true, rule: { evidence: [], codeToday: [{ why: 'code_is_wrong', does: null, differences: [number] }] } })
+    expect((await get(p.number)).point.rule!.codeToday).toMatchObject([{ does: 'rounds up' }])
+    const bug = await bugOf((await decided(p, { outcome: 'fix', right: TODAY })).fix!.bug!.id)
+    expect(bug.description).toContain('The code does something else today.')
+    expect(bug.description).toContain(`The place in the code is at [${p.key}](`)
+    for (const code of ['rounds up', 'octo/shop', 'src/']) expect(bug.description).not.toContain(code)
+    await w.t.admin`delete from org_guest_grants where guest_id = ${guestId}`
+    await w.t.admin`delete from org_guests where id = ${guestId}`
   })
 
   test('lines that a push changed, which nobody compared: its own words are an answer too', async () => {
