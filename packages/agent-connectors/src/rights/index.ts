@@ -30,7 +30,7 @@ export interface SignedInAs {
   /** The settings name mailboxes beside the one of the account, or for a program (`acts_for`). */
   hasMailboxes?: boolean
 }
-type Needing = Pick<ActionDescription, 'right' | 'right_with'>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'person_only'>>
 
 /** The name that a right has for a program. Null: only a person can have it. */
 export const ofProgram = ({ rights }: Rights, right: string): string | null => {
@@ -44,7 +44,8 @@ export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 's
   const used = of(app.actions, actions)
   // somebody has to say which fields the company has added
   const looks = app.fields_of !== undefined && used.some((one) => one.own_fields !== undefined) ? [app.fields_of] : []
-  const all = [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(({ right, right_with: more = {} }: Needing): string[] => {
+  const all = [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(({ right, right_with: more = {}, person_only }: Needing): string[] => {
+    if (isProgram && person_only) return []
     const mailbox = app.acts_for?.field
     const isForMailbox = mailbox !== undefined && Object.hasOwn(more, mailbox)
     return [
