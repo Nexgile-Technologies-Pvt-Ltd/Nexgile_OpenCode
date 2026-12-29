@@ -84,6 +84,11 @@ The database dashboard. In Explore:
   the connection budget above.
 - **Connections near the limit**: end idle on-call sessions (`pg_terminate_backend` on their pids), lower
   `DATABASE_POOL_MAX`, or raise `max_connections` (a restart of the server).
+- **The server's memory is short, or it was restarted by its host for lack of memory**: the connections of the app
+  pool keep plans, up to 200 MB each ([the memory budget](../cloud/database.md#the-memory-of-a-connection)). Ending
+  those that are idle gives the memory back at once, and the pool opens new ones: `select pg_terminate_backend(pid)
+  from pg_stat_activity where usename = 'nexgile_app' and state = 'idle'`. A request that takes such a connection in
+  that moment may be answered 503. Then lower `DATABASE_POOL_MAX`, or give the server more memory.
 - **A failover that left instances broken**: restart them one at a time; the pools reconnect by themselves once the
   address answers.
 - **Data damaged**: stop and follow [docs/cloud/backups.md](../cloud/backups.md) ("Restore tools").

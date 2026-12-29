@@ -2503,6 +2503,16 @@ lives, and platform-api has more than 1,300 of them. When 20 connections took tu
 and used 178 to 270 MB, 4.4 to 4.6 GB together. So plan with up to 270 MB for each connection that works all the time, beside
 `shared_buffers`: a server with 4 GB has room for about ten of them.
 
+### The memory of a connection
+
+A connection of the app pool keeps the plan of every statement that it has run, about 160 KB each with the row rules
+in it, for as long as it lives (30 minutes at most, or until it was idle for 30 s). In a walk through all of Specs
+with three browsers at once (about 20 requests a second), one instance's 41 connections had 1.5 GB of their own after
+1 minute and 4.2 GB after 8: the 20 of the app pool up to 235 MB each, the 20 of the system pool near 20 MB each. The
+more kinds of pages people use at the same time, the nearer a server comes to that: count **200 MB for each connection
+of the app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the server's memory is short. New
+connections start at a few MB.
+
 ## Tests
 
 - Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
