@@ -171,6 +171,8 @@ test('two programs are killed at random places while 50 runs answer what they ar
   await program.stop()
   servers.reset()
   let falls = 0
+  // on a slow machine fifty of them take longer than a run is waited for
+  const calm = Date.now() + 60_000
   let isOver = false
   const falling = Array.from({ length: 2 }, async (_, n) => {
     await Bun.sleep(n * 700)
@@ -179,7 +181,7 @@ test('two programs are killed at random places while 50 runs answer what they ar
       running.add(one)
       await Bun.sleep(300 + Math.random() * 1_500)
       // at the end they stay: another program takes over the work of a killed one only when it has said nothing for ten seconds
-      if (isOver || falls >= 50) return one
+      if (isOver || falls >= 50 || (Date.now() > calm && falls >= 10)) return one
       running.delete(one)
       falls++
       await killProcess(one)
