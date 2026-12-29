@@ -25,6 +25,7 @@ export function ScheduleList({ data, asked, ...shared }: ScheduleListProps) {
   return (
     <Table
       label={t('schedules.title')}
+      look="box"
       columns={[
         { id: 'schedule', name: t('schedules.column.schedule'), className: 'w-[21%]' },
         { id: 'when', name: t('schedules.column.when'), className: 'w-[18%]' },
@@ -66,7 +67,7 @@ function OneSchedule({ schedule, areaZone, mayAct, asked, ...shared }: ScheduleB
         <State schedule={schedule} />
       </Cell>
       {mayAct && (
-        <Cell className="max-sm:mt-2">
+        <Cell className="@max-4xl:mt-2">
           <ScheduleButtons schedule={schedule} {...shared} />
           {schedule.state === 'gone' && <span className="sr-only">{t('schedules.gone.noButtons')}</span>}
         </Cell>

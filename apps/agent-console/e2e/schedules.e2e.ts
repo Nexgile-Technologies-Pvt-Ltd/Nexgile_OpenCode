@@ -12,7 +12,11 @@ const past = (page: Page, title: string) => main(page).getByRole('region', { nam
 /** What comes next, one beside the other. */
 const next = (page: Page) => main(page).getByRole('list', { name: 'The next five' }).getByRole('listitem')
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** The page does not scroll sideways, and no field sticks out of its box. */
+async function fits(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right).map((one) => one.getAttribute('aria-label') ?? one.outerHTML.slice(0, 80)))).toEqual([])
+}
 const REASON = 'Reason, for the record'
 const NIGHTLY = 'orders.returns.nightly'
 /** Every night in the package, for all orders of the day. */
@@ -495,7 +499,7 @@ for (const { width, scheme } of [{ width: 390, scheme: 'light' }, { width: 320, 
     await its.getByRole('switch', { name: 'Nicht an Feiertagen von' }).click()
     await its.getByRole('combobox', { name: 'Land und Region' }).selectOption('Deutschland, Berlin')
     await its.getByRole('switch', { name: /^Nicht an eigenen Tagen/ }).click()
-    await its.getByRole('combobox', { name: 'Jede/n', exact: true }).selectOption('Woche')
+    await its.getByRole('combobox', { name: 'Wie oft', exact: true }).selectOption('jede Woche')
     await fits(page)
     await expectAccessible(page)
     const history = main(page).getByRole('region', { name: /^Verlauf von „Donau/ })

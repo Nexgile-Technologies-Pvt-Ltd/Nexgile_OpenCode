@@ -45,7 +45,7 @@ export function WhenFields({ when, timeZone, areaZone, error, zoneError, onWhen,
   const shown = /^\d{1,2}$/.test(minute.trim()) ? TWO(Number(minute)) : '00'
   return (
     <div className="space-y-3">
-      <fieldset data-field="when" aria-describedby={isWrong ? 'when-error' : undefined}>
+      <fieldset data-field="when" className="min-w-0" aria-describedby={isWrong ? 'when-error' : undefined}>
         <legend className="sr-only">{t('schedules.form.when')}</legend>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-label">
           <label className="flex max-w-full items-center gap-2">
@@ -190,7 +190,7 @@ function AsText({ when, error, onWhen }: { when: When; error: ReactNode; onWhen(
   const text = isText ? when.text : 'lines' in made ? made.lines.join('\n') : ''
   return (
     <details open={wasOpened || isText} onToggle={(event) => setOpened(event.currentTarget.open)} className="text-label">
-      <summary className="inline-block min-h-7 cursor-pointer text-secondary pointer-coarse:min-h-11 pointer-coarse:pt-2.5">{t('schedules.form.lines')}</summary>
+      <summary className="inline-block min-h-7 cursor-pointer underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:pt-2.5">{t('schedules.form.lines')}</summary>
       <div className="mt-2">
         <Field field="lines" label={t('schedules.form.lines.label')} hint={t('schedules.form.lines.hint')} error={error}>
           {(shared) => (

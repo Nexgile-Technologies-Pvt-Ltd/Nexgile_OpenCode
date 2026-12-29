@@ -16,7 +16,7 @@ import type { StartResult } from './types.ts'
 
 /** A start that comes later than this is late. A program that is started anew needs some seconds. */
 const LATE_MS = 60_000
-/** Schedules that are started at the same time. Many have the same minute, and each needs a connection. */
+/** So many lines of schedules are worked on at the same time. Many have the same minute, and each needs a connection. */
 const AT_ONCE = 8
 
 export interface SchedulesOptions {
@@ -49,10 +49,12 @@ export class Schedules {
     const open = await stops.open(areaId)
     // Whoever lifts the stop after a weekend wants one run, and not one for each hour
     const free = due.filter(({ workflow, releaseId }) => !coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId }]))
+    // Two schedules of a package can have the same case, and then the one whose time was first begins its run. Whoever makes schedules on a page has many of the same minute, each for something else
+    const lines = [...Map.groupBy(free, ({ id, package: name, byArea }) => (byArea === null ? name : id)).values()]
     const work = async (): Promise<void> => {
-      for (let row = free.shift(); row; row = free.shift()) await this.startAll(areaId, row, now)
+      for (let line = lines.shift(); line; line = lines.shift()) for (const row of line) await this.startAll(areaId, row, now)
     }
-    await Promise.all(Array.from({ length: Math.min(AT_ONCE, free.length) }, work))
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, lines.length) }, work))
   }
 
   /** One start, or one after the other for a schedule that makes up for all that it has missed. */
