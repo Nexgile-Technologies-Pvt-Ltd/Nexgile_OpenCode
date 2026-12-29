@@ -35,7 +35,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "page", "make_folder", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
