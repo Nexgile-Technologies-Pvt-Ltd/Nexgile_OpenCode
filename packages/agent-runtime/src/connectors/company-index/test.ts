@@ -8,8 +8,8 @@ const NO_TO_THE_SIGN_IN: ReadonlySet<string> = new Set([SIGN_IN_NEEDED, 'no_logi
 const NO_WAY_THERE: ReadonlySet<string> = new Set([...NOBODY_ANSWERED, 'timeout', 'away', 'proxy_refused', 'canceled'])
 const ONLY_READ = 'What of the index is ours is said by its settings: one that a company has already is only read. A test changes nothing.'
 
-/** `isEncrypted`: there is a certificate on the way. `title`: of the store. */
-export async function testOfIndex({ title, isEncrypted }: { title: string; isEncrypted: boolean }, look: () => Promise<IndexLook>): Promise<ConnectionTest> {
+/** `isEncrypted`: there is a certificate on the way. `title`: of the store. `notMadeYet`: the Runtime is to make the index, and has not begun, so it cannot be there. */
+export async function testOfIndex({ title, isEncrypted, notMadeYet = false }: { title: string; isEncrypted: boolean; notMadeYet?: boolean }, look: () => Promise<IndexLook>): Promise<ConnectionTest> {
   const sheet = new TestSheet()
   sheet.set('no_write', notTested(ONLY_READ))
   const begun = performance.now()
@@ -34,7 +34,10 @@ export async function testOfIndex({ title, isEncrypted }: { title: string; isEnc
       else {
         encrypted()
         if (NO_TO_THE_SIGN_IN.has(code)) sheet.set('sign_in', saidNo(error))
-        else sheet.set('can_read', saidNo(error))
+        else if (code === 'no_index' && notMadeYet) {
+          sheet.set('sign_in', saidYes(`${title} takes the account.`))
+          sheet.set('can_read', saidYes('The Runtime makes the index as soon as a document has its vectors.'))
+        } else sheet.set('can_read', saidNo(error))
       }
     }
   }

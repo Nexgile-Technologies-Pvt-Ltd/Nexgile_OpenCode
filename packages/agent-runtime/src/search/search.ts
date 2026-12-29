@@ -20,6 +20,7 @@ import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
 import { type Asker, type NoVector, QuestionVectors } from './question.ts'
 import { type NotSorted, SecondReader } from './second-reader.ts'
+import type { OwnIndexSearch } from './own-index.ts'
 import { ofLengthOne, type VectorModel } from './vectors.ts'
 import { type ByWords, findByWords, firstOfEach, type PartHit } from './words.ts'
 
@@ -128,6 +129,8 @@ export interface DocumentSearchParts {
   /** The vectors of questions, and who reads the best parts again, when others ask the same models too. */
   questions?: QuestionVectors
   second?: SecondReader
+  /** For knowledge bases that keep their vectors in a store of the company, too. */
+  ownIndexes?: Pick<OwnIndexSearch, 'nearest'>
   /** Tests: less patience with a model. */
   questionWithinMs?: number
   sortingWithinMs?: number
@@ -224,7 +227,7 @@ export class DocumentSearch {
     return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
   }
 
-  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
+  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; kind: ShelfKind; owner: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
@@ -234,8 +237,8 @@ export class DocumentSearch {
     // the draft can be wrong in what it says, so the question counts as much as it does
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
-    const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST, parts: shelf.size.parts }
-    const near = await this.nearest(areaId, what, signal)
+    const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST }
+    const near = (shelf.kind === 'base' && (await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner }, signal))) || (await this.nearest(areaId, { ...what, parts: shelf.size.parts }, signal))
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }
 

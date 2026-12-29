@@ -117,10 +117,7 @@ describe('a second administrator', () => {
     expect(looser(index(), index({ rights: 'emails' }))).toEqual(['settings.rights'])
     expect(looser(index(), index({ everybody: 'all' }))).toEqual(['settings.everybody'])
     expect(looser(index(OPEN), index({ ...OPEN, index: 'salaries' }))).toEqual(['settings.index'])
-    // nobody can save this one yet. When they can, somebody has to agree
-    const own = index({ use: 'write', index: null, fields: null, rights: null })
-    expect(said(own)).toEqual([expect.stringMatching(/^settings\.use: is "write", which this version cannot do yet/)])
-    expect(kind().looser!(read(index()), { ...read(index()), settings: (own as { settings: ConnectionSettings['settings'] }).settings }).map(({ path }) => path.join('.'))).toEqual(['settings.use', 'settings.fields.rights', 'settings.rights'])
+    expect(looser(index(), index({ use: 'write', index: null, fields: null, rights: null }))).toEqual(['settings.use', 'settings.fields.rights', 'settings.rights'])
   })
 
   test('has nothing to do with the rest: another index with its own rights, another field, model or limit', () => {

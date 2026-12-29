@@ -16,6 +16,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host where the agent works, the way to sign in, a card without a right signature, telling it more than before, and a skill that only reads where it counted as a change |
 | `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields, and another name on the list of a service account |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
+| `index` (with the switch `knowledge`) | A vector store of the company, in which a knowledge base is searched | [company-index.md](company-index.md) | The knowledge base, the store and its address, the way to sign in, whether the Runtime writes there, the field that says who may see a part, opening the index to everybody, and another index while it is open to everybody |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |

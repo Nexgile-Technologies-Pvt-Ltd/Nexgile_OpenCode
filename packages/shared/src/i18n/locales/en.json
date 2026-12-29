@@ -45493,6 +45493,8 @@
   "studio.runtimes.trouble.identity.ends_soon": "The last day of an agent comes",
   "studio.runtimes.trouble.identity.shared_account": "Several agents use one account",
   "studio.runtimes.trouble.identity.sponsor_gone": "The person who answers for an agent is gone",
+  "studio.runtimes.trouble.index.own_away": "The index of a knowledge base in a vector store does not answer",
+  "studio.runtimes.trouble.index.own_left": "An index that the Runtime made is left in a vector store",
   "studio.runtimes.trouble.key.ends_soon": "An access key ends soon, or has ended",
   "studio.runtimes.trouble.mail.not_sent": "Emails do not go out",
   "studio.runtimes.trouble.map.ends_soon": "The last day of entries of the business map comes",

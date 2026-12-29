@@ -28,6 +28,13 @@ export function settingsOfSecret(settings: CompanyIndexSettings, secret: string)
 }
 export const certificateOfIndex = (settings: CompanyIndexSettings, secret: string): string => databaseSecret(asDatabase(settings), secret).certificate!.pem
 
+/** How a store lets the names of our own indexes be. Null: the Runtime makes none there. */
+export function ownNamesOf(name: StoreName): { begins: string; between: '-' | '_' } | null {
+  const { over } = aboutStore(name)
+  const store = over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
+  return store.own?.names ?? null
+}
+
 export class CompanyIndexLines {
   private readonly http: HttpLines
   private readonly databases: DatabaseLines

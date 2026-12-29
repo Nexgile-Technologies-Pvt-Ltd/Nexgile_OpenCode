@@ -223,6 +223,10 @@ const [SERVICE, CARRIED] = ['service-of-sales', { memory: 'memory-of-sales', num
 const PROPOSAL = { id: 'proposal-of-sales', requestKey: 'propose/1', caseId: 'c', kind: 'wishes', text: 'Wants mails.', sentence: 'Please write mails.', place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: new Date('2030-01-01') }
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
 const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
+/** The vectors of the handbook stand in a store of the company, too, beside those of a document that is gone here. */
+const OWN_INDEX: store.NewOwnIndex & Pick<store.OwnIndexRow, 'wholeTo'> = { id: '01950000-0000-7000-8000-00000000000a', base: 'rules', shelf: SHELF, connection: 'vectors', place: 'p', whose: 'A store', name: 'nexgile-sales', model: 'm', size: 384, wholeTo: 0 }
+const [GONE_DOCUMENT, WRITES] = ['01950000-0000-7000-8000-00000000000b', 'their writer']
+const WRITTEN = { document: HANDBOOK, since: 1, until: 2, readersDigest: 'nobody', numbers: [1] }
 /** A knowledge base: version 1 is there, one document is being read, one could not be read, and one change can end. */
 const BASE_SHELF = '01950000-0000-7000-8000-000000000004'
 const RULE = '01950000-0000-7000-8000-000000000005'
@@ -1008,6 +1012,31 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, { shelf: SHELF, edition: 1, digests: ['same parts'], reader: null }), answer: [] },
   deleteDocuments: { call: (tx) => store.deleteDocuments(tx, [HANDBOOK]), answer: undefined },
   vectorsOfParts: { call: (tx) => store.vectorsOfParts(tx, [{ document: HANDBOOK, number: 1 }], 'm'), answer: [] },
+  documentsThatFit: { call: (tx) => store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10), answer: [] },
+  // outside-indexes.ts
+  listOwnIndexes: { call: async (tx) => [await store.listOwnIndexes(tx), await store.listOwnIndexes(tx, 'rules')], answer: [[], []] },
+  readyOwnIndex: { call: (tx) => store.readyOwnIndex(tx, OWN_INDEX), answer: null },
+  addOwnIndex: { call: (tx) => store.addOwnIndex(tx, { ...OWN_INDEX, id: '01950000-0000-7000-8000-00000000000c', name: 'mine' }, { holder: 'mine', at, until: at }), answer: undefined },
+  lockOwnIndexesOf: { call: (tx) => store.lockOwnIndexesOf(tx, 'rules'), answer: undefined },
+  takeOwnIndex: { call: (tx) => store.takeOwnIndex(tx, OWN_INDEX.id, { holder: 'mine', at: new Date('2031-01-01'), until: new Date('2032-01-01') }), answer: null },
+  holdOwnIndex: { call: (tx) => store.holdOwnIndex(tx, OWN_INDEX.id, WRITES, new Date('2031-01-01')), answer: false },
+  letGoOwnIndexes: { call: async (tx) => [await store.letGoOwnIndexes(tx, WRITES), await store.letGoOwnIndexes(tx, WRITES, OWN_INDEX.id)], answer: [undefined, undefined] },
+  setOwnIndexState: { call: (tx) => store.setOwnIndexState(tx, OWN_INDEX.id, 'goes', at), answer: undefined },
+  stateOfOwnIndex: { call: (tx) => store.stateOfOwnIndex(tx, OWN_INDEX.id), answer: null },
+  startOwnIndexAnew: { call: (tx) => store.startOwnIndexAnew(tx, OWN_INDEX.id, at), answer: undefined },
+  ownIndexesAreBehind: { call: (tx) => store.ownIndexesAreBehind(tx, SHELF), answer: undefined },
+  sayHowOwnIndexIs: { call: (tx) => store.sayHowOwnIndexIs(tx, OWN_INDEX.id, { problem: 'Mine.', nextAt: at }), answer: undefined },
+  hurryOwnIndexes: { call: (tx) => store.hurryOwnIndexes(tx, 'rules'), answer: undefined },
+  deleteOwnIndex: { call: (tx) => store.deleteOwnIndex(tx, OWN_INDEX.id), answer: undefined },
+  documentsToWrite: { call: (tx) => store.documentsToWrite(tx, OWN_INDEX, 10), answer: [] },
+  documentsAreWritten: { call: (tx) => store.documentsAreWritten(tx, OWN_INDEX.id, [WRITTEN]), answer: 'refused' },
+  documentsToRemove: { call: (tx) => store.documentsToRemove(tx, OWN_INDEX, 10), answer: [] },
+  documentsAreRemoved: { call: (tx) => store.documentsAreRemoved(tx, OWN_INDEX.id, [HANDBOOK, GONE_DOCUMENT]), answer: undefined },
+  ownIndexIsWhole: { call: (tx) => store.ownIndexIsWhole(tx, OWN_INDEX), answer: null },
+  documentsNotThere: { call: (tx) => store.documentsNotThere(tx, OWN_INDEX, 1, 10), answer: [] },
+  sizeOfVectors: { call: (tx) => store.sizeOfVectors(tx, OWN_INDEX), answer: null },
+  oneWritten: { call: (tx) => store.oneWritten(tx, OWN_INDEX), answer: null },
+  countOwnIndex: { call: (tx) => store.countOwnIndex(tx, OWN_INDEX), answer: { documents: 0, parts: 0, waiting: 0 } },
   // knowledge-bases.ts
   addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
   getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
@@ -1705,6 +1734,9 @@ async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questio
     if (number === 1) await store.endMeasurement(tx, BASE.id, number, { state: 'done', lost: 1 }, at)
   }
   const { id: measurementId } = (await store.getMeasurement(tx, BASE.id, 1))!
+  await store.addOwnIndex(tx, OWN_INDEX, { holder: WRITES, at, until })
+  await store.documentsAreWritten(tx, OWN_INDEX.id, [WRITTEN, { ...WRITTEN, document: GONE_DOCUMENT }])
+  await store.setOwnIndexState(tx, OWN_INDEX.id, 'ready', at)
   await store.addSource(tx, SITE, at)
   await store.noteSourceTold(tx, WEBSITE, SITE_MESSAGE)
   const out = 'https://help.example.com/out'
@@ -2101,6 +2133,17 @@ describe('no function reaches a row of another area', () => {
       .catch((err: unknown) => {
         if (!(err instanceof Undo)) throw err
       })
+  })
+
+  test('the calls for an index of our own are real too: in their own area each of them finds what it names', async () => {
+    await t.store.inArea('sales', async (tx) => {
+      const row = { id: OWN_INDEX.id, state: 'ready', name: OWN_INDEX.name, wholeTo: 0 }
+      expect([await store.listOwnIndexes(tx, 'rules'), await store.readyOwnIndex(tx, OWN_INDEX), await store.stateOfOwnIndex(tx, OWN_INDEX.id)]).toMatchObject([[row], row, 'ready'])
+      expect([await store.takeOwnIndex(tx, OWN_INDEX.id, { holder: 'another', at, until: at }), await store.holdOwnIndex(tx, OWN_INDEX.id, WRITES, new Date('2030-01-01'))]).toEqual([null, true])
+      expect([await store.sizeOfVectors(tx, OWN_INDEX), (await store.oneWritten(tx, OWN_INDEX))?.version, await store.countOwnIndex(tx, OWN_INDEX)]).toMatchObject([384, 1, { documents: 2, parts: 2 }])
+      expect([(await store.documentsToWrite(tx, OWN_INDEX, 10)).map(({ document }) => document), await store.documentsToRemove(tx, OWN_INDEX, 10), (await store.documentsNotThere(tx, OWN_INDEX, 1, 10)).map(({ id }) => id)]).toEqual([[HANDBOOK], [{ document: GONE_DOCUMENT, numbers: [1] }], [HANDBOOK]])
+      expect((await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10)).map(({ id }) => id)).toEqual([HANDBOOK])
+    })
   })
 
   test('the calls for websites are real too: in their own area each of them finds what it names', async () => {

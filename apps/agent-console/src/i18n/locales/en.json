@@ -6789,6 +6789,8 @@
   "problems.about.identity.ends_soon": "The last day of an agent comes",
   "problems.about.identity.shared_account": "Several agents use one account",
   "problems.about.identity.sponsor_gone": "The person who answers for an agent is gone",
+  "problems.about.index.own_away": "The index of a knowledge base in a vector store does not answer",
+  "problems.about.index.own_left": "An index that the Runtime made is left in a vector store",
   "problems.about.key.ends_soon": "An access key ends soon, or has ended",
   "problems.about.mail.not_sent": "Emails do not go out",
   "problems.about.map.ends_soon": "The last day of entries of the business map comes",
