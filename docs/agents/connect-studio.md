@@ -350,10 +350,16 @@ run `studio leave` in the copy.
 - **A signature** covers the method, the path, the time, a word that is used once and the SHA-256 of the body. A request is refused with 401
   and `details.reason`: `signature_invalid`; `replayed`, when it came before; `clock`, when its time is more than 5 minutes from Studio's,
   with Studio's time; `runtime_unknown`, when the key was taken back, or the Runtime or its organisation is gone.
-- **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`). After that it is
+- **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`, `waiting`). After that it is
   given again, three times at most. Its id is the id of the work in the Runtime, so whoever gets it a second time goes on with the run of
   the first. The first answer counts, and every later one changes nothing. An order for simulated users that is given again also says which
   conversations are there (`round.done`) and what they have cost (`round.spentUsd`), and one for a change everything that was tried (`improve.state`), so that nothing is paid twice.
+- **A program works on 16 orders at the same time**, and says with each question how many more it takes (`free`). A try that waits for a person, a
+  time or an event does nothing meanwhile, so it takes none of these places: it stands in `waiting`, up to 100 of them. Studio says that
+  number in its answer (`waiting`), and only then the Runtime counts so. A Studio from before this does not say it, and a Runtime from before
+  this does not name them: then each try takes a place until it ends.
+- **Studio takes no new order** (409, `too_many_orders`) when 50 orders of a Runtime did not end, or 100 tries that it has taken. The 50 are those that wait
+  for the Runtime and those that it works on, without the tries.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.

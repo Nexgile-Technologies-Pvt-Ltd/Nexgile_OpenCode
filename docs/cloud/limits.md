@@ -3329,7 +3329,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |
 | How far the clock of a Runtime may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on | STU-12 |
 | Orders that a program of a Runtime works on at the same time | program | 16 | — | the others wait | STU-12 |
+| Tries beside them that wait for a person, a time or an event | program | 100 | — | the next ones take a place of those that work | STU-12 |
 | Orders of one Runtime that did not end | Runtime | 50 | — | 409 `conflict` (`details.reason`: `too_many_orders`) | STU-12 |
+| Tries that a Runtime works on and that did not end, beside these | Runtime | 100 | — | 409 `conflict` (`details.reason`: `too_many_orders`) | STU-12 |
 | An order with its input, and what comes back | order | 8 MiB and 16 MiB | — | 422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large | STU-12 |
 | What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |
 | Releases in the list that a Runtime gets | organisation | 2,000 | — | nothing is refused: what was taken back is in it (the last 1,500), then the newest release of each package, then the newest of the others | STU-12 |

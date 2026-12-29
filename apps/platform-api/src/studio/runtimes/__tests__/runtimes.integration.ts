@@ -15,7 +15,7 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { watchRuntimes } from '../jobs.ts'
 import { StudioLinkService } from '../link-service.ts'
-import { LEASE_MS, makeOrder, OPEN_ORDERS, ORDER_DAYS, readOrder, stopOrder, TRIES, WAITS_MS, type NewOrder } from '../orders.ts'
+import { LEASE_MS, makeOrder, OPEN_ORDERS, OPEN_TRIES, ORDER_DAYS, readOrder, stopOrder, TRIES, WAITS_MS, type NewOrder } from '../orders.ts'
 import { releasesChanged, type ReleaseList } from '../releases.ts'
 import { MadeUpRuntime, REAL_AREA, TEST_AREA, type Wrong } from './made-up-runtime.ts'
 
@@ -391,6 +391,36 @@ describe('orders', () => {
     expect((await stateOf(orderId)).order.state).toBe('failed')
   })
 
+  test('orders that wait for a person are named beside those that work: they stay with it, end like the others, and are not given again (FIN-5)', async () => {
+    const program = await connected()
+    const [works, waits, stopped] = [await order(program), await order(program), await order(program)]
+    const first = await program.news()
+    expect(first.orders).toHaveLength(3)
+    // whoever does not name the list is not told how long it may be
+    expect(first).not.toHaveProperty('waiting')
+    expect(await program.news({ busy: [works, waits, stopped], waiting: [] })).toMatchObject({ waiting: STUDIO_LINK_LIMITS.waiting, orders: [], stopped: [] })
+    await stop(stopped)
+    for (let i = 0; i < 3; i++) {
+      w.clock.now += LEASE_MS - 1_000
+      expect(await program.news({ busy: [works], waiting: [waits, stopped], free: 15 })).toMatchObject({ orders: [], stopped: [stopped] })
+    }
+    // the other program of this Runtime gets neither of them
+    expect((await program.news({ waiting: [] })).orders).toEqual([])
+    // one that nobody names any more goes to whoever asks
+    w.clock.now += LEASE_MS - 1_000
+    await program.news({ busy: [works], waiting: [] })
+    w.clock.now += 2_000
+    expect((await program.news({ busy: [works], waiting: [] })).orders.map((o) => o.id)).toEqual([waits])
+    // what waits wakes an open question like the others do
+    const open = program.news({ busy: [works], waiting: [waits], free: 0, wait: true })
+    await Bun.sleep(50)
+    await stop(waits)
+    expect((await open).stopped).toEqual([waits])
+    const ids = (count: number) => Array.from({ length: count }, () => crypto.randomUUID())
+    expect((await program.ask({ busy: ids(16), waiting: ids(100), free: 0 })).status).toBe(200)
+    expect((await program.ask({ busy: ids(16), waiting: ids(101), free: 0 })).status).toBe(400)
+  })
+
   test('both programs worked on it, because the first one was cut off: the result counts once, and the second hears that it can stop', async () => {
     const program = await connected()
     const orderId = await order(program)
@@ -474,8 +504,28 @@ describe('orders', () => {
     const large = { text: 'ä🧾'.repeat(900_000) }
     const orderId = await order(program, { projectId, input: large } as never)
     expect((await program.news()).orders).toMatchObject([{ id: orderId, input: large }])
-    for (let i = 1; i < OPEN_ORDERS; i++) await order(program, { projectId })
+    // the one that it has taken is not in the way of them
+    for (let i = 0; i < OPEN_ORDERS; i++) await order(program, { projectId })
     expect(await codeOf({})).toBe('too_many_orders')
+  })
+
+  test('tries that a Runtime has taken leave room for tests and for other tries, until there are a hundred of them (FIN-5)', async () => {
+    const program = await connected()
+    const projectId = await project()
+    const reasonOf = (over: Partial<NewOrder>) => order(program, { projectId, ...over }).then(() => 'taken', (err: { message: string; details?: { reason?: string } }) => `${err.details?.reason}: ${err.message}`)
+    const add = (state: 'taken' | 'waiting', kind: 'try' | 'tests', count: number) => w.t.admin`
+      insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, state, taken_at, taken_until, created_at, expires_at)
+      select gen_random_uuid(), ${A}, ${program.id}, ${kind}, 1, 'try-out', ${projectId}, 1, 'x', ${state}, ${state === 'taken' ? new Date(w.clock.now) : null}, ${state === 'taken' ? new Date(w.clock.now + 90_000) : null}, now(), now() from generate_series(1, ${count})`
+    // far more than the 50 orders that did not end, and nobody has to wait for them
+    await add('taken', 'try', OPEN_TRIES - 1)
+    expect(await reasonOf({})).toBe('taken')
+    await add('taken', 'try', 1)
+    expect(await reasonOf({})).toBe('too_many_orders: This Runtime has 100 tries that did not end. Stop those that nobody needs any more, such as one that still waits for an answer.')
+    // tests do not wait for them. What the Runtime has not taken counts, of every kind, and so do the tests that run
+    await add('taken', 'tests', 20)
+    await add('waiting', 'try', OPEN_ORDERS - 22)
+    expect(await reasonOf({ do: 'tests', tests: ['a-normal-case'], times: 1 } as never)).toBe('taken')
+    expect(await reasonOf({ do: 'tests', tests: ['a-normal-case'], times: 1 } as never)).toStartWith('too_many_orders: This Runtime has 50 orders')
   })
 
   test('after 30 days what somebody typed in and what came of it are gone', async () => {

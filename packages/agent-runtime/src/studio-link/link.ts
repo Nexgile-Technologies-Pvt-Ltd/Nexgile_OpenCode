@@ -13,7 +13,7 @@ import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
 import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
-import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
+import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
@@ -110,7 +110,9 @@ const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && e
 export class StudioLink {
   private readonly over = new AbortController()
   private readonly closing = new AbortController()
-  private readonly working = new Map<string, { stopped: AbortController; said: HeardTalk; done: Promise<void> }>()
+  private readonly working = new Map<string, { stopped: AbortController; said: HeardTalk; done: Promise<void>; isWaiting: boolean }>()
+  /** How many orders that wait Studio takes beside those that work. 0 until it has said so: an older one counts them all. */
+  private mostWaiting = 0
   private loops: Promise<unknown> = Promise.resolve()
   /** Ends a question that is open, because this program can take an order again. */
   private wake = new AbortController()
@@ -189,6 +191,7 @@ export class StudioLink {
           const asked = now()
           const news = await link.client.ask(await this.question(isLong), AbortSignal.any([this.over.signal, this.wake.signal]))
           await this.isBack(link)
+          this.mostWaiting = Math.min(news.waiting ?? 0, L.waiting)
           await this.take(link, news)
           isThere = true
           wait = FIRST_WAIT_MS
@@ -200,6 +203,8 @@ export class StudioLink {
       } catch (err) {
         if (this.isStopping || this.over.signal.aborted) return
         if (this.wake.signal.aborted) continue
+        // the next question may reach an older one, which refuses more than it knows
+        this.mostWaiting = 0
         if (err instanceof StudioRefused) {
           isThere = false
           restMs = REFUSED_WAIT_MS
@@ -255,11 +260,29 @@ export class StudioLink {
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
       areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
-      busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
-      heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
+      ...this.places(), wait,
       ...(contentRules && { contentRules }),
       ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
+  }
+
+  /** Which orders are at work here, and for how many more there is room. Those that wait take no place, as far as Studio takes them beside the others. */
+  private places(): Pick<StudioLinkAsk, 'busy' | 'waiting' | 'free' | 'heard'> {
+    const [waiting, atWork] = [true, false].map((which) => [...this.working].filter(([, { isWaiting }]) => isWaiting === which).map(([id]) => id)) as [string[], string[]]
+    const inPlaces = [...atWork, ...waiting.slice(this.mostWaiting)]
+    // some that waited may go on when all places are taken. They work, and are named beside the others
+    const [busy, beside] = [inPlaces.slice(0, L.atOnce), [...waiting.slice(0, this.mostWaiting), ...inPlaces.slice(L.atOnce)].slice(0, L.waiting)]
+    const named = this.mostWaiting === 0 ? busy : [...busy, ...beside]
+    return {
+      busy, waiting: beside, free: Math.max(0, L.atOnce - inPlaces.length),
+      heard: named.flatMap((order) => (this.working.get(order)!.said.heard > 0 ? [{ order, number: this.working.get(order)!.said.heard }] : [])),
+    }
+  }
+  /** Something ended, or waits now. A question that is open and says that there is no room is asked again. */
+  private changed(change: () => void): void {
+    const wasFull = this.places().free === 0
+    change()
+    if (wasFull && this.places().free > 0) this.wake.abort()
   }
 
   private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, contentRules }: StudioLinkNews): Promise<void> {
@@ -354,17 +377,17 @@ export class StudioLink {
     if (id === null || this.working.has(id)) return
     const stopped = new AbortController()
     const said = new HeardTalk()
-    const done = this.work(client, id, value, { stopped: stopped.signal, said })
+    const waits = (isWaiting: boolean): void => {
+      const own = this.working.get(id)
+      if (own && own.isWaiting !== isWaiting) this.changed(() => (own.isWaiting = isWaiting))
+    }
+    const done = this.work(client, id, value, { stopped: stopped.signal, said, waits })
       .catch((err: unknown) => this.over.signal.aborted || this.options.onError(err))
-      .then(() => {
-        const wasFull = this.working.size >= L.atOnce
-        this.working.delete(id)
-        if (wasFull) this.wake.abort()
-      })
-    this.working.set(id, { stopped, said, done })
+      .then(() => this.changed(() => this.working.delete(id)))
+    this.working.set(id, { stopped, said, done, isWaiting: false })
   }
 
-  private async work(client: StudioClient, id: string, value: unknown, { stopped, said }: { stopped: AbortSignal; said: HeardTalk }): Promise<void> {
+  private async work(client: StudioClient, id: string, value: unknown, { stopped, said, waits }: Pick<OrderInput, 'waits' | 'stopped'> & { said: HeardTalk }): Promise<void> {
     const { takes, areas, runners = {}, say, onError } = this.options
     const leaving = this.over.signal
     let answer: StudioLinkAnswer
@@ -379,7 +402,7 @@ export class StudioLink {
         throw err
       })
       const tellLast = (progress: OrderProgress) => client.progress(id, progress, leaving).catch(() => {})
-      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
+      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, waits, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
       if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return

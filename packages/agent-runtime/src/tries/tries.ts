@@ -40,6 +40,8 @@ export const TRY_TIMES = {
   /** Between two looks at a try, as long as something happens, and when nothing does. */
   lookMs: 250,
   slowMs: 1_500,
+  /** The same for one that waits for a person, a time or an event. What the person says is heard at once. */
+  waitingMs: 5_000,
   /** A try that waits for so long is over. */
   longestMs: DAY,
   /** So long after the last program that watched it went, a try goes on by itself: Studio gives the order to the next one before that. */
@@ -135,9 +137,9 @@ export class Tries {
   }
 
   private async watch(begun: Begun, input: OrderInput<'try'>, steps: TrySteps): Promise<TryResult> {
-    const { file, said, tell, stopped, closing, leaving } = input
+    const { file, said, waits, tell, stopped, closing, leaving } = input
     const { clock } = this.options
-    const { lookMs, slowMs, longestMs } = this.times
+    const { lookMs, slowMs, waitingMs, longestMs } = this.times
     const { areaId } = begun
     const testers = new Map<string, number[]>()
     const ended = AbortSignal.any([stopped, closing, leaving])
@@ -154,7 +156,9 @@ export class Tries {
         await this.cancel(begun, 'Nobody ended this try within a day.')
         continue
       }
-      wait = isNew ? lookMs : Math.min(wait * 1.5, slowMs)
+      const isWaiting = run.state === 'waiting' || run.state === 'paused'
+      waits(isWaiting)
+      wait = isNew ? lookMs : Math.min(wait * 1.5, isWaiting ? waitingMs : slowMs)
       await Promise.race([pause(clock, wait, ended).catch(() => {}), said.come()])
     }
   }

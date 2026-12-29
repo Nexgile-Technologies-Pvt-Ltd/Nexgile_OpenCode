@@ -73,6 +73,8 @@ export const STUDIO_LINK_LIMITS = {
   clockMs: 5 * 60_000,
   /** Orders that a Runtime works on at the same time. */
   atOnce: 16,
+  /** Orders beside them that wait for a person, a time or an event: they do nothing meanwhile, and hold nobody up. */
+  waiting: 100,
   /** Areas of a Runtime, and packages that are active in one. */
   areas: 200,
   packages: 1_000,
@@ -240,10 +242,15 @@ export const StudioLinkAsk = z.object({
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
   busy: z.array(Uuid).max(L.atOnce),
+  /**
+   * The same for orders that wait for a person, a time or an event. They take no place of those that work. Not there: the program is from before
+   * this. An older Studio does not read it, so more than it allows (`StudioLinkNews.waiting`) stand in `busy`.
+   */
+  waiting: z.array(Uuid).max(L.waiting).optional(),
   /** How many more it takes. */
   free: z.int().min(0).max(L.atOnce),
   /** The last thing that this program heard of what people said to its orders, by its number. */
-  heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce).optional(),
+  heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce + L.waiting).optional(),
   /** Not there: the program is from before the content rules of the organisation. */
   contentRules: StudioLinkContentRules.optional(),
   /** With which Studio locks a text that somebody tries here (`texts.ts`). Not there: the program is from before the order `text`. */
@@ -504,10 +511,12 @@ export type OrderProgress = z.infer<typeof OrderProgress>
 export const StudioLinkNews = z.object({
   /** Each is read by itself (`readOrder`). */
   orders: z.array(z.unknown()).max(L.atOnce),
-  /** Orders of `busy` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
-  stopped: z.array(Uuid).max(L.atOnce),
-  /** What people said to the orders of `busy`, after the number that the Runtime has heard. `what` is a `TrySaid`. */
-  said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max(L.atOnce * TRY_LIMITS.said).optional(),
+  /** How many orders Studio takes in `waiting`. Only for a program that has it. Not there: a Studio from before this. */
+  waiting: z.int().min(0).optional(),
+  /** Orders of `busy` and `waiting` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
+  stopped: z.array(Uuid).max(L.atOnce + L.waiting),
+  /** What people said to these orders, after the number that the Runtime has heard. `what` is a `TrySaid`. */
+  said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max((L.atOnce + L.waiting) * TRY_LIMITS.said).optional(),
   /** The newest list, when the Runtime has another one; else null. */
   releases: StudioLinkReleases.nullable(),
   /** What the units say, when the Runtime takes rules and has others. */

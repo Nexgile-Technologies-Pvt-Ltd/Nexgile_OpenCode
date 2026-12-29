@@ -31,8 +31,10 @@ export const LEASE_MS = 90_000
 export const TRIES = 3
 /** The page waits for a Runtime that is connected, so a Runtime that is away for so long will not be waited for. */
 export const WAITS_MS = 15 * 60_000
-/** Orders of one Runtime that did not end. */
+/** Orders of one Runtime that did not end: those that wait for it, and those that it works on, without the tries that it has taken. */
 export const OPEN_ORDERS = 50
+/** Tries that a Runtime has taken and that did not end. Most of them wait for a person, and take no place of what works there. */
+export const OPEN_TRIES = STUDIO_LINK_LIMITS.waiting
 const DAY_MS = 86_400_000
 /** What a person typed into a try is gone after these days, and what came of it too. */
 export const ORDER_DAYS = 30
@@ -114,11 +116,12 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   const at = new Date(env.now())
   const rowId = runtime.isLent ? await standIn(tx, runtime, at) : runtimeId
   // those of projects that are shut to the person take their place too
-  const [count] = await forNobody(tx, () => tx.named('studio.orders.count')<{ open: number; today: number }>`
-    select count(*) filter (where state in ('waiting', 'taken'))::int as open, count(*) filter (where created_at > ${new Date(at.getTime() - DAY_MS)})::int as today
+  const [count] = await forNobody(tx, () => tx.named('studio.orders.count')<{ open: number; tries: number; today: number }>`
+    select count(*) filter (where state in ('waiting', 'taken'))::int as open, count(*) filter (where state = 'taken' and kind = 'try')::int as tries, count(*) filter (where created_at > ${new Date(at.getTime() - DAY_MS)})::int as today
     from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${rowId} and (${runtime.isLent} or state in ('waiting', 'taken'))`)
   if (runtime.isLent) checkOurs(count!)
-  else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
+  else if (count!.open - count!.tries >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
+  else if (work.do === 'try' && count!.tries >= OPEN_TRIES) refuse('too_many_orders', `This Runtime has ${OPEN_TRIES} tries that did not end. Stop those that nobody needs any more, such as one that still waits for an answer.`)
 
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {

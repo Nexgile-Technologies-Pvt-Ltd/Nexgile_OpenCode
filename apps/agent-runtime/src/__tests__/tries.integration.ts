@@ -840,6 +840,21 @@ describe('what is long, and what never ends', () => {
     expect(step(id, 'agent')!.tools.length).toBeGreaterThan(0)
   }, 60_000)
 
+  test('sixteen tries that wait, for a time and for a person, hold nobody up: the next ones run, and what is said to the first is heard at once (FIN-5)', async () => {
+    const invoiceId = await newInvoice(business)
+    const waiting = Array.from({ length: 16 }, (_, i) => (i % 2 ? order({ start: { workflow: 'short' }, input: { invoiceId, amount: `${900 + i}.00` } }) : order({ input: { invoiceId, amount: '900.00' } })))
+    for (const [i, id] of waiting.entries()) await comesTo(id, 'it waits', () => (i % 2 ? asksOf(id, 'book') > 0 : step(id, 'pause')?.state === 'waiting'))
+    const next = Array.from({ length: 4 }, () => order({ start: { workflow: 'same' }, input: { note: 'x' } }))
+    for (const id of next) expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(studio.asked.at(-1)!.waiting!.toSorted()).toEqual(waiting.toSorted())
+    const { id: ask } = openAsk(waiting[1]!, 'book')
+    const began = performance.now()
+    studio.say(waiting[1]!, { do: 'decide', ask, answer: 'no', reason: 'Too much' })
+    expect(await resultOf(waiting[1]!)).toMatchObject({ state: 'failed', problem: { code: 'approval_refused' } })
+    expect(performance.now() - began).toBeLessThan(4_000)
+    for (const id of waiting.filter((one) => one !== waiting[1])) expect(await stopped(id)).toBe('canceled')
+  }, 90_000)
+
   test('a run whose model does not answer is stopped from the page', async () => {
     vendors.plan({ kind: 'silent' })
     const id = order({ start: { agent: 'letter-reader' }, input: { customerId: 'cus-1001', letter: 'x' } })

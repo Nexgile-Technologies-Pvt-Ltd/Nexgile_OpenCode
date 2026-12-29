@@ -306,7 +306,7 @@ import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.t
 import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/src/studio/hosted/models.ts'
 import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
-import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
+import { OPEN_ORDERS, OPEN_TRIES, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { IMPROVE_LIMITS } from '../../packages/agent-spec/src/improve/index.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
@@ -1971,7 +1971,9 @@ function runtimeRows(): Limit[] {
     row('Requests of one Runtime', 'Runtime', num(LINK_REQUESTS_PER_MINUTE), '429 `rate_limited` with `Retry-After`; the Runtime goes on after it', '1 minute'),
     row('How far the clock of a Runtime may be from ours', 'request', duration(l.clockMs / 1000), '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on'),
     row('Orders that a program of a Runtime works on at the same time', 'program', num(l.atOnce), 'the others wait'),
+    row('Tries beside them that wait for a person, a time or an event', 'program', num(l.waiting), 'the next ones take a place of those that work'),
     row('Orders of one Runtime that did not end', 'Runtime', num(OPEN_ORDERS), '409 `conflict` (`details.reason`: `too_many_orders`)'),
+    row('Tries that a Runtime works on and that did not end, beside these', 'Runtime', num(OPEN_TRIES), '409 `conflict` (`details.reason`: `too_many_orders`)'),
     row('An order with its input, and what comes back', 'order', `${bytes(l.orderBytes)} and ${bytes(l.resultBytes)}`, '422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large'),
     row('What somebody typed into a try, and what came of it', 'order', duration(ORDER_DAYS * 86_400), 'it is deleted'),
     row('Releases in the list that a Runtime gets', 'organisation', num(l.releases), `nothing is refused: what was taken back is in it (the last ${num(LISTED_TAKEN_BACK)}), then the newest release of each package, then the newest of the others`),

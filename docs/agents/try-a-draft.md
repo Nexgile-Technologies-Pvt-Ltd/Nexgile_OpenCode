@@ -153,7 +153,7 @@ A release that is activated in an area for tests is something else. It was signe
 | Limits | A try counts for itself. It takes nothing from the limits of the area |
 | Rules, reads and actions that nobody has approved yet | They count as approved. What is `outdated`, or does not hold today, still stops the run |
 | Approvals and questions | Nobody of the area is asked, and nothing stands in an inbox. The person who tries the draft answers for everybody. When two people have to say yes, they say it twice |
-| Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects |
+| Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects. A try that waits, also for an answer of a person, holds up no other try and no tests. When 100 of them did not end in a Runtime, it takes no new one until somebody stops one |
 | An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
 | What an agent remembers | Its memory is empty at the start and goes with the try. The step shows what it looked for and what it kept: [What agents remember](memory.md) |
 | What a workflow keeps for its next runs | A try has values of its own. They are empty at the start, go with the try, and never touch the real ones: [What a workflow keeps](kept-values.md) |
