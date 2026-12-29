@@ -364,6 +364,9 @@ describe('when', () => {
     const { last, nextAt: next } = await w.source(id)
     expect(last).toMatchObject({ number: 2, askedBy: { kind: 'system', id: `source:${id}` } })
     expect(next!.getTime() - last!.begunAt.getTime()).toBeLessThanOrEqual(DAY)
+    expect(next!.getTime()).toBeGreaterThan(last!.begunAt.getTime())
+    await w.round()
+    expect((await w.source(id)).last!.number).toBe(2)
     expect(hour(next)).toBe('06:30')
     // the area has moved
     await w.sql`update areas set time_zone = 'Asia/Tokyo' where id = ${AREA}`
@@ -569,6 +572,9 @@ describe('who may what', () => {
     const w = await world(small())
     const { id } = await w.add()
     expect(await refused(w.sources.add(AREA, EDDIE, BASE, { start: [`${w.origin}/`] }))).toEqual(['not_allowed', 'Only its owner (finance-head) or an administrator may do this.'])
+    // nor does anybody learn in this way which hosts there are in the own network
+    expect((await refused(w.sources.add(AREA, EDDIE, BASE, { start: ['http://inside.test/'] })))[0]).toBe('not_allowed')
+    expect((await refused(w.sources.add(AREA, OLGA, BASE, { start: ['http://inside.test/'] })))[0]).toBe('host_inside')
     expect(await refused(w.sources.set(AREA, EDDIE, BASE, id, { depth: 1 }))).toEqual(['not_allowed', expect.any(String)])
     expect(await refused(w.sources.remove(AREA, EDDIE, BASE, id, 'go'))).toEqual(['not_allowed', expect.any(String)])
     expect((await w.sources.get(AREA, EDDIE, BASE, id)).may).toEqual({ change: true, set: false })
@@ -703,6 +709,21 @@ describe('what stands in a page', () => {
     const { latest } = await w.bases.get(AREA, OLGA, BASE)
     await readAgain(w, id)
     expect((await w.bases.get(AREA, OLGA, BASE)).latest).toBe(latest)
+    // a look that ends before the reading does is in its own report, and nothing of the file comes near the base
+    w.site.pages.get('/')!.main += '<a href="/files/worse.txt">Worse</a>'
+    w.site.pages.set('/files/worse.txt', { type: 'text/plain', raw: 'EICAR once more' })
+    const { files } = w
+    const looked = w.reader({
+      files: {
+        begin: (file) => files.begin(file), drop: (...file) => files.drop(...file),
+        receive: async (sent) => { const received = await files.receive(sent); return received.kind === 'received' ? { ...received, file: await files.whenLookedAt(AREA, received.file, 10_000) } : received },
+      },
+    })
+    await w.sources.read(AREA, EDDIE, BASE, id)
+    await looked.round(AREA, new AbortController().signal)
+    expect((await w.source(id)).last).toMatchObject({ state: 'done', counts: { changed: 1, unreadable: 3 } })
+    expect((await w.report(id)).unreadable).toContain('/files/worse.txt virus')
+    expect(JSON.stringify(await w.sql`select name from knowledge_items where base_id = ${BASE}`)).not.toContain('worse')
   }, 60_000)
 
   test('pages that want to break it: each has its answer in the report, and the others come', async () => {
