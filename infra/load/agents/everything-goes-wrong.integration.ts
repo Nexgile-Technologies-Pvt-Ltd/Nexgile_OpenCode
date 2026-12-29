@@ -3,6 +3,7 @@
  * What was taken has to be there once in the end, also when the sender had to ask again.
  *
  *     AGENTS_LOAD_AWAY_MS=60000 bun run test:platform everything-goes-wrong       the database is away for a minute, in place of some seconds
+ *     AGENTS_LOAD_FULL=1                                                          as much at once as in A7, in place of a tenth of it and less
  *     AGENTS_LOAD_TROUBLE='<command>'                                             does something to PostgreSQL and undoes it, such as filling its disk
  */
 import { afterAll, beforeAll, expect, it } from 'bun:test'
@@ -17,6 +18,7 @@ import { compared } from './scenario.ts'
 const MINUTE = 60_000
 const AWAY_MS = Number(process.env.AGENTS_LOAD_AWAY_MS || 6_000)
 const TROUBLE = process.env.AGENTS_LOAD_TROUBLE
+const LOAD = process.env.AGENTS_LOAD_FULL === '1' ? { people: 200, pauseMs: 15_000, orders: 50, sums: 20, reports: 10, refunds: 1 } : { people: 6, pauseMs: 1_000, orders: 5, sums: 2, reports: 1, refunds: 2 }
 const WORK_MS = 28_000 + AWAY_MS
 /** Whoever hears one of these asks again, as every program does that calls us. */
 const LATER = /^(answer (0|429|503)|no answer|the stream ended|given up)\b/
@@ -40,7 +42,7 @@ afterAll(async () => {
 }, MINUTE)
 
 it('nothing that was taken is lost or done twice while the database is away and the clock jumps, and afterwards everything goes on', async () => {
-  const people = await installation.crowd(6, 'employee')
+  const people = await installation.crowd(LOAD.people, 'employee')
   const first = await giveCases(installation, { ratePerSecond: 5, count: 1 })
   const [run] = await installation.owner<Array<{ id: string }>>`select id from runs limit 1`
   const approver = new Approver(installation, 500)
@@ -65,12 +67,12 @@ it('nothing that was taken is lost or done twice while the database is away and 
     return happened
   })()
   const [talks, orders, sums, reports, looked, given] = await Promise.all([
-    talk(installation, people, { untilMs, pauseMs: 1_000 }),
-    sendOrders(installation, { ratePerSecond: 5, count: Math.round((5 * WORK_MS) / 1000) }),
-    keepAtWork(installation, 'sum', { atOnce: 2, untilMs, input: { seconds: 1 } }),
-    keepAtWork(installation, 'report', { atOnce: 1, untilMs }),
+    talk(installation, people, { untilMs, pauseMs: LOAD.pauseMs }),
+    sendOrders(installation, { ratePerSecond: LOAD.orders, count: Math.round((LOAD.orders * WORK_MS) / 1000) }),
+    keepAtWork(installation, 'sum', { atOnce: LOAD.sums, untilMs, input: { seconds: 1 } }),
+    keepAtWork(installation, 'report', { atOnce: LOAD.reports, untilMs }),
     openPages(installation, run!.id, untilMs),
-    giveCases(installation, { ratePerSecond: 2, count: Math.round((2 * WORK_MS) / 1000), run: 'wrong-' }),
+    giveCases(installation, { ratePerSecond: LOAD.refunds, count: Math.round((LOAD.refunds * WORK_MS) / 1000), run: 'wrong-' }),
   ])
   expect(await troubles).toEqual(['the database was away', 'the clock jumped', ...(TROUBLE ? ['the command ended with 0'] : [])])
 
