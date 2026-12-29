@@ -1,12 +1,12 @@
 /** DSI-7: the files of a test set and of its runs, read without a database (docs/specs/ai-features.md). */
 import { describe, expect, test } from 'bun:test'
 import { AI_TEST_LIMITS } from '@nexgile/platform-client'
-import { AiFileRefused, changesOf, csvOfCases, groupsOf, readAiCases, readAiRun, type AiCase } from '../file.ts'
+import { AiFileRefused, changesOf, csvOfCases, groupsOf, readAiCases, readAiRun, readAiTable, type AiCase } from '../file.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const same = (text: string) => ({ text, personal: false })
-const cases = (text: string, clean: Parameters<typeof readAiCases>[2] = same) => readAiCases(bytes(text), undefined, clean)
-const run = (text: string, groups: string[]) => readAiRun(bytes(text), undefined, groups)
+const cases = async (text: string, clean: Parameters<typeof readAiCases>[1] = same) => readAiCases(readAiTable(bytes(text), undefined, 'cases'), clean)
+const run = (text: string, groups: string[]) => readAiRun(readAiTable(bytes(text), undefined, 'run'), groups)
 const faultOf = async (work: () => unknown) => {
   try {
     await work()
@@ -69,7 +69,7 @@ describe('the cases of a test set', () => {
     expect(await faultOf(() => cases(`input,expected\n${rows}\n`))).toEqual({ fault: 'too_many_rows', count: AI_TEST_LIMITS.cases + 1, max: AI_TEST_LIMITS.cases })
     const groups = Array.from({ length: AI_TEST_LIMITS.groups + 1 }, (_, i) => `q${i},a,g${i}`).join('\n')
     expect(await faultOf(() => cases(`input,expected,group\n${groups}\n`))).toEqual({ fault: 'too_many_groups', count: AI_TEST_LIMITS.groups + 1, max: AI_TEST_LIMITS.groups })
-    expect(await faultOf(() => readAiCases(new Uint8Array(AI_TEST_LIMITS.fileBytes + 1), undefined, same))).toMatchObject({ fault: 'too_large' })
+    expect(await faultOf(() => readAiTable(new Uint8Array(AI_TEST_LIMITS.fileBytes + 1), undefined, 'cases'))).toMatchObject({ fault: 'too_large' })
   })
 
   test('5,000 cases are read, and what is downloaded reads back as it was', async () => {

@@ -71,21 +71,38 @@ export interface Workbook extends WorkbookFacts {
 export function eachElement(bytes: Uint8Array, path: string, names: string[], onElement: (name: string, xml: string) => void): boolean {
   const begin = new RegExp(`<((?:[\\w.-]+:)?)(${names.join('|')})(?=[\\s/>])`, 'g')
   let text = ''
+  /** The end of an element that is longer than what was unpacked so far, the pieces in which it did not come, and the last characters of them. */
+  let [awaited, last] = ['', '']
+  let pieces: string[] = []
   return readInPieces(bytes, path, (piece) => {
-    text += piece
+    pieces.push(piece)
+    if (awaited !== '') {
+      // looked for in what is new alone: from the element's beginning each time, one long row would take minutes
+      const news = last + piece
+      last = lastOf(news, awaited.length)
+      if (!news.includes(awaited)) return
+    }
+    text += pieces.join('')
+    pieces = []
+    awaited = ''
     let read = 0
     for (;;) {
       begin.lastIndex = read
       const found = begin.exec(text)
       if (!found) {
         // the last characters may be the start of a tag
-        read = Math.max(read, text.lastIndexOf('<') < 0 ? text.length : text.lastIndexOf('<'))
+        const tag = text.lastIndexOf('<')
+        read = Math.max(read, tag < 0 || text.length - tag > LONGEST_NAME ? text.length : tag)
         break
       }
       read = found.index
       const [, prefix, name] = found as unknown as [string, string, string]
       const end = endOfElement(text, found.index, `</${prefix}${name}>`)
-      if (end === null) break
+      if (typeof end === 'string') {
+        awaited = end
+        last = lastOf(text, end.length)
+        break
+      }
       const xml = text.slice(found.index, end)
       onElement(name, prefix ? xml.replaceAll(`<${prefix}`, '<').replaceAll(`</${prefix}`, '</') : xml)
       read = end
@@ -94,13 +111,27 @@ export function eachElement(bytes: Uint8Array, path: string, names: string[], on
   })
 }
 
-/** Where the element that begins at `from` ends; null while its end is still to come. */
-function endOfElement(text: string, from: number, closing: string): number | null {
+/** A tag's name with its prefix is shorter. */
+const LONGEST_NAME = 1_000
+const lastOf = (text: string, length: number) => text.slice(Math.max(0, text.length - length))
+
+/** Where the element that begins at `from` ends; while its end is still to come, the characters that it waits for. */
+function endOfElement(text: string, from: number, closing: string): number | string {
   const tag = text.indexOf('>', from)
-  if (tag < 0) return null
+  if (tag < 0) return '>'
   if (text[tag - 1] === '/') return tag + 1
   const end = text.indexOf(closing, tag)
-  return end < 0 ? null : end + closing.length
+  return end < 0 ? closing : end + closing.length
+}
+
+/** The last row of a sheet in Excel, and in the other programs that open its files. */
+const LAST_ROW = 1_048_576
+
+/** The number of a row, from its tag or one more than `before`. A file that names a row behind the last one is broken, or made to fill the memory. */
+export function rowNumber(tag: string, before: number): number {
+  const number = Number(xmlAttribute(tag, 'r')) || before + 1
+  if (number > LAST_ROW) throw new Error('the sheet names a row that no sheet has')
+  return number
 }
 
 /** Stands in a cell whose formula has no stored result. */
@@ -161,7 +192,7 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         else if (rule) sheet.formulas.leftOut = true
         return
       }
-      number = Number(xmlAttribute(tag, 'r')) || number + 1
+      number = rowNumber(tag, number)
       const cells: Cell[] = []
       const formulas: Array<[column: number, cell: StoredCell]> = []
       const places: Array<[place: number, cell: Cell]> = []

@@ -9,6 +9,7 @@
 import { DEMAND_LIMITS, EXCEL_COLUMNS_MAX, type DemandFillField, type DemandState, type DemandWorkbook, type DemandWorkbookSheet, type FillDemandWorkbookBody } from '@nexgile/platform-client'
 import { partSize, readInPieces } from '@nexgile/file-readers/office-package'
 import { replaceParts } from '@nexgile/file-readers/replace-parts'
+import { openWorkbookWithin, TableFileFault } from '@nexgile/file-readers/table-file'
 import { columnsOf, readBlocks, textAt } from '@nexgile/file-readers/table-text'
 import { readWorkbook, type Sheet, type Workbook } from '@nexgile/file-readers/xlsx-sheets'
 import { areaOf } from '@nexgile/file-readers/xlsx-workbook'
@@ -31,9 +32,10 @@ export interface PlacedDemand {
 /** Opens the file; refused when it is no Excel file that can be read. */
 function open(bytes: Uint8Array): Workbook {
   try {
+    openWorkbookWithin(bytes, FILLED_SHEET_MAX_BYTES)
     return readWorkbook(bytes)
-  } catch {
-    throw new DemandsRefused('not_excel')
+  } catch (err) {
+    throw new DemandsRefused(err instanceof TableFileFault && err.fault === 'too_large' ? 'too_large' : 'not_excel')
   }
 }
 

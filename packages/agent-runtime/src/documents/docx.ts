@@ -5,7 +5,8 @@
  * Only the XML parts that are needed are unpacked, and none that would be larger than `MOST_XML_BYTES`. The numbers that Word counts by
  * itself ("3.2") are not in the file, and so they are not in the text.
  */
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8 } from 'fflate'
+import { openPackage, xmlSize } from '@nexgile/file-readers/office-package'
 import { Parser } from 'htmlparser2'
 import { Blocks, unreadable, type Converted } from '@nexgile/agent-spec/documents'
 import { plainWords, struck } from '@nexgile/agent-spec/documents'
@@ -250,14 +251,11 @@ export function convertDocx(bytes: Uint8Array): Converted {
   let parts: Record<string, Uint8Array>
   let main = 'word/document.xml'
   let total = 0
-  const unpacked = (names: readonly string[]) => unzipSync(bytes, {
-    filter({ name, originalSize }) {
-      if (!names.includes(name)) return false
-      total += originalSize
-      if (total > MOST_XML_BYTES) throw new TooMuch()
-      return true
-    },
-  })
+  const unpacked = (names: readonly string[]) => {
+    total += xmlSize(bytes, (path) => names.some((name) => name.toLowerCase() === path))
+    if (total > MOST_XML_BYTES) throw new TooMuch()
+    return openPackage(bytes, (name) => names.includes(name))
+  }
   try {
     const relations = unpacked([RELATIONS])[RELATIONS]
     // some programs give the main part another name

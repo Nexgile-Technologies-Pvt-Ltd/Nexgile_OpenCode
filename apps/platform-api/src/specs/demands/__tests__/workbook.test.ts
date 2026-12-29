@@ -5,6 +5,7 @@ import type { Demand, DemandState } from '@nexgile/platform-client'
 import { convertXlsx } from '@nexgile/file-readers/xlsx'
 import { replaceParts } from '@nexgile/file-readers/replace-parts'
 import { excelFile, formula, type ExcelParts } from '@nexgile/file-readers/testing/excel-file'
+import { harmfulWorkbook } from '@nexgile/file-readers/testing/harmful-zip'
 import { demandsCsv } from '../export.ts'
 import { fillSheet } from '../fill-sheet.ts'
 import { describeWorkbook, fillWorkbook, type FilledDemand } from '../workbook.ts'
@@ -247,5 +248,13 @@ describe('the CSV of a list', () => {
   test('a requirement that is only proposed, or gone, is no answer; a file nobody may open has no name', () => {
     const [, row] = demandsCsv([demand({ requirements: [linked({ status: 'proposed' }), linked({ isGone: true })] })], new Map()).split('\r\n')
     expect(row).toBe('1.1,The system must work,Must,Open,,,,,,1 Orders > Lists,,4')
+  })
+})
+
+describe('a file that is made to harm', () => {
+  const described = (file: Uint8Array) => refusal(() => describeWorkbook(file, [filled(2)], WORDS))
+  test('one that unpacks to gigabytes is refused, whether it says so or not', () => {
+    expect(described(harmfulWorkbook({ piece: '<row></row>', times: 2_000_000 }, { sheets: 100 }))).toBe('too_large')
+    expect(described(harmfulWorkbook({ piece: ' ', times: 500_000_000, says: 1_000 }))).toBe('not_excel')
   })
 })

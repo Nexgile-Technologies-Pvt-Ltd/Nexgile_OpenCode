@@ -58,11 +58,20 @@ const columnOf = (columns: readonly string[], names: readonly string[]): number 
   return null
 }
 
-function tableOf(bytes: Uint8Array, sheet: string | undefined, fits: (columns: readonly string[]) => boolean): ImportTable {
+/** What a sheet is looked for by: the columns of cases, or those of a result. */
+const FITS = {
+  cases: (columns: readonly string[]) => columnOf(columns, INPUT) !== null,
+  run: (columns: readonly string[]) => byCase(columns) || byGroup(columns),
+} as const
+const byCase = (columns: readonly string[]) => columnOf(columns, CASE) !== null && columnOf(columns, RESULT) !== null
+const byGroup = (columns: readonly string[]) => columnOf(columns, GROUP) !== null && columnOf(columns, CASES) !== null && columnOf(columns, RIGHT) !== null
+
+/** The table that `readAiCases` or `readAiRun` reads. Throws `AiFileRefused`. */
+export function readAiTable(bytes: Uint8Array, sheet: string | undefined, what: keyof typeof FITS): ImportTable {
   if (bytes.length > L.fileBytes) throw new AiFileRefused('too_large')
   let table: ImportTable
   try {
-    table = readImportFile(bytes, { sheet, fits })
+    table = readImportFile(bytes, { sheet, fits: FITS[what] })
   } catch (err) {
     if (err instanceof TestImportRefused) throw new AiFileRefused(err.fault as AiTestFileFault, { ...(err.at.max === undefined ? {} : { max: err.at.max }) })
     throw err
@@ -100,9 +109,7 @@ export interface AiCasesFile extends OfFile {
   ignored: string[]
 }
 
-export async function readAiCases(bytes: Uint8Array, sheet: string | undefined, clean: CleanText): Promise<AiCasesFile> {
-  const isCase = (columns: readonly string[]) => columnOf(columns, INPUT) !== null
-  const table = tableOf(bytes, sheet, isCase)
+export async function readAiCases(table: ImportTable, clean: CleanText): Promise<AiCasesFile> {
   const at = { input: columnOf(table.columns, INPUT), expected: columnOf(table.columns, EXPECTED), rules: columnOf(table.columns, RULES), group: columnOf(table.columns, GROUP) }
   // our own export (`csvOfCases`) numbers the cases, and marks a text that a spreadsheet would take for a formula
   const atCase = columnOf(table.columns, CASE)
@@ -195,10 +202,7 @@ export interface AiRunFile extends OfFile {
 }
 
 /** What a run came to, of the version whose cases are `groups` (each case's group, by position). Rows with a problem are counted nowhere: the caller refuses the file. */
-export function readAiRun(bytes: Uint8Array, sheet: string | undefined, groups: readonly string[]): AiRunFile {
-  const byCase = (columns: readonly string[]) => columnOf(columns, CASE) !== null && columnOf(columns, RESULT) !== null
-  const byGroup = (columns: readonly string[]) => columnOf(columns, GROUP) !== null && columnOf(columns, CASES) !== null && columnOf(columns, RIGHT) !== null
-  const table = tableOf(bytes, sheet, (columns) => byCase(columns) || byGroup(columns))
+export function readAiRun(table: ImportTable, groups: readonly string[]): AiRunFile {
   if (byCase(table.columns)) return runByCase(table, groups)
   if (byGroup(table.columns)) return runByGroup(table, groups)
   throw new AiFileRefused('column_missing', { columns: ['case', 'result'] })
