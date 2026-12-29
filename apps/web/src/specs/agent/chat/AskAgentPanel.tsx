@@ -680,7 +680,7 @@ const SAID = 'rounded text-label-sm text-foreground/70 focus:outline-none focus-
 function LinkedNames({ text, links, onFollow }: { text: string; links: ReadonlyMap<string, string>; onFollow?(): void }) {
   return linkedParts(text, links).map((part, i) =>
     part.href ? (
-      <ShellLink key={i} href={part.href} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-made={part.text}>
+      <ShellLink key={i} href={part.href} className="text-accent underline underline-offset-2" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-made={part.text}>
         {part.text}
       </ShellLink>
     ) : (

@@ -110,7 +110,11 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
                       <SecondaryButton
                         className="h-7 px-2 text-label-sm pointer-coarse:min-h-11"
                         aria-label={t('specs.workItems.programWork.takeOf', { program: whole.values.actor ?? '' })}
-                        onClick={() => setTaking(entry.id)}
+                        onClick={() => {
+                          // the same sentence twice is read out only when it was gone between
+                          setTaken(null)
+                          setTaking(entry.id)
+                        }}
                         data-program-work-take=""
                       >
                         {t('specs.workItems.programWork.take')}

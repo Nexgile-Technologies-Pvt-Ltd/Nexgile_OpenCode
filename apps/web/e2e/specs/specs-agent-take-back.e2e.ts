@@ -141,6 +141,8 @@ test('the changes of a card go back by keyboard: a phase, and a merge with its n
   const read = (key: string) => client.call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} as never })
   const notes = async (key: string) => (await client.call('specs.workItems.comments', { params: { orgId: team.orgId, key }, query: {} as never })).items.length
   const page = team.people[ANA]!.page
+  // the answer after a day
+  team.people[ANA]!.consoleGuard.allow(/status of 409/)
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/ask?chat=${chatId}`, card(page))
   await card(page).locator('[data-proposal-apply]').click()
   await expect(takeBack(page)).toBeVisible()

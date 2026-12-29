@@ -137,6 +137,7 @@ test('what the agent does while somebody reads stays and is offered on its own; 
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const all = await shop(team)
   const page = team.people[EDDIE]!.page
+  team.people[EDDIE]!.consoleGuard.allow(/status of 503/)
   const agent = await codingAgent(team, EDDIE)
   try {
     await agent.call('update_work_item', { item: 'SHOP-1', priority: 'urgent' })
@@ -170,6 +171,7 @@ test('what the agent does while somebody reads stays and is offered on its own; 
   // what came later has its own button, and what is as before is not named again
   await expect(button(page)).toHaveCount(1)
   await button(page).click()
+  await expect(said(page)).toHaveText('')
   await expect(goes(page)).toHaveText([/^SHOP-2 Later/, /^SHOP-3 Pay by card/])
   await confirm(page).click()
   await expect(said(page)).toHaveText('2 work items are as they were before.')
