@@ -7,7 +7,7 @@ import type { StudioTryLook } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { TryStep } from '@nexgile/agent-spec/studio-link'
+import type { TryAsk, TryStep } from '@nexgile/agent-spec/studio-link'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { Ask } from '../Asks'
@@ -341,6 +341,27 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
+  })
+  test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {
+    const press = { for: 'buy', on: 'Order <b>now</b>', fields: [{ name: 'Pieces', value: '5' }, { name: 'Note', value: '<img src=x>' }], to: 'POST portal.example.test/orders', says: ['Really?'], address: 'https://portal.example.test/order' }
+    const asked = (value: object, more: Partial<TryAsk> = {}) => approval({ action: 'computer:fetch', input: value, amount: null, askedBy: 'computer:fetch', because: null }, { title: 'Fetch prices: "Order"', ...more })
+    const page = show({ ask: asked({ value: press }) })
+    for (const part of ['Test', 'May the agent press “Order <b>now</b>”?', 'That costs money.', 'Pieces 5', 'Note <img src=x>', 'The page asks: Really?', 'On the page https://portal.example.test/order', 'It goes to POST portal.example.test/orders', 'It cannot be taken back.', 'never sends, buys, deletes or accepts anything by itself', 'Yes, do it in the test system']) expect(words(page)).toContain(part)
+    expect(words(page)).not.toMatch(/The action asks|computer:fetch|What it would do/)
+    expect(page).not.toMatch(/<(?:img|b)\b/)
+    const reasons = (['send', 'buy', 'delete', 'terms'] as const).map((why) => words(show({ ask: asked({ value: { ...press, for: why, fields: [], says: [], to: null } }) })))
+    for (const [nth, part] of ['That sends something.', 'That costs money.', 'That deletes something.', 'That accepts something in the name of the company.'].entries()) expect(reasons[nth]).toContain(part)
+    expect(reasons.join(' ')).not.toMatch(/It goes to|The page asks/)
+    // so long that only its beginning was told: the words of the Runtime, and what there is
+    const cut = words(show({ ask: asked({ cut: '{"for":"buy","on":"Order', bytes: 900_000 }) }))
+    for (const part of ['Fetch prices: "Order"', 'What it would do', '{"for":"buy","on":"Order']) expect(cut).toContain(part)
+  })
+  test('that has to be done on the computer of an agent, such as a sign-in: says that nobody can do it in a try, only as long as it is open', () => {
+    const NOBODY = 'In a try nobody can take over the computer of an agent. Answer that it cannot be done'
+    const form = { type: 'object', properties: { answer: { type: 'string', enum: ['done', 'cannot'], title: 'Is it done?' } }, required: ['answer'] }
+    expect(words(show({ ask: question(form), isAtComputer: true }))).toContain(NOBODY)
+    expect(words(show({ ask: question(form) }))).not.toContain(NOBODY)
+    expect(words(show({ ask: { ...question(form), state: 'answered' }, isAtComputer: true, onSay: null }))).not.toContain(NOBODY)
   })
   test('in its step says once what the action would get', () => {
     const amounts = (more: object) => words(card({ key: 'book', kind: 'action', state: 'waiting', endedAt: null, input: { value: { invoiceId: 'INV-7', amount: '1200.00' } }, ...more })).split('INV-7').length - 1

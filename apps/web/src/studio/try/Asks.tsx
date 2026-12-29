@@ -9,7 +9,7 @@ import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { TryAsk } from '@nexgile/agent-spec/studio-link'
+import { asksToPress, pressOf, type TryAsk, type TryPress } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FilesField } from '../given/FilesField'
@@ -32,12 +32,17 @@ interface AskProps {
   said: readonly SaidToTry[]
   /** Null: this person may only look, or the try is over. */
   onSay: Say | null
+  /** The step works on a computer: what it asks is done there, and nobody can take it over in a try. */
+  isAtComputer?: boolean
 }
 
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
 const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'taken-back-check': 'studio.try.ask.byTakenBack' }
+
+/** Why a person has to say yes before an agent presses something on its computer. */
+const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }
 
 /** The frame of a question: marked as a test, so that nobody takes it for real work. */
 function Frame({ ask, title, children }: { ask: TryAsk; title: string; children: ReactNode }) {
@@ -82,8 +87,36 @@ const takesOf = ({ types, maxBytes }: FormField): Takes => ({ most: 1, types, ma
 
 const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
 
-export const askTitle = (t: TFunction, { about, title }: TryAsk, model: PackageModel): string =>
-  about.kind === 'approval' ? t('studio.try.ask.may', { action: wordsOfTool(model, { kind: 'action', id: about.action }).title }) : title
+export function askTitle(t: TFunction, ask: TryAsk, model: PackageModel): string {
+  const { about, title } = ask
+  if (about.kind === 'question') return title
+  if (!asksToPress(ask)) return t('studio.try.ask.may', { action: wordsOfTool(model, { kind: 'action', id: about.action }).title })
+  const press = pressOf(ask)
+  return press ? t('studio.try.press.title', { on: press.on }) : title
+}
+
+/** What would be pressed on the computer of an agent, and what stands in the form that would be sent. All of it comes from a page outside. */
+function Press({ press: { for: reason, fields, says, to, address } }: { press: TryPress }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-try-press={reason}>
+      <p>{t(PRESSES[reason])}</p>
+      {fields.length > 0 && (
+        <dl className="grid min-w-0 gap-x-3 gap-y-1 sm:grid-cols-[minmax(6rem,auto)_1fr]">
+          {fields.map(({ name, value }, nth) => (
+            <div key={nth} className="contents">
+              <dt dir="auto" className="text-secondary wrap-anywhere">{name}</dt>
+              <dd dir="auto" className="wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {says.map((line, nth) => <p key={nth} dir="auto" className="wrap-anywhere">{t('studio.try.press.says', { text: line })}</p>)}
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.try.press.at', { address })}</p>
+      {to !== null && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.try.press.to', { address: to })}</p>}
+    </div>
+  )
+}
 
 export function Ask(props: AskProps) {
   return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
@@ -98,6 +131,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   const [isRefusing, setRefusing] = useState(reason !== '')
   const [isMissing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const press = pressOf(ask)
   const { input: fields } = wordsOfTool(model, { kind: 'action', id: action })
   // a yes that was heard counts with the next step that comes: until then another press would be the yes of a second person
   const isWaiting = saying.isWaiting || mine.filter(({ what, problem }) => what.do === 'decide' && what.answer === 'yes' && problem === null).length > given || mine.some(({ what, problem }) => what.do === 'decide' && what.answer === 'no' && problem === null)
@@ -113,11 +147,11 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   }
   return (
     <Frame ask={ask} title={askTitle(t, ask, model)}>
-      <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />
+      {press ? <Press press={press} /> : <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />}
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {amount && <li>{t('studio.try.ask.amount', { amount: amountWords(amount.value, amount.currency) })}</li>}
         <li>{t(EFFECTS[effect])}</li>
-        <li dir="auto" className="wrap-anywhere" data-asked-by={askedBy}>{Object.hasOwn(CHECKS, askedBy) ? t(CHECKS[askedBy]!) : because === null ? t('studio.try.ask.always') : t('studio.try.ask.when', { when: conditionWords(t, because, 'action') })}</li>
+        <li dir="auto" className="wrap-anywhere" data-asked-by={askedBy}>{Object.hasOwn(CHECKS, askedBy) ? t(CHECKS[askedBy]!) : asksToPress(ask) ? t('studio.try.press.always') : because === null ? t('studio.try.ask.always') : t('studio.try.ask.when', { when: conditionWords(t, because, 'action') })}</li>
         {needed > 1 && <li data-yes-given={given}>{t('studio.try.ask.twoPeople', { given, needed })}</li>}
       </ul>
       {isOpen(ask) && onSay && (
@@ -149,7 +183,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   )
 }
 
-function Question({ ask, about: { text, form, details }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
+function Question({ ask, about: { text, form, details }, model, said, onSay, isAtComputer = false }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
   const { t } = useTranslation()
   const mine = about(said, ask.id)
   const saying = useSaying(onSay ?? nobody, mine)
@@ -187,6 +221,7 @@ function Question({ ask, about: { text, form, details }, model, said, onSay }: A
   return (
     <Frame ask={ask} title={askTitle(t, ask, model)}>
       <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+      {isAtComputer && isOpen(ask) && <p data-nobody-takes-over="">{t('studio.try.ask.noHands')}</p>}
       {isOpen(ask) && onSay && (
         <form noValidate onSubmit={answer} className="flex min-w-0 flex-col gap-3" data-try-question="">
           {fields.map((field) => (

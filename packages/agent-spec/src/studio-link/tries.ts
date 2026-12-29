@@ -115,6 +115,26 @@ const tool = z.object({
   }).optional(),
 })
 
+/** What the agent of the step "fetch" wants to press on its computer is asked about as `computer:fetch`. No action of a package has a colon in its name. */
+const COMPUTER = 'computer:'
+const isPress = (action: string): boolean => action.startsWith(COMPUTER)
+const Deed = z.string().max(COMPUTER.length + 100).refine((action) => Id.safeParse(isPress(action) ? action.slice(COMPUTER.length) : action).success, 'is no action')
+
+/** `input` of such an approval, when it was not cut: what would be pressed, and what stands in the form that would be sent. */
+const TryPress = z.object({
+  for: z.enum(['send', 'buy', 'delete', 'terms']),
+  /** The words on the button. */
+  on: z.string(),
+  /** A password is never told. */
+  fields: z.array(z.object({ name: z.string(), value: z.string() })),
+  /** Where it goes, `POST portal.example.com/orders`. Null: nobody knows it before. */
+  to: z.string().nullable(),
+  /** What the page itself asks, such as "Really?". */
+  says: z.array(z.string()),
+  address: z.string(),
+})
+export type TryPress = z.infer<typeof TryPress>
+
 /** What a person is asked: whether an action may be done, or a question of the package. */
 const asked = z.object({
   id: z.string().max(100),
@@ -126,7 +146,8 @@ const asked = z.object({
   about: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('approval'),
-      action: Id,
+      /** An action of the package, or `computer:<step>`. */
+      action: Deed,
       /** What would happen, exactly as the action would get it. */
       input: TryValue,
       amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
@@ -341,6 +362,13 @@ export const TryToldInput = z.object({
 })
 export type TryToldInput = z.infer<typeof TryToldInput>
 export type TryAsk = TryStep['asks'][number]
+/** Whether it is about something that an agent wants to press on its computer. */
+export const asksToPress = ({ about }: Pick<TryAsk, 'about'>): boolean => about.kind === 'approval' && isPress(about.action)
+/** What the agent wants to press. Null: it is no such question, or it is so long that only its beginning was told. */
+export function pressOf(ask: Pick<TryAsk, 'about'>): TryPress | null {
+  if (ask.about.kind !== 'approval' || !asksToPress(ask) || 'cut' in ask.about.input) return null
+  return TryPress.safeParse(ask.about.input.value).data ?? null
+}
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TrySentences = NonNullable<TryStep['sentences']>

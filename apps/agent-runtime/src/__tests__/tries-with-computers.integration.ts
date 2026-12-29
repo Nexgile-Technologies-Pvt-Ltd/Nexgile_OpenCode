@@ -1,12 +1,12 @@
 /**
- * Trying a draft whose agent works on a computer (SBX-4): Studio hears what stands in its browser while it works, a person says yes from Studio, and a
+ * Trying a draft whose agent works on a computer (SBX-4): Studio hears what stands in its browser while it works, a person says yes or no from Studio, and a
  * connection that is not for tests gives no computer. The running program with a made-up Studio, the real browser and the made-up portal.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { packPackage } from '@nexgile/agent-spec/release'
-import { TryProgress, TryResult, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { pressOf, TryProgress, TryResult, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { ACCOUNT, PORTAL, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -79,6 +79,27 @@ describe.skipIf(!hasBrowser)('a try with a computer', () => {
     // a picture stays with the Runtime, and the password is nowhere
     expect(JSON.stringify(studio.progress.get(id))).not.toContain(ACCOUNT.password)
     expect(JSON.stringify(studio.progress.get(id))).not.toMatch(/"picture"|image\//)
+  }, 120_000)
+
+  test('before something is ordered Studio is asked: what is pressed and what stands in the form; a yes orders once, and a no nothing', async () => {
+    desk.world.script = buyer
+    const input = { number: 'T-2', order: { article: 'NW-1008', pieces: 5 } }
+    const openAsk = (id: string) => heard(id).at(-1)?.asks.find(({ state }) => state === 'open')
+    const before = desk.portal.orders.length
+    const [first, second] = [order({ input }), order({ input })]
+    await until('both ask', () => openAsk(first) !== undefined && openAsk(second) !== undefined, 60_000)
+    const ask = openAsk(first)!
+    expect(ask).toMatchObject({ role: 'purchasing', about: { kind: 'approval', action: 'computer:fetch', effect: 'final', amount: null } })
+    expect(pressOf(ask)).toMatchObject({ for: 'buy', on: 'Order', fields: expect.arrayContaining([expect.objectContaining({ value: '5' })]), address: `https://${PORTAL}/order?article=NW-1008` })
+    expect([heard(first).at(-1)!.computer!.state, desk.portal.orders.length]).toEqual(['asks', before])
+
+    studio.say(first, { do: 'decide', ask: ask.id, answer: 'yes', reason: null })
+    studio.say(second, { do: 'decide', ask: openAsk(second)!.id, answer: 'no', reason: 'Not this month' })
+    const [done, refused] = [await over(first), await over(second)]
+    expect([done.state, refused.state]).toEqual(['done', 'done'])
+    expect(desk.portal.orders.slice(before)).toMatchObject([{ article: 'NW-1008', amount: 5 }])
+    expect((done.output as { value: { order: string } }).value.order).toBe(desk.portal.orders.at(-1)!.number)
+    expect([heard(first), heard(second)].map((steps) => steps.at(-1)!.asks.map(({ state }) => state))).toEqual([['given'], ['refused']])
   }, 120_000)
 
   test('a connection that is not for tests gives no computer, and the try says why', async () => {

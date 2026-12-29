@@ -156,7 +156,8 @@ start:
 ```
 
 A try in Studio works in the same way: with its made-up pages it opens no site. A try with the connections of a test area opens them, and nothing is sent
-without a yes there either.
+without a yes there either: whoever tries it reads what would be pressed and where it goes, and says yes or no in Studio. Nobody can take over the computer
+in a try. When a site asks for a sign-in or a code there, answer that it cannot be done and see how the agent goes on.
 
 ## Install it
 

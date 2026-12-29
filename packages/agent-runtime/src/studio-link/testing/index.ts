@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -256,6 +256,8 @@ export class MadeUpStudio {
       const told = JSON.parse(body) as TryProgress | RoundProgress | GroupsProgress | ImproveProgress
       if (isTaken && 'talks' in told) this.rounds.set(name!, [...(this.rounds.get(name!) ?? []), told])
       else if (isTaken && ('groups' in told || 'improve' in told)) this.improving.set(name!, [...(this.improving.get(name!) ?? []), told])
+      // the real one refuses what it cannot read, and then the whole try is over
+      else if (!TryProgress.safeParse(told).success) return refuse(400, 'validation_failed')
       else if (isTaken) this.progress.set(name!, [...(this.progress.get(name!) ?? []), told as TryProgress])
       return new Response(null, { status: 204 })
     }
