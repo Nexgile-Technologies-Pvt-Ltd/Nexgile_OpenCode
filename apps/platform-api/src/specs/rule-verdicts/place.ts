@@ -27,7 +27,9 @@ import { wordingKey } from '../rule-certainty.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
 import { saidOfCode } from '../said-of-code.ts'
 import type { RuleVerdictsEnv } from './env.ts'
+import { hasOtherCode, rulesWithCode } from './evidence.ts'
 import { agentJobOf, takeToPlace, writeVerdicts, type VerdictRow } from './store.ts'
+import { takeBackEarlier } from './take-back.ts'
 
 /** Rules placed in one go. */
 const AT_ONCE = 100
@@ -43,6 +45,8 @@ export interface PlaceFor {
 const placed = (row: VerdictRow, more: Partial<VerdictRow> = {}): VerdictRow => ({ ...row, toPlace: null, placeError: null, ...more })
 /** Its words are others by now: nothing that was read says anything of them. */
 const changedMeanwhile = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'changed_meanwhile', decidedBy: null, decidedAt: null })
+/** Its lines say something else since they were read (rule-evidence/pushes.ts), so what was found is of code that is gone: the rule keeps its words. */
+const codeChanged = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'code_changed', text: row.versions[0]!.text, wordingKey: row.beforeKey })
 /** People decided that the code is wrong about it: its words stay. */
 const decidedOtherwise = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'code_is_wrong', text: row.versions[0]!.text, wordingKey: row.beforeKey })
 /** A person sees to it: the words are kept, and may be chosen again. */
@@ -128,7 +132,8 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       select title, markdown, lock = 'approved' as approved from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null and retired_at is null`
     if (!document) return null
     const rules = rulesWithValues(document.markdown)
-    return { document, mayWrite, jobId: await agentJobOf(tx, p.runId, rows[0]!.id), rules, known: await knownRules(tx, documentId, rules) }
+    const code = new Map((await rulesWithCode(tx, p.projectId, [documentId])).map((r) => [r.id, r]))
+    return { document, mayWrite, jobId: await agentJobOf(tx, p.runId, rows[0]!.id), rules, known: await knownRules(tx, documentId, rules), code }
   })
   const byRule = new Map<string, { line: number; rule: FeatureRule; known: KnownRule }>()
   for (const rule of seen?.rules ?? []) {
@@ -144,6 +149,8 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
   for (const row of rows) {
     const there = row.ruleId === null ? undefined : byRule.get(row.ruleId)
     if (!there || there.known.key !== row.beforeKey) out.push(changedMeanwhile(row))
+    // what a person chose is theirs, whatever became of the code
+    else if (row.state !== 'decided' && hasOtherCode(seen!.code.get(row.ruleId!) ?? { evidence: [] }, row)) out.push(codeChanged(row))
     else if (seen!.document.approved) out.push(waits(row, 'not_placed', 'document_approved'))
     else if (!seen!.mayWrite) out.push(waits(row, 'not_placed', 'forbidden'))
     else {
@@ -154,6 +161,8 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       ;(row.state === 'decided' ? chosen : asked).push({ row, finding })
     }
   }
+  // the words for the code that was there before would be in the way
+  await takeBackEarlier(env, p.orgId, p.projectId, [...asked, ...chosen].map((a) => a.row.ruleId!), rows.map((r) => r.id))
   for (const [some, isChosen] of [[asked, false], [chosen, true]] as const) {
     if (some.length === 0) continue
     const written = await writeFindings(env, {
@@ -200,6 +209,8 @@ async function asPoint(env: RuleVerdictsEnv, tx: OrgTx, p: PlaceFor, row: Verdic
   const project = await findLiveProject(tx, p.projectId)
   const rule = row.ruleId && project ? await ruleWithCode(tx, project.id, row.ruleId, new Date(env.now())) : null
   if (!project || !rule || rule.textKey !== row.beforeKey) return changedMeanwhile(row)
+  const now = (await rulesWithCode(tx, project.id, [rule.documentId])).find((r) => r.id === rule.id)
+  if (now && hasOtherCode(now, row)) return codeChanged(row)
   if (!(await allowedSpecsActions(tx, { userId: p.userId }, project)).allowed.includes('document.suggest')) return placed(row, { placeError: 'forbidden' })
   try {
     const point = await createPoint(tx, env.points, { userId: p.userId }, { userId: p.userId, source: 'agent' }, project, {

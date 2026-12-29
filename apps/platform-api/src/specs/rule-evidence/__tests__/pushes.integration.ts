@@ -45,7 +45,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import { codeFileText } from '../file-text.ts'
 import { codeCheckEnv } from '../env.ts'
 import { rulesInWords } from '../in-words.ts'
-import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
+import { checkWaitingEvidence, EVIDENCE_CHECK_JOB } from '../jobs.ts'
 import { EVIDENCE_PUSH_JOB, evidenceJobsForPush, evidencePushDedupeKey, followEvidence, registerEvidencePushes, registerEvidencePushJobs, type FollowCounts } from '../pushes.ts'
 
 setDefaultTimeout(90_000)
@@ -840,6 +840,55 @@ describe('which pushes are followed', () => {
     const rows = await w.t.admin<{ id: string; line: number; state: string }[]>`select source_id as id, line_from as line, state from requirement_source_code where project_id = ${f.projectId}`
     expect(new Map(rows.map((r) => [r.id, `${r.state} ${r.line}`]))).toEqual(new Map([[waiting, 'unchecked 4'], [removed, 'checked 4'], [w1.body.id, 'checked 14']]))
     expect((await w.t.admin<{ documentId: string }[]>`select payload ->> 'documentId' as "documentId" from jobs where kind = ${EVIDENCE_CHECK_JOB}`).map((r) => r.documentId)).toEqual([f.documentId])
+  })
+
+  test('QAL-1: evidence that was read before a push and named after it is followed at the next full minute, once for all of it', async () => {
+    const f = await aFeature('github')
+    const other = await aFeature('github')
+    const path = `${f.dir}/refund.ts`
+    const before = await commit('github', { [path]: REFUND })
+    /** What the webhook keeps of a push (modules/git/repository-heads.ts). */
+    const told = (commitSha: string | null, branch = 'main') => w.t.admin`update repositories set head_branch = ${commitSha && branch}, head_commit = ${commitSha}, head_source = ${commitSha && 'd-test'}, head_checked_at = ${commitSha && new Date()} where id = ${git.github}`
+    const waiting = async () => (await jobsOf(f.repositoryId)).filter((j) => j.status === 'queued').length
+    try {
+      // nothing is known of a push, and then the last one is the commit that was read, or is of another branch
+      const ids = [await name(f.documentId, 1, path, 4, 4, { commit: before })]
+      await told(before)
+      ids.push(await name(f.documentId, 2, path, 13, 13, { commit: before }))
+      await told('a'.repeat(40), 'another')
+      ids.push(await name(f.documentId, 3, path, 9, 9, { commit: before }))
+      expect(await waiting()).toBe(0)
+
+      const after = await commit('github', { [path]: `// refunds\n${REFUND.replace('500', '900')}` })
+      await told(after)
+      // read at the head itself: that is of now
+      ids.push(await name(f.documentId, 4, path, 14))
+      expect(await waiting()).toBe(0)
+      w.clock.now = Math.ceil(w.clock.now / 60_000) * 60_000
+      ids.push(await name(f.documentId, 5, path, 5, 7, { commit: before }), await name(f.documentId, 6, path, 4, 5, { commit: before }))
+      const [job, ...more] = (await w.t.admin`select payload, run_at as "runAt" from jobs where kind = ${EVIDENCE_PUSH_JOB} and status = 'queued' and payload ->> 'repositoryId' = ${f.repositoryId}`) as Array<{ payload: unknown; runAt: Date }>
+      expect([job!.payload, job!.runAt.getTime(), more]).toEqual([{ projectId: f.projectId, repositoryId: f.repositoryId, commit: after, before: null }, Math.floor(w.clock.now / 60_000) * 60_000 + 60_000, []])
+      expect((await run()).filter(Boolean)).toEqual([])
+      expect(await states(f.documentId, ids)).toEqual(['changed refund.ts:4 now refund.ts:5', 'checked refund.ts:14', 'checked refund.ts:10', 'checked refund.ts:14', 'checked refund.ts:6-8', 'changed refund.ts:4-5 now refund.ts:5-6'])
+      expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('const limit = 900')
+      // more in the next minute gets a job of its own
+      w.clock.now += 60_000
+      await name(f.documentId, 1, path, 12, 12, { commit: before })
+      expect(await waiting()).toBe(1)
+      expect((await run()).filter(Boolean)).toEqual([])
+      // evidence that the host confirms later, at the commit that was named
+      const late = await name(f.documentId, 2, path, 4, 4, { commit: before })
+      await run()
+      await w.t.admin`update requirement_source_code set state = 'unchecked', line_from = 4, line_to = 4, commit_sha = ${before}, lines = '  const limit = 500', now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, checked_at = null, seen_commit_sha = null where source_id = ${late}`
+      w.clock.now += 60_000
+      expect(await checkWaitingEvidence(codeCheckEnv(deps), A, f.documentId)).toMatchObject({ checked: 1, wrong: 0 })
+      expect(await waiting()).toBe(1)
+      expect((await run()).filter(Boolean)).toEqual([])
+      expect(await states(f.documentId, [late])).toEqual(['changed refund.ts:4 now refund.ts:5'])
+      expect(await jobsOf(other.repositoryId)).toEqual([])
+    } finally {
+      await told(null)
+    }
   })
 
   test('a repository that was connected again takes its evidence back, and what happened meanwhile is followed', async () => {

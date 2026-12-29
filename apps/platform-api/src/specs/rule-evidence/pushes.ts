@@ -56,19 +56,17 @@ import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { keepWhatWasSaid, type MovedLines } from '../rule-verdicts/moved.ts'
+import { codeOfRulesChanged } from '../rule-verdicts/queue.ts'
 import { recordTold, toldDocuments, type Told } from '../source-changes/tell.ts'
 import { atMost } from '../at-most.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
 import { codeFileLines, codeFileText } from './file-text.ts'
 import { addedPlaces, clipped, fileChange, fits, followCode, isTelling, newPlace, type FileChange, type FollowedCode } from './follow.ts'
 import { rulesInWords } from './in-words.ts'
-import { enqueueEvidenceCheck } from './jobs.ts'
+import { enqueueEvidenceCheck, EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS } from './jobs.ts'
 import { codeIdentity, codeLabel, storedLines } from './rows.ts'
 
 export const EVIDENCE_PUSH_SUBSCRIBER = 'specs.rule_evidence.pushes'
-export const EVIDENCE_PUSH_JOB = 'specs.evidence.push'
-/** With the worker's backoff (20 s, doubled each time, at most an hour) about four hours. */
-export const EVIDENCE_PUSH_MAX_ATTEMPTS = 12
 /** Commits one run compares with the head: evidence read at one of them is followed, the rest at the next push. */
 const BASES = 40
 /** How often what another run changed meanwhile is worked out again. */
@@ -80,6 +78,8 @@ const NOT_CODE = /\.(?:png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|jar|war|exe|dll
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+export { EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS }
 
 // ── the push ────────────────────────────────────────────────────────────────
 
@@ -527,9 +527,12 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
   await inTx(run, 'follow', async (tx) => {
     const news: string[] = []
     const moved = outcomes.flatMap((o): MovedLines[] => {
-      if (o.to !== 'here') return []
-      const { id, state, repository, path, lineFrom, lineTo, text } = o.piece
-      return [{ sourceId: id, was: { repository, path, from: lineFrom, to: lineTo, text }, now: { repository, path: o.place.path, ...o.place.range, text: kept(text, o.place).text }, isBack: state !== 'checked' }]
+      const { id, state, repository, path, lineFrom, lineTo, text, nowPath, nowFrom, nowTo, nowText } = o.piece
+      if (o.to === 'here') return [{ sourceId: id, was: { repository, path, from: lineFrom, to: lineTo, text }, now: { repository, path: o.place.path, ...o.place.range, text: kept(text, o.place).text }, of: state === 'checked' ? 'lines' : 'kept' }]
+      if (o.to !== 'changed' || nowPath === null || nowFrom === null || nowTo === null || nowText === null) return []
+      // changed before, and since then only moved: what was said of the lines of now holds as well
+      const now = { repository, path: o.place.path, ...o.place.range, text: kept(nowText, o.place).text }
+      return codeSigns(now.text) === codeSigns(nowText) ? [{ sourceId: id, was: { repository, path: nowPath, from: nowFrom, to: nowTo, text: nowText }, now, of: 'changed' }] : []
     })
     await keepWhatWasSaid(tx, run.projectId, moved)
     for (const o of outcomes) {
@@ -562,7 +565,10 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       else first = false
       if (rows[0]?.news) news.push(piece.id)
     }
-    if (news.length > 0) await tellPages(run, tx, news)
+    if (news.length > 0) {
+      await tellPages(run, tx, news)
+      await codeOfRulesChanged(tx, run.projectId)
+    }
   })
   return first
 }

@@ -21,13 +21,16 @@ export interface PlaceOfLines {
   to: number
   text: string
 }
-/** Lines of code that a source names, as they were kept and as they will be. */
+/** Lines of code that a source names, before a push and after it. */
 export interface MovedLines {
   sourceId: string
   was: PlaceOfLines
   now: PlaceOfLines
-  /** They were changed, or gone, until this push. */
-  isBack: boolean
+  /**
+   * `lines`: the ones that the source keeps, and they were in the code. `kept`: those as well, but they were changed, or gone, until this push.
+   * `changed`: what stands in their place since an earlier push, and only moves with this one.
+   */
+  of: 'lines' | 'kept' | 'changed'
 }
 
 const isOther = ({ was, now }: MovedLines): boolean => was.path !== now.path || codeSigns(was.text) !== codeSigns(now.text)
@@ -42,7 +45,7 @@ export async function keepWhatWasSaid(tx: OrgTx, projectId: string, moved: reado
   const keys: Array<{ ruleId: string; textKey: string; was: string; now: string }> = []
   const says: Array<{ ruleId: string; was: string; now: string }> = []
   for (const asKept of [true, false]) {
-    const byPlace = new Map(others.filter((m) => asKept || !m.isBack).map((m) => [placeKey(m.was), m.now]))
+    const byPlace = new Map(others.filter((m) => m.of === 'lines' || m.of === (asKept ? 'kept' : 'changed')).map((m) => [placeKey(m.was), m.now]))
     if (byPlace.size === 0) continue
     for (const rule of await rulesWithCode(tx, projectId, documents.map((d) => d.id), asKept)) {
       const lines = decidingLines(rule.evidence)

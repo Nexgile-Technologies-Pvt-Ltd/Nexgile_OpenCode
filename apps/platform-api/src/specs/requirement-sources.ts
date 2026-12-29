@@ -122,7 +122,7 @@ import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, tr
 import { checkCodeSources, codeRefusalText, type CodeCheckEnv, type CodeOutcome, type CodeRefusal } from './rule-evidence/check.ts'
 import { documentCodeFiles } from './rule-evidence/coverage.ts'
 import { codeCheckEnv } from './rule-evidence/env.ts'
-import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
+import { enqueueEvidenceCheck, followNamedCode } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
 import { enqueueFollowUp } from './shared-requirements/queue.ts'
 import { confirmShared, insertSourceShared, sharedOf, usedIdentity, usedLabel, type UsedRequirement } from './shared-requirements/store.ts'
@@ -724,6 +724,7 @@ export async function insertSources(
   }
   await replaceSourcesInTx(tx, doc.id, out.flatMap((o, i) => ('id' in o && !proposed(sources[i]!) ? [o.id] : [])), now)
   if (unchecked) await enqueueEvidenceCheck(tx, doc.id, now.getTime())
+  await followNamedCode(tx, doc.projectId, sources.flatMap((s, i) => ('id' in out[i]! && s.checked.code ? [s.checked.code] : [])), now.getTime())
   // TRC-2: the passage each quote stands in is kept, to follow it when the file changes
   await sourcesDue(tx, [...named])
   return out

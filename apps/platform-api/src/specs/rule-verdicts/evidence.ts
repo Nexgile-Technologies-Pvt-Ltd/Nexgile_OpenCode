@@ -17,6 +17,8 @@ export interface EvidenceLines extends CodePlace {
   /** What they say; null while nobody could compare them with their file. */
   text: string | null
   isTest: boolean
+  /** When somebody named them for the rule; absent in a proposal. */
+  addedAt?: Date
 }
 
 /** What the lines of a rule say, whatever their order and wherever they stand in their file. */
@@ -58,6 +60,7 @@ interface SourceRow {
   anchor: string
   /** The words that the lines were named for; null: of those that the rule had when it was read first. */
   key: string | null
+  addedAt: Date
 }
 
 /**
@@ -79,7 +82,7 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
     select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey", r.read_text as "readText" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
     order by r.document_id, r.position, r.id`
   const sources = await tx.named('specs.rule_verdicts.sources')<SourceRow>`
-    select id, document_id as "documentId", anchor, wording_key as key from requirement_sources
+    select id, document_id as "documentId", anchor, wording_key as key, created_at as "addedAt" from requirement_sources
     where org_id = ${tx.orgId} and document_id = any(${ids}::uuid[]) and kind = 'code' and removed_at is null and activated_at is not null and anchor_gone_at is null
     order by created_at, id`
   const lines = await tx.named('specs.rule_verdicts.lines')<EvidenceLines & { sourceId: string }>`
@@ -90,7 +93,7 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   const linesOf = Map.groupBy(lines, (l) => l.sourceId)
   const at = (documentId: string, anchor: string | null) => `${documentId} ${anchor}`
   const sourcesOf = Map.groupBy(sources, (s) => at(s.documentId, s.anchor))
-  const linesIn = (own: readonly SourceRow[]) => own.flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => line))
+  const linesIn = (own: readonly SourceRow[]) => own.flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => ({ ...line, addedAt: s.addedAt })))
   return rules.map(({ readText, ...r }) => {
     const named = (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => linesOf.has(s.id))
     const evidence = linesIn(named.filter((s) => s.key === null || s.key === r.textKey))
@@ -98,6 +101,17 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
     const earlier = evidence.length > 0 || named.length === 0 ? null : { text: readText, evidence: linesIn(named.filter((s) => s.key === named.at(-1)!.key)) }
     return { ...r, title: titles.get(r.documentId)!, textKey: r.textKey || wordingKey(r.text), evidence, earlier }
   })
+}
+
+/**
+ * Whether the lines that a rule was read with say something else by now, or are gone (rule-evidence/pushes.ts). Lines that somebody named for it
+ * later do not count: what was read is as it was. (Those of a proposal are all named later, when somebody creates its document.) Of lines that no
+ * host had said when they were read nobody knows it.
+ */
+export function hasOtherCode(rule: Pick<RuleWithCode, 'evidence'>, read: { codeKey: string; code: readonly Pick<CodePlace, 'commit'>[]; createdAt: Date }): boolean {
+  if (read.code.some((l) => l.commit === null)) return false
+  const then = rule.evidence.filter((l) => l.addedAt !== undefined && l.addedAt <= read.createdAt)
+  return codeKey(decidingLines(then.length > 0 ? then : rule.evidence)) !== read.codeKey
 }
 
 /** What was said last of a rule with these words and this code; `isSame`: also its lines are the ones that were read. */

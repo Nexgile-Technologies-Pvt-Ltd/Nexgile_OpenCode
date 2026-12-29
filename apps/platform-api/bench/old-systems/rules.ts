@@ -72,7 +72,7 @@ for (const [file, rules] of Object.entries(EXPECTED)) {
       id, projectId: 'p', runId: 'r', recoveryDocumentId: null, documentId: 'd', ruleId: null, position: rows.length, anchor: null, under: `Old system, ${path.slice(path.lastIndexOf('/') + 1)}`,
       text: rule.text, beforeKey: wordingKey(rule.text), wordingKey: wordingKey(rule.text), code: [{ repositoryId: repository, repository, path, commit: COMMIT, from: from[0]!, to: from[0]! + rule.lines - 1 }], codeKey: id,
       state: 'check', reason: null, rounds: NEW_COURSE.rounds, tries: NEW_COURSE.tries, askedMore: NEW_COURSE.askedMore, needs: null, versions: [{ text: rule.text, verdict: null, says: '', why: '', needs: null, at: null }],
-      verdict: null, commitSha: null, checkedAt: null, toPlace: null, placeError: null, suggestionId: null, pointId: null, decidedBy: null, decidedAt: null,
+      verdict: null, commitSha: null, checkedAt: null, toPlace: null, placeError: null, suggestionId: null, pointId: null, decidedBy: null, decidedAt: null, createdAt: new Date(0),
     })
   }
 }

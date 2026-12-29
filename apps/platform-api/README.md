@@ -1014,7 +1014,8 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
   `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
   lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
-  do not undo each other. Files are read without the numbers of a mainframe's cards (`codeFileLines` in `file-text.ts`, `cardCode` in
+  do not undo each other. Evidence that is written after a push but was read before it queues the same job for the next full minute
+  (`followNamedCode` in `jobs.ts`; the last push is `repositories.head_commit`). Files are read without the numbers of a mainframe's cards (`codeFileLines` in `file-text.ts`, `cardCode` in
   `packages/shared/src/codebase-index/mainframe-code.ts`), here and wherever lines are kept or compared. What was said of rules whose lines only
   moved goes along (`rule-verdicts/moved.ts`).
 - **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
@@ -1314,6 +1315,9 @@ stop a run of the kind `check`, too.
 - **Nothing is read twice:** a rule is known by its words and by a digest of its files and what its lines say (`evidence.ts`). A push that
   only moves the lines moves the digest too, also that of a graded rule and of a decided point (`moved.ts`). `marks.ts` tells the
   documents and the pages what was said last.
+- **Words for code that is gone are taken back** (`take-back.ts`): a push that changes the lines of a rule queues `specs.rule_verdicts.code_changed`
+  (5 attempts) where words of an agent wait. It withdraws their suggestions, as `place.ts` does before it writes newer ones for the same rule. The rule is
+  then `skipped`, `code_changed`.
 - Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
   `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
 
@@ -1663,7 +1667,7 @@ documents, say different things. People read about it, and about the states, in
   one moment make one record; asked with `read` (the text the check read) it follows a passage to the text of now.
 - **How it ends and opens again.** `follow-text.ts` runs in the transaction that changes a document
   (`specs/collab/materialize.ts`), `follow-code.ts` in the job `drift.differences.push` after a push to a default branch (12 attempts, a host that
-  does not answer is asked again). `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
+  does not answer is asked again); `taken-back.ts` knows by the evidence of the rules when the code is again what a text was written from. `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
   state with its audit row (`specs.difference.*`).
 - **Locks.** The project's advisory lock, then its documents by id, then the differences by id.
 - **What people do.** `decide.ts` (answer, ask, hand over, open again), `view.ts` (what a reader may see), `store.ts` (lists and counts, less

@@ -55,6 +55,12 @@ withdrawn, it says **New words turned down**, by whom and when, and has its own 
 When somebody types into the document while new words wait, the text there wins: the same words agree at once, and with other words the rule says
 **Changed since the check**, shows what the document says now, and the next check reads it again.
 
+**New words are for the code that was read.** When a push changes the lines of a rule before anybody accepted its new words, or takes a change back,
+Nexgile takes the words back by itself: nobody accepts words for code that is gone. The run lists the rule under those that were left out, and says why; the rule keeps the
+words it has. When the code is again what an earlier check read, that check counts and nobody reads the rule once more; else the next check does.
+The words stay when the lines only move, and those that a person accepted, turned down or chose are left alone. A push in the middle of a run does the same:
+what was found out about the lines of before is not written.
+
 ## Where you see it
 
 - **On the page of a run**, under "Rules and their code": how many rules agree, how many of these were written again before, how many have new words that

@@ -178,6 +178,8 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 - Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
 - A push of many files (a host names only the first some hundred of them) is compared by the two lists of files, so that a
   refactoring that moves everything loses no evidence.
+- **A push while an agent reads the code**, or before you create the documents that it proposed: their evidence is of the commit that was read, and is brought to the
+  newest one within a minute after they are created. So a rule never rests on code that was gone before its document was there.
 - When the host does not answer, the job tries again for about four hours; the next push catches up with what was
   missed.
 - Pages that are open show a rule whose code was changed or taken away within a few seconds of that, without being loaded again.

@@ -10,7 +10,7 @@ const [FIRST, SECOND] = ['Over 60 is refused.', 'Over 65 is refused.']
 const version = (text: string): StoredVersion => ({ text, verdict: null, says: '', why: '', needs: null, at: null })
 const row = (more: Partial<VerdictRow> = {}): VerdictRow => ({
   id: 'v', projectId: 'p', runId: 'r', recoveryDocumentId: null, documentId: 'd', ruleId: 'f', position: 0, anchor: 'REQ-A-001', under: 'Age', text: FIRST, beforeKey: wordingKey(FIRST), wordingKey: wordingKey(FIRST), code: [], codeKey: 'c',
-  state: 'check', reason: null, rounds: 0, tries: 0, askedMore: false, needs: null, versions: [version(FIRST)], verdict: null, commitSha: null, checkedAt: null, toPlace: null, placeError: null, suggestionId: null, pointId: null, decidedBy: null, decidedAt: null, ...more,
+  state: 'check', reason: null, rounds: 0, tries: 0, askedMore: false, needs: null, versions: [version(FIRST)], verdict: null, commitSha: null, checkedAt: null, toPlace: null, placeError: null, suggestionId: null, pointId: null, decidedBy: null, decidedAt: null, createdAt: new Date(0), ...more,
 })
 const reading = (verdict: RuleReading['verdict'], more: Partial<RuleReading> = {}): RuleReading => ({ verdict, says: 'It refuses above 65.', why: verdict === 'agrees' ? '' : 'The rule says 60.', needs: null, ...more })
 const o = { at: AT, commit: 'a'.repeat(40), isConfirmed: false, found: false }
