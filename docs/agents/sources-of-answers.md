@@ -10,6 +10,7 @@ With `sources` the Runtime holds every sentence of an answer against what the ag
 - [How a sentence is held against the sources](#how-a-sentence-is-held-against-the-sources)
 - [When too few have a source](#when-too-few-have-a-source)
 - [Where people see it](#where-people-see-it)
+- [Try it](#try-it)
 - [What it does not find](#what-it-does-not-find)
 - [What it costs, and how long it takes](#what-it-costs-and-how-long-it-takes)
 
@@ -126,6 +127,25 @@ An answer that a person has stopped, or that nobody has let go in time, ends the
 - **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
 
 What was read with a person's own access is shown to nobody else, here as everywhere. [Hidden names](personal-data.md) stay hidden: the model that compares gets the same signs as the agent, and only whoever decides reads the names.
+
+## Try it
+
+**With a text of your own.** The page [Try the rules](content-rules.md#try-the-rules) in Studio has a card **What the agent has read**. Write there what an agent would read, or add the text of files: each page of a PDF gets a line with its name. Such a line names everything below it:
+
+```text
+=== Refund rules, page 3 ===
+Goods can be sent back within 30 days of the delivery.
+```
+
+The card **Does every sentence have a source?** then shows the text with the source behind each sentence. A press on it opens the passage. Below stands what follows with the rules that are chosen, or with 80 % and a person when they say nothing about it.
+
+- **Studio itself compares numbers, days and names.** With them alone it can be sure already that too few sentences have a source. It asks no model for this, and marks the other sentences as open.
+- **A connected Runtime compares the rest.** Choose a project and press **Ask it**: the area for tests asks its model for the role `judge`, or `main` when it has none, after [its own content checks](connect-studio.md#a-text-that-somebody-tries). It needs the part `answer_sources`. A Runtime from before this part leaves the sentences out, and the page says so.
+- **At most 200,000 characters** of what was read, and 1,000 sentences with a mark of their own. Nobody keeps anything of it.
+
+**With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources, and what became of the answer. In a chat under **Try it** they stand below each answer.
+
+**With many cases.** The judge **Rests on its sources** ([judges.md](judges.md)) gives a whole set of tests this score.
 
 ## What it does not find
 

@@ -43,12 +43,13 @@ try a text or the text of a file, with the version that holds, with the draft, o
 
 - **The code is that of a run.** Studio's server looks at the text with the content checks of the Runtime itself
   (`@nexgile/agent-runtime/content-checks/alone`), with the same small models for names and harmful content.
-- **The text is kept nowhere:** not in a table, a log or an error. Only what somebody keeps as an [example](#examples-that-must-stay-right) is stored.
+- **The text is kept nowhere:** not in a table, a log or an error. That holds for what the agent has read, too. Only what somebody keeps as an [example](#examples-that-must-stay-right) is stored.
 - **What only the network of the company can look for** is named as such: subjects, for which a model of an area is asked, and the
   [servers of the company](company-checks.md). Whoever may change a project can ask a connected Runtime for these. The text goes there and back
   [locked for the two of them](connect-studio.md#a-text-that-somebody-tries), and the order is deleted as soon as the answer is here.
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
+- **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
 ## Examples that must stay right

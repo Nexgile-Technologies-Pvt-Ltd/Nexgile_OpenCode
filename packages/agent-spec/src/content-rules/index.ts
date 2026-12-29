@@ -12,4 +12,5 @@ export { changesOfRules, RULES_PARTS, type RulesChange, type RulesPart, type Sho
 export { BELOW_ORDER, joinSourcesRules, looserSources, type SourcesRule, sourcesRuleOf, underSourcesRule } from './sources.ts'
 export * from './examples.ts'
 export * from './tried.ts'
+export * from './tried-sentences.ts'
 export * from './version-file.ts'

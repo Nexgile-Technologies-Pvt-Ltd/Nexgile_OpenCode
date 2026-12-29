@@ -106,8 +106,12 @@ export class ReadIndex {
   private readonly currencies = new Map<number, Set<string>>()
   /** Each word, without accents, with the passages that have it. */
   private readonly words = new Map<string, number[]>()
-  /** Words with a capital letter, by their length. */
-  private readonly capitals = new Map<number, Set<string>>()
+  /** Words with a capital letter, by themselves and by what is left of them without one of their letters: two that differ in one letter share one of these. */
+  private readonly capitals = new Map<string, Set<string>>()
+  /** An answer names the same day and the same amount again and again, and a source can say it in thousands of places. */
+  private readonly known = new Map<string, number[]>()
+  /** Each number that was read, the smallest first. */
+  private numbers: Array<{ value: number; all: Said[] }> | null = null
 
   constructor(sources: readonly ReadSource[]) {
     // the title of a source and of a page, and a heading, say it, too: "Notice of 12 January 2026", "Returns within 30 days"
@@ -126,7 +130,12 @@ export class ReadIndex {
   private add(passage: NumberedPassage, above: readonly Fact[]): void {
     this.passages.push(passage)
     const { number, text, sign, place } = passage
+    // a passage can be a long table of numbers: it says each of them once
+    const told = new Set<string>()
     const tell = (key: string, unit: string | null, year?: string, isBare = false): void => {
+      const same = `${key} ${unit} ${year} ${isBare}`
+      if (told.has(same)) return
+      told.add(same)
       const all = this.said.get(key)
       const one: Said = { passage: number, unit, ...(year !== undefined && { year }), ...(isBare && { isBare }) }
       if (all) all.push(one)
@@ -152,7 +161,7 @@ export class ReadIndex {
       const all = this.words.get(plain)
       if (all) all.push(number)
       else this.words.set(plain, [number])
-      if (/^\p{Lu}/u.test(word)) this.capitals.set(plain.length, (this.capitals.get(plain.length) ?? new Set()).add(plain))
+      if (/^\p{Lu}/u.test(word)) for (const form of formsOf(plain)) this.capitals.set(form, (this.capitals.get(form) ?? new Set()).add(plain))
     }
   }
 
@@ -162,7 +171,16 @@ export class ReadIndex {
     return found.length > 0 || !fact.or ? found : this.sayingIt({ ...fact, year: undefined, ...fact.or }, sentence)
   }
 
-  private sayingIt({ kind, text, readings, unit, year, groups, inland, start }: Fact, sentence: string): number[] {
+  private sayingIt(fact: Fact, sentence: string): number[] {
+    const { kind, text, readings, unit, year, groups, inland, start } = fact
+    const isAbout = kind === 'number' && !TO_THE_CENT.test(text) && ABOUT.test(sentence.slice(Math.max(0, start - 24), start))
+    const key = JSON.stringify([kind, readings, unit, year, groups, inland, isAbout])
+    let found = this.known.get(key)
+    if (!found) this.known.set(key, (found = this.look(fact, isAbout)))
+    return found
+  }
+
+  private look({ kind, readings, unit, year, groups, inland }: Fact, isAbout: boolean): number[] {
     const found = new Set<number>()
     if (kind === 'name') return this.withName(readings)
     if (kind === 'number') {
@@ -174,7 +192,7 @@ export class ReadIndex {
         if (unit === null) for (const passage of this.years.get(reading) ?? []) found.add(passage)
       }
       if (found.size === 0 && unit === null && groups?.every((one) => this.said.has(`number:${one}`))) for (const one of this.said.get(`number:${groups.at(-1)!}`)!) found.add(one.passage)
-      if (found.size === 0 && !TO_THE_CENT.test(text) && ABOUT.test(sentence.slice(Math.max(0, start - 24), start))) return this.near(Number(readings[0]), unit)
+      if (found.size === 0 && isAbout) return this.near(Number(readings[0]), unit)
       return [...found]
     }
     if (kind === 'date') {
@@ -198,12 +216,17 @@ export class ReadIndex {
   /** The passages with a number that becomes this one when it is rounded. 120 does not become 121, and 140 is not "about 150". */
   private near(value: number, unit: string | null): number[] {
     const most = Math.min(roundedTo(value) / 2, NEARLY * Math.abs(value))
-    const found: number[] = []
-    for (const [key, all] of this.said) {
-      if (!key.startsWith('number:') || Math.abs(Number(key.slice(7)) - value) > most) continue
-      for (const one of all) if (this.isSame(one, unit)) found.push(one.passage)
+    this.numbers ??= [...this.said].flatMap(([key, all]) => (key.startsWith('number:') ? [{ value: Number(key.slice(7)), all }] : [])).sort((a, b) => a.value - b.value)
+    const numbers = this.numbers
+    let [from, to] = [0, numbers.length]
+    while (from < to) {
+      const middle = (from + to) >> 1
+      if (numbers[middle]!.value < value - most) from = middle + 1
+      else to = middle
     }
-    return found
+    const found = new Set<number>()
+    for (let at = from; at < numbers.length && Math.abs(numbers[at]!.value - value) <= most; at++) for (const one of numbers[at]!.all) if (this.isSame(one, unit)) found.add(one.passage)
+    return [...found]
   }
 
   /** The word itself, or a form of it: "Webers", "Petras". */
@@ -230,9 +253,20 @@ export class ReadIndex {
       if (plain.length < LONG || this.isThere(plain).length > 0) return []
       const beside = [words[at - 1], words[at + 1]].flatMap((other) => (other && /^\s$/u.test(other.index < index ? sentence.slice(other.index + other[0].length, index) : sentence.slice(index + word.length, other.index)) && !isSmallWord(other[0]) ? [plainName(other[0])] : []))
       const isName = !isGerman && index > 0
-      const other = [plain.length - 1, plain.length, plain.length + 1].flatMap((length) => [...(this.capitals.get(length) ?? [])]).find((one) => isOneOff(plain, one) && (isName || beside.some((name) => this.isThere(name).some((passage) => this.isThere(one).includes(passage)))))
-      return other === undefined ? [] : [word]
+      const others = new Set(formsOf(plain).flatMap((form) => [...(this.capitals.get(form) ?? [])]))
+      return [...others].some((one) => isOneOff(plain, one) && (isName || beside.some((name) => this.isTogether(name, one)))) ? [word] : []
     })
+  }
+
+  /** One passage has both words. */
+  private isTogether(a: string, b: string): boolean {
+    const key = `together ${a} ${b}`
+    let found = this.known.get(key)
+    if (!found) {
+      const ofB = new Set(this.isThere(b))
+      this.known.set(key, (found = this.isThere(a).filter((passage) => ofB.has(passage)).slice(0, 1)))
+    }
+    return found.length > 0
   }
 
   /**
@@ -276,6 +310,9 @@ function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): str
   const before = /(?:[€$£¥₹]|[A-Z]{3})[\s\u00a0]?$/u.exec(sentence.slice(0, start))
   return before ? before[0] + sentence.slice(start, end) : text
 }
+
+/** A word, and the word without each of its letters. */
+const formsOf = (word: string): string[] => [word, ...Array.from(word, (_, at) => word.slice(0, at) + word.slice(at + 1))]
 
 /** One letter is another one, too many or missing, or two have changed their places. A difference at the end is mostly a form of the same word. */
 export function isOneOff(a: string, b: string): boolean {

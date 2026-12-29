@@ -241,6 +241,9 @@ for a person who asks for it, in an area for tests:
   place of the one that holds in the Runtime. [The strictest of them counts](content-rules.md#how-the-rules-join).
 - **Your servers and the model** get the text as they get one of a run: after the Runtime's own checks, with signs in the place of what the rules
   hide. The case has the name `try`, and there is no run.
+- **What the agent has read** can come with the text. Then the Runtime also says [which sentence has a source](sources-of-answers.md#try-it). It asks the model of the
+  area for it, with what the rules leave of both texts, for at most 30 seconds. The question belongs to no run, so its cost is in no budget: the log says it,
+  and how many sentences there were.
 - **Nobody can read the text on its way.** Studio locks it with a key that only this Runtime has, so what lies in Studio's database until the Runtime
   takes it is of use to nobody. The answer is locked for the one request that waits for it.
 - **Nothing of it is kept in the Runtime:** no case, no row, no file. The log has `studio_text_tried` with the area, the place, how long the text is

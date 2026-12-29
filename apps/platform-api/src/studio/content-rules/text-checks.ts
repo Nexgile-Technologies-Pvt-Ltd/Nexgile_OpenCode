@@ -7,7 +7,8 @@
  */
 import { createHash } from 'node:crypto'
 import { type ContentPolicy, type MeaningFinder, onlyInARuntime, processMeaningFinder, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
-import { type ExampleResult, judgeExample, type OrganizationRules, type RuleExample, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { asHeldAnswer, givenSources, heldByProgram } from '@nexgile/agent-spec/claims'
+import { type ExampleResult, judgeExample, type OrganizationRules, type RuleExample, type TriedSentences, triedSentences, type TriedText } from '@nexgile/agent-spec/content-rules'
 import type { PackageContentRules } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 
@@ -39,9 +40,14 @@ export class TextChecks {
 
   constructor(private readonly finder: () => MeaningFinder) {}
 
-  look(orgId: string, text: TextToLookAt, rules: RulesToTry, signal?: AbortSignal): Promise<TriedText> {
-    const run = () => this.lookWith(text, rulesForText(rules), rules.organization, signal)
-    return text.text.length > LONG ? this.inTurn(orgId, run) : run()
+  /** `read`: what the agent has read. Then each sentence of the text is held against it, too. */
+  look(orgId: string, text: TextToLookAt, rules: RulesToTry, signal?: AbortSignal, read = ''): Promise<TriedText> {
+    const policy = rulesForText(rules)
+    const run = async (): Promise<TriedText> => {
+      const tried = await this.lookWith(text, policy, rules.organization, signal)
+      return read.trim() === '' ? tried : { ...tried, sentences: await sentencesHere(text.text, read, policy) }
+    }
+    return text.text.length + read.length > LONG ? this.inTurn(orgId, run) : run()
   }
 
   private lookWith({ text, place }: TextToLookAt, policy: ContentPolicy, organization: OrganizationRules | null, signal: AbortSignal | undefined): Promise<TriedText> {
@@ -91,6 +97,13 @@ export class TextChecks {
     this.results.set(key, result)
     if (this.results.size > KEPT_RESULTS) this.results.delete(this.results.keys().next().value!)
   }
+}
+
+/** Numbers, days and names, as a Runtime holds them. What a sentence means, only a model can say, and Studio asks none for this. */
+async function sentencesHere(text: string, read: string, { sources: rule }: ContentPolicy): Promise<TriedSentences> {
+  const sources = givenSources(read)
+  const held = heldByProgram([{ field: '', text }], sources)
+  return triedSentences(text, asHeldAnswer(held, held.claims.some(({ is }) => is === 'unknown') ? 'not_here' : null), sources, rule)
 }
 
 let shared: MeaningFinder | null = null

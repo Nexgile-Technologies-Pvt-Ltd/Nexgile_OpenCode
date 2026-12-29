@@ -2216,9 +2216,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.classes.add` | request | 8 MiB | — | 413 `payload_too_large` | FLW-6 |
 | A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.try` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.try` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.contentRules.tryFile` | request | 20 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.tryInRuntime` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.tryInRuntime` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |

@@ -55,11 +55,20 @@ export const isPlain = (type: string): boolean => (type.startsWith('text/') && t
 export const plainText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).replaceAll('\r\n', '\n').toWellFormed()
 
 /** The text of a file for the eyes of the person who gave it, and for nobody else: also with a password in it. */
-export async function readFileText(extractor: () => KnowledgeExtractor, file: GivenFile, signal?: AbortSignal): Promise<string> {
-  if (!isPlain(file.contentType)) return (await convert(extractor, file, signal)).text
+export async function readFileText(extractor: () => KnowledgeExtractor, file: GivenFile, signal?: AbortSignal): Promise<Pick<FileText, 'text' | 'starts'>> {
+  if (!isPlain(file.contentType)) {
+    const { text, result } = await convert(extractor, file, signal)
+    return { text, starts: startsOf(result) }
+  }
   const text = plainText(file.bytes)
   if (!hasWords(text)) throw unreadable('no_text')
-  return text
+  return { text, starts: [] }
+}
+
+/** Where each page begins. What stands above the first one belongs to it. */
+function startsOf({ filePages }: ExtractResult): number[] {
+  const starts = filePages?.starts ?? []
+  return starts.length === 0 ? [] : [0, ...starts.slice(1)]
 }
 
 /**
@@ -71,6 +80,7 @@ export async function readGivenFile(extractor: () => KnowledgeExtractor, file: G
   mayHave(text.length)
   const [secret] = findSecretsInContent(text)
   if (secret) throw new ApiError('secret_in_attachment', undefined, { details: { rule: secret.rule } })
-  const { starts = [], scanned = [] } = result.filePages ?? {}
-  return { text, starts: starts.length === 0 ? [] : [0, ...starts.slice(1)], scanned: starts.length === 0 ? 0 : scanned.length, notes: result.report.flatMap(({ code, count }) => (isOfReader(code) ? [{ code, count }] : [])) }
+  const starts = startsOf(result)
+  const { scanned = [] } = result.filePages ?? {}
+  return { text, starts, scanned: starts.length === 0 ? 0 : scanned.length, notes: result.report.flatMap(({ code, count }) => (isOfReader(code) ? [{ code, count }] : [])) }
 }

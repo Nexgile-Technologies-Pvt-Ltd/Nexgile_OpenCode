@@ -3,11 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { StudioContentRulesPage, type StudioRuleExample, type StudioTriedText } from '@nexgile/platform-client'
+import { StudioContentRulesPage, type StudioRuleExample, type StudioTriedSentences, type StudioTriedText } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { ExamplesCard } from '../Examples'
+import { SentencesCard, withFile } from '../Sentences'
 import { FoundCard, ReadsCard } from '../TriedText'
 import { TryRulesView } from '../TryRulesPage'
 import { countsOf, type ExampleRuns } from '../use-examples'
@@ -72,7 +73,7 @@ describe('what somebody chooses', () => {
 
 const tried = (more: Partial<StudioTriedText> = {}): StudioTriedText => ({ verdict: 'pass', raises: false, reads: ['Hello'], found: [], more: 0, gaps: [], tookMs: 61.2, ...more })
 const answered = (more: Partial<StudioTriedText> = {}, place: Answered['asked']['place'] = 'input', rest: Partial<Answered> = {}): Answered => ({
-  asked: { rules: 'draft', place, projectId: null, text: 'Hello', revision: '1' }, answer: { rules: { number: 9, state: 'draft' }, tried: tried(more) }, in: null, ...rest,
+  asked: { rules: 'draft', place, projectId: null, text: 'Hello', revision: '1', read: '' }, answer: { rules: { number: 9, state: 'draft' }, tried: tried(more) }, in: null, ...rest,
 })
 const reads = (of: Answered | null, isOld = false) => whole(<ReadsCard of={of} place="input" isOld={isOld} />)
 const found = (of: Answered | null) => whole(<FoundCard of={of} place="input" />)
@@ -138,6 +139,67 @@ describe('what was found', () => {
       'Nothing, by the checks that run here.', 'What nobody looked for', 'The topic “Prices” and “Plans”: only a Runtime has a model for it.', 'Google Model Armor: only a Runtime in your network reaches it.', 'letters: it did not answer.', 'The topic “Law”: its model did not answer.',
       'Names, addresses and user names: the small model cannot work at the moment.', 'Harmful content: the small model', 'The pattern of “Codes”', 'Pictures: nobody can look', 'The rule “sources”: the Runtime is too old',
     ], ['Nothing. The text goes on'])
+  })
+})
+
+describe('whether every sentence has a source', () => {
+  const PIECES: StudioTriedSentences['pieces'] = [
+    { text: 'You can send the goods back within 30 days.', is: 'held', missing: [], says: '', by: [0] }, { text: ' ', is: 'nothing', missing: [], says: '', by: [] },
+    { text: 'The money is there within two days.', is: 'none', missing: ['two days'], says: 'Within 14 days.', by: [1] },
+  ]
+  const sentences = (more: Partial<StudioTriedSentences> = {}): StudioTriedSentences => ({
+    claims: 3, held: 2, unknown: 0, percent: 67, least: '0.8', below: 'person', without: null, pieces: PIECES,
+    passages: [{ title: 'Refund rules, page 3', place: '', quote: 'Goods can be sent back within 30 days.' }, { title: 'Refund rules', place: 'Payment', quote: 'We pay within 14 days.' }], ...more,
+  })
+  const of = (more: Partial<StudioTriedSentences> | null, rest: Partial<Answered> = {}): Answered => {
+    const one = answered(more === null ? {} : { sentences: sentences(more) }, 'input', rest)
+    return { ...one, asked: { ...one.asked, read: 'x', ...rest.asked } }
+  }
+  const card = (answer: Answered | null, isOld = false) => whole(<SentencesCard of={answer} isOld={isOld} />)
+
+  test('says how many, the source behind each sentence, and what follows with too few', () => {
+    const shown = card(of({}))
+    has(shown, ['Does every sentence have a source?', '2 of 3', 'within 30 days. Refund rules, page 3', 'within two days. No source says this', '67% is under the limit of 80%: a person decides before the answer goes out.'])
+    expect(shown).toContain('data-sentences-count="2/3"')
+    expect([...shown.matchAll(/data-sentence="(\w+)"/g)].map(([, is]) => is)).toEqual(['held', 'none'])
+    has(card(of({ below: 'say_so' })), ['the answer goes out and says which sentences have no source.'])
+    has(card(of({ below: 'try_again' })), ['the agent answers once more, and then a person decides.'])
+    has(card(of({ least: '0.6' })), ['67% have a source. 60% are enough.'])
+    has(card(of({ claims: 0, held: 0, percent: 100, pieces: [] })), ['It claims nothing that needs a source.'], ['0 of 0'])
+  })
+  test('nobody has compared some: Studio says only what is sure already', () => {
+    // two of three can still be there
+    has(card(of({ held: 1, unknown: 2, percent: 33, without: 'not_here' })), ['1 of 3', 'only the model of a Runtime can tell.'], ['under the limit'])
+    has(card(of({ held: 0, unknown: 1, percent: 0, without: 'not_here' })), ['At most 33% can have a source. That is under the limit of 80%: a person decides', 'only the model of a Runtime can tell.'])
+    has(card(of({ held: 3, percent: 100, without: null })), ['100% have a source. 80% are enough.'])
+    const unknown = { pieces: [{ text: 'It works.', is: 'unknown' as const, missing: [], says: '', by: [] }], held: 0, claims: 1, unknown: 1, percent: 0 }
+    has(card(of({ ...unknown, without: 'not_here' })), ['A model has to compare this'])
+    for (const [why, words] of [['no_part', 'does not have the part'], ['no_model', 'has no model'], ['refused_by_rules', 'no model may read'], ['checks_away', 'did not answer'], ['too_slow', 'took too long'], ['provider_down', 'could not be asked about every sentence']] as const) has(card(of({ ...unknown, without: why })), ['Nobody could compare this', words])
+  })
+  test('before the first look, without anything that was read, with an old Runtime, and about another text', () => {
+    has(card(null), ['Enter above what the agent has read.'])
+    has(card(answered()), ['Nothing was entered that the agent has read'])
+    has(card(of(null, { in: { runtimeId: IDS.user, area: 'try-out', name: 'Kiel' } })), ['This Runtime does not compare sentences with their sources yet.'])
+    has(card(of({}), true), ['The text or a choice is another one by now.', '2 of 3'])
+  })
+  test('text of a source is text, and a sign that nobody sees is written out', () => {
+    has(card(of({ pieces: [{ text: 'Pay\u202e <b>now</b>.', is: 'none', missing: [], says: '', by: [] }] })), ['Pay[U+202E] <b>now</b>.'])
+  })
+  test('a text with very many sentences comes in parts, and scrolls with the keyboard', () => {
+    const shown = card(of({ pieces: Array.from({ length: 2_001 }, (_, at) => (at % 2 === 0 ? { text: `Sentence ${at}.`, is: 'held', missing: [], says: '', by: [0] } : { text: ' ', is: 'nothing', missing: [], says: '', by: [] })) }))
+    expect(shown.match(/data-sentence="/g)).toHaveLength(150)
+    has(shown, ['Show more of the text'])
+    expect(shown).toContain('role="region"')
+  })
+  test('a file goes below what stands there, each page with a line that names it', () => {
+    const t = i18n.t.bind(i18n)
+    expect(withFile(t, '', { name: 'Refund rules.pdf', text: 'One\n\nTwo\n\n  \nFour', starts: [0, 5, 10, 13] })).toBe('=== Refund rules, page 1 ===\nOne\n\n=== Refund rules, page 2 ===\nTwo\n\n=== Refund rules, page 4 ===\nFour')
+    expect(withFile(t, 'Before.\n\n', { name: 'prices v1.2.txt', text: 'A lamp costs 5 euros.\n', starts: [] })).toBe('Before.\n\n=== prices v1.2 ===\nA lamp costs 5 euros.')
+    expect(withFile(t, 'Before.', { name: '.txt', text: ' ', starts: [] })).toBe('Before.')
+    expect(withFile(t, '', { name: '=== a ===.md', text: 'x', starts: [] })).toBe('=== a ===\nx')
+  })
+  test('the page has a place for what was read', () => {
+    has(view(), ['What the agent has read', 'A line such as === Refund rules, page 3 === names what stands below it.', 'Add the text of a file', 'Enter above what the agent has read.'])
   })
 })
 

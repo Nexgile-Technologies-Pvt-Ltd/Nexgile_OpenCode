@@ -3,35 +3,12 @@
  * source says is wrong, and no model is asked for it. Then a model says for the others which passages say them. Then the program looks into
  * these passages. The agent step, the judge `rests-on-sources` and the page in Studio that tries a text all come here.
  */
-import { type AnswerText, type Claim, claimsOf, type NumberedPassage, ReadIndex, type ReadSource, type Share } from '@nexgile/agent-spec/claims'
+import { type AnswerText, asHeldAnswer, type HeldAnswer, heldByProgram, type NumberedPassage, type ReadSource } from '@nexgile/agent-spec/claims'
 import { type Asked, INSTRUCTIONS, MOST_PASSAGES, questionFor, readVerdicts, tokensFor, type Verdict } from './question.ts'
 
-export interface HeldClaim {
-  field: string
-  /** Its place in the text. */
-  start: number
-  end: number
-  text: string
-  /** `none`: no source says it. `nothing`: it claims nothing. `unknown`: nobody could be asked. */
-  is: 'held' | 'none' | 'nothing' | 'unknown'
-  /** The passages that say it, by their numbers in `passages`. Of a sentence with no source: those that say something else about it. */
-  by: number[]
-  /** What the sources say instead, in the words of the model. Empty: it named nothing, or the sentence has a source. */
-  says: string
-  /** What of it no source says, such as "5 days": a program has found it. */
-  missing: string[]
-}
-
-export interface HeldAnswer {
-  claims: HeldClaim[]
-  /** `unknown` sentences claim something, and nobody holds them. */
-  share: Share
-  /** Why the model gave no answer. Null: it did, or nobody had to ask it. */
-  problem: string | null
+export interface AskedAnswer extends HeldAnswer {
   /** How often a model was asked. */
   asked: number
-  /** Those that are named, by their numbers. */
-  passages: Map<number, NumberedPassage>
 }
 
 /** Asks a model once. `problem`: why there is no answer. `nth`: from 1 on, for the names of durable steps. */
@@ -44,23 +21,13 @@ const MOST_TO_READ = 160_000
 /** Beside a passage with the words of a sentence, its neighbours. */
 const AROUND = 1
 
-export async function holdAnswer(texts: readonly AnswerText[], sources: readonly ReadSource[], ask: AskModel, sideBySide: <T>(all: ReadonlyArray<() => Promise<T>>) => Promise<T[]> = (all) => Promise.all(all.map((one) => one()))): Promise<HeldAnswer> {
-  const index = new ReadIndex(sources)
-  const all = texts.flatMap(({ field, text }) => claimsOf(text).map((claim) => ({ field, claim, missing: index.missing(claim) })))
-  const claims: HeldClaim[] = all.map(({ field, claim: { start, end, text, isCourtesy }, missing }) => ({ field, start, end, text, is: missing.length > 0 ? 'none' : isCourtesy ? 'nothing' : 'unknown', by: [], says: '', missing }))
-  // a name or a number that stands alone in its field, just as a source has it
-  const often = Map.groupBy(all, ({ field }) => field)
-  for (const [at, { field, claim }] of all.entries()) {
-    if (claims[at]!.is !== 'unknown' || field === '' || often.get(field)!.length > 1) continue
-    const by = index.quoting(claim)
-    if (by && by.length > 0) Object.assign(claims[at]!, { is: 'held', by: by.slice(0, 1) })
-  }
-  const open = all.flatMap(({ claim }, at): Asked[] => (claims[at]!.is === 'unknown' ? [{ number: at + 1, claim }] : []))
+export async function holdAnswer(texts: readonly AnswerText[], sources: readonly ReadSource[], ask: AskModel, sideBySide: <T>(all: ReadonlyArray<() => Promise<T>>) => Promise<T[]> = (all) => Promise.all(all.map((one) => one()))): Promise<AskedAnswer> {
+  const { claims, read, index } = heldByProgram(texts, sources)
+  const open = read.flatMap((claim, at): Asked[] => (claims[at]!.is === 'unknown' ? [{ number: at + 1, claim }] : []))
   let asked = 0
   let problem: string | null = null
 
-  if (index.passages.length === 0) for (const { number } of open) claims[number - 1]!.is = 'none'
-  else {
+  if (open.length > 0) {
     const passages = chosen(index.passages, open)
     const known = new Set(passages.map(({ number }) => number))
     const answer = texts.map(({ text }) => text).join('\n\n')
@@ -114,9 +81,7 @@ export async function holdAnswer(texts: readonly AnswerText[], sources: readonly
     }
   }
 
-  const share = { claims: claims.filter(({ is }) => is !== 'nothing').length, held: claims.filter(({ is }) => is === 'held').length }
-  const named = new Set(claims.flatMap(({ by }) => by))
-  return { claims, share, problem, asked, passages: new Map(index.passages.filter(({ number }) => named.has(number)).map((one) => [one.number, one])) }
+  return { ...asHeldAnswer({ claims, index }, problem), asked }
 }
 
 /** All of them, or those that have the most of the words and the numbers of the sentences. */
@@ -124,13 +89,17 @@ function chosen(passages: readonly NumberedPassage[], open: readonly Asked[]): r
   const sizeOf = ({ text, place }: NumberedPassage): number => text.length + place.length + 12
   if (passages.reduce((sum, one) => sum + sizeOf(one), 0) <= MOST_TO_READ) return passages
   const words = (text: string): string[] => text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,}/gu) ?? []
-  const often = new Map<string, number>()
-  const own = passages.map(({ text, place }) => new Set(words(`${place} ${text}`)))
-  for (const some of own) for (const word of some) often.set(word, (often.get(word) ?? 0) + 1)
-  const worth = (word: string): number => Math.log(1 + passages.length / often.get(word)!)
-  const wanted = open.map(({ claim }: { claim: Claim }) => [...new Set(words(claim.text))].filter((word) => often.has(word)))
-  // each sentence gets its best ones in turn, so that a long one does not take the room of the others
-  const best = wanted.map((some) => own.map((has, at) => ({ at, points: some.reduce((sum, word) => sum + (has.has(word) ? worth(word) : 0), 0) })).filter(({ points }) => points > 0).sort((a, b) => b.points - a.points || a.at - b.at))
+  /** Each word with the passages that have it. */
+  const having = new Map<string, number[]>()
+  for (const [at, { text, place }] of passages.entries())
+    for (const word of new Set(words(`${place} ${text}`))) {
+      const all = having.get(word)
+      if (all) all.push(at)
+      else having.set(word, [at])
+    }
+  // each sentence gets its best ones in turn, so that a long one does not take the room of the others. Of a thousand sentences nobody needs a long list
+  const most = Math.max(FEW, Math.ceil((2 * passages.length) / Math.max(1, open.length)))
+  const best = open.map(({ claim }) => bestOf([...new Set(words(claim.text))].flatMap((word) => { const all = having.get(word); return all ? [all] : [] }), passages.length, most))
   const taken = new Set<number>()
   let room = MOST_TO_READ
   const take = (at: number): boolean => {
@@ -143,11 +112,27 @@ function chosen(passages: readonly NumberedPassage[], open: readonly Asked[]): r
   for (let place = 0; best.some((some) => place < some.length); place++)
     for (const some of best) {
       const one = some[place]
-      if (one) for (let at = one.at - AROUND; at <= one.at + AROUND; at++) if (!take(at)) return inOrder(passages, taken)
+      if (one !== undefined) for (let at = one - AROUND; at <= one + AROUND; at++) if (!take(at)) return inOrder(passages, taken)
     }
   // room is left: the others from the beginning on
   for (const at of passages.keys()) if (!take(at)) break
   return inOrder(passages, taken)
+}
+
+/** So many passages are looked at for each sentence at least. */
+const FEW = 64
+
+/** The passages with the most of these words, the best first. A word that few passages have says more. */
+function bestOf(having: ReadonlyArray<readonly number[]>, count: number, most: number): number[] {
+  const points = new Float64Array(count)
+  for (const all of having) {
+    const worth = Math.log(1 + count / all.length)
+    for (const at of all) points[at]! += worth
+  }
+  const least = count <= most ? 0 : points.slice().sort()[count - most]!
+  const found: number[] = []
+  for (let at = 0; at < count; at++) if (points[at]! > 0 && points[at]! >= least) found.push(at)
+  return found.sort((a, b) => points[b]! - points[a]! || a - b).slice(0, most)
 }
 
 const inOrder = (passages: readonly NumberedPassage[], taken: ReadonlySet<number>): NumberedPassage[] => passages.filter((_, at) => taken.has(at))

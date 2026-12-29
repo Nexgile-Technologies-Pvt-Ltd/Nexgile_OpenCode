@@ -27,10 +27,13 @@ import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 export const STUDIO_RULE_TRY_LIMITS = {
   /** Characters of one text: `TRIED_LIMITS` of `@nexgile/agent-spec/content-rules`. */
   chars: 500_000,
-  requestBytes: 4 * 1024 * 1024,
-  /** A text is in the answer again, and each character of it can take six bytes there. */
+  /** Each character of a text can take six bytes. */
+  requestBytes: 5 * 1024 * 1024,
   finds: 200,
   fileBytes: 20 * 1024 * 1024,
+  /** Characters of what an agent has read: `TRIED_SENTENCES_LIMITS`. */
+  readChars: 200_000,
+  sentences: 1_000,
   /** Examples of an organisation, and characters of all of them. */
   examples: 1_000,
   examplesChars: 1_000_000,
@@ -55,7 +58,7 @@ const Which = z.union([z.enum(['newest', 'draft']), z.number().int().min(1).max(
 export type StudioWhichRules = z.infer<typeof Which>
 
 const Text = z.string().max(L.chars)
-const tryFields = { rules: Which, place: Place, /** The project whose own rules count too. */ projectId: Id.nullable(), text: Text } as const
+const tryFields = { rules: Which, place: Place, /** The project whose own rules count too. */ projectId: Id.nullable(), text: Text, /** What the agent has read (SAF-5): each sentence of the text is held against it. */ read: z.string().max(L.readChars).optional() } as const
 export const StudioRuleTry = z.strictObject(tryFields)
 export type StudioRuleTry = z.infer<typeof StudioRuleTry>
 
@@ -72,6 +75,14 @@ const Find = z.discriminatedUnion('what', [
   z.strictObject({ what: z.literal('server'), name: z.string(), says: z.enum(['note', 'ask', 'refuse', 'wait']), reason: z.string().nullable(), isAway: z.boolean(), places: Places }),
 ])
 export type StudioTriedFind = z.infer<typeof Find>
+/** `TriedSentences`: whether each sentence rests on what the agent has read (SAF-5). */
+const Sentences = z.strictObject({
+  claims: Count, held: Count, unknown: Count, percent: Count,
+  least: z.string(), below: z.enum(['person', 'say_so', 'try_again']), without: z.string().nullable(),
+  pieces: z.array(z.strictObject({ text: z.string(), is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(z.string()), says: z.string(), by: z.array(Count) })).max(2 * L.sentences + 1),
+  passages: z.array(z.strictObject({ title: z.string(), place: z.string(), quote: z.string() })),
+})
+export type StudioTriedSentences = z.infer<typeof Sentences>
 export const StudioTriedText = z.strictObject({
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),
   raises: z.boolean(),
@@ -80,6 +91,8 @@ export const StudioTriedText = z.strictObject({
   more: Count,
   gaps: z.array(z.strictObject({ gap: z.enum(['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule']), name: z.string().optional(), why: z.string().optional() })).max(200),
   tookMs: z.number().min(0),
+  /** Only with `read`. From an older Runtime it is missing then, too. */
+  sentences: Sentences.optional(),
 })
 export type StudioTriedText = z.infer<typeof StudioTriedText>
 
@@ -155,8 +168,8 @@ const ofExample = z.strictObject({ orgId: Id, exampleId: Id })
 export const STUDIO_RULE_TRY_ROUTES = {
   'studio.contentRules.try': defineRoute({ id: 'studio.contentRules.try', method: 'POST', path: `${RULES}/try`, params: ofOrg, body: StudioRuleTry, response: StudioRuleTried, maxBodyBytes: L.requestBytes, answerSeconds: 60, ...studioRead }),
   'studio.contentRules.tryFile': defineRoute({
-    id: 'studio.contentRules.tryFile', method: 'POST', path: `${RULES}/try/file`, params: ofOrg, query: z.strictObject({ name: z.string().min(1).max(300) }),
-    response: z.strictObject({ name: z.string(), text: Text }),
+    id: 'studio.contentRules.tryFile', method: 'POST', path: `${RULES}/try/file`, params: ofOrg, query: z.strictObject({ name: z.string().min(1).max(300), /** Says in `starts` where each page begins. */ pages: z.literal('true').optional() }),
+    response: z.strictObject({ name: z.string(), text: Text, starts: z.array(Count).optional() }),
     // its name says the kind, and nothing of it is stored
     rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 100 }, maxBodyBytes: L.fileBytes, ...studioRead,
   }),

@@ -536,7 +536,8 @@ test('with the keyboard alone: a beginning, a text, an example, and the focus is
   await keyboard.press('Enter')
   await tabTo('[data-rules-delete-now]')
   await keyboard.press('Enter')
-  await expect(page.locator('[data-rules-example]')).toHaveCount(0)
+  // the list is back, with the others: until then the dialog that deletes lets nobody go
+  await expect(page.locator('[data-rules-example]')).toHaveCount(20)
   await expect.poll(focused).not.toBe('nothing')
   await keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)

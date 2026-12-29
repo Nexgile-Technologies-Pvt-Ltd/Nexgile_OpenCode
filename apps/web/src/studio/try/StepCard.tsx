@@ -9,6 +9,7 @@ import type { TryMemory, TryProposed, TryStep, TryTool } from '@nexgile/agent-sp
 import type { StudioTryStart } from '@nexgile/platform-client'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { iconOf } from '@nexgile/agent-picture/page'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { KIND_WORDS } from '../canvas/facts'
@@ -21,6 +22,7 @@ import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
 import { CodeRuns } from './CodeRuns'
+import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
@@ -100,6 +102,7 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
                 <span>{kindWord(t, step.kind)}</span>
                 {took !== null && <span data-step-time="">{tookWords(t, took)}</span>}
                 {Number(step.costUsd) > 0 && <span data-step-cost="">{dollars(step.costUsd)}</span>}
+                {step.sentences && step.sentences.claims > 0 && <span data-step-held="">{t('studio.sentences.done', { held: formatNumber(step.sentences.held), claims: formatNumber(step.sentences.claims) })}</span>}
               </span>
               {line && <span dir="auto" className="truncate text-label-sm font-normal text-secondary" data-step-line="">{line}</span>}
             </span>
@@ -159,6 +162,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />
         : <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />}
+      {step.sentences && <Held sentences={step.sentences} />}
       {step.proposed && <Proposed found={step.proposed} />}
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
