@@ -23,10 +23,12 @@ and how many demands it has, **Add a demand**, and everything else that is done 
 1. **The source is cut into sections** along its headings: short chapters that stand together are one section, a long one is
    several. In each section the rules mark the **places that look like a demand**:
    - a row of a table with a number of its own, also the first row of a table that was typed without headings;
-   - a paragraph or a list item with a word that asks for something ("shall", "must", "should" and the like in English,
-     German, French, Spanish and Portuguese, "必须", "应当", "不得" and the like in Chinese);
-   - a line that begins with a number such as `3.2.1`, `REQ-012` or `第三条`. The numbers that Word works out itself count too
-     ([knowledge.md](knowledge.md#how-a-word-file-is-read)).
+   - a paragraph or a list item with a sentence that asks for something, in English, German, French, Spanish, Portuguese or
+     Chinese: with "must" or "shall", with what is forbidden ("nicht gestattet", "queda prohibido"), with a limit ("at most 2
+     seconds"), with a form of its own ("ist bis zum 1. März vorzulegen", "sera remis"), or as what the supplier will do ("le
+     titulaire remettra"). A sentence that says what need not be ("ist nicht erforderlich") is no place;
+   - a line that begins with a number such as `3.2.1`, `REQ-012`, `Art. 5`, `Exigence 12 :` or `第三条`. The numbers that Word
+     works out itself count too ([knowledge.md](knowledge.md#how-a-word-file-is-read)).
 2. **The agent or a person reads the sections.** The agent goes through them one after another with the skill
    [Demand list](skills.md#demand-list) and names what each section asks for. A person can also take the marked places of a
    section, or of all of them, without the agent.
@@ -48,7 +50,8 @@ ever called complete: the numbers show where to look.
   section; without one, it stands at the end of the list.
 
 Each demand has a kind: **must** (binding), **should** (a wish) or **information** (something to know, not to do). In a
-table with a priority column, that column decides. A demand can have a title beside its words.
+table with a priority column, that column decides: "Must", "Soll-Kriterium", "A / B", "Souhaitable", "Alta / Media", "必备" and
+the like, or an `x` in a column of its own for each. A demand can have a title beside its words.
 
 ## Answers
 

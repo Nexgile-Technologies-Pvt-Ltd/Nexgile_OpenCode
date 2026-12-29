@@ -972,6 +972,7 @@ order in which the page draws them.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
 - **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
+- **A paragraph** ends where a sentence ends and more room follows than between its lines. An empty line stands there in the text.
 - **Headings** of a PDF are lines like the others. [The map of a long file](#the-map-of-a-long-file) finds those with a number.
 
 ## How an old Office file is read

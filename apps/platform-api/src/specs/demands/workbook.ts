@@ -82,18 +82,22 @@ function choicesOf(workbook: Workbook, sheet: Sheet, formula: string): string[] 
 }
 
 const HEADINGS: ReadonlyArray<[field: DemandFillField, heading: RegExp]> = [
-  ['state', /complian|comply|conform|fulfil|\bmet\b|\bstatus\b|yes ?\/ ?no|y ?\/ ?n\b|erf[uü]ll|ja ?\/ ?nein|konform|cumpl|oui ?\/ ?non|s[ií] ?\/ ?no|atende|sim ?\/ ?n[aã]o|满足|滿足|符合|响应(?:情况|程度|与否)|回應情況|是否(?:响应|支持)|状态|狀態/i],
-  ['reason', /reason|deviation|justif|begr[uü]nd|abweich|motif|[eé]cart|motivo|raz[oó]n|desvio|原因|理由|偏离|偏離|差异|差異/i],
-  ['requirement', /referen[cz]|evidence|nachweis|preuve|evidencia|evid[eê]ncia|证明|證明|佐证|佐證|依据|依據/i],
-  ['answer', /answer|response|respond|reply|comment|remark|explan|bidder|supplier|offer|antwort|stellungnahme|bemerkung|kommentar|bieter|r[eé]ponse|commentaire|remarque|respuesta|comentario|observaci|resposta|coment[aá]rio|说明|說明|备注|備註|答复|答覆|回复|回覆|应答|應答|响应|回應|投标人|投標人|供应商|供應商/i],
+  ['state', /complian|comply|conform|fulfil|\bmet\b|supported|\bstatus\b|yes ?\/ ?no|\b[yjos] ?\/ ?n\b|erf[uü]ll|ja ?\/ ?nein|konform|zusage|vorhanden|oui ?\/ ?non|respect|s[ií] ?\/ ?no|cumpl|cumpre|^estado|sim ?\/ ?n[aã]o|atend|^situa[cç]|满足|滿足|符合|响应(?:情况|程度|与否)|回應情況|是否(?:响应|支持|偏离)|偏离情况|偏離情況|有无偏离|有無偏離|状态|狀態/i],
+  ['reason', /reason|deviation|justif|begr[uü]nd|abweich|motif|[eé]cart|motivo|raz[oó]n|desvio|desviaci|原因|理由|偏离|偏離|差异|差異/i],
+  ['requirement', /r[eé]f[eé]ren[cz]|evidence|nachweis|preuve|evidencia|evid[eê]ncia|证明|證明|佐证|佐證|依据|依據/i],
+  ['answer', /answer|response|respond|reply|comment|remark|explan|antwort|stellungnahme|bemerkung|kommentar|r[eé]ponse|commentaire|remarque|respuesta|comentario|observa[cçt]|resposta|coment[aá]rio|说明|說明|备注|備註|答复|答覆|回复|回覆|应答|應答|响应|回應/i],
+  // words that a column of the customer's own could have too
+  ['answer', /\bnotes?\b|descri|details?\b|bidder|supplier|vendor|tenderer|contractor|offer|anmerkung|erl[aä]uter|beschreib|angaben|bieter|auftragnehmer|anbieter|pr[eé]cision|explic|candidat|soumissionnaire|titulaire|licitador|contratista|aclaraci|proponente|licitante|esclarec|投标人|投標人|供应商|供應商/i],
 ]
+/** Where a bidder writes a page, a price or a date: nothing an answer has. */
+const OTHER_THINGS = /\bpages?\b|\bseite|fundstelle|p[aá]gina|页码|頁碼|页次|price|cost|preis|kosten|\bprix\b|co[uû]t|precio|coste|pre[cç]o|custo|价|價|费用|費用|\bdate\b|datum|fecha|\bdata\b|日期|quantity|menge|anzahl|quantit|cantidad|quantidade|数量|數量|signature|unterschrift/i
 
 /** Where the answers would go: columns the customer left empty, by their headings; one with a list to choose from is for the state. */
 function suggest(columns: DemandWorkbookSheet['columns']): DemandWorkbookSheet['suggested'] {
-  const free = columns.filter((c) => c.filled === 0 && c.formulas === 0 && !c.isHidden && c.heading !== '')
+  const free = columns.filter((c) => c.filled === 0 && c.formulas === 0 && !c.isHidden && c.heading !== '' && !OTHER_THINGS.test(c.heading))
   const suggested: DemandWorkbookSheet['suggested'] = { state: null, answer: null, requirement: null, reason: null }
   const taken = new Set<number>()
-  const withChoices = free.find((c) => c.choices.some((choice) => stateOf(choice, c.choices) !== null))
+  const withChoices = columns.find((c) => c.filled === 0 && c.formulas === 0 && !c.isHidden && c.heading !== '' && c.choices.some((choice) => stateOf(choice, c.choices) !== null))
   if (withChoices) taken.add((suggested.state = withChoices.column))
   for (const [field, heading] of HEADINGS) {
     const found = suggested[field] === null ? free.find((c) => !taken.has(c.column) && heading.test(c.heading)) : undefined
@@ -102,26 +106,57 @@ function suggest(columns: DemandWorkbookSheet['columns']): DemandWorkbookSheet['
   return suggested
 }
 
-const PARTLY = /part|parci|teil|limited|eingeschr|部分/i
+const word = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, 'iu')
+const PARTLY = new RegExp(
+  `^(?:part|teil)$|部分|有条件|有條件|${word("in part|part(?:ly|ial|ially)|limited|conditional(?:ly)?|teils|teilweise|teilerfüllt|zum teil|bedingt|eingeschränkt|(?:mit|unter) (?:einschränkung(?:en)?|vorbehalt)|partiell(?:e|ement)?|partiel|en partie|(?:avec|sous) réserves?|parcial(?:mente)?|en parte|em parte|con reservas?|com (?:reservas?|ressalvas?)").source}`,
+  'iu',
+)
 /** "Full, Partial, None" and "C, PC, NC": words that stand for a state only beside the others of their scale. */
 const SCALES: ReadonlyArray<{ of: RegExp; met: RegExp; partly_met: RegExp; refused: RegExp }> = [
-  { of: PARTLY, met: /^(full(y)?|complete(ly)?|total(ly|ment|mente)?|voll(st[aä]ndig)?|ganz|enti[eè]rement|complet[oa]?)$/, partly_met: PARTLY, refused: /^(none|not( at all)?|nicht|gar nicht|kein(e|er|es)?|aucun(e)?|ninguno?|nada|nenhum)$/ },
+  {
+    of: PARTLY,
+    met: /^(full(y)?|complete(ly)?|total(ly|ement|ment|mente)?|voll(st[aä]ndig)?|ganz|enti[eè]rement|complet[oa]?|completamente)$/,
+    partly_met: PARTLY,
+    refused: /^(none|not( at all)?|nicht|gar nicht|überhaupt nicht|kein(e|er|es)?|aucun(e)?|pas( du tout)?|ninguno?|nada|en absoluto|nenhum|de forma alguma)$/,
+  },
   { of: /^\s*n\/?c\s*$/i, met: /^f?\/?c$/, partly_met: /^p\/?c$/, refused: /^n\/?c$/ },
+  { of: /^\s*ne\s*$/i, met: /^v?e$/, partly_met: /^te$/, refused: /^ne$/ },
+  { of: /^\s*[无無]\s*$/, met: /^有$/, partly_met: /^部分$/, refused: /^[无無]$/ },
 ]
+/** `S, N` and `J, T, N`: letters that stand for a state where no other letter is beside them. */
+const OTHER_LETTER = /^\s*[^\Wyjosnpt\d_]\s*$/i
+/** What a bidder says of a demand; each may have its "not", its "partly" and other words about it. */
+const SAID = word(
+  'compl(?:y|ies|iant)|met|meets?|fulfil(?:s|l|ls|led)?|conforms?|conformant|supported|available|agreed?|accept(?:s|ed)?|possible|' +
+    'erfüll(?:t|bar)|konform|vorhanden|verfügbar|unterstützt|zugesagt|akzeptiert|möglich|enthalten|umsetzbar|' +
+    'conformes?|respect(?:e|ée?s?)|répond|disponibles?|acceptée?s?|satisfaite?s?|pris en charge|prévue?s?|' +
+    'cumplen?|cumplid[oa]s?|aceptad[oa]s?|soportad[oa]s?|posible|' +
+    'cumpre[m]?|cumprid[oa]s?|atendem?|atendid[oa]s?|aceit[eoa]s?|suportad[oa]s?|disponível|disponíveis|possível',
+)
+const NOT = word('not?|non|ne|cannot|nicht|kein(?:e|er|es)?|pas|não|nao')
+const WITH = word('with|mit|avec|con|com|under|unter|subject to|sous|sujeto a|sujeito a|but|aber|mais|pero|mas')
 
 /** Which state a word of the customer's list stands for; null when it could be anything. */
-function stateOf(word: string, list: readonly string[]): 'met' | 'partly_met' | 'refused' | null {
-  const w = word.trim().toLowerCase()
+function stateOf(choice: string, list: readonly string[]): 'met' | 'partly_met' | 'refused' | null {
+  const w = choice.trim().toLowerCase()
   for (const scale of SCALES) {
     if (!list.some((other) => scale.of.test(other))) continue
     for (const state of ['met', 'partly_met', 'refused'] as const) if (scale[state].test(w)) return state
   }
+  if (/^[a-z]$/.test(w)) {
+    if (list.some((other) => OTHER_LETTER.test(other)) || !list.some((other) => /^\s*n\s*$/i.test(other))) return null
+    return w === 'n' ? 'refused' : /[pt]/.test(w) ? 'partly_met' : 'met'
+  }
   if (PARTLY.test(w)) return 'partly_met'
-  if (/^(no|n|nein|non|n[aã]o)$|^(not|non|nicht|no|n[aã]o)\b.*(compl|met|conform|konform|erf|fulfil|cumpl|atend|possible|m[oö]glich)|^non-?compl|^refus|^reject|^abgelehnt/.test(w)) return 'refused'
-  if (/^(否|不)$|^(不|未|无法|無法)(完全)?(能|予)?(满足|滿足|符合|响应|回應|支持)|^负偏离|^負偏離/.test(w)) return 'refused'
-  if (/^是$|^(完全|全部)?(满足|滿足|符合|响应|回應|支持)$|^[无無]偏[离離]$|^正偏[离離]$/.test(w)) return 'met'
-  if (/^(yes|y|ja|j|oui|s[ií]|sim|ok)$|compl(y|ies|iant)|^(fully|is )?\s*met$|^fulfil|konform|^conforme|^erf[uü]llt|^cumple|^atende/.test(w)) return 'met'
-  return null
+  if (/^(否|不)$|^(不|未|无法|無法)(完全)?(能|予)?(满足|滿足|符合|响应|回應|支持|具备|具備|接受|同意|提供)|^负偏离|^負偏離/.test(w)) return 'refused'
+  if (/^是$|^(完全|全部)?(可以?|能够?)?(满足|滿足|符合|响应|回應|支持|具备|具備|接受|同意)$|^[无無]偏[离離]$|^正偏[离離]$/.test(w)) return 'met'
+  if (/^(no|nein|non|n[aã]o)$|^non-?compl|^disagree|^(refus|reject|declin|recus|rechaz|rejeit)|^abgelehnt/.test(w)) return 'refused'
+  if (/^(yes|ja|oui|s[ií]|sim|ok)$/.test(w)) return 'met'
+  const said = SAID.exec(w)
+  if (!said) return null
+  if (NOT.test(w.slice(0, said.index))) return 'refused'
+  // "compliant with exceptions", but "met with the standard product"
+  return WITH.test(w.slice(said.index)) && !/standard/.test(w) ? 'partly_met' : 'met'
 }
 
 /** What `describeWorkbook` shows, and what `fillWorkbook` takes. */

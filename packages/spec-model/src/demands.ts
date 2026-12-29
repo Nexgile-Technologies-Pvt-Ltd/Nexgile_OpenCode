@@ -10,6 +10,7 @@
  *
  * Everything here reads text only: a place is never an instruction, whatever it says. Pure and browser-safe.
  */
+import { demandKindOf, isKindWord, isMark, kindInCell } from './demand-words.ts';
 import { ruleSimilarity } from './feature-rules.ts';
 import { quoteIndex, quoteKey, type QuotePassage, type QuoteProblem } from './quote-find.ts';
 import { withoutEnd } from './text-ends.ts';
@@ -54,46 +55,19 @@ export interface DemandSection {
 
 // ── what a line says ────────────────────────────────────────────────────────
 
-const word = (alternatives: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, 'iu');
-const WHO = '(?:supplier|contractor|provider|vendor|bidder|tenderer|system|solution|software|application|platform|product|service)s?';
-/** The words for what must be, in the five writing languages. "Will" counts only for what the supplier or the system will do. */
-const MUST = word(
-  [
-    'must|shall|(?:is|are) required to|(?:has|have) to|(?:is|are) to be|mandatory',
-    `${WHO} will`,
-    'muss|müssen|darf nicht|dürfen nicht|darf kein\\p{L}*|(?:ist|sind|hat|haben)(?: \\p{L}+){0,6} zu|verpflichtet|zwingend',
-    'doit|doivent|devra|devront|est tenue?|sont tenue?s|obligatoire',
-    'debe|deben|deberá|deberán|tienen? que|obligatorio',
-    'deve|devem|deverá|deverão|tem (?:de|que)|têm (?:de|que)|obrigatório',
-  ].join('|'),
-);
-const SHOULD = word('should|recommended|desirable|soll|sollen|sollte|sollten|wünschenswert|devrait|devraient|souhaitable|debería|deberían|recomendable|deveria|deveriam|desejável|recomendável');
-
-/**
- * The same in Chinese (and the plain "must" of Japanese), which has no edges between words: a word counts unless it is part of
- * another one, such as 应 in 应用 (application) and 供应商 (supplier), 须 in 须知 (notice), 不可 in 不可抗力 (force majeure).
- */
-const MUST_WIDE =
-  /必须|必須|必需|务必|務必|不得|禁止|严禁|嚴禁|不允许|不允許|不准|不能|不可(?![抗逆避或]|分割)|强制|強制|只能|(?<![供响響对對适適反相感效呼顺順答因])[应應](?![用收付届急聘变變邀激])|(?<![无無毋必])[须須](?!知)|(?<![无無按所急内供必不])需(?!求)|なければならない/;
-const SHOULD_WIDE = /建议|建議|推荐|推薦|尽量|盡量|尽可能|盡可能|最好|优先|優先|(?<![适適便合相权權时時事])宜/;
-
-/** Must or should, by the words of a sentence; null when it asks for nothing. */
-export function demandKindOf(text: string): Exclude<DemandKind, 'information'> | null {
-  if (MUST.test(text) || MUST_WIDE.test(text)) return 'must';
-  return SHOULD.test(text) || SHOULD_WIDE.test(text) ? 'should' : null;
-}
-
-/** `3.2.1`, `REQ-012`, `Requirement 3`, `A.1.4`, `§ 5`, `(b)`, `iv)` at the start of a line. */
-const NUMBER = /^\[?((?:(?:(?!\p{Script=Han})\p{L}){1,12}[-_ .]?)?\d+(?:[.\-/]\d+)*(?:\.?\p{Ll}(?![\p{L}\p{N}]))?|\p{Lu}{1,6}(?:[-.]\p{Lu}{1,6})*(?:[-.]\d+)+(?:\.\d+)*|§ ?\d+\p{Ll}?|\([\p{L}\p{N}]{1,5}\)|(?:[ivxl]{1,6}|\p{Ll})\))\]?([.:)]?)(?:\s+[-\u2013\u2014])?\s+(?=\S)/u;
-/** The same as Chinese writes it, often without a space after it: `第三条`, `条款 3.2`, `（一）`, `一、`, `3、`, `2.1系统`. */
+/** `3.2.1`, `REQ-012`, `Requirement 3`, `Art. 5`, `A.1.4`, `§ 5`, `(b)`, `iv)` at the start of a line; French has a space before the colon. */
+const NUMBER = /^\[?((?:(?:Art|Nr|N[o\u00ba\u00b0]|N\u00fam|Kap|Ziff|Anf|Cap|Ch|Cl|Sec|Pos|Req|R[e\u00e9]f|Exig|Pt)\. ?|(?:(?!\p{Script=Han})\p{L}){1,12}[-_ .]?)?\d+(?:[.\-/]\d+)*(?:\.?\p{Ll}(?![\p{L}\p{N}]))?|\p{Lu}{1,6}(?:[-.]\p{Lu}{1,6})*(?:[-.]\d+)+(?:\.\d+)*|§ ?\d+\p{Ll}?(?: Abs\. ?\d+)?|\([\p{L}\p{N}]{1,5}\)|(?:[ivxl]{1,6}|\p{Ll})\))\]?([.:)]?)(?:\s+[-\u2013\u2014]|\s+(:))?\s+(?=\S)/u;
+/** The same as Chinese writes it, often without a space after it: `第三条`, `条款 3.2`, `（一）`, `一、`, `3、`, `3．`, `2.1系统`. */
 const HAN_DIGITS = '[\\d〇零一二三四五六七八九十百]{1,5}';
 const WIDE_NUMBER = new RegExp(
-  `^((?:第 ?${HAN_DIGITS}(?:[.．]\\d+)* ?[章节節条條款项項](?![件例约約目])|(?:需求|要求|条款|條款|条目) ?\\d+(?:[.．-]\\d+)*|[（(]${HAN_DIGITS}[）)]|${HAN_DIGITS}(?=、)|\\d+(?:[.．]\\d+)+(?=[、 \\p{Script=Han}])))[、：:．.]?\\s*(?=\\S)`,
+  `^((?:第 ?${HAN_DIGITS}(?:[.．]\\d+)* ?[章节節条條款项項](?![件例约約目])|(?:需求|要求|条款|條款|条目) ?\\d+(?:[.．-]\\d+)*|[（(]${HAN_DIGITS}[）)]|${HAN_DIGITS}(?=、)|\\d+(?:[.．]\\d+)+(?=[、 \\p{Script=Han}])|\\d{1,3}(?=．(?!\\d))))[、：:．.]?\\s*(?=\\S)`,
   'u',
 );
 const DATE = /^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})$/;
 /** What follows an amount, not a number: `99.9 %`, `1.5 GB`, `500.00 元`. */
-const UNIT = /^(?:[%‰€$£]|元|[万萬](?!能)|[亿億]|倍|天(?!气|氣|然)|个月|個月|个工作日|個工作日|小[时時]|分[钟鐘]|秒|米|公里|千克|吨|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
+const UNIT = /^(?:[%‰€$£]|元|[万萬](?!能)|[亿億]|倍|天(?!气|氣|然)|个月|個月|个工作日|個工作日|小[时時]|分[钟鐘]|秒|米|公里|千克|吨|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?|(?:Arbeits|Werk|Kalender)tagen?|Wochen?|Monate?n?|Jahre?n?|Prozent|Euro|Mal|(?:(?:Benutzer|Nutzer|Anwender)(?:innen)?|Personen|Mitarbeiter|Mitarbeitende|Arbeitsplätze|Exemplare|Kopien|Stück)(?= (?!und |sowie )\p{Ll}))(?![\p{L}\p{N}]))/u;
+/** `1. März 2027`: a day, not the first demand of a list. */
+const MONTH = /^(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?![\p{L}])/u;
 /** A number that is a name of its own in the document: `3.2.1`, `REQ-12`; not `3.` or `(b)`, which every list has. */
 const OWN_NUMBER = /^(?=.*\d)(?=.*\p{L}|\d+[.\-/]\d+).*$/u;
 /** The number of a whole document or a month, as in its title: `Tender 2027-04`, `2027/12`; not `REQ-2027-04`. */
@@ -117,11 +91,11 @@ export function splitDemandNumber(line: string): { number: string | null; text: 
   if (isWide && !UNIT.test(after) && !DATE.test(wide[1]!) && !YEAR_NUMBER.test(wide[1]!)) return { number: wide[1]!, text: after };
   const found = NUMBER.exec(text);
   if (!found) return { number: null, text };
-  const [all, number, mark] = found as unknown as [string, string, string];
+  const [all, number, mark, colon] = found as unknown as [string, string, string, string | undefined];
   const rest = text.slice(all.length);
-  const isMarked = mark !== '' || /[)\]§]|\d[.\-/]\d/.test(all) || /^["'\u201C\u201E\u00AB]?\p{Lu}/u.test(rest);
+  const isMarked = mark !== '' || colon !== undefined || /[)\]§]|\d[.\-/]\d/.test(all) || /^["'\u201C\u201E\u00AB]?\p{Lu}/u.test(rest);
   // "Phase 2 The supplier" is a number with its word, "In 2027 The" is not worth a rule of its own
-  if (!isMarked || UNIT.test(rest) || DATE.test(number) || number.length > DEMAND_NUMBER_MAX_CHARS) return { number: null, text };
+  if (!isMarked || UNIT.test(rest) || (/^\d{1,2}$/.test(number) && MONTH.test(rest)) || DATE.test(number) || number.length > DEMAND_NUMBER_MAX_CHARS) return { number: null, text };
   return { number, text: rest };
 }
 
@@ -143,19 +117,9 @@ export function tableCells(line: string): string[] {
 }
 
 const NUMBER_HEADING = /^(?:(?:需求|要求|条款|條款|条目|控制项)?(?:编号|編號|序号|序號|号|號)|(?:req(?:uirement)?|demand|item|clause|control|anforderungs?|lfd|exigence|requisito)?[\s.\-_]*(?:no|nr|nº|n°|n|num|number|nummer|numéro|número|id|ref|reference|referenz|référence|referencia|pos|position|ziffer|key|code)\.?|#|item|clause|control)$/i;
-const TEXT_HEADING = /require|demand|descri|obligation|clause text|control text|anforderung|beschreib|forderung|exigence|requisito|exigência|text$|^text|需求|要求|描述|内容|內容|条款|條款|说明|說明/i;
-const KIND_HEADING = /priorit|must|mandatory|^kind$|^type$|muss|verbindlich|obligat|moscow|wichtigkeit|obligatorio|obrigat|优先级|優先級|必要性|是否必|强制|強制/i;
+const TEXT_HEADING = /require|demand|descri|obligation|clause text|control text|anforderung|beschreib|forderung|exigence|requisito|exigência|text$|^text|需求|要求|描述|内容|內容|条款|條款|说明|說明|leistungsmerkmal|merkmal|feature|spezifikation|specification|spécification|especifica|kriteri|crit[eéè]r|besoin|requerimiento|^leistung(?:en)?$|fonctionnalité|funcionalidad|funktionalität|功能|规格|規格|指标|指標|参数|參數/i;
+const KIND_HEADING = /priorit|priorid|must|mandatory|^kind$|^type$|muss|verbindlich|obligat|moscow|wichtigkeit|obligatorio|obrigat|优先级|優先級|必要性|是否必|强制|強制|kriterium|pflicht|obligatoire|caractère|重要性|重要程度/i;
 const NUMBER_CELL = /^(?=.*\p{N})[\p{L}\p{N}§#][\p{L}\p{N}.\-_/§# ()]{0,59}$/u;
-
-/** Must or should as a table's own column says it. */
-function kindInCell(cell: string): DemandKind | null {
-  const text = cell.trim().toLowerCase();
-  if (!text) return null;
-  if (/^(?:m|must(?: have)?|mandatory|shall|required|yes|ja|oui|sí|sim|a|muss|high|pflicht|obligatoire|obligatorio|obrigatório|必须|必須|必需|强制|強制|是|高)$/.test(text)) return 'must';
-  if (/^(?:s|c|should(?: have)?|could(?: have)?|may|can|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|darf|peut|puede|pode|medium|low|wunsch|应该|應該|建议|建議|推荐|推薦|可选|可選|否|中|低)$/.test(text)) return 'should';
-  // MoSCoW's last word is for what nobody asks for this time
-  return /^(?:i|info|information|note|hinweis|w|won['\u2019]?t(?: have)?|will not have|信息|資訊|说明|說明|仅供参考|僅供參考)$/.test(text) ? 'information' : null;
-}
 
 interface Table {
   headings: string[];
@@ -164,8 +128,6 @@ interface Table {
 
 /** What the converter calls a column without a heading. */
 const COLUMN_LETTER = /^(?:[A-Z]{1,3}|\(column [A-Z]{1,3}\))?$/;
-/** A cell that says must or should with nothing else; `yes` or `high` may be about something else. */
-const KIND_WORD = /^(?:must|should|could|may|shall|mandatory|optional|muss|soll|kann|obligatoire|obligatorio|obrigatório|必须|必須|应该|應該|可选|可選)(?: have)?$/i;
 /** `REQ-012` is `REQ-#`, `2.1.4` is `#`. */
 const numberShape = (cell: string) => (NUMBER_CELL.test(cell) && !YEAR_NUMBER.test(cell) ? cell.replace(/\d+(?:\.\d+)*/g, '#') : null);
 
@@ -177,7 +139,7 @@ function withoutHeadings({ headings, rows }: Table): Table {
   const hasRow = ROW_HEADING.test(headings[0] ?? '');
   const own = headings.map((cell, i) => (hasRow && i === 0 ? '' : plain(cell)));
   const next = rows.find((r) => r.some((cell, i) => cell !== '' && !(hasRow && i === 0)));
-  const isHeading = own.some((cell) => cell !== '' && wordsIn(cell) <= 3 && !KIND_WORD.test(cell) && [NUMBER_HEADING, TEXT_HEADING, KIND_HEADING].some((heading) => heading.test(cell)));
+  const isHeading = own.some((cell) => cell !== '' && wordsIn(cell) <= 3 && !isKindWord(cell) && [NUMBER_HEADING, TEXT_HEADING, KIND_HEADING].some((heading) => heading.test(cell)));
   const isRow = !isHeading && own.some((cell, i) => {
     const shape = numberShape(cell);
     const isLike = shape !== null && /\d/.test(cell) && next?.[i] !== undefined && next[i] !== cell && numberShape(plain(next[i]!)) === shape;
@@ -211,7 +173,17 @@ function placesInTable(table: Table): DemandPlace[] {
   if (texts === undefined) return [];
   const kinds =
     others.find((i) => i !== texts && KIND_HEADING.test(headings[i]!) && cellsOf(i).some((cell) => kindInCell(cell))) ??
-    others.find((i) => i !== texts && COLUMN_LETTER.test(headings[i]!) && cellsOf(i).length > 0 && cellsOf(i).every((cell) => KIND_WORD.test(cell)));
+    others.find((i) => i !== texts && cellsOf(i).some(isKindWord) && cellsOf(i).every((cell) => kindInCell(cell)) && cellsOf(i).filter(isKindWord).length * 2 >= cellsOf(i).length);
+  /** `Must`, `Should` and `May` as columns of their own, with a mark in one of them. */
+  const hasLetters = headings.includes('M') && headings.includes('S') && !headings.includes('L');
+  const marked = others.filter((i) => i !== texts && (isKindWord(headings[i]!) || (hasLetters && /^[MSCKW]$/.test(headings[i]!))) && cellsOf(i).every(isMark));
+  const kindOfRow = (r: string[]): DemandKind | null => {
+    const mark = marked.find((i) => (r[i] ?? '') !== '');
+    if (mark !== undefined) return kindInCell(headings[mark]!);
+    // a row without a mark under `Must`, where others have one
+    if (marked.length > 0 && marked.some((i) => cellsOf(i).length > 0)) return marked.some((i) => kindInCell(headings[i]!) === 'must') ? 'should' : null;
+    return kinds === undefined ? null : kindInCell(r[kinds] ?? '');
+  };
   /** A row with a name alone, in a table whose rows say more, is the heading of the rows below it. */
   const saysMore = rows.filter((r) => others.filter((i) => (r[i] ?? '') !== '').length > 1).length * 2 > rows.length;
   /** Whether the rows are demands although no heading says so: most of them ask for something. */
@@ -225,8 +197,8 @@ function placesInTable(table: Table): DemandPlace[] {
     if (isGroup) return [];
     // a table of names with numbers (a list of ports, of people) asks for nothing
     const isNamed = (areDemands || OWN_NUMBER.test(number)) && COLUMN_LETTER.test(headings[texts]!) && wordsIn(text) >= 3;
-    if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!) && !isNamed) return [];
-    const kind = (kinds === undefined ? null : kindInCell(r[kinds] ?? '')) ?? asks ?? 'must';
+    if (!asks && kinds === undefined && marked.length === 0 && !TEXT_HEADING.test(headings[texts]!) && !isNamed) return [];
+    const kind = kindOfRow(r) ?? asks ?? 'must';
     return [{ number: number || null, text, kind, row: rowColumn === 0 ? rowOf(r[0]) : null }];
   });
 }
@@ -270,6 +242,8 @@ function isOwnClause(line: string, before: readonly string[], after: readonly st
   if (LEFT_OUT_LINE.test(line)) return isWhole;
   const { number, text } = numbered(line, after[0]);
   if (number === null || YEAR_NUMBER.test(number)) return false;
+  // "3 Conditions" above "§ 5 The supplier": the first of its chapter
+  if (before.length === 1 && wordsIn(above) <= 8 && OWN_NUMBER.test(number) && !/^\p{Ll}/u.test(text) && isChapter(above, line, after[0])) return true;
   const first = numbered(before[0]!, before[1] ?? line).number;
   const isNext = [first, last].some((known) => known !== null && goesOn(known, number));
   if (!OWN_NUMBER.test(number)) return isWhole && isNext;
@@ -304,13 +278,21 @@ function isOwnBullet(line: string, before: readonly string[]): boolean {
   return numbered(before[0]!, before[1] ?? line).number === null && SENTENCE_END.test(above) && !/[:\uff1a]$/.test(above) && demandKindOf(line) !== null;
 }
 
+/** The heading row of a table in a PDF, `No.   Requirement   Must`: none of its words asks for anything. */
+function headingCells(line: string): string[] | null {
+  const cells = line.trim().split(/\s{3,}/);
+  const isHeading = cells.length > 1 && cells.every((cell) => wordsIn(cell) <= 4) && cells.some((cell) => NUMBER_HEADING.test(cell)) && cells.some((cell) => !NUMBER_HEADING.test(cell) && TEXT_HEADING.test(cell));
+  return isHeading ? cells : null;
+}
+
 /**
  * What a PDF has behind the demand in a table's row: the cell that says must or should, after a wide gap or, below a cell of several lines, on a
- * line of its own. The row ends with it.
+ * line of its own. The row ends with it. Below a heading such as `Priority` (`isColumn`) a narrow gap is enough.
  */
-function kindCell(parts: readonly string[]): { source: string; kind: DemandKind } | null {
+function kindCell(parts: readonly string[], isColumn: boolean): { source: string; kind: DemandKind } | null {
   const last = parts.at(-1)!.trimEnd();
-  const beside = /^(.*\S)\s{3,}(\S.{0,24})$/u.exec(last);
+  const narrow = isColumn ? /^(.*\S)\s(\S{2,24})$/u.exec(last) : null;
+  const beside = /^(.*\S)\s{3,}(\S.{0,24})$/u.exec(last) ?? (narrow && isKindWord(narrow[2]!) ? narrow : null);
   const kind = beside && kindInCell(beside[2]!);
   if (kind) return { source: [...parts.slice(0, -1), beside[1]!].join(' '), kind };
   const below = parts.length > 1 && last.trim().length > 2 && SENTENCE_END.test(parts.at(-2)!.trim()) ? kindInCell(last) : null;
@@ -324,6 +306,8 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
   let heading = headingPath.at(-1) ?? '';
   /** The places under the heading now. */
   let under: DemandPlace[] = [];
+  /** Whether the rows of a PDF's table below this end with must or should. */
+  let hasKinds = false;
   /** The lines of a paragraph from one on, as far as a number that goes on is looked for. */
   const blockFrom = (from: number): string[] => {
     const out: string[] = [];
@@ -340,7 +324,9 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
     const { number, text: words } = known !== null && source.startsWith(known) ? { number: known, text: plain(source.slice(known.length)) } : splitDemandNumber(source);
     const asks = demandKindOf(words);
     const isNamed = number !== null && OWN_NUMBER.test(number) && !YEAR_NUMBER.test(number) && !isHeading && wordsIn(words) >= 3;
-    if (!asks && !isNamed) return;
+    // a row of a table that says must or should beside a name: "F-03 Mobile app   Optional"
+    const isRow = number !== null && kind !== null && !isHeading && /\p{L}{3}/u.test(words);
+    if (!asks && !isNamed && !isRow) return;
     const place: DemandPlace = { number, text: words, kind: kind ?? asks ?? 'must', row: null };
     out.push(place);
     if (!isHeading) under.push(place);
@@ -355,6 +341,7 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
     const isHeading = HEADING.exec(line);
     if (isHeading) {
       closeHeading();
+      hasKinds = false;
       heading = isHeading[1]!;
       add(heading, { isHeading: true });
       i++;
@@ -372,14 +359,20 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
       i = at;
       continue;
     }
+    const cells = headingCells(line);
+    if (cells) {
+      hasKinds = KIND_HEADING.test(cells.at(-1)!);
+      i++;
+      continue;
+    }
     // a paragraph or a list item with the lines that go on with it
     const parts = [line];
-    let row = kindCell(parts);
+    let row = kindCell(parts, hasKinds);
     for (i++; !row && i < lines.length; i++) {
       const next = lines[i]!;
-      if (!next.trim() || ITEM.test(next) || HEADING.test(next) || FENCE.test(next) || isOwnBullet(next, parts) || isOwnClause(next, parts, blockFrom(i + 1), under.at(-1)?.number ?? null)) break;
+      if (!next.trim() || ITEM.test(next) || HEADING.test(next) || FENCE.test(next) || headingCells(next) || isOwnBullet(next, parts) || isOwnClause(next, parts, blockFrom(i + 1), under.at(-1)?.number ?? null)) break;
       parts.push(next.trim());
-      row = kindCell(parts);
+      row = kindCell(parts, hasKinds);
     }
     const source = row?.source ?? parts.join(' ');
     const alone = parts.length > 1 && !/\s/.test(line.trim()) ? numbered(line, parts[1]).number : null;
