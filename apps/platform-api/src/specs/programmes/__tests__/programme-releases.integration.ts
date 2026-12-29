@@ -14,6 +14,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
+  PROGRAMME_LIMITS,
   PROGRAMME_RELEASE_LIMITS,
   ProgrammeNotReady,
   ProgrammeRelease,
@@ -598,7 +599,7 @@ describe('the weekly state', () => {
     const unproven = await edit('4 points are open. All is well!\n\n- We are on track.', 2)
     expect([refused(unproven), unproven.body.error.details]).toEqual([[422, 'week_sentence_unproven'], { sentences: ['All is well!', 'We are on track.'] }])
     expect(refused(await edit('4 points are open.', 1))).toEqual([409, 'version_conflict'])
-    for (const bad of ['', '  \n ', 'x'.repeat(20_001), 'a\u0000b 1']) expect(refused(await edit(bad, 2))).toEqual([400, 'validation_failed'])
+    for (const bad of ['', '  \n ', 'x'.repeat(PROGRAMME_RELEASE_LIMITS.weekChars + 1), 'a\u0000b 1']) expect(refused(await edit(bad, 2))).toEqual([400, 'validation_failed'])
     const edited = ProgrammeWeek.parse(ok(await edit('4 points are open, and 77 more. See [Payments](../../programme).', 2)))
     expect(edited).toMatchObject({ writtenBy: 'person', version: 3, unknownNumbers: ['77'] })
     expect(ok(await call(P.hal, 'GET', weeks(g, `/${first.id}`)))).toMatchObject({ unknownNumbers: [], mayManage: false })
@@ -644,6 +645,23 @@ describe('the weekly state', () => {
     // deleting the one that waits leaves the sent one, and the next starts anew
     expect((await call(P.fay, 'DELETE', weeks(g, `/${draft.id}`))).status).toBe(204)
     expect(ok(await call(P.hal, 'GET', weeks(g))).items.map((x: { id: string }) => x.id)).toEqual([old.id])
+  })
+
+  test('as many projects and releases as a programme takes, with the longest names: the page is written, changed and sent whole', async () => {
+    const long = (n: number, max: number) => `${n} `.padEnd(max, '_')
+    const made: Made[] = []
+    for (let i = 0; i < PROGRAMME_LIMITS.projects; i++) made.push(await project(long(i, 120)))
+    const g = await programme(made.map((p) => ({ p, publishes: true })))
+    const first = await plan(g, { name: long(0, 100), date: '2027-06-01' })
+    await w.t.admin`insert into programme_releases (select (jsonb_populate_record(null::programme_releases, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'name', rpad(n || ' ', 100, '_')))).* from programme_releases r, generate_series(1, ${PROGRAMME_RELEASE_LIMITS.perProgramme - 1}::int) n where r.id = ${first.id})`
+    const page = ProgrammeWeek.parse(ok(await call(P.fay, 'POST', weeks(g))))
+    expect([page.markdown.match(/#project-/g)?.length, page.markdown.match(/\/releases\//g)?.length]).toEqual([PROGRAMME_LIMITS.projects, PROGRAMME_RELEASE_LIMITS.perProgramme])
+    const changed = ok(await call(P.fay, 'PATCH', weeks(g, `/${page.id}`), { version: 1, markdown: `${page.markdown}\n\n2 projects need help.` }))
+    // one that publishes no more is written out of it
+    ok(await call(P.pia, 'PATCH', `/spec-projects/${made[0]!.id}/programmes/${g.id}`, { publishes: false }))
+    expect(changed.version).toBe(2)
+    const sent = ProgrammeWeek.parse(ok(await call(P.fay, 'POST', weeks(g, `/${page.id}/send`), { version: 3 })))
+    expect(sent.markdown.match(/#project-/g)).toHaveLength(PROGRAMME_LIMITS.projects - 1)
   })
 
   test('two people ask for it at once: one page; sent pages come in pages', async () => {

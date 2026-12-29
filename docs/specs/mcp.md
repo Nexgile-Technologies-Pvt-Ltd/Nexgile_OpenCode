@@ -675,7 +675,7 @@ may not open it, `feature_disabled` while the kill switch `specs.programmes` is 
 ### `write_programme_week`
 
 Write (SGN-4.2), the project agent's only, in a chat or an automation's run of a programme, for its Owners and Admins.
-Input: `markdown`, the whole page without a title, at most 20,000 characters, and `requestId`. The page takes the place of
+Input: `markdown`, the whole page without a title, at most 150,000 characters, and `requestId`. The page takes the place of
 the one that waits to be sent, when the numbers or the agent wrote that one. **Nothing is sent**: a person reads the page,
 changes it and sends it. Output: `day` and `url`.
 

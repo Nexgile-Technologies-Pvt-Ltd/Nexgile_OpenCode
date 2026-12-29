@@ -138,7 +138,7 @@ it into its specs, and decides about each new version.
 ## Limits
 
 An organisation can have 100 programmes that are not archived, and a programme 100 projects and 200 releases. A weekly page
-has at most 20,000 characters. The numbers are in [limits.md](../cloud/limits.md).
+has at most 150,000 characters. The numbers are in [limits.md](../cloud/limits.md).
 
 ## For developers
 

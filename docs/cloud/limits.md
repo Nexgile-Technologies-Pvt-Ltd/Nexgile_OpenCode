@@ -2524,7 +2524,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Programmes not archived | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `programmes_per_org`) | SGN-4 |
 | Projects of a programme | programme | 100 | — | 422 `limit_reached` (`details.limit`: `projects_per_programme`) | SGN-4 |
 | Releases of a programme, planned and frozen | programme | 200 | — | 422 `limit_reached` (`details.limit`: `programme_releases_per_programme`) | SGN-4 |
-| The page about the week of a programme | page | 20,000 characters | — | 400 `validation_failed` | SGN-4 |
+| The page about the week of a programme | page | 150,000 characters | — | 400 `validation_failed` | SGN-4 |
 | Deputies set, current and coming ones | person | 20 | — | 422 `limit_reached` (`details.limit`: `deputies_per_person`) | SGN-8 |
 | Projects one deputy is set for by name | deputy | 50 | — | 400 `validation_failed` | SGN-8 |
 | Days somebody stands in | deputy | 366 days, from at most 366 days away | — | 400 `validation_failed` | SGN-8 |

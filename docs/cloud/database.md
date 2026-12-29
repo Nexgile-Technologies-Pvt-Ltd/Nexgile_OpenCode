@@ -2118,6 +2118,9 @@ The base tables:
 - `0566_places_of_large_changes.sql` (QAL, [../specs/release-fixes.md](../specs/release-fixes.md)) lets `places` of `release_fixes` hold
   8 MB instead of 512 KB: the places of a change that touches a line at ten places in each of two hundred files did not fit, and no later
   change of that release branch was looked at. Expand only: a wider check, added `not valid` and validated afterwards.
+- `0567_weekly_pages_of_large_programmes.sql` (QAL, [../specs/programmes.md](../specs/programmes.md)) lets `markdown` of `programme_weeks`
+  hold 150,000 characters instead of 20,000: a line for each of 100 projects and 200 planned releases. Expand only: a wider check, added
+  `not valid` and validated afterwards.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

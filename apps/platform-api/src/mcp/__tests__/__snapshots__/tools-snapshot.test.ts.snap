@@ -37897,7 +37897,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "markdown": {
           "description": "The whole page in Markdown, without a title",
-          "maxLength": 20000,
+          "maxLength": 150000,
           "type": "string",
         },
         "requestId": {
