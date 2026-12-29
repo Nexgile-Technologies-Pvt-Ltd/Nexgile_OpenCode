@@ -125,6 +125,13 @@ test('a to-do is one word, so that "Make a to-do" is not first for everything th
   expect(wordsIn('To-dos und eine To-do-Liste')).toEqual(['todo', 'todo', 'list'])
 })
 
+test('Todoist is a name, and not a longer word for a to-do', () => {
+  const found = (text: string) => search.find(text, { kinds: ['action', 'start'], most: 32 }).filter(({ score }) => score > 0.5).map(({ app }) => app)
+  expect(new Set(found('Todoist'))).toEqual(new Set(['todoist']))
+  const connected = new Set(['microsoft-365'])
+  for (const text of ['What is on my to-do list?', 'Tick off my to-do', 'Hak mein To-do ab']) expect([text, search.find(text, { connected })[0]?.app]).toEqual([text, 'microsoft-365'])
+})
+
 test('who is away is found in the words of whoever asks, also when the calendar knows a next week', () => {
   for (const text of ['who is on holiday next week', 'who is ill today', 'is somebody on vacation', 'wer ist krank', 'wer hat Urlaub']) {
     expect([text, search.find(text, { kinds: ['action'], most: 1 })[0]]).toEqual([text, expect.objectContaining({ id: 'find-absences' })])

@@ -43,10 +43,14 @@ const wholeVerb = (text: string): string[] => { const [, verb, before] = BEHIND.
 /** Said in few words, it can be either. */
 const SAYS_ENOUGH = 4
 
+/** The name of a system, and not a longer word for a to-do: whoever asks for their to-dos does not mean it, and whoever names it wants no other. */
+const TODOIST = stem('todoist')
+
 /** How much of the word somebody means is in the word that stands there: 1 is the same word, 0 another one. */
 export function likeness(asked: string, there: string): number {
   if (asked === there) return 1
   const [short, long] = asked.length < there.length ? [asked, there] : [there, asked]
+  if (short === 'todo' && long === TODOIST) return 0
   if (short.length >= 4 && long.startsWith(short)) return 0.85
   // German puts words together: "Aufgabenliste"
   if (short.length >= 5 && long.includes(short)) return 0.6
