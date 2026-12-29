@@ -244,6 +244,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
 | `run_questions` | [Questions about runs in plain language](run-questions.md) beside the list, answered by a model of the area with numbers that open their runs. Needs `runs` |
 | `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
+| `schedules` | [Schedules on a page](schedules.md): administrators change when the clock starts a workflow, without a new release, and operators pause a schedule and start it now |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |

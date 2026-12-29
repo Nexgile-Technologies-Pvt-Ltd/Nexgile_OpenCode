@@ -67,7 +67,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
       <p className="text-label wrap-anywhere">{t('changes.reason.is', { reason: visible(reason) })}</p>
       {backTo !== null && <p className="text-label">{backTo === 0 ? t('changes.wentBack.file') : t('changes.wentBack', { number: String(backTo) })}</p>}
       <div className="mt-2">
-        <Differences differences={differences} isCut={more} isAhead />
+        <Differences name={name} differences={differences} isCut={more} isAhead />
       </div>
       {mayChange && (
         <div className="mt-3 flex flex-wrap gap-3">
@@ -84,7 +84,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
               {...shared}
             >
               <p className="text-label">{t('changes.agree.more', { who: personName(texts, by) })}</p>
-              <Differences differences={differences} isCut={more} isAhead />
+              <Differences name={name} differences={differences} isCut={more} isAhead />
             </ReasonDialog>
           )}
           <ReasonDialog

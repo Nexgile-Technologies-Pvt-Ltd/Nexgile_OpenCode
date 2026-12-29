@@ -37,7 +37,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -157,6 +157,8 @@ export interface Runtime {
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
   readonly starts: Starts
+  /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
+  readonly schedules: ScheduleDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */

@@ -1,6 +1,6 @@
 /** What starts runs, and the names of the starts that were made: by these, a second one is known (RTM-7). */
 import type { JsonObject } from '../contracts/json.ts'
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 
 export type TriggerKind = 'manual' | 'api' | 'event' | 'app' | 'schedule'
@@ -13,16 +13,22 @@ export interface TriggerRow {
   kind: TriggerKind
   /** Its limits, and what the clock needs of a schedule. The rest is in the release. */
   settings: JsonObject
+  /** Of a schedule: what the area says about it (`schedules/setting.ts`). Null: it is as its package says. */
+  byArea: JsonObject | null
   /** When a schedule starts next. */
   nextAt: Date | null
   lastAt: Date | null
   pausedAt: Date | null
+  /** Whoever paused it: a person, or `key:<id>`. */
+  pausedBy: string | null
   /** Since when the active release has it no more. */
   goneAt: Date | null
 }
 
-type RawTrigger = Omit<TriggerRow, 'settings'> & { settings: string }
-const toTrigger = <Row extends RawTrigger>(row: Row): Omit<Row, 'settings'> & TriggerRow => ({ ...row, settings: JSON.parse(row.settings) as JsonObject })
+export type RawTrigger = Omit<TriggerRow, 'settings' | 'byArea'> & { settings: string; byArea: string | null }
+export const toTrigger = <Row extends RawTrigger>(row: Row): Omit<Row, 'settings' | 'byArea'> & TriggerRow => ({ ...row, settings: JSON.parse(row.settings) as JsonObject, byArea: row.byArea === null ? null : (JSON.parse(row.byArea) as JsonObject) })
+export const triggerColumns = (tx: AreaTx) =>
+  partOf(tx)`t.id, t.package, t.workflow, t.kind, t.settings::text as settings, t.by_area::text as "byArea", t.next_at as "nextAt", t.last_at as "lastAt", t.paused_at as "pausedAt", t.paused_by as "pausedBy", t.gone_at as "goneAt"`
 
 /** Makes a trigger, or changes it: a new release may bring other times. When it last started stays. */
 export async function putTrigger(tx: AreaTx, trigger: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'kind' | 'settings' | 'nextAt'> & { at: Date }): Promise<void> {
@@ -43,7 +49,7 @@ export async function endTriggers(tx: AreaTx, packageName: string, stay: readonl
 export async function getTrigger(tx: AreaTx, triggerId: string): Promise<TriggerRow | null> {
   const row = one(
     await sqlOf(tx)<RawTrigger>`
-      select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers where area_id = ${tx.area} and id = ${triggerId}`,
+      select ${triggerColumns(tx)} from triggers t where t.area_id = ${tx.area} and t.id = ${triggerId}`,
   )
   return row && toTrigger(row)
 }
@@ -51,8 +57,8 @@ export async function getTrigger(tx: AreaTx, triggerId: string): Promise<Trigger
 /** Those of the active releases, or of one package. */
 export async function listTriggers(tx: AreaTx, packageName?: string): Promise<TriggerRow[]> {
   const rows = await sqlOf(tx)<RawTrigger>`
-    select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers
-    where area_id = ${tx.area} and gone_at is null and (${packageName ?? null}::text is null or package = ${packageName ?? null}) order by id`
+    select ${triggerColumns(tx)} from triggers t
+    where t.area_id = ${tx.area} and t.gone_at is null and (${packageName ?? null}::text is null or t.package = ${packageName ?? null}) order by t.id`
   return rows.map(toTrigger)
 }
 
@@ -67,7 +73,7 @@ export interface ReadyTrigger extends TriggerRow {
 export async function findTriggers(tx: AreaTx, by: { workflow: string; package?: string } | { id: string }): Promise<ReadyTrigger[]> {
   const { id = null, workflow = null, package: name = null } = by as { id?: string; workflow?: string; package?: string }
   const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
-    select t.id, t.package, t.workflow, t.kind, t.settings::text as settings, t.next_at as "nextAt", t.last_at as "lastAt", t.paused_at as "pausedAt", t.gone_at as "goneAt",
+    select ${triggerColumns(tx)},
       r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
     from triggers t join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = a.area_id and r.id = a.release_id
     where t.area_id = ${tx.area} and t.gone_at is null and (${id}::text is null or t.id = ${id}) and (${workflow}::text is null or t.workflow = ${workflow}) and (${name}::text is null or t.package = ${name})
@@ -78,7 +84,7 @@ export async function findTriggers(tx: AreaTx, by: { workflow: string; package?:
 /** The schedules whose time has come, the oldest first, each with its release. */
 export async function listDueSchedules(tx: AreaTx, now: Date): Promise<ReadyTrigger[]> {
   const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
-    select t.id, t.package, t.workflow, t.kind, t.settings::text as settings, t.next_at as "nextAt", t.last_at as "lastAt", t.paused_at as "pausedAt", t.gone_at as "goneAt",
+    select ${triggerColumns(tx)},
       r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
     from triggers t join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = a.area_id and r.id = a.release_id
     where t.area_id = ${tx.area} and t.kind = 'schedule' and t.next_at <= ${now} and t.paused_at is null order by t.next_at, t.id`

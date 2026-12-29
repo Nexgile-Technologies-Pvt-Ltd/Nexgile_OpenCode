@@ -77,6 +77,7 @@ export const LATE = [
   'runs.find',
   'runs.proof',
   'runs.views',
+  'schedules',
   'sending',
   'sentences',
   'setting',

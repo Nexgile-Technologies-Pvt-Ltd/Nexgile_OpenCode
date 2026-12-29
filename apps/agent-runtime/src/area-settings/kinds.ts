@@ -19,6 +19,7 @@ import { type AroundConnections, connectionsKind, serverRules, type ServerRules 
 import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
+import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -29,7 +30,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -182,6 +183,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         ]
       },
     }),
+    schedules: schedulesKind({ areas }, aroundSchedules),
     // a file that says no is meant for good: no page lets a case out then
     // a model that the area has already reads numbers that a person may see: it gives no right, and what it may cost is an amount
     runQuestions: oneKind<RunQuestionsSetting>({

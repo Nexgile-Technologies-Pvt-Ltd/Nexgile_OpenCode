@@ -6,8 +6,10 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
+import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
@@ -16,6 +18,7 @@ import type { Settings } from './settings.ts'
 
 export interface StartsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
+  areaSettings: AreaSettingsNow
   connectionsNow: ConnectionsNow
   store: Store
   record: StoredRunRecord
@@ -41,7 +44,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; repeats: Repeats; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -66,10 +69,24 @@ export function createStarts({ settings, connectionsNow, store, record, releases
     isTest,
     onNew,
   })
-  const schedules = new Schedules({ store, clock, starts, stops, log })
+  const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
+  const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops })
+  /** The settings file can say something else about a schedule than when the program ran last, and a page of another copy at this moment. */
+  const followSettings = async (area: string): Promise<void> => {
+    for (let tries = 1; tries <= 10; tries++) {
+      const number = areaSettings.numberOf(area)
+      const wanted = hasFeature(settings, area, 'schedules') ? areaSettings.of(area, 'schedules') : {}
+      const leave = [...areaSettings.stored(area)].flatMap(([name, { kind, not }]) => (kind?.id === 'schedules' && not?.why === 'not_usable' ? [kind.key!] : []))
+      if ((await scheduleDesk.follow(area, wanted, { number, leave })) !== null) return
+      await areaSettings.look()
+    }
+    // whoever changes a setting all the time writes a change of a schedule down for the clock too
+    log.warn('schedules_not_followed', { area })
+  }
   const appAsker = new AppAsker({ store, clock, starts, stops, happened: apps.happened, lookAtAccount: apps.lookAtAccount, ...(apps.whyNotApp && { whyNotApp: apps.whyNotApp }), log })
   return {
     starts,
+    schedules: scheduleDesk,
     repeats: new Repeats({ store, record, releases, content, clock, budgets, isTest, ...line }),
     appAsker,
     appEventDoor: new AppEventDoor({ store, clock, starts, asker: appAsker, read: apps.read }),
@@ -78,6 +95,7 @@ export function createStarts({ settings, connectionsNow, store, record, releases
     part: {
       name: 'starts',
       start: async () => {
+        for (const { id } of settings.areas) await followSettings(id)
         loops = [keeper.run(stopped.signal), ...(asks ? [appAsker.run(stopped.signal)] : [])]
       },
       stop: async () => {

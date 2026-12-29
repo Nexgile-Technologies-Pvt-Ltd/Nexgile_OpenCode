@@ -19,6 +19,7 @@ export const SETTINGS_OF_PAGES = {
   pageOwners: 'one',
   quality: 'many',
   runQuestions: 'one',
+  schedules: 'many',
   testsFromCases: 'one',
   usage: 'one',
   work: 'one',

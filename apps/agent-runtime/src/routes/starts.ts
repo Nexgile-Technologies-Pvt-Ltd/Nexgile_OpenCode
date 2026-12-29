@@ -206,7 +206,12 @@ const Start = z.object({
   /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
   event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean() }).nullable(),
   /** `nextAt` is over while a stop holds the schedule. */
-  schedule: z.object({ cron: z.string(), timeZone: z.string(), isNeverLate: z.boolean(), nextAt: Time.nullable(), lastAt: Time.nullable() }).nullable(),
+  schedule: z.object({
+    /** One line for each time, when the area has given it several. */
+    cron: z.string(), timeZone: z.string(), isNeverLate: z.boolean(), nextAt: Time.nullable(), lastAt: Time.nullable(),
+    /** Nothing starts until somebody lets it go on (`schedules.go_on`). */
+    pausedAt: Time.nullable(),
+  }).nullable(),
   /** What it waits for in a ready connection of the area. */
   app: z.object({
     connection: z.string(),

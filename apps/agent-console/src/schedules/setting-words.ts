@@ -1,0 +1,25 @@
+/** What a setting `schedules.<name>` says, in one line, for whoever reads the changes of an area and has to agree to one (docs/agents/area-settings.md). */
+import type { Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
+import { cityOf, leaveOutWords, whenWords } from './when.ts'
+
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((one) => typeof one === 'string')
+
+/** Null: only its JSON says it, such as another way to catch up. */
+export function settingWords(texts: Texts, value: unknown): string | null {
+  const { title, at, timeZone, leaveOut } = (value ?? {}) as Partial<Record<string, unknown>>
+  const when = isTexts(at) ? (whenWords(texts, at) ?? at.join('; ')) : null
+  const starts = [when !== null && typeof timeZone === 'string' ? texts.t('schedules.when.in', { when, city: cityOf(timeZone) }) : when, ...notOn(texts, leaveOut)].filter((part) => part !== null).join(', ')
+  const said = [title, starts].filter((part): part is string => typeof part === 'string' && part !== '')
+  return said.length === 0 ? null : said.map(visible).join(': ')
+}
+
+/** The setting has only the code of a place: `de-be` is "Germany (DE-BE)". */
+function notOn(texts: Texts, leaveOut: unknown): string[] {
+  const { holidays, days } = (leaveOut ?? {}) as Partial<Record<string, unknown>>
+  const code = typeof holidays === 'string' ? holidays.toUpperCase() : ''
+  const country = /^[A-Z]{2}(?=-|$)/.exec(code)?.[0]
+  const name = country && new Intl.DisplayNames(texts.language, { type: 'region' }).of(country)
+  const place = !name || country === code ? (name ?? code) : `${name} (${code})`
+  return leaveOutWords(texts, { ...(code && { holidays: code, place: { en: place, de: place } }), ...(Array.isArray(days) && { days }) })
+}
