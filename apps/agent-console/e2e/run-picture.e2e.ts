@@ -351,7 +351,7 @@ test('a slow Runtime says that it is loading, a failure can be tried again, and 
     await route.continue().catch(() => {})
   })
   await page.goto(`${bench.address}/areas/lounge/runs/${broken}/picture`)
-  await expect(main(page).getByText('Loading…')).toBeVisible()
+  await expect(main(page).getByText('Loading…').first()).toBeVisible()
   await expect(picture(page)).toBeVisible({ timeout: 9_000 })
   await page.unrouteAll()
 

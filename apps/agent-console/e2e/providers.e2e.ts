@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -64,6 +65,7 @@ async function saveNow(page: Page, reason: string): Promise<void> {
 }
 
 test('an administrator adds a resource in Azure without a key, with the keyboard alone, and sees what its identity may use', async ({ context, bench }) => {
+  await listen(context)
   const { address } = await bench.tell('cloud')
   const name = unique('azure-eu')
   const { page, one } = await open(bench, context, 'furnace')
@@ -104,10 +106,9 @@ test('an administrator adds a resource in Azure without a key, with the keyboard
   await page.keyboard.press('Enter')
   await expect(box).toHaveCount(0)
 
-  // it stands first and is tested at once
+  // it stands first and is tested at once. The second sentence can take the place of the first within a second
   await expect(card(page, name)).toContainText('The identity “agents-finance” may use 1 deployment. No key is stored.')
-  await hears(page, 'Saved. It holds within five seconds.')
-  await hears(page, 'The test is over: 1 of 1 is good.')
+  await expect.poll(async () => (await heardOn(page)).map(({ text }) => text)).toEqual(expect.arrayContaining(['Saved. It holds within five seconds.', 'The test is over: 1 of 1 is good.']))
   await expect(add).toBeFocused()
   await expect(main(page).getByRole('region', { name: 'Providers' }).getByRole('heading', { level: 2 }).first()).toHaveText(name)
   await expect(card(page, name)).toContainText('Keys are forbidden <b>here</b>')
