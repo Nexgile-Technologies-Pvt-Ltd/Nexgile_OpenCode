@@ -134,6 +134,20 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
       if (runs === 0) throw new Error(`"${action}" asked for nothing.`)
       return runs
     },
+    /** The line breaks at the change itself, `before` it arrives or when it was done. Then something happens over there, and the same call comes again. */
+    async lost(action: string, input: JsonObject, meanwhile: () => Promise<unknown>, arrives: 'arrives' | 'never arrives' = 'arrives'): Promise<ToolOutcome> {
+      const { call, written } = callOf(action, input)
+      onTheWay = async ([method], send) => {
+        if (method === 'GET') return send()
+        if (arrives === 'arrives') await send()
+        throw new TypeError('The line broke.')
+      }
+      const first = await connector.write(call)
+      if (first.kind !== 'not_known') throw new Error(`"${action}" should have no answer: ${JSON.stringify(first)}`)
+      onTheWay = (_, send) => send()
+      await meanwhile()
+      return connector.write({ ...call, memory: { ...call.memory!, known: written() } })
+    },
     /** What an action gives. */
     out: async (action: string, input: JsonObject = {}, more: More = {}): Promise<any> => (await world.done(action, input, more)).output,
   }

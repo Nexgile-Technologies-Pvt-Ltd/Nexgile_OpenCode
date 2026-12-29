@@ -218,21 +218,34 @@ describe('once', () => {
     })
     await w.broken('delete-plan-task', setUp, async () => expect(planned().some(({ id }) => id === task)).toBe(false))
   }, 120_000)
-  test('a task of this account that says something else is not taken for ours', async () => {
-    const { call, written } = w.callOf('make-plan-task', { plan, title: 'Twice', dueOn: '2027-01-31' })
-    w.onTheWay(async ([method], send) => { const answer = await send(); if (method === 'POST') throw new TypeError('The line broke.'); return answer })
-    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known' })
-    w.onTheWay((_, send) => send())
+  /** Somebody else works on the only task of the plan. */
+  async function changedByOlivia(change: JsonObject): Promise<void> {
     const [{ id }] = planned()
     const { '@odata.etag': etag } = await byHand('olivia', 'GET', `/planner/tasks/${id}`)
-    await byHand('olivia', 'PATCH', `/planner/tasks/${id}`, { dueDateTime: '2027-02-05T10:00:00Z' }, { 'If-Match': etag })
-    expect(await w.connector.write({ ...call, memory: { ...call.memory!, known: written() } })).toMatchObject({ message: expect.stringMatching(/Nobody can say whether the task is there/) })
+    await byHand('olivia', 'PATCH', `/planner/tasks/${id}`, change, { 'If-Match': etag })
+  }
+  test('a task of this account that says something else is not taken for ours', async () => {
+    const later = () => changedByOlivia({ dueDateTime: '2027-02-05T10:00:00Z' })
+    expect(await w.lost('make-plan-task', { plan, title: 'Twice', dueOn: '2027-01-31' }, later)).toMatchObject({ message: expect.stringMatching(/Nobody can say whether the task is there/) })
     expect(planned()).toHaveLength(1)
   })
+  test('a task that never arrived is made, also when a colleague has made one that looks the same meanwhile', async () => {
+    const same = () => w.tell('task', { title: 'Same', by: 'olivia' })
+    expect(await w.lost('make-plan-task', { plan, title: 'Same' }, same, 'never arrives')).toMatchObject({ kind: 'done' })
+    expect(planned()).toHaveLength(2)
+  })
+  test('a task that is known gets its text, although somebody has given it another name meanwhile', async () => {
+    const { call, written } = w.callOf('make-plan-task', { plan, title: 'Named', text: 'Why' })
+    w.onTheWay(async ([method], send) => { if (method === 'PATCH') throw new TypeError('The line broke.'); return send() })
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known' })
+    w.onTheWay((_, send) => send())
+    await changedByOlivia({ title: 'Named otherwise' })
+    expect(await w.connector.write({ ...call, memory: { ...call.memory!, known: written() } })).toMatchObject({ kind: 'done' })
+    expect(planned()).toMatchObject([{ title: 'Named otherwise', description: 'Why' }])
+  })
   test('a to-do whose answer was lost is there once, and one of the same name does not count', async () => {
-    await w.out('make-to-do', { title: "Müller's call" })
-    let before = todos().length
-    await w.broken('make-to-do', async () => { before = todos().length; return { title: "Müller's call", isImportant: true } }, async () => expect(todos()).toHaveLength(before + 1))
+    const title = "Müller's call"
+    await w.broken('make-to-do', async () => (await w.out('make-to-do', { title }), { title, isImportant: true }), async () => expect(todos()).toHaveLength(2))
     let todo = ''
     const setUp = async () => { ({ todo } = await w.out('make-to-do', { title: 'x' })); return { todo } }
     await w.broken('change-to-do', async () => ({ ...(await setUp()), isDone: true }), async () => expect(todos().at(-1)).toMatchObject({ status: 'completed' }))

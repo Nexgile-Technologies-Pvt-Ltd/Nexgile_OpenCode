@@ -8,7 +8,7 @@ import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SALESFORCE } from '../../../../infra/dev/fake-apps/salesforce.ts'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
-import { SYSTEM_SECRETS, systemsOf } from './studio-fields-systems.ts'
+import { openSite, SYSTEM_SECRETS, systemsOf } from './studio-fields-systems.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -21,6 +21,7 @@ let takes = 'releases, fields'
 
 beforeAll(async () => {
   apps = await startFakeApps({ port: 0 })
+  await openSite(apps)
   server = studio.serve()
   t = await createInstallation((text) => text
     .replace('    timeZone: America/New_York\n', `    timeZone: America/New_York\n    forTests: true\n    features: [connections]\n    connections:\n${systemsOf(apps.url)}`)
@@ -63,7 +64,8 @@ test('Studio hears which systems an area for tests has, and nothing about the on
     ['finance', undefined],
     ['sales', [
       { connection: 'boards', app: 'trello', choices: ['board', 'list', 'label'] }, { connection: 'desk', app: 'intercom', choices: [] },
-      { connection: 'notes', app: 'notion', choices: ['database', 'field', 'value'] }, { connection: 'salesforce', app: 'salesforce', choices: [] },
+      { connection: 'notes', app: 'notion', choices: ['database', 'field', 'value'] }, { connection: 'office', app: 'microsoft-365', choices: [] },
+      { connection: 'salesforce', app: 'salesforce', choices: [] },
       { connection: 'tickets', app: 'jira', choices: ['project', 'kind', 'state', 'priority', 'component', 'label'] }, { connection: 'wrong-key', app: 'intercom', choices: [] },
     ]],
   ])
@@ -83,6 +85,19 @@ test('the kinds of records and the fields of one come back: names, kinds and cho
   expect(everything()).not.toContain(one!.Subject)
   expect(everything()).not.toMatch(new RegExp([DEV_SALESFORCE.clientSecret, deskToken('intercom', 'mia'), '@kunde\\.test'].join('|')))
   expect(t.lines.filter(({ event }) => event === 'studio_fields')).toMatchObject([{ area: 'sales', connection: 'salesforce', work: 'kinds', kinds: kinds.length }, { work: 'fields', fields: found.fields.length }])
+}, 60_000)
+
+test('a list of SharePoint is named by its address, and its columns come back with what stands in them, and no entry', async () => {
+  const LIST = 'https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals'
+  await apps.do('microsoft', 'list_item', { list: 'Approvals', fields: { Title: 'Only for Finance', Status: 'Open' }, by: 'adam' })
+  const found = await result(CompanyFields, { do: 'fields', kind: `${LIST}/AllItems.aspx?viewid=1` }, 'office')
+  expect([found.system, found.title]).toEqual(['Microsoft 365', 'Approvals'])
+  expect(Object.fromEntries(found.fields.map(({ name, type }) => [name, type]))).toMatchObject({ Title: 'text', Invoice: 'text', Amount: 'decimal', Status: 'choice', Due: 'date', Paid: 'boolean' })
+  expect(everything()).not.toContain('Only for Finance')
+  const refused = async (kind: string) => JSON.stringify(await ask({ do: 'fields', kind }, { connection: 'office' }))
+  expect(await refused('Approvals')).toContain('neither the address of a list')
+  expect(await refused(`${LIST}-of-nobody`)).toContain('could_not_run')
+  expect(await refused('https://fabrikam.sharepoint.com/sites/secret/Lists/Approvals')).toContain('could_not_run')
 }, 60_000)
 
 test('a field that somebody has made over there just now is there, and one of another system has its own kinds', async () => {
