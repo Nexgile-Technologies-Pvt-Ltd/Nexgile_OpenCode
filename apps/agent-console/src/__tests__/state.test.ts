@@ -274,6 +274,25 @@ describe('what the Runtime answered last', () => {
       await Bun.sleep(2)
     }
   })
+  test('every request says for whom the page is drawn, except the question who is signed in: also after somebody else has signed in', async () => {
+    let id = 'lea'
+    const asked: Array<string | null> = []
+    const { client, openStream, answers } = createConsole({
+      base: 'https://tools.example.com/agents/', build: 'b1', window: windowAt('https://tools.example.com/agents/'),
+      fetch: async (url, { headers, method }) => {
+        asked.push(`${method} ${new URL(url).pathname.split('/').at(-1)} ${new Headers(headers).get('x-runtime-person')}`)
+        return url.includes('/events') ? new Response('', { headers: { 'content-type': 'text/event-stream' } }) : method === 'GET' ? Response.json({ id, areas: [] }) : new Response(null, { status: 204 })
+      },
+    })
+    await client('sign_in.end')
+    await answers.ask('me.get', undefined)
+    id = 'max'
+    await answers.ask('me.get', undefined)
+    await client('sign_in.end')
+    await openStream('conversations.events', { params: { area: 'a', conversation: 'c' } }, { signal: new AbortController().signal })
+    // the Runtime answers who is signed in to every page, whatever it says
+    expect(asked).toEqual(['POST sign-out null', 'GET me null', 'GET me lea', 'POST sign-out lea', 'GET events lea'])
+  })
   test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
     const { answers, open, key } = asked()
     expect(answers.isAsked(key)).toBe(false)

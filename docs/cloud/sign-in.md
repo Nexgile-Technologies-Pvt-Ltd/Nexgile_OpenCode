@@ -105,6 +105,12 @@ Otherwise they answer 403 `csrf_invalid`. The token is derived from the session 
 same for the life of the session and changes with every new session. `@nexgile/platform-client` in cookie mode reads it
 from `me.get` and fetches it again once after a 403 `csrf_invalid`. Requests with an API token (PLT-14) need neither.
 
+**Somebody else signs in in another tab.** All tabs of a browser have one session cookie, so a tab that still shows the pages of
+the person before would act in the name of the new one. The tab that signs in says whose session it is (`nexgile-session` channel),
+and the others load their page anew for that person. What the first person typed and did not send is kept for them, as when their
+session ends by itself. Where that word does not arrive, the token still tells the two apart: a fresh one that belongs to somebody
+else is not used, so the request stays refused (`isSamePerson` in `apps/web/src/shell/session.ts`).
+
 ## Sensitive actions: a recent sign-in
 
 A route that needs a recent sign-in calls `requireRecentAuth(ctx, maxAgeSeconds)`

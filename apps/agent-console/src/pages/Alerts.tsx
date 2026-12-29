@@ -64,7 +64,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     // it is said once, also when the list and the answer both know it
     if (turning.current === null) return
     turning.current = null
-    setDone(waits > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits }, at: here } : { text: 'alerts.said.proposals', values: { count: made }, at: here })
+    setDone(waits > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits }, at: here } : made > 0 ? { text: 'alerts.said.proposals', values: { count: made }, at: here } : { text: 'alerts.said.proposals.before', at: here })
   }
   const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0
   useEffect(() => {

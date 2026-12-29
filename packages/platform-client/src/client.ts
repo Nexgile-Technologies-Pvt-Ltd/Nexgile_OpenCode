@@ -119,6 +119,12 @@ export interface PlatformClientOptions<T extends RouteTable = Routes> {
   unknownFields?: 'leave_out' | 'refuse'
   /** Called on every 401 (the web app goes to sign-in). */
   onUnauthorized?: () => void
+  /**
+   * Cookie mode: whether `me.get`'s answer is still that of the person who made the request, asked before the request goes
+   * out again with the token in it. False when somebody else has signed in in this browser meanwhile: what one person
+   * pressed is never done in the name of another, so the refusal stands.
+   */
+  isSamePerson?: (me: unknown) => boolean
   /** Sent as `X-Nexgile-Client` (printable ASCII, at most 64 characters), for example `web/1.4.0`. */
   clientName?: string
   /** The route table (`createPlatformClient`: `ROUTES` when absent); tests pass their own. */
@@ -422,8 +428,10 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       return false
     }
     try {
-      const token = (JSON.parse(outcome.text) as Record<string, unknown>)[CSRF_TOKEN_SOURCE.field]
+      const answer = JSON.parse(outcome.text) as Record<string, unknown>
+      const token = answer[CSRF_TOKEN_SOURCE.field]
       if (typeof token !== 'string' || token.length === 0 || token.length > 512) return false
+      if (options.isSamePerson?.(answer) === false) return false
       csrfToken = token
       return true
     } catch {

@@ -92,6 +92,20 @@ function assertOwnPage(request: Request, runtime: Runtime): void {
   }
 }
 
+/** In a request of a page of the Console: for whom it was drawn. */
+const FOR_PERSON = 'x-runtime-person'
+
+/**
+ * Two windows of a browser have one session. When somebody else signs in in one of them, the other still shows the pages of the person before,
+ * and what is pressed there would be done and noted in the name of the new one. For such a page the session is over: it asks who is signed in
+ * (`me.get` says it to every page), and is drawn anew.
+ */
+function assertSamePerson(request: Request, route: Route, caller: Caller): void {
+  const drawnFor = request.headers.get(FOR_PERSON)
+  if (caller.kind !== 'person' || drawnFor === null || drawnFor === caller.id || route.id === 'me.get') return
+  throw new HttpError('not_signed_in', 'Somebody else has signed in in this browser. Load the page again.', { reason: 'other_person' })
+}
+
 const nothingHere = () => new HttpError('not_found', 'There is nothing at this address.')
 
 /**
@@ -172,6 +186,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       routeId = route.id
       asked = route
       if (route.who.kind !== 'anyone') caller = await identify(request)
+      assertSamePerson(request, route, caller)
       response = await answerRoute(route, request, runtime, requestId, caller, params, url)
     } catch (err) {
       const error = httpError(err)

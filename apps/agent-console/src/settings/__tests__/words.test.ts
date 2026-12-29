@@ -12,6 +12,12 @@ describe('the name of a setting', () => {
     expect([settingName(en, 'colours.main'), settingName(en, 'constructor'), settingName(en, 'x\u202Ey')]).toEqual(['colours.main', 'constructor', 'x[U+202E]y'])
   })
 
+  test('is another one for each of many: two alerts in the list of changes do not look the same', () => {
+    const many = ['alerts', 'budgets', 'channels', 'connections', 'eventAddresses', 'memoryServices', 'modelConnections', 'modelFacts', 'models', 'quality', 'schedules']
+    for (const texts of [en, de]) for (const one of many) expect(settingName(texts, `${one}.runs-fail`)).toContain('runs-fail')
+    expect(settingName(en, 'alerts.runs-fail')).toBe('Alert “runs-fail”')
+  })
+
   test('has other quotation marks where there are some around it', () => {
     expect([nameInQuotes(en, 'models.main'), nameInQuotes(de, 'models.judge'), nameInQuotes(en, 'files'), nameInQuotes(en, 'colours.main')]).toEqual(['Model ‘main’', 'Modell ‚judge‘', settingName(en, 'files'), 'colours.main'])
   })

@@ -212,6 +212,21 @@ describe('authentication modes', () => {
     expect(t.calls).toHaveLength(1)
   })
 
+  test('a fresh token of somebody else is not taken: what one person pressed is not done in the name of another', async () => {
+    let me: Record<string, unknown> = { csrfToken: 'fresh', user: { id: 'two' } }
+    const { c, calls } = client((call) => (call.url.endsWith('/api/v1/me') ? json(me) : call.headers.get('x-csrf-token') === 'fresh' ? json(THING, 201) : apiError('csrf_invalid', 403)), {
+      isSamePerson: (answer) => (answer as { user: { id: string } }).user.id === 'one',
+    })
+    c.setCsrfToken('stale')
+    const make = () => c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } })
+    expect((await failure(make())).code).toBe('csrf_invalid')
+    expect(calls).toHaveLength(2)
+    me = { csrfToken: 'fresh', user: { id: 'one' } }
+    expect(await make()).toEqual(THING)
+    // the token of the other person was not kept either
+    expect(calls[2]?.headers.get('x-csrf-token')).toBe('stale')
+  })
+
   test('401 calls onUnauthorized and throws unauthenticated', async () => {
     let called = 0
     const { c } = client(() => apiError('unauthenticated', 401), { onUnauthorized: () => called++ })

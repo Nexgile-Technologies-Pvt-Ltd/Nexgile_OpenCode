@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_IN_MESSAGE, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_IN, signedInMessage, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -65,7 +65,7 @@ function harness(pagePath?: () => string) {
   store = new SessionStore({
     ...(pagePath ? { pagePath } : {}),
     client: client as never,
-    channel: { postMessage: m => void (m === SIGNED_IN_MESSAGE ? saidSignedIn : posted).push(m), addEventListener: (_type, fn) => void (listener = fn) },
+    channel: { postMessage: m => void ((m as { type?: unknown }).type === SIGNED_IN ? saidSignedIn : posted).push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
     assign: url => {
       events.push(`assign ${url}`)
@@ -409,15 +409,15 @@ describe('signed out', () => {
     await h.store.ensureLoaded()
     h.answer(me())
     await h.store.refresh()
-    expect(h.saidSignedIn).toHaveLength(1)
+    expect(h.saidSignedIn).toEqual([signedInMessage(USER.id)])
     // signed in already, or not yet asked: nothing to do
-    h.deliver(SIGNED_IN_MESSAGE)
+    h.deliver(signedInMessage(USER.id))
     const idle = harness()
-    idle.deliver(SIGNED_IN_MESSAGE)
+    idle.deliver(signedInMessage(USER.id))
     expect([h.meCalls(), idle.meCalls()]).toEqual([2, 0])
     h.store.unauthorized(null)
     h.answer(me())
-    h.deliver(SIGNED_IN_MESSAGE)
+    h.deliver(signedInMessage(USER.id))
     await Promise.resolve()
     await Bun.sleep(0)
     expect(h.meCalls()).toBe(3)
@@ -435,6 +435,35 @@ describe('signed out', () => {
     expect(h.assigned).toEqual(['/sign-in?returnTo=%2Fo%2Facme-dev%2Fspecs'])
     expect(h.store.snapshot().state).toBe('signed-out')
     expect(h.unsent.filter(one => one.startsWith('back'))).toHaveLength(1)
+  })
+
+  test('somebody else signs in in another tab while this one shows the pages of the person before: it is loaded anew at once, and what they wrote is kept for them', async () => {
+    const other = '00000000-0000-4000-8000-000000000002'
+    const h = harness(() => '/o/acme-dev/studio?tab=agents')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    // a tab of an older version of the app says no name
+    h.deliver({ type: SIGNED_IN })
+    h.deliver(signedInMessage(USER.id))
+    expect(h.assigned).toEqual([])
+    h.deliver(signedInMessage(other))
+    h.deliver(signedInMessage(other))
+    await Bun.sleep(0)
+    expect(h.assigned).toEqual(['/o/acme-dev/studio?tab=agents'])
+    expect(h.unsent).toEqual([`back ${USER.id}`, `keep ${USER.id} signed-in`])
+    expect(h.signedOut).toEqual([false])
+    expect(h.events.at(-1)).toBe('assign /o/acme-dev/studio?tab=agents')
+  })
+
+  test('a fresh token of somebody else is not theirs who pressed: it is refused, and the page is loaded anew', async () => {
+    const h = harness(() => '/account')
+    expect(h.store.isSamePerson(me())).toBe(true)
+    h.answer(me())
+    await h.store.ensureLoaded()
+    expect(h.store.isSamePerson(me())).toBe(true)
+    expect(h.store.isSamePerson(me({ user: { ...USER, id: '00000000-0000-4000-8000-000000000002' } }))).toBe(false)
+    await Bun.sleep(0)
+    expect(h.assigned).toEqual(['/account'])
   })
 
   test('a me.get in flight when the tab is signed out does not sign it back in', async () => {

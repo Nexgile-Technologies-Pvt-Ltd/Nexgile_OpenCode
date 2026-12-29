@@ -34,7 +34,7 @@ With more than one area that has these pages, a choice of the area stands in the
 - **Files** come with the button, by dropping them on the page, or by pasting. They are looked at as [everywhere](files.md), before the agent sees them.
 - **Approvals and questions** stand in the conversation as [cards](conversations.md#approvals-and-questions).
 - **Below an answer:** copy it with its sources, thumbs up and down, and one line why. A thumb is a [score of a person](quality.md#what-people-think) for the run of this answer. Whoever looks after the quality sees the thumb, and the line only when they may read conversations.
-- **Own conversations** stand beside the open one, by day, with a search in everything that was said. Each can get another name, be saved as Markdown or JSON, and be deleted. The page says how long it is kept.
+- **Own conversations** stand beside the open one, by day, with a search in everything that was said. Each can get another name, be saved as Markdown or JSON, and be deleted. The page says how long it is kept. A conversation can stand open in two windows: both show what is said. When it is deleted in one, the other says so and takes what was written and not sent along to a new one.
 
 What somebody has written stays in the field until the Runtime has taken it, also when they look at another conversation meanwhile, when the line is gone, or when they have to sign in again. The same message counts once, however often it is sent.
 

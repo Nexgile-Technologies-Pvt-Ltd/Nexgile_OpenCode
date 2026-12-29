@@ -66,6 +66,8 @@ export interface ClientOptions {
   /** The address of the Runtime with its path: `https://tools.example.com/agents/`. */
   base: string
   fetch?: (url: string, init: RequestInit) => Promise<Response>
+  /** For whom the page is drawn. When somebody else has signed in in another window of the browser, the Runtime says that this session is over, and does nothing in the wrong name. */
+  person?(): string | null
   /** Longer than that nobody waits. */
   timeoutMs?: number
   /** After each request: whether the Runtime answered, and with which build. A caller who gave up says nothing about it. */
@@ -103,6 +105,8 @@ type StreamId = 'conversations.events'
 /** Gives the pieces as they come, as soon as the Runtime has said yes. `lastEvent`: the number of the last one that the page has seen. */
 export type OpenStream = <Id extends StreamId>(id: Id, input: CallInput<Id>, options: { signal: AbortSignal; lastEvent?: number }) => Promise<ReadableStream<Uint8Array>>
 
+const forPerson = (person: string | null | undefined): Record<string, string> => (person ? { 'x-runtime-person': person } : {})
+
 /** The same rules as for `createClient`: a stream from something in between is none, and a no of the Runtime is an `ApiError`. */
 export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit<ClientOptions, 'timeoutMs'>): OpenStream {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
@@ -114,7 +118,7 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
       return new Unreachable(false)
     }
     const response = await send(new URL(addressOf(id, params, query), base).href, {
-      method: 'GET', headers: { accept: 'text/event-stream', ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+      method: 'GET', headers: { accept: 'text/event-stream', ...forPerson(options.person?.()), ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
     }).catch(() => {
       throw lost()
     })
@@ -150,7 +154,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       const time = AbortSignal.timeout(longest)
       response = await send(url, {
         method,
-        headers: { accept: 'application/json', ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
+        headers: { accept: 'application/json', ...forPerson(options.person?.()), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
         body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
         // A sign-in page of a proxy in front would answer 200 with a document

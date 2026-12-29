@@ -37,8 +37,8 @@ lists the first 500 places and counts all of them. A place opens its file with t
 
 When both changed the same place, the server refuses the save and changes nothing. The page then puts the person's changes onto the newest
 version itself (`joinOrAsk` of `@nexgile/agent-spec/merge`): everything that goes together is in the text, and at the other places the
-person's own words stay and are marked. Above the text stands what the other person wrote there, with **Keep my text** and **Take their
-text**. The person can also write the place anew and keep that. Nothing is saved before every place is decided, and undoing brings the last
+person's own words stay and are marked. Above the text stands what was saved there meanwhile, with **Keep my text** and **Take the other
+text**. The same holds for one person who works in two windows. The person can also write the place anew and keep that. Nothing is saved before every place is decided, and undoing brings the last
 question back.
 
 - Whether two changes go together is decided by the fields of the file and not by its lines, as on the server: a limit whose number the one

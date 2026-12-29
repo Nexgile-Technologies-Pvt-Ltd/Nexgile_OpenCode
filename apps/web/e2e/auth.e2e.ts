@@ -281,6 +281,29 @@ test('sign out in one tab sends a second tab of the same browser to sign-in with
   await expect.poll(() => calls.map(c => [new URL(c.url).pathname, !!c.csrf])).toEqual([['/api/v1/auth/sign-out', true]])
 })
 
+test('somebody else signs in in another tab: the pages of the person before become theirs at once, and nothing that is pressed on one that did not hear of it is done in their name', async ({ page, signInNew, consoleGuard }) => {
+  const [before, after] = [newEmail(), newEmail()]
+  await signInNew(page, before, '/account')
+  // a tab that hears nothing of the others: the CSRF token alone has to tell the two people apart
+  const deaf = await page.context().newPage()
+  await deaf.addInitScript(() => { delete (window as { BroadcastChannel?: unknown }).BroadcastChannel })
+  await deaf.goto('/account')
+  const nameOn = (one: Page) => one.getByLabel(en('web.account.name.label'))
+  await nameOn(deaf).fill('Written by the first person')
+  const other = await page.context().newPage()
+  await signInNew(other, after, '/account')
+  const theirs = await nameOn(other).inputValue()
+  await expect(page.getByText(after, { exact: true })).toBeVisible()
+  await expect(page.getByText(before, { exact: true })).toHaveCount(0)
+
+  await expect(deaf.getByText(before, { exact: true })).toBeVisible()
+  consoleGuard.allow(/status of 403/)
+  await deaf.getByRole('button', { name: en('web.account.name.save') }).click()
+  await expect(deaf.getByText(after, { exact: true })).toBeVisible()
+  await other.reload()
+  await expect(nameOn(other)).toHaveValue(theirs)
+})
+
 test('the session ending mid-use: after the cookies are cleared, a 401 lands on sign-in with returnTo, no error and no request loop', async ({ page, signInNew, consoleGuard }) => {
   await signInNew(page, newEmail(), '/account')
   await expect(page.locator('[data-sessions] li')).toHaveCount(1)

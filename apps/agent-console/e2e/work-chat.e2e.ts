@@ -280,6 +280,31 @@ test('the own conversations: found by what was said in them, with another name, 
   expect((await get('conversations')).conversations).toHaveLength(1)
 })
 
+test('a conversation in two windows: what one says the other shows, and what is deleted in one leaves the words that wait in the other', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-four' })
+  await say(page, 'Where does the red parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(messages(other).getByText('Where does the red parcel stand?')).toBeVisible()
+  await field(page).fill('It is heavy, and nobody has signed for it.')
+  await say(other, 'And the blue one?')
+  await expect(messages(page).getByText('And the blue one?')).toBeVisible()
+  await expect(field(page)).toHaveValue('It is heavy, and nobody has signed for it.')
+
+  await expect(messages(other).getByText(ENDS)).toHaveCount(2)
+  await other.getByRole('button', { name: 'Delete' }).click()
+  await other.getByRole('dialog').getByRole('button', { name: 'Delete it for ever' }).click()
+  await expect(other).toHaveURL(/\/chat$/)
+  // it says so by itself, and before somebody has sent into nothing
+  await expect(main(page).getByRole('alert')).toContainText('This conversation is not here any more. It was deleted in another window, or its time was over. What you have written and not sent goes along to a new one.')
+  await main(page).getByRole('button', { name: 'New conversation' }).click()
+  await expect(field(page)).toHaveValue('It is heavy, and nobody has signed for it.')
+  await field(page).press('Enter')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await other.close()
+})
+
 test('what a model says is a text and nothing else: no script, no picture of another address, and no link', async ({ bench, context }) => {
   const asked: string[] = []
   context.on('request', (request) => void (new URL(request.url()).hostname !== '127.0.0.1' && asked.push(request.url())))

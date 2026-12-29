@@ -222,6 +222,26 @@ describe('the way in', () => {
     expect((await fetch(`${address}/api/v1/me`, { headers: { cookie } })).status).toBe(401)
   })
 
+  test('somebody else signs in in a second window: for the page of the first one the session is over, and what is pressed there is not done in the name of the other', async () => {
+    const browser = newBrowser()
+    const idOf = async (headers: Record<string, string> = {}) => ((await (await browser.send(`${address}/api/v1/me`, { headers })).json()) as { id: string }).id
+    await signIn(browser, 'lea@acme.test')
+    const lea = await idOf()
+    const drawnFor = { 'x-runtime-person': lea }
+    const area = (headers: Record<string, string>, id = 'finance') => browser.send(`${address}/api/v1/areas/${id}`, { headers })
+    expect((await area(drawnFor)).status).toBe(200)
+    await signIn(browser, 'max@acme.test')
+    // who is signed in is said to every page: this is how the old one learns it
+    const max = await idOf(drawnFor)
+    expect(max).not.toBe(lea)
+    const out = await browser.send(`${address}/sign-out`, { method: 'POST', headers: { origin: new URL(address).origin, ...drawnFor } })
+    for (const answer of [out, await area(drawnFor)]) {
+      expect(answer.status).toBe(401)
+      expect(await answer.json()).toMatchObject({ error: { code: 'not_signed_in', reason: 'other_person' } })
+    }
+    expect((await area({ 'x-runtime-person': max }, 'sales')).status).toBe(200)
+  })
+
   test('nothing secret of the sign-in is in the database, in the log or in a page', async () => {
     const browser = newBrowser()
     const { way } = await signIn(browser, 'lea@acme.test')

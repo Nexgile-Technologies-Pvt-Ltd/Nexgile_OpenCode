@@ -11,8 +11,10 @@
  *   posts `{ type: 'signed-out' }`), and every tab that gets either clears its own. `ended` tells a
  *   session the platform ended from one the person signed out of: SPC-03 keeps the person's unsent
  *   spec edits for the first, to send once they sign in again, and `kept-typing.ts` what stands unsent
- *   in the fields of the page. A tab that signs in says `{ type: 'signed-in' }`: the others, which wait
- *   on the sign-in page, read the session and go back to where they were. A signed-in route then goes to
+ *   in the fields of the page. A tab that signs in says `{ type: 'signed-in', person }`: the others, which wait
+ *   on the sign-in page, read the session and go back to where they were. One that still shows the pages of another
+ *   person is loaded anew at once, with what that person did not send kept for them: its cookie is the new person's
+ *   already, and what somebody presses there would be done in the wrong name. A signed-in route then goes to
  *   `/sign-in?returnTo=<its path and query>` (`SignedInRoute.tsx`); a public page stays where it is.
  * - A 401 `reauth_required` keeps the session: the tab shows `web.signIn.reauthRequired`, then goes
  *   to the answer's sign-in address. A 403 `sso_required` (PLT-18) does the same with
@@ -37,7 +39,7 @@ import { navigateShell } from './router'
 import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
-import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
@@ -73,7 +75,9 @@ export const SIGNED_OUT_MESSAGE = { type: 'signed-out' } as const
 /** The same for a session the platform ended (a 401): every tab signs out alike (see the file comment). */
 export const SESSION_ENDED_MESSAGE = { type: 'signed-out', ended: true } as const
 /** A tab has a session: one that was signed out reads it, so that a person with five tabs signs in once. */
-export const SIGNED_IN_MESSAGE = { type: 'signed-in' } as const
+export const SIGNED_IN = 'signed-in'
+/** `person`: whose it is, for the tabs that still show the pages of another one. */
+export const signedInMessage = (person: string) => ({ type: SIGNED_IN, person })
 
 /** A refresh on `visibilitychange` happens when the last answer is older than this. */
 export const REFRESH_AFTER_MS = 5 * 60_000
@@ -124,6 +128,8 @@ export class SessionStore {
   private failures = 0
   /** Whose session it was before this tab was signed out. */
   private person: string | null = null
+  /** The page is on its way to be loaded anew for somebody else. */
+  private isLeaving = false
   /** The last clearing of browser data, which a sign-out waits for. */
   private clearing: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
@@ -136,9 +142,11 @@ export class SessionStore {
     this.assign = deps.assign ?? (url => leavePageOnPurpose(() => window.location.assign(url)))
     this.later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
     deps.channel?.addEventListener('message', event => {
-      const { type, ended } = (event.data ?? {}) as { type?: unknown; ended?: unknown }
+      const { type, ended, person } = (event.data ?? {}) as { type?: unknown; ended?: unknown; person?: unknown }
       if (type === SIGNED_OUT_MESSAGE.type) this.clear(false, false, ended !== true)
-      else if (type === SIGNED_IN_MESSAGE.type && this.snap.state === 'signed-out') void this.refresh()
+      else if (type !== SIGNED_IN) return
+      else if (this.snap.state === 'signed-out') void this.refresh()
+      else if (this.snap.session && typeof person === 'string') this.isSamePerson({ user: { id: person } })
     })
   }
 
@@ -171,8 +179,7 @@ export class SessionStore {
     try {
       const me = await this.deps.client.call('me.get', {})
       if (mine !== this.sequence) return
-      // Somebody else has signed in: nothing that the page still knows of the person before them may reach them
-      if (this.person !== null && this.person !== me.user.id) return this.assign(this.page())
+      if (!this.isSamePerson(me)) return
       this.person = me.user.id
       this.deps.client.setCsrfToken(me.csrfToken)
       this.deps.flags?.setSession(me)
@@ -180,7 +187,7 @@ export class SessionStore {
       this.failures = 0
       if (this.snap.state !== 'signed-in') {
         this.deps.unsent?.giveBack(me.user.id)
-        this.post(SIGNED_IN_MESSAGE)
+        this.post(signedInMessage(me.user.id))
       }
       const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
       this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
@@ -204,6 +211,24 @@ export class SessionStore {
       if (this.snap.state !== 'error') this.set({ state: 'error', error })
       this.askAgainLater()
     }
+  }
+
+  /**
+   * Whether an answer of `me.get` is still that of the person whose page this is. Somebody else has signed in otherwise: nothing that the
+   * page still knows of the person before them may reach them, so it is loaded anew. What that person did not send is kept for them, as when
+   * their session ends by itself.
+   */
+  readonly isSamePerson = (me: unknown): boolean => {
+    const id = (me as { user?: { id?: unknown } } | null)?.user?.id
+    if (this.person === null || this.person === id) return true
+    if (this.isLeaving) return false
+    this.isLeaving = true
+    if (this.snap.session) {
+      this.keepUnsent()
+      this.clearing = this.clearBrowserData(false)
+    }
+    void this.clearing.finally(() => this.assign(this.page()))
+    return false
   }
 
   /**
@@ -411,6 +436,8 @@ setSsoRequiredHandler(sessionStore.ssoRequired)
 setOrgSuspendedHandler(() => void sessionStore.refresh())
 // OPS-14: a 403 legal_not_accepted shows the acceptance screen
 setLegalNotAcceptedHandler(sessionStore.legalNotAccepted)
+// A fresh CSRF token of somebody else: what this page was asked to do is not theirs
+setSamePersonHandler(sessionStore.isSamePerson)
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sessionStore.onVisible()
