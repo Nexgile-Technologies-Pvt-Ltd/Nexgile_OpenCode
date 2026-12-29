@@ -24,6 +24,8 @@ const playButton = (page: Page) => page.locator('[data-run-film-play]')
 const line = (page: Page) => page.locator('[data-run-film-line]')
 const chapter = (page: Page, n: number) => page.locator(`[data-run-chapter="line-${n}"]`)
 const isPaused = (page: Page) => video(page).evaluate((el: HTMLVideoElement) => el.paused)
+/** Nothing of it is loading any more: until then a second press is the end of a double one, and does nothing. */
+const isThere = (page: Page) => expect(playButton(page), 'it is loaded').not.toHaveAttribute('aria-disabled', 'true')
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 async function anItem(browser: Parameters<SpecsTeamBuilder>[0], specsTeam: SpecsTeamBuilder, page: Page): Promise<{ team: SpecsTeam; at: RunPlace; item: string; pageOf(run: CloudRun): string; filmed(note: CloudRunFilmNote | null, tried?: Partial<CloudRunTry>): CloudRun }> {
@@ -79,6 +81,7 @@ test('it plays, a press on a line jumps to its second, and the address opens it 
   }
   testInfo.annotations.push({ type: 'jumps', description: landed.join(', ') })
   await playButton(page).focus()
+  await isThere(page)
   await page.keyboard.press('Space')
   await expect.poll(() => isPaused(page)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('second-line.png') })
@@ -133,6 +136,9 @@ test('the keyboard alone, and all of it in words', async ({ page, browser, specs
   await expect.poll(() => isPaused(page)).toBe(false)
   // the button is still there while it plays, for the next press
   await expect(playButton(page)).toBeFocused()
+  await isThere(page)
+  // WebKit's player on Linux never jumps again after a pause within the first pictures
+  await expect.poll(() => secondOnScreen(page)).toBeGreaterThanOrEqual(1)
   await page.keyboard.press('Enter')
   await expect.poll(() => isPaused(page)).toBe(true)
 

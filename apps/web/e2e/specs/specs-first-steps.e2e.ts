@@ -29,7 +29,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -777,8 +777,9 @@ test('"Draft with agent" on the card of an empty page sends the request once, an
   }
 })
 
-test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub }) => {
+test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
   test.setTimeout(180_000)
+  consoleGuard.allow(KEY_IS_FREE)
   const team = await specsTeam(browser, [])
   const project = await shop(team)
   await note(team, project.id)
@@ -1024,9 +1025,10 @@ test('beside a document they do not come back by themselves: not when the agent 
   await beside('panel', 'made small again')
 })
 
-test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel }) => {
+test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.setTimeout(900_000)
+  consoleGuard.allow(KEY_IS_FREE)
   const model = await scriptedModel((body) => {
     if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
     if (askedBy(body) === 'coordinator') return { content: 'NO_REPLY' }

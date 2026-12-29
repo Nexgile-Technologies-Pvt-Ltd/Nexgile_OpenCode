@@ -251,6 +251,12 @@ export function guardOf(team: GuardedTeam, page: Page): ConsoleGuard | undefined
 }
 
 /**
+ * New project asks whether its key is free, once the key has not changed for a third of a second: a free one answers 404, which browsers log.
+ * A test that makes a project in that page allows it, or it is red wherever the browser is slow.
+ */
+export const KEY_IS_FREE = /\/spec-projects\/by-key\/[A-Z0-9]+$/
+
+/**
  * How long a page of the Specs area may take to show. Nothing here is a promise about speed: on GitHub Firefox was still busy with a page's
  * hundreds of modules 15 s after the load, and the page then showed. What has to be fast is measured in tests of its own (`perf.ts`).
  */

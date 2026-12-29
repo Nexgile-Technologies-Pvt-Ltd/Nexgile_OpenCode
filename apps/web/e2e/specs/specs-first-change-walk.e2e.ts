@@ -17,7 +17,7 @@ import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VICTOR = 'viewer@acme.test'
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -40,6 +40,7 @@ interface Hand {
 /** From the page where a project is made to the button that starts a run. `led` looks at each control that a step leads to. */
 async function firstChange(page: Page, team: SpecsTeam, github: FakeGithubHelpers, hand: Hand, led: (control: Locator, what: string) => Promise<void>): Promise<void> {
   await github.installApp(team.org, { repositories: ['shop-demo'] })
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   await openShown(page, team, `/o/${team.orgSlug}/specs/new`, page.getByLabel(en('specs.project.form.name')))
   await hand.press(page.getByLabel(en('specs.project.form.name')))
   await page.keyboard.type('Bookings')

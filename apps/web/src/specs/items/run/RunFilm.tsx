@@ -181,6 +181,8 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
               restAt.current = null
               return setSecond(last)
             }
+            // WebKit says "waiting" at a jump while it plays, and never that it goes on: what moves waits for nothing
+            if (!e.currentTarget.paused && !e.currentTarget.seeking && time > second + A_HAIR) setIsWaiting(false)
             setSecond(time)
             if (!e.currentTarget.paused && Math.abs(time - told.current) >= TELL_EVERY_SECONDS) tell(time)
           }}
