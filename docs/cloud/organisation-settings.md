@@ -98,7 +98,8 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   [questions](../specs/question-sets.md) and what each person answered, [scope](../specs/scope.md) and
   [goals](../specs/goals.md), folders, templates and [terms](../specs/terms.md), missing topics and quality targets,
   variants, places and product merges, requests between projects, [programmes](../specs/programmes.md), deputies and handovers, and where specs
-  are published (never the credential); also the settings of each project and your Word template;
+  are published (never the credential); also the settings of each project, your Word template, the rules and templates for new
+  repositories, and the chats that somebody shared on a work item;
 - in `tables/` too, everything about [replacing an old system](../specs/parity.md): the plan with what was decided on each feature
   and rule and why, the steps, the days on which both systems got the same input with the differences that somebody expects, the
   switch with its log, and what was closed with its proof; what a long recovery run read and what people left out of it; and of

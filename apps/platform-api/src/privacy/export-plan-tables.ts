@@ -717,4 +717,47 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after, 'org_id')}::uuid is null or t.org_id > ${afterKey(after, 'org_id')}::uuid)
         order by t.org_id limit ${limit}`,
   },
+  // the organisation's rules for repositories (BRN-4), those that new ones start from, and what was started from them (SCP-9)
+  org_git_settings: {
+    columns: ['org_id', 'agent_reads_person_access', 'repository_name_rule', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_git_settings')<Row>`
+        select t.org_id, t.agent_reads_person_access, t.repository_name_rule, t.updated_by, t.updated_at
+        from org_git_settings t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'org_id')}::uuid is null or t.org_id > ${afterKey(after, 'org_id')}::uuid)
+        order by t.org_id limit ${limit}`,
+  },
+  repository_templates: {
+    columns: ['id', 'org_id', 'installation_id', 'full_name', 'purpose', 'usable_by', 'revision', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_repository_templates')<Row>`
+        select t.id, t.org_id, t.installation_id, t.full_name, t.purpose, t.usable_by, t.revision, t.created_by, t.updated_by, t.created_at, t.updated_at
+        from repository_templates t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  repository_creations: {
+    columns: [
+      'id', 'org_id', 'project_id', 'template_id', 'template_name', 'installation_id', 'full_name', 'host_group_id', 'description', 'state',
+      'connection_id', 'work_item_id', 'export_id', 'created_by', 'created_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_repository_creations')<Row>`
+        select t.id, t.org_id, t.project_id, t.template_id, t.template_name, t.installation_id, t.full_name, t.host_group_id, t.description, t.state,
+          t.connection_id, t.work_item_id, t.export_id, t.created_by, t.created_at, t.updated_at
+        from repository_creations t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // AGT-6: the copy of a chat that its owner shared on a work item: the project's from then on, and in no export of the person
+  spec_work_item_shared_chats: {
+    columns: ['id', 'org_id', 'project_id', 'item_id', 'chat_id', 'title', 'message_count', 'text_chars', 'messages', 'shared_by', 'shared_at'],
+    pageRows: 25,
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_work_item_shared_chats')<Row>`
+        select t.id, t.org_id, t.project_id, t.item_id, t.chat_id, t.title, t.message_count, t.text_chars, t.messages, t.shared_by, t.shared_at
+        from spec_work_item_shared_chats t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
 }

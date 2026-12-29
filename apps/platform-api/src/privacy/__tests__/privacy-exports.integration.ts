@@ -264,6 +264,7 @@ async function seedAcme(): Promise<Acme> {
   const editor = await person('acme-editor')
   await addMember(w, org.id, admin, 'admin')
   await addMember(w, org.id, editor, 'editor')
+  await w.t.admin`update memberships set role_group = 'Shop builders', ends_at = '2099-12-31T23:00:00Z', ends_set_by = ${owner.userId} where org_id = ${org.id} and user_id = ${editor.userId}`
   const invite = await app.call(owner, 'POST', orgPath(org.id, '/invitations'), { email: uniqueEmail(`invitee-${++n}`, 'exports.test'), role: 'viewer' })
   expect(invite.status).toBe(201)
   const secretValue = `deploy-value-${Bun.randomUUIDv7()}`
@@ -363,7 +364,10 @@ describe('an organisation export', () => {
     expect(manifest.counts.sessions).toBe(3)
     expect(manifest.counts.objects).toBe(0)
     expect(json(files, 'members.json').map((m: { userId: string }) => m.userId).sort()).toEqual([acme.owner.userId, acme.admin.userId, acme.editor.userId].sort())
-    for (const member of json(files, 'members.json')) expect(member).toMatchObject({ endsAt: null, studioApprover: false, auditor: false })
+    for (const member of json(files, 'members.json') as Array<{ userId: string }>) {
+      const until = member.userId === acme.editor.userId ? { roleGroup: 'Shop builders', endsAt: '2099-12-31T23:00:00.000Z', endsSetBy: acme.owner.userId } : { roleGroup: null, endsAt: null, endsSetBy: null }
+      expect(member).toMatchObject({ ...until, studioApprover: false, auditor: false })
+    }
     expect(json(files, 'org.json')).toMatchObject({ id: org, name: acme.org.name, slug: acme.org.slug })
 
     // The audit log is PLT-10's sealed file, between its header and footer: one platform_event line for every row of

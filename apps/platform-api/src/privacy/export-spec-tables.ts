@@ -86,14 +86,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'spec_id', 'kind', 'name', 'title', 'markdown', 'markdown_sha256', 'size_bytes', 'revision', 'lock',
       'authors_since_version', 'sources_since_version', 'deleted_at', 'created_at', 'updated_at', 'design_scope', 'export_path', 'repository_id',
       'repository_path', 'approved_version_id', 'skill_source', 'skill_source_version', 'skill_kept_version', 'parent_id', 'position', 'retired_at',
-      'reviewed_at', 'design_feature_id', 'text_changed_at',
+      'reviewed_at', 'design_feature_id', 'text_changed_at', 'former_names',
     ],
     pageRows: 25,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_documents')<Row>`
         select t.id, t.org_id, t.project_id, t.spec_id, t.kind, t.name, t.title, t.markdown, t.markdown_sha256, t.size_bytes, t.revision::float8 as revision, t.lock,
           to_json(t.authors_since_version) as authors_since_version, to_json(t.sources_since_version) as sources_since_version, t.deleted_at, t.created_at,
           t.updated_at, t.design_scope, t.export_path, t.repository_id, t.repository_path, t.approved_version_id, t.skill_source, t.skill_source_version,
-          t.skill_kept_version, t.parent_id, t.position, t.retired_at, t.reviewed_at, t.design_feature_id, t.text_changed_at
+          t.skill_kept_version, t.parent_id, t.position, t.retired_at, t.reviewed_at, t.design_feature_id, t.text_changed_at,
+          to_json(t.former_names) as former_names
         from spec_documents t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

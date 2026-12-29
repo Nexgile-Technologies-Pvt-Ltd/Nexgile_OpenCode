@@ -198,8 +198,8 @@ async function orgPart(ctx: ExportPartContext): Promise<void> {
 async function membersPart(ctx: ExportPartContext): Promise<void> {
   const rows = await ctx.db.withOrg(
     ctx.orgId!,
-    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; studio_approver: boolean; auditor: boolean }>`
-      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean }>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
       order by m.created_at, m.user_id`,
@@ -207,7 +207,7 @@ async function membersPart(ctx: ExportPartContext): Promise<void> {
   )
   ctx.archive.addJson(
     'members.json',
-    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, studioApprover: r.studio_approver, auditor: r.auditor })),
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor })),
   )
   ctx.count('members', rows.length)
 }

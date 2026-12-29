@@ -441,7 +441,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // org.json
     organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings', 'personal'],
     // members.json (a member's email address and name with their membership)
-    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'studio_approver', 'auditor'],
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'ends_set_by', 'role_group', 'studio_approver', 'auditor'],
     users: ['id', 'primary_email', 'display_name'],
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
@@ -568,7 +568,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_told: ['org_id', 'project_id', 'asked_at'],
     feedback_theme_lives: ['theme_id', 'subject', 'words'],
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
-    spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at'],
+    spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at', 'pinned_at', 'archived_at', 'last_read_at', 'model_connection', 'model_id'],
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
     spec_agent_chat_steps: ['org_id', 'message_id', 'position', 'kind', 'tool', 'target_kind', 'target_id', 'target_path', 'target_line', 'target_commit', 'state', 'helper', 'started_at', 'ended_at'],
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
