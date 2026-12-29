@@ -49,19 +49,19 @@ import { Waits } from './Waits.tsx'
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inside', 'made', 'paper', 'written')).FilesView }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inbox.problem', 'inside', 'made', 'paper', 'written')).FilesView }
 /** Not everybody goes down to these three, and the picture needs none of them. */
-const STEPS = { path: 'runs/steps', load: async () => (await import('./StepsView.tsx')).StepsView }
+const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(import('./StepsView.tsx'), 'runs.fact', 'runs.problem')).StepsView }
 /** Only in a run with a step that plans its own work. */
-const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans')).PlanView }
+const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored')).PlanView }
 /** Only in a run with an agent that works on a computer. */
-const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.story')).ComputerView }
+const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
 const AGENTS = { path: 'runs/agents', load: async () => (await import('./AgentsView.tsx')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await import('./EventsView.tsx')).EventsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'wrong')).RunQuality }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.story')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000

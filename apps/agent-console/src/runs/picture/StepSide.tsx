@@ -4,7 +4,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type ReactNode, useId, useMemo } from 'react'
 import { areaPath } from '../../state/address.ts'
 import type { Known } from '../../state/answers.ts'
-import { useAnswer, useConnection, useTexts } from '../../state/console.tsx'
+import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -19,6 +19,7 @@ import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { RunEventView, ValueState } from '../types.ts'
 import { shortened, type Words } from '../words.ts'
+import { ComesLater, RoundChooser } from './RoundChooser.tsx'
 import { stepInWorkflow, type RunSoFar, type RunTime, triesOf } from './run-times.ts'
 import { kindWord, nameOf, roundWords, stateWord, whyWords } from './words.ts'
 
@@ -75,50 +76,6 @@ export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds,
       )}
       {earlier.length > 0 && <p className="mt-3 text-label text-secondary">{t('picture.earlier', { count: earlier.length })}</p>}
     </section>
-  )
-}
-
-/** Which round of a loop is shown. With 500 of them it is one field, and two buttons to the round beside it. */
-export function RoundChooser({ loop, on, chosen, onRounds }: Pick<StepSideProps, 'on' | 'chosen' | 'onRounds'> & { loop: PictureStep }) {
-  const { t, language } = useTexts()
-  const rounds = useMemo(() => on.rounds(loop, chosen), [on, loop, chosen])
-  const id = useId()
-  if (rounds.length === 0) return null
-  const round = chosen.get(loop.key)
-  const choose = (next: number | undefined): void => {
-    const all = new Map(chosen)
-    if (next === undefined) all.delete(loop.key)
-    else all.set(loop.key, next)
-    onRounds(all)
-  }
-  const at = rounds.findIndex(({ number }) => number === round)
-  const failed = rounds.find(({ state }) => state === 'failed')
-  const beside = (by: 1 | -1) => rounds[round === undefined ? (by === 1 ? 0 : rounds.length) : at + by]
-  const go = (by: 1 | -1, label: string, sign: string) => {
-    const to = beside(by)
-    return (
-      <Button aria-label={label} title={label} disabled={!to} onClick={() => choose(to!.number)} className="px-3">
-        {sign}
-      </Button>
-    )
-  }
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 text-label" data-rounds={loop.id}>
-      <label htmlFor={id} className="w-full text-secondary">
-        {t('picture.round.of', { step: nameOf(t, loop) })}
-      </label>
-      <select id={id} value={round ?? ''} onChange={(event) => choose(event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value))} className="min-h-9 min-w-0 flex-1 rounded-lg border border-control bg-paper px-2 text-label-sm pointer-coarse:min-h-11">
-        <option value="">{t('picture.round.all', { count: rounds.length })}</option>
-        {rounds.map(({ number, state, tookMs }) => (
-          <option key={number} value={number}>
-            {[t('picture.round.one', { number }), stateWord(t, state), ...(tookMs === null ? [] : [lengthIn(language, tookMs)])].join(' · ')}
-          </option>
-        ))}
-      </select>
-      {go(-1, t('picture.round.before'), '‹')}
-      {go(1, t('picture.round.after'), '›')}
-      {failed && failed.number !== round && <Button onClick={() => choose(failed.number)}>{t('picture.round.failed', { number: failed.number })}</Button>}
-    </div>
   )
 }
 
@@ -270,13 +227,6 @@ function WentIn({ area, run, stepKey, isTaken, below, words }: WentInProps) {
       )}
     </>
   )
-}
-
-/** The page says already that the Runtime does not answer. This part has nothing to show until then, and a heading without a word looks like nothing went in. */
-export function ComesLater({ known: { data, error } }: { known: Known<unknown> }) {
-  const { t } = useTexts()
-  const { awaySince } = useConnection()
-  return awaySince !== null && data === undefined && error === null && <p className="text-label text-secondary italic">{t('picture.in.later')}</p>
 }
 
 /** A value with its fields below each other, or why it is not there. */

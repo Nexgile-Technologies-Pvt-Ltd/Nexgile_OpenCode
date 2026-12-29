@@ -61,7 +61,8 @@ test('a question from the keyboard: the reason, the numbers with their runs, the
   const said = (await chips.first().textContent())!
   expect(said).toMatch(/^\d+ runs$/)
   await chips.first().click()
-  await expect(main(page).getByText(new RegExp(`^${said.replace(' runs', '')} of \\d+ runs$|^${said}$`))).toBeVisible()
+  // above the list, and not on the button that was pressed
+  await expect(main(page).getByRole('paragraph').filter({ hasText: new RegExp(`^${said.replace(' runs', '')} of \\d+ runs$|^${said}$`) })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('from')).toMatch(/^\d{4}-\d\d-\d\d/)
   await expect(answered).toBeVisible()
   // an example run, and back again to the same conversation

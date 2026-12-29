@@ -25,8 +25,8 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   return found
 }
 const BEGINNING = `(?:${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.`
-/** `budgets.new`, `budgets.for.${…}` or ``t(`content.limit.${…}`)``: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked, and `keys.${…}` alone can be the name of a field. */
-const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w.]+)|\\bt\\(\`(${BEGINNING})\\$\\{`, 'g')
+/** `budgets.new`, `budgets.for.${…}`, ``t(`content.limit.${…}`)`` or ``keyNamed(`runs.problem.${…}`)``: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked, and `keys.${…}` alone can be the name of a field. */
+const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w.]+)|\\b(?:t|keyNamed)\\(\`(${BEGINNING})\\$\\{`, 'g')
 /** Not the name of a route such as `models.list`. */
 const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
 const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)

@@ -23,7 +23,7 @@ const EVERY_MS = 600_000
 
 /** Whoever wants to read one opens it: an answer stays short. */
 const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text']
-const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'made', 'paper', 'written')).WrittenLook }
+const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'inbox.problem', 'made', 'paper', 'written')).WrittenLook }
 
 /** With its name below it, as it stands under an answer. */
 export function MadeFile({ area, file }: MadeFileProps) {

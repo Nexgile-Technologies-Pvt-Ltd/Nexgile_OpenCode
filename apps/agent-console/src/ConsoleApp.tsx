@@ -19,12 +19,12 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.question')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'memories', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memory')).MyMemory }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
 /** Where somebody begins in an area. */
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))

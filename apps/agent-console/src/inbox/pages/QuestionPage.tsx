@@ -24,7 +24,7 @@ import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox } from './Values.tsx'
 
 /** With the texts that only the computer of an agent needs. */
-const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.story')).HereOnComputer }
+const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).HereOnComputer }
 
 export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
   const texts = useTexts()

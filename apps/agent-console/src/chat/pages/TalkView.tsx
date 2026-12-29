@@ -20,8 +20,8 @@ import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'sentences')).SourcePanel }
-const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat')).SummaryWindow }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 

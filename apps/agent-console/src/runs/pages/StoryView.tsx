@@ -15,7 +15,7 @@ import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 
 /** Few runs have a program that an agent has written. */
-const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made')).ProgramAgain }
+const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made', 'runs.code')).ProgramAgain }
 
 /** Groups with so many entries stand open. */
 const SMALL = 6

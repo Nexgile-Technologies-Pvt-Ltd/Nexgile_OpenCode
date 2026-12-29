@@ -31,7 +31,7 @@ const MANY_EVERY_MS = 30_000
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.find', 'usage')).AskRuns }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'usage')).AskRuns }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t, language } = useTexts()
