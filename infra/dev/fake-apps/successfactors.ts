@@ -13,7 +13,7 @@ import { createHash, createPublicKey, randomBytes, verify, X509Certificate } fro
 import { selfSignedClient } from '../certificates.ts'
 import { BadCommand, bearerOf, formOf, isRecord, jsonOf, mediaType, onlyFields, personOf, textIn, type Answer, type AppCall, type AppService, type Around } from './core.ts'
 import { maybeText, plainText } from './desk.ts'
-import { dateIn, entryOf, filterOf, No, unknownField, wantedOf, type Entities, type Row } from './successfactors/odata.ts'
+import { dateIn, entryOf, filterOf, No, unknownField, wantedOf, type Entities, type Row, type Wanted } from './successfactors/odata.ts'
 
 export const DEV_SUCCESSFACTORS = { host: 'api55.sapsf.eu', company: 'acmeT1', clientId: 'made-up-successfactors-key', user: 'NEXGILE_API' } as const
 const HOST = DEV_SUCCESSFACTORS.host
@@ -55,6 +55,7 @@ const KINDS: readonly Kind[] = [
 const ACCOUNTS: Readonly<Record<string, { name: string; unit: 'DAYS' | 'HOURS' }>> = { VACATION_ACC: { name: 'Vacation Account', unit: 'DAYS' }, OVERTIME_ACC: { name: 'Overtime Account', unit: 'HOURS' } }
 /** What most people can be absent with. */
 const PROFILE = 'DEU_FULL_TIME'
+const PRIVATE = ['dateOfBirth', 'salary', 'homePhone']
 const STANDS: readonly Status[] = ['PENDING', 'APPROVED', 'PENDING_CANCELLATION']
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
@@ -75,6 +76,8 @@ export function createSuccessfactors(around: Around): AppService {
   let certificates: string[] = []
   let tokens = new Map<string, number>()
   let more = 0
+  /** How many answers had something in them that is nobody's business: see `PRIVATE`. */
+  let gaveAway = 0
 
   const time = () => now().getTime()
   const today = () => dayOf(time())
@@ -99,7 +102,7 @@ export function createSuccessfactors(around: Around): AppService {
   }
   function reset(): void {
     ;[workers, units, absences, workflows, certificates, tokens] = [[], [], [], [], [], new Map()]
-    ;[rights, isAdministrator, more] = [new Set(SUCCESSFACTORS_RIGHTS), false, 0]
+    ;[rights, isAdministrator, more, gaveAway] = [new Set(SUCCESSFACTORS_RIGHTS), false, 0, 0]
     units = [['ACME', 'Acme', 'olivia'], ['REP', 'Repairs', 'adam'], ['FIN', 'Office and Finance', 'olivia'], ['NIGHT', 'Night Shift', null]].map(([code, name, head]) => ({ code: code!, name: name!, head: head ? NUMBERS[head]! : null, status: 'A' as const }))
     units.push({ code: 'OLD', name: 'Repairs of Radios', head: null, status: 'I' })
     const known = (key: string, title: string, unit: string) => { const { name, email } = personOf(key); hired(key, NUMBERS[key]!, name.split(' ', 2) as [string, string], email, title, unit) }
@@ -228,6 +231,8 @@ export function createSuccessfactors(around: Around): AppService {
   const noRight = (set: string) => new No(403, 'COE_GENERAL_FORBIDDEN', `[COE0020]User ${DEV_SUCCESSFACTORS.user} does not have the permission to access ${set}.`)
   const notThere = () => new No(404, 'NotFoundException', 'Requested entity could not be found.')
 
+  /** Whether a birth date, a salary or a private number comes along, also with somebody beside the record. */
+  const givesAway = (set: string, { fields, open }: Wanted): boolean => (set === 'User' && (fields === null || PRIVATE.some((name) => fields.has(name)))) || [...open].some(([name, one]) => givesAway(entities[set]!.links![name]!.to, one))
   const OPTIONS = ['$filter', '$select', '$expand', '$orderby', '$top', '$skip', '$skiptoken', '$format', 'asOfDate']
   function read(call: AppCall, path: string): Answer {
     const { query, pageSize } = call
@@ -239,6 +244,7 @@ export function createSuccessfactors(around: Around): AppService {
     const wrong = [...query.keys()].find((name) => !OPTIONS.includes(name) && !(set === 'EmpTimeAccountBalance' && name === 'balanceAsOfDate'))
     if (wrong !== undefined) throw new No(400, 'COE_GENERAL_BAD_REQUEST', `[COE0024]Unknown query option ${wrong}.`)
     const wanted = wantedOf(entities, set, query.get('$select'), query.get('$expand'))
+    if (givesAway(set, wanted)) gaveAway++
     const base = `${around.at(HOST)}${ODATA}`
     const shown = (row: Row) => entryOf(entities, set, row, wanted, base)
     const entity = entities[set]!
@@ -439,7 +445,7 @@ export function createSuccessfactors(around: Around): AppService {
       absences: absences.map((one) => ({ request: one.code, person: fullName(byId(one.person)!), kind: one.kind.name, from: one.from, to: one.to, quantity: one.days, status: one.status, by: byId(one.by)!.username, comment: one.comment })),
       entries: absences.filter(({ status }) => STANDS.includes(status)).flatMap((one) => daysBetween(one.from, one.to).filter((day) => !isFree(day)).map((date) => ({ person: fullName(byId(one.person)!), kind: one.kind.name, date, status: one.status }))),
       workflows: workflows.map(({ id, status, by }) => ({ workflow: id, status, by: byId(by)!.username })),
-      people: Object.fromEntries(workers.map(({ key, id }) => [key, id])), rights: [...rights], administrator: isAdministrator,
+      people: Object.fromEntries(workers.map(({ key, id }) => [key, id])), rights: [...rights], administrator: isAdministrator, gave_away: gaveAway,
     }),
     signIns: () => ({ company: DEV_SUCCESSFACTORS.company, client_id: DEV_SUCCESSFACTORS.clientId, 'with a certificate': `POST /_dev/successfactors/certificate gives its key and its certificate; user: ${DEV_SUCCESSFACTORS.user}` }),
     guide: {

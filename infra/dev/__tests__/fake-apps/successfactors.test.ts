@@ -64,6 +64,10 @@ describe('people and units', () => {
     expect((await get(`/User('${MIA}')`)).body.d).toMatchObject({ defaultFullName: 'Mia Member', salary: '54321', dateOfBirth: date('1988-04-12'), department: 'Repairs (REP)', manager: { __deferred: { uri: `${apps.at(host)}/odata/v2/User('${MIA}')/manager` } } })
     const [one] = await rows('/User', { $filter: `userId eq '${MIA}'`, $select: 'userId,manager/userId,manager/defaultFullName', $expand: 'manager' })
     expect(one).toEqual({ __metadata: expect.anything(), userId: MIA, manager: { __metadata: expect.anything(), userId: ADAM, defaultFullName: 'Adam Admin' } })
+    // the first of the two had it all, and the state remembers that
+    expect(state().gave_away).toBe(1)
+    await get('/User', { $select: 'userId', $expand: 'manager' })
+    expect(state().gave_away).toBe(2)
   })
   it('without a filter are only those who work here, and in pages of 1,000 with the address of the next one', async () => {
     expect((await rows('/User')).some(({ status }) => status !== 't')).toBe(false)
