@@ -45,6 +45,25 @@ async function expectAccessible(page: Page): Promise<void> {
   }
 }
 
+test('whoever presses a project right after typing stays there, also when its page takes a moment to come', async ({ page, org }) => {
+  await openStore(page, org)
+  const look = card(page, 'leave-request').getByRole('link').first()
+  // the page of the project is another file, and the line is slow. The search of the store would begin meanwhile
+  await page.route(/\.(?:js|ts|tsx)(?:\?|$)/, async (route) => {
+    await new Promise((done) => setTimeout(done, 700))
+    await route.continue()
+  })
+  await look.focus()
+  await find(page).evaluate((box: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'leave')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Leave request' })).toBeVisible({ timeout: 30_000 })
+  await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
+})
+
 test('"claims" is typed, a project is looked at, used, and its limit changed', async ({ page, org }) => {
   test.slow()
   await openStore(page, org)
