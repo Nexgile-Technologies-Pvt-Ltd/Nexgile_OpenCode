@@ -213,7 +213,7 @@ export function withoutReason(markdown: string): string[] {
   const tables = new Set<string>()
   for (const cells of postgresRows(markdown)) {
     const [category, exported] = [cells[3] ?? '', cells[7] ?? '']
-    if (/^no\b/.test(exported) && !REASON.test(exported) && /\b(personal|customer-content)\b/.test(category)) tables.add(backticked(cells[0]!)[0]!)
+    if (/^no\b/.test(exported) && !REASON.test(exported) && /\b(personal|customer[- ]content)\b/.test(category)) tables.add(backticked(cells[0]!)[0]!)
   }
   return [...tables].sort()
 }

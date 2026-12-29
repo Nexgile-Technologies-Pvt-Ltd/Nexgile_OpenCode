@@ -58,10 +58,11 @@ describe('what is in no export says why (QAL-4)', () => {
       row('a_bare', 'customer-content', 'no'), row('b_dash', 'personal', 'no: -'), row('c_word', 'customer-content', 'no (internal)'),
       row('d_said', 'customer-content', 'no: made again from the text'), row('e_said', 'personal', 'no (the ticket is in the tracker)'), row('f_part', '`note` customer-content, the rest operational', 'no'),
       row('g_key', 'credential', 'no'), row('h_run', 'operational', 'no'), row('i_there', 'customer-content', 'org export'),
+      row('i_words', 'operational (the answer may hold customer content)', 'no'),
       // one row says why and the other does not
       row('j_both', 'personal', 'no: of the service'), row('j_both', 'customer-content', 'no'),
     ]
-    expect(withoutReason(doc(rows))).toEqual(['a_bare', 'b_dash', 'c_word', 'f_part', 'j_both'])
+    expect(withoutReason(doc(rows))).toEqual(['a_bare', 'b_dash', 'c_word', 'f_part', 'i_words', 'j_both'])
   })
 })
 
