@@ -27,6 +27,8 @@ export interface ShownPlan {
   /** The workers that have begun, those of earlier attempts too, and those that are at work now. */
   begun: number
   atWork: number
+  /** The workers at work that wait for a person, by their numbers: somebody has to approve an action or to answer a question. */
+  waiting: ReadonlySet<number>
   cost: { all: PartCost; planner: PartCost; workers: PartCost; whole: PartCost; of: ReadonlyMap<number, PartCost> }
 }
 
@@ -51,13 +53,18 @@ interface Costs { all: Sum; planner: Sum; workers: Sum; whole: Sum; of: Map<numb
 
 export function plansOf(events: readonly RunEventView[], words: Words): ShownPlan[] {
   const index = indexRun(events, words.names)
-  const plans = new Map<string, { told: ToldPlan; costs: Costs; questions: Set<string>; problem: Problem | null }>()
+  const plans = new Map<string, { told: ToldPlan; costs: Costs; questions: Set<string>; asks: Map<string, number>; problem: Problem | null }>()
   const planOf = (key: string): NonNullable<ReturnType<(typeof plans)['get']>> => {
     const there = plans.get(key)
     if (there) return there
-    const made = { told: new ToldPlan(key), costs: { all: new Sum(), planner: new Sum(), workers: new Sum(), whole: new Sum(), of: new Map<number, Sum>() }, questions: new Set<string>(), problem: null }
+    const made = { told: new ToldPlan(key), costs: { all: new Sum(), planner: new Sum(), workers: new Sum(), whole: new Sum(), of: new Map<number, Sum>() }, questions: new Set<string>(), asks: new Map<string, number>(), problem: null }
     plans.set(key, made)
     return made
+  }
+  /** The worker in this key waits for a person. */
+  const waits = (key: string, id: string): void => {
+    const [, plan = '', , worker] = WITHIN.exec(key) ?? []
+    if (worker !== undefined) plans.get(plan)?.asks.set(id, Number(worker))
   }
   for (const { event, at } of events) {
     switch (event.type) {
@@ -83,8 +90,12 @@ export function plansOf(events: readonly RunEventView[], words: Words): ShownPla
       case 'question.asked': {
         const plan = /^(.+)\/look-\d+$/s.exec(event.step)?.[1]
         if (plan !== undefined) plans.get(plan)?.questions.add(event.questionId)
+        waits(event.step, event.questionId)
         break
       }
+      case 'approval.asked':
+        waits(event.requestKey, event.approvalId)
+        break
       case 'model.called': {
         const [, key = '', part, worker] = WITHIN.exec(event.step) ?? []
         const costs = plans.get(key)?.costs
@@ -102,7 +113,7 @@ export function plansOf(events: readonly RunEventView[], words: Words): ShownPla
       }
     }
   }
-  return [...plans].map(([key, { told, costs, questions, problem }]) => {
+  return [...plans].map(([key, { told, costs, questions, asks, problem }]) => {
     const { id, places } = placeOf(key)
     const workers = [...told.workers.values()]
     const atWork = workers.filter(({ state }) => state === 'works').length
@@ -112,6 +123,7 @@ export function plansOf(events: readonly RunEventView[], words: Words): ShownPla
     return {
       key, title: words.stepTitle(key), place: places.join('.'), limits: nameIn(words.names.steps, id)?.plan ?? null, told,
       stage, problem: stage === 'failed' ? problem : null, startedAt: step?.startedAt ?? told.versions[0]?.at ?? events[0]!.at, begun: workers.length, atWork,
+      waiting: new Set([...asks].flatMap(([id, worker]) => (index.isAnswered(id) || told.workers.get(worker)?.state !== 'works' ? [] : [worker]))),
       cost: { all: costs.all.get(), planner: costs.planner.get(), workers: costs.workers.get(), whole: costs.whole.get(), of: new Map([...costs.of].map(([number, sum]) => [number, sum.get()])) },
     }
   })

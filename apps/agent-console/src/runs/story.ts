@@ -243,6 +243,10 @@ function headlines(index: RunIndex, groups: ReadonlyMap<string, StoryGroup>, wor
       const said = WORKERS.flatMap(([state, text]) => (count(state) > 0 ? [words.t(text, { count: count(state) })] : []))
       group.text = words.sentence('runs.story.loop', { step: name, counts: said.join(', ') })
       group.tone = count('open') > 0 ? 'waiting' : count('failed') > 0 ? 'bad' : 'plain'
+      // they begin side by side, and any of them can be the first in the record
+      const numbers = new Map(team.map(({ key }) => [`helper ${key}`, words.workerOf(key) ?? 0]))
+      const placeIn = (item: StoryItem): number => (item.kind === 'group' ? (numbers.get(item.key) ?? 0) : 0)
+      group.items.sort((a, b) => placeIn(a) - placeIn(b))
       continue
     }
     if (!isLoop(step)) {

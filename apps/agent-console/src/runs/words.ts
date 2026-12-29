@@ -107,6 +107,13 @@ export class Words {
   person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
+  /** A tool by the name that a model knows: its id, or its kind and its id when two have the same id. */
+  toolOfModel(name: string): string {
+    const kinds = ['read', 'action', 'rule'] as const
+    const refs = [...kinds.map((kind) => [kind, name] as const), ...kinds.flatMap((kind) => (name.startsWith(`${kind}-`) ? [[kind, name.slice(kind.length + 1)] as const] : []))]
+    const titles = refs.map(([kind, id]) => (kind === 'rule' ? nameIn(this.names.rules, id)?.title : nameIn(this.names.tools, `${kind}:${id}`)))
+    return this.quoted(titles.find((title) => title !== undefined) ?? name)
+  }
   /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 

@@ -84,7 +84,7 @@ function OnePlan({ plan, area, words, times, ...rest }: OnePlanProps) {
       <div className="mt-4 rounded-xl border bg-paper">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-subtle px-4 py-3">
           <h3 className="text-label-lg font-semibold">{t('plans.title')}</h3>
-          <span className="text-label text-secondary">{last ? madeWords(t, told.versions, times) : t('plans.stage.plans')}</span>
+          <span className="text-label text-secondary">{last ? madeWords(t, told.versions, times) : isOpen(stage) ? t('plans.stage.plans') : t('plans.noPlan')}</span>
         </div>
         {told.plan.jobs.length > 0 && (
           <LongList items={told.plan.jobs} keyOf={({ id: job }) => job} className="divide-y divide-subtle">
@@ -160,6 +160,8 @@ function Job({ job, plan, canStop, ...rest }: JobProps) {
   const state = jobState(job, plan.stage)
   const pill = [stateWord(t, state), ...(job.workers > 0 ? [t('plans.workers', { count: job.workers })] : [])].join(' · ')
   const { now, before } = isShown ? partsOf(job, plan.told) : { now: [], before: [] }
+  // a job without shares that has not begun: its own line says it already
+  const told = now.filter(({ part, by, problem }) => part !== '' || by !== null || problem !== null)
   const titleOf = (id: string): string => plan.told.plan.jobs.find((one) => one.id === id)?.title ?? id
   return (
     <li>
@@ -173,20 +175,22 @@ function Job({ job, plan, canStop, ...rest }: JobProps) {
           <div className="space-y-3 border-t border-subtle bg-sunken px-4 py-3 text-label sm:pl-9">
             {job.what && <p className="break-words whitespace-pre-wrap">{visible(shortened(job.what, 1000))}</p>}
             {job.needs.length > 0 && <p className="break-words text-secondary">{t('plans.needs', { jobs: rest.words.list(job.needs.map((id) => rest.words.quoted(titleOf(id)))) })}</p>}
-            <p className="break-words text-secondary">{job.tools.length > 0 ? t('plans.tools', { tools: job.tools.join(', ') }) : t('plans.tools.none')}</p>
-            <LongList items={now} keyOf={({ part, worker }) => `${worker ?? ''} ${part}`} className="space-y-2">
-              {({ part, state: has, by, problem }) =>
-                by ? (
-                  <Worker worker={by} plan={plan} canStop={canStop} {...rest} />
-                ) : (
-                  <li className="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-subtle bg-paper px-3 py-2">
-                    {part && <span className="font-medium break-words">{visible(part)}</span>}
-                    <span className="text-secondary">{isOpen(plan.stage) && has === 'waits' && !job.isOut ? t('runs.job.waits') : t('plans.notBegun')}</span>
-                    {problem && <span className="basis-full break-words text-secondary">{visible(problem.message)}</span>}
-                  </li>
-                )
-              }
-            </LongList>
+            <p className="break-words text-secondary">{job.tools.length > 0 ? t('plans.tools', { tools: rest.words.list(job.tools.map((name) => rest.words.toolOfModel(name))) }) : t('plans.tools.none')}</p>
+            {told.length > 0 && (
+              <LongList items={told} keyOf={({ part, worker }) => `${worker ?? ''} ${part}`} className="space-y-2">
+                {({ part, state: has, by, problem }) =>
+                  by ? (
+                    <Worker worker={by} plan={plan} canStop={canStop} {...rest} />
+                  ) : (
+                    <li className="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-subtle bg-paper px-3 py-2">
+                      {part && <span className="font-medium break-words">{visible(part)}</span>}
+                      <span className="text-secondary">{isOpen(plan.stage) && has === 'waits' && !job.isOut ? t('runs.job.waits') : t('plans.notBegun')}</span>
+                      {problem && <span className="basis-full break-words text-secondary">{visible(problem.message)}</span>}
+                    </li>
+                  )
+                }
+              </LongList>
+            )}
             {before.length > 0 && (
               <>
                 <h4 className="font-semibold">{t('plans.before')}</h4>
@@ -213,7 +217,7 @@ function Worker({ worker, plan, canStop, area, run, words, times, ask, at }: Omi
   const cost = plan.cost.of.get(number)
   const took = endedAt === null ? null : lengthIn(language, Date.parse(endedAt) - Date.parse(startedAt))
   const line = [
-    isBroken ? t('runs.steps.state.canceled') : worker.state === 'works' && isStopped ? t('plans.worker.stops') : t(`runs.job.${worker.state}`),
+    isBroken ? t('runs.steps.state.canceled') : worker.state !== 'works' ? t(`runs.job.${worker.state}`) : isStopped ? t('plans.worker.stops') : plan.waiting.has(number) ? t('plans.worker.waits') : t('runs.job.works'),
     took === null ? t('plans.worker.since', { at: times.time(startedAt) }) : t('plans.worker.took', { time: took }), ...(cost ? [costWords(t, language, cost)] : []),
   ]
   // for a worker that a person has stopped, the words of the program say nothing more

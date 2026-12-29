@@ -138,3 +138,29 @@ test('whoever may not read the values sees the jobs by their names in the plan, 
   expect(text).toContain('|USD 0.16 + 1 call without a price|')
   for (const hidden of ['Prices of', 'P-1', 'Reason 1', 'No blue ones', '1.50 EUR']) expect(text).not.toContain(hidden)
 })
+
+test('a worker that waits for a person says so, until the person has answered or somebody stops it', () => {
+  const asked = (worker: number, id: string): RunEvent => ({ type: 'approval.asked', v: 3, approvalId: id, requestKey: `offer/workers/${worker}/tool-6`, askedBy: 'action:book-refund', role: 'role:sales', deadline: '2026-12-06T09:00:00.000Z', peopleNeeded: 1, title: '', digest: '' }) as unknown as RunEvent
+  const decided = (id: string): RunEvent => ({ type: 'approval.decided', v: 1, approvalId: id, result: 'approved', person: 'person-3' }) as unknown as RunEvent
+  const question: RunEvent = { type: 'question.asked', v: 1, questionId: 'q-7', step: 'offer/workers/3', title: 'Which one?', role: 'sales', deadline: '2026-12-06T09:00:00.000Z' }
+  const waiting = (...events: RunEvent[]): number[] => [...planAfter(99, OFFER, [...ALL.slice(0, 9), ...events]).waiting]
+  expect(waiting()).toEqual([])
+  expect(waiting(asked(1, 'a-1'), question)).toEqual([1, 3])
+  expect(waiting(asked(1, 'a-1'), asked(1, 'a-2'), decided('a-1'))).toEqual([1])
+  expect(waiting(asked(1, 'a-1'), decided('a-1'))).toEqual([])
+  expect(waiting(asked(2, 'a-1'), end('offer/workers/2', 'canceled'))).toEqual([])
+  // the question about the plan itself is not one of a worker
+  expect(waiting(asksPeople('q-1'))).toEqual([])
+})
+
+test('the tools of a job stand there by their titles, also when an id is there twice, and by their names when the release is gone', () => {
+  const words = wordsFor('en', views([started]), { ...OFFER, tools: { 'read:refund': 'Read a refund', 'action:refund': 'Book a refund', 'read:get-part': 'Read a part' } })
+  expect(['get-part', 'read-refund', 'action-refund', 'refund-allowed', 'constructor', 'gone'].map((name) => words.toolOfModel(name))).toEqual(['“Read a part”', '“Read a refund”', '“Book a refund”', '“When a refund is allowed”', '“constructor”', '“gone”'])
+})
+
+test('a planner that could not write a plan: there is none, and nobody writes one any more', () => {
+  const cut = (count: number): string => textOf(html(count))
+  expect(cut(2)).toContain('|Plan|The planner writes the plan|')
+  const failed = views([started, begin('offer', 'plan'), end('offer', 'failed'), finished])
+  expect(textOf(html(2, { change: () => failed }))).toContain('|Plan|There is no plan.|Put it together|failed|')
+})

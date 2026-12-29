@@ -265,7 +265,7 @@ test('a step that plans its own work: its plans, its workers together below it, 
   }]
   const asks = (number: number): [typeof planner, RunEvent] => [planner, { type: 'job.asked', v: 1, step: `offer/workers/${number}`, plan: 'offer', version: 1, job: 'prices', part: `P-${number}`, tools: [] }]
   const all = views([
-    started, begin('offer', 'plan'), model('offer/plan-1', '0.10'), made(1), asks(1), asks(2), asks(3), model('offer/workers/1', '0.01'), model('offer/workers/1/attempt-2', '0.02'), end('offer/workers/1'),
+    started, begin('offer', 'plan'), model('offer/plan-1', '0.10'), made(1), asks(2), asks(1), asks(3), model('offer/workers/1', '0.01'), model('offer/workers/1/attempt-2', '0.02'), end('offer/workers/1'),
     { type: 'job.stopped', v: 1, step: 'offer/workers/2', person: 'person-2' }, end('offer/workers/2', 'canceled'), end('offer/workers/3', 'failed'),
     { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'No blue ones.' }, made(2, true), { type: 'plan.ended', v: 1, step: 'offer', version: 2, stopped: 'enough', complete: false, missing: ['P-3'] },
     model('offer/together-1', '0.20'), end('offer'),
