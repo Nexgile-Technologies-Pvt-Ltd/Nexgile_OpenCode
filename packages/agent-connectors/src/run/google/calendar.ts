@@ -6,9 +6,11 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
-import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, minuteIn, momentAt, weekday, written, zoneIn } from './clock.ts'
-import { addressesIn, type Asks, got, isText, listed, sent, timeIn } from './common.ts'
-import { textOfPage } from './mime.ts'
+import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, minuteIn, momentAt, weekday, written, zoneIn } from '../clock.ts'
+import { addressesIn, type Asks, got, sent, timeIn } from '../asking.ts'
+import { isText } from '../common.ts'
+import { listed } from './common.ts'
+import { textOfPage } from '../texts/page.ts'
 
 interface When { date?: string; dateTime?: string; timeZone?: string }
 interface Guest { email: string; displayName?: string; responseStatus?: string; organizer?: boolean; self?: boolean; resource?: boolean; optional?: boolean }

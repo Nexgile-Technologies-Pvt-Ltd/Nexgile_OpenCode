@@ -198,11 +198,17 @@ const PLACES_OF_APP: Readonly<Record<string, Words>> = {
   only: words('connect.field.only'),
   'certificate.user': words('connect.field.user.account'),
   'service_account.acts_for': words('connect.field.acts_for', 'connect.field.acts_for.hint'),
+  'program.acts_for': words('connect.field.mailboxes', 'connect.field.mailboxes.hint'),
+  'certificate.acts_for': words('connect.field.mailboxes', 'connect.field.mailboxes.hint'),
+  'area.acts_for': words('connect.field.mailboxes.beside', 'connect.field.mailboxes.beside.hint'),
+  'person.acts_for': words('connect.field.mailboxes.beside', 'connect.field.mailboxes.beside.hint'),
 }
 export const OF_APP: FormWords = {
   ...OF_SERVICE,
   way: (way) => (Object.hasOwn(WAYS_OF_APP, way) ? WAYS_OF_APP[way as SignInWay] : NO_WORDS),
   field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.app.client') : fieldWords(place)),
+  // a program has no mailbox of its own, so most of them need one
+  stands: (place) => (place === 'program.acts_for' || place === 'certificate.acts_for' ? 'first' : 'more'),
 }
 const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   search: words('connect.field.search', 'connect.field.search.hint'),

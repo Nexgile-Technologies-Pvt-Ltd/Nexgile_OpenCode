@@ -49,6 +49,17 @@ function withServiceAccount(app: Record<string, any>): Record<string, any> {
   app.starts['task-finished'].event.account_by = 'name'
   return app
 }
+/** An account that works in shared mailboxes too, and a program that works in nothing else. */
+function withMailboxes(app: Record<string, any>): Record<string, any> {
+  const title = { en: 'x', de: 'x' }
+  app.sign_in.program = { token_url: 'https://todoist.com/token', client_in: 'body' }
+  Object.assign(app.rights, { 'shared:read': { title, of_program: 'data:read' }, 'own:only': { title, of_program: null } })
+  Object.assign(app.actions['read-task'], { right_with: { mailbox: 'shared:read' }, input: structuredClone(app.actions['read-task'].input) })
+  app.actions['read-task'].input.properties.mailbox = { type: 'string', format: 'email', title: 'Mailbox' }
+  app.acts_for = { field: 'mailbox', title, looks: [{ right: 'shared:read', request: { method: 'GET', path: '/users/{mailbox}' } }] }
+  app.account.of_program = 'itself'
+  return app
+}
 /** The events of the start come in the messages of another service, and only as long as somebody asks for them. */
 function withToken(app: Record<string, any>): Record<string, any> {
   const { event } = app.starts['task-finished']
@@ -161,6 +172,18 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a name that is any text', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person.format }, 'a text with "format: email"'],
   ['a name that has to be there', (a) => { withServiceAccount(a).actions['read-task'].input.required.push('person') }, 'that can be left out'],
   ['a service account whose key goes out without encryption', (a) => { withServiceAccount(a).sign_in.service_account.token_url = 'http://oauth2.todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a mailbox without a right for it', (a) => { delete withMailboxes(a).actions['read-task'].right_with }, 'Say which right it needs when "mailbox" names a mailbox'],
+  ['a mailbox that has to be named', (a) => { withMailboxes(a).actions['read-task'].input.required.push('mailbox') }, 'that can be left out'],
+  ['a mailbox that is any text', (a) => { delete withMailboxes(a).actions['read-task'].input.properties.mailbox.format }, 'a text with "format: email"'],
+  ['mailboxes that no action works in', (a) => { withMailboxes(a).acts_for.field = 'box' }, 'No action has a field "box".'],
+  ['a look into a mailbox that changes something', (a) => { withMailboxes(a).acts_for.looks[0].request.method = 'POST' }, 'A look changes nothing, and a "POST" may.'],
+  ['a look with a right that is not there', (a) => { withMailboxes(a).acts_for.looks[0].right = 'nothing' }, 'acts_for.looks.0'],
+  ['a look that names another field', (a) => { withMailboxes(a).acts_for.looks[0].request.path = '/users/{person}' }, 'acts_for.looks.0.request'],
+  ['mailboxes beside a service account', (a) => { withServiceAccount(withMailboxes(a)) }, 'A service account has a list of its own.'],
+  ['a right for a field that is not there', (a) => { a.actions['read-task'].right_with = { place: 'data:read' } }, 'The input has no field "place".'],
+  ['a right for a field that nobody describes', (a) => { withMailboxes(a).actions['read-task'].right_with.mailbox = 'nothing' }, 'actions.read-task.right_with.mailbox'],
+  ['a name for a program where none signs in', (a) => { a.rights['data:read'].of_program = 'x' }, 'No program signs in here'],
+  ['a program that is itself where none signs in', (a) => { a.account.of_program = 'itself' }, 'No program signs in here.'],
   ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],
   ['a certificate of a program that works as itself, with an account', (a) => { withCertificate(a, 'client').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }, 'A "client" has none.'],
   ['a certificate with an address without encryption', (a) => { withCertificate(a, 'client').token_url = 'http://todoist.com/token' }, 'Write a full address that begins with "https:".'],
@@ -184,6 +207,8 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 
 const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
+  ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
+  ['a right that depends on a field', (a) => { a.actions['read-task'].right_with = { task: ['data:read', 'data:delete'] } }],
   ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
   ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
   ['an app that is installed', (a) => { withInstalled(a) }],

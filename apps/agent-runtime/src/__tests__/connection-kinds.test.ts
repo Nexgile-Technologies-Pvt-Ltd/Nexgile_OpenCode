@@ -63,6 +63,31 @@ describe('a service account that works in the name of people', () => {
   })
 })
 
+describe('mailboxes of a program and beside an account', () => {
+  const office = (way: string, acts_for?: string[], client_id = 'one'): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'microsoft-365', sign_in: { [way]: { client_id, ...(acts_for && { acts_for }) } } } as JsonObject })
+  const [desk, invoices] = ['service-desk@acme.test', 'invoices@acme.test'] as const
+
+  test('a program gets one more only from a second administrator, also the first one', () => {
+    for (const way of ['program', 'certificate']) {
+      expect(placesOf(allowsMore(office(way, [desk]), office(way, [desk, invoices])))).toEqual([`settings.sign_in.${way}.acts_for`])
+      expect(placesOf(allowsMore(office(way), office(way, [desk])))).toEqual([`settings.sign_in.${way}.acts_for`])
+      expect(allowsMore(office(way, [desk, invoices]), office(way, [invoices]))).toEqual([])
+    }
+  })
+
+  test('an account reaches only what somebody has opened to it, so one administrator is enough', () => {
+    for (const way of ['area', 'person']) expect(allowsMore(office(way, [desk]), office(way, [desk, invoices]))).toEqual([])
+  })
+
+  test('the secret stays with another list, and not with another program', () => {
+    for (const way of ['program', 'certificate', 'area', 'person']) {
+      expect(otherWay(office(way), office(way, [desk]))).toEqual([])
+      expect(identityOf(office(way).settings)).toBe(identityOf(office(way, [desk]).settings))
+      expect(identityOf(office(way, [desk]).settings)).not.toBe(identityOf(office(way, [desk], 'two').settings))
+    }
+  })
+})
+
 describe('the web', () => {
   const web = (settings: JsonObject): ConnectionSettings => ({ ...agent({}, 'web'), settings: { search: 'brave', sites: ['post.example.com', '*.customs.example.com'], ...settings } })
 

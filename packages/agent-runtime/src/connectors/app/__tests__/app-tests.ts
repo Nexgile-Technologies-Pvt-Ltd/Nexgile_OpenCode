@@ -119,7 +119,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const stage = new Stage()
   const fields = examples.settings ?? {}
   const client = { client_id: 'made-up-client' }
-  const way: 'key' | { [kind: string]: { client_id: string } } = app.sign_in.key ? 'key' : app.sign_in.program ? { program: client } : { person: client }
+  // a program is somebody else where people work in their own mailboxes, and has tests of its own
+  const isSomebodyElse = app.acts_for !== undefined || app.account.of_program !== undefined
+  const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
+  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[] } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))

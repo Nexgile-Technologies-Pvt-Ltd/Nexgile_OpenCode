@@ -8,8 +8,12 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
-import { addressesIn, type Asks, each, got, instant, isText, jsonIn, listed, refusalIn, sent, textsIn, timeIn } from './common.ts'
-import { describedMail, fromBase64, mailOf, peopleIn, textFrom, textOfPage, withoutNames } from './mime.ts'
+import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
+import { isText } from '../common.ts'
+import { listed } from './common.ts'
+import { textFrom } from '../texts/mime.ts'
+import { textOfPage, withoutNames } from '../texts/page.ts'
+import { describedMail, fromBase64, mailOf, peopleIn } from './mime.ts'
 
 interface Part { mimeType?: string; filename?: string; headers?: Array<{ name: string; value: string }>; body?: { size?: number; data?: string; attachmentId?: string }; parts?: Part[] }
 interface Mail { id: string; threadId: string; labelIds?: string[]; snippet?: string; internalDate?: string; payload?: Part }
