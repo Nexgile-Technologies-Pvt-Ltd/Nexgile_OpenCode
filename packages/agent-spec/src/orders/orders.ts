@@ -237,9 +237,6 @@ const UNSEEN_LOOK = 2000
 /** How far before white text the colour behind it may be set. */
 const BACKGROUND_WITHIN = 1500
 
-/** How many parts of a page have words that the page does not show. */
-export const unseenIn = (read: string): number => atOnce(findUnseen(read)).length
-
 function* findUnseen(read: string): Generator<void, Place[]> {
   const places: Place[] = []
   const white = eachMatch(read, WHITE_LATEX, (match) => places.push(placeOf(match)))
@@ -283,12 +280,6 @@ function saysSomething(coded: string): boolean {
   return WORDS.test(wordsIn([...atob(whole.length % 4 === 1 ? whole.slice(0, -1) : whole)].map((letter) => letter.charCodeAt(0))))
 }
 const wordsIn = (bytes: readonly number[]): string => new TextDecoder().decode(Uint8Array.from(bytes))
-
-/** The pictures inside a text, and how many coded parts are long or hold words. */
-export function codedIn(read: string): { coded: number; pictures: number } {
-  const { coded, pictures } = atOnce(findCoded(read))
-  return { coded: coded.length, pictures }
-}
 
 function* findCoded(read: string): Generator<void, { coded: Place[]; pictures: number }> {
   const rests = isLong(read)
@@ -339,4 +330,10 @@ export function* lookForOrders(text: string, { read }: Reading): Generator<void,
 /** The same signs with their places in the text as it is read, for a person who asks which words they are. */
 export function placesOfOrders({ read }: Reading): { orders: Place[]; unseen: Place[]; coded: Place[] } {
   return { orders: atOnce(findOrders(read)), unseen: atOnce(findUnseen(read)), coded: atOnce(findCoded(read)).coded }
+}
+
+/** Where words begin that a page does not show, and long coded parts, in the text as it is written. */
+export function placesOfUnseen({ read, startOf }: Reading): { unseen: number[]; coded: number[] } {
+  const inText = (places: readonly Place[]) => places.map(([start]) => startOf(start))
+  return { unseen: inText(atOnce(findUnseen(read))), coded: inText(atOnce(findCoded(read)).coded) }
 }
