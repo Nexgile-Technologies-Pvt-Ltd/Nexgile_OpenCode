@@ -285,6 +285,32 @@ describe('the ticket route', () => {
     expect((await w.call(P.outsider, 'POST', ticketPath(doc.id, B))).status).toBe(404)
     expect((await w.call(P.editor, 'POST', ticketPath(Bun.randomUUIDv7()))).status).toBe(404)
   })
+
+  test('with a ticket the document is loaded before anybody connects; a refused one loads nothing', async () => {
+    const { spec, documents } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, ownerActor, projectId, { name: 'Loaded ahead', type: 'feature', description: 'Tickets' }), { userId: P.owner.userId })
+    // another test counts on being the newest
+    await w.t.admin`update specs set updated_at = now() - interval '1 day' where id = ${spec.id}`
+    const doc = { id: documents[0]!.id, kind: documents[0]!.kind as SpecDocumentKind }
+    // the first load of a document writes its first snapshot
+    const loads = () => scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)
+    expect((await w.call(null, 'POST', ticketPath(doc.id))).status).toBe(401)
+    expect((await w.call(P.outsider, 'POST', ticketPath(doc.id))).status).toBe(404)
+    expect((await w.call(P.stranger, 'POST', ticketPath(doc.id))).status).toBe(404)
+    await tick(150)
+    expect(await loads()).toBe(0)
+
+    const t = await ticketFor(P.editor, doc.id)
+    await until(async () => (await loads()) === 1, 'the document loaded without a connection')
+    const client = raw(socketUrl(t, doc.id))
+    expect(await client.opened).toBe(true)
+    client.send(syncMsg(0, Y.encodeStateVector(client.doc)))
+    await until(() => client.syncFrames > 0 && yjsAdapter.toMarkdown(client.doc, doc.kind).length > 0, 'its text')
+    const [row] = (await w.t.admin`select markdown from spec_documents where id = ${doc.id}`) as Array<{ markdown: string }>
+    expect(yjsAdapter.toMarkdown(client.doc, doc.kind)).toBe(row!.markdown)
+    expect(await loads()).toBe(1)
+    client.ws.close()
+    await client.closed
+  })
 })
 
 describe('the socket', () => {

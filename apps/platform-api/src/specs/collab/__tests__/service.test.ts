@@ -100,6 +100,77 @@ test(`people joining during every read: ${RIGHTS_READS_PER_CHECK} reads, then th
   await service.close()
 })
 
+/** A service whose loads wait until the test answers them. */
+function loadWorld() {
+  const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
+  const loads: Array<{ answer: (l: ReturnType<typeof loaded> | null) => void; fail: (e: Error) => void }> = []
+  const rooms: number[] = []
+  const service = new CollabService({
+    db: fakeDb(),
+    config: { ...testConfig().specsCollab, groupCommitMs: 5, roomUnloadMs: 30 },
+    events: { audit: { record: async () => undefined } as never },
+    logger,
+    metrics: { rooms: (n) => void rooms.push(n) },
+    storage: new MemoryStorage(),
+    load: () => new Promise((answer, fail) => loads.push({ answer, fail })),
+  })
+  return { service, loads, rooms, warnings: () => entries().filter((e) => String(e.event).startsWith('specs.collab.')).map((e) => e.event) }
+}
+
+test('a document that a ticket was given for is loaded once, before the connection comes, which gets it at once', async () => {
+  const { service, loads } = loadWorld()
+  service.expect(ORG, DOC)
+  service.expect(ORG, DOC)
+  await until(() => loads.length === 1, 'the load')
+  // the connection may come before the load is through: it waits for the same one
+  const early = conn('early')
+  service.open(ORG, DOC, early)
+  loads[0]!.answer(loaded())
+  await until(() => early.accessFrames.length > 0, 'the first connection joined')
+  const late = conn('late')
+  service.open(ORG, DOC, late)
+  service.expect(ORG, DOC)
+  await until(() => late.accessFrames.length > 0, 'the second connection joined')
+  expect(loads).toHaveLength(1)
+  await service.close()
+})
+
+test('a connection that never comes: the document is unloaded again, and one that comes later is served from a new load', async () => {
+  const { service, loads, rooms } = loadWorld()
+  service.expect(ORG, DOC)
+  loads[0]!.answer(loaded())
+  await until(() => rooms.at(-1) === 1, 'the document loaded')
+  await until(() => rooms.at(-1) === 0, 'the document unloaded')
+  const a = conn('a')
+  service.open(ORG, DOC, a)
+  await until(() => loads.length === 2, 'the second load')
+  loads[1]!.answer(loaded())
+  await until(() => a.accessFrames.length > 0, 'a joined')
+  // with a connection it stays
+  await tick(60)
+  expect(rooms.at(-1)).toBe(1)
+  expect(a.closedWith).toBeNull()
+  await service.close()
+})
+
+test('a load for a ticket that fails, or finds the document gone, says nothing: the connection loads again; after the close nothing loads', async () => {
+  const { service, loads, warnings } = loadWorld()
+  service.expect(ORG, DOC)
+  loads[0]!.fail(new Error('no database'))
+  await tick(5)
+  service.expect(ORG, DOC)
+  loads[1]!.answer(null)
+  await tick(5)
+  expect(warnings()).toEqual([])
+  const a = conn('a')
+  service.open(ORG, DOC, a)
+  loads[2]!.answer(loaded())
+  await until(() => a.accessFrames.length > 0, 'a joined')
+  await service.close()
+  service.expect(ORG, DOC)
+  expect(loads).toHaveLength(3)
+})
+
 test('a stored state Yjs cannot read closes with 4500 (do not retry) and logs specs.collab.state_unreadable; a load that fails otherwise is 4503', async () => {
   const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
   let load: () => Promise<ReturnType<typeof loaded>> = async () => loaded({ updates: [{ id: 1n, update: new Uint8Array([0xff, 0x13, 0x00, 0x7f, 0x01, 0x02]), actorUserId: null, source: 'server' } as never] })
