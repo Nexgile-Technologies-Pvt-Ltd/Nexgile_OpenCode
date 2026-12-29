@@ -85,7 +85,7 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   for (const agent of Object.values(pkg.agents)) for (const helper of agentsOfTeam(pkg.agents, agent.id)) if (helper !== agent.id) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   // the model that a step names for the sources reads what the agent has read
   const ofSteps = new Map<string, string[]>()
-  for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'agent' && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
+  for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void ((step.kind === 'agent' || step.kind === 'plan') && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
   return Object.values(pkg.agents).flatMap((agent) => {
     const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
     return [...new Set([...modelsOfAgent(agent), ...(ofSteps.get(agent.id) ?? [])])].flatMap((role) => {

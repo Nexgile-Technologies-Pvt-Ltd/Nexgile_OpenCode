@@ -29,6 +29,7 @@ exports[`words for people every choice has one, except for words that are the sa
   "kind: order",
   "kind: parallel",
   "kind: pattern",
+  "kind: plan",
   "kind: rank",
   "kind: read",
   "kind: remember",

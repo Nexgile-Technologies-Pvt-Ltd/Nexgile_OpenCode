@@ -1,0 +1,23 @@
+id: three-parts
+title: An offer for three parts, one of them after five days
+workflow: offer
+start:
+  stock:
+    parts:
+      - { number: P-1, name: Screw M8x40, price: "0.12" }
+      - { number: P-2, name: Washer M8, price: "0.03" }
+      - { number: P-3, name: Drill 8 mm, price: "4.50" }
+    stock:
+      - { number: P-1, pieces: 5000 }
+      - { number: P-2, pieces: 100, more_in_days: 5 }
+      - { number: P-3, pieces: 12 }
+input:
+  number: R-1
+  request: We need 200 pieces of P-1, 200 pieces of P-2 and 2 pieces of P-3.
+answers:
+  - { step: work-out, by: role:sales-lead, value: { answer: start } }
+expect:
+  result: ready
+  output:
+    - ${output.complete}
+    - ${output.total} == 39

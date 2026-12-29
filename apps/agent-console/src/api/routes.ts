@@ -4502,6 +4502,31 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** Says something to the planner of a step that plans its own work. No other worker begins, the ones at work go on, and then the planner reads it and looks at its plan once more. The name and the words stand in the record of the run. With the header Idempotency-Key the same request twice is written once. */
+  'runs.tell_plan': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      words: string
+    }
+    answer: null
+  }
+  /** Stops one worker of a step that plans its own work. It begins nothing more, what it has asked people for is withdrawn, and the others go on. The planner hears that this part is missing. To stop a worker twice is no error. */
+  'runs.stop_worker': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+    }
+    answer: null
+  }
   /** What would happen when this run is repeated from one of its steps: which results the new run takes over, what it does again one by one with what the run before has done there, and with which release. Nothing is changed. */
   'runs.repeat_look': {
     params: {
@@ -13932,6 +13957,18 @@ export interface ApiRoutes {
           parent: string | null
           branch?: string
           classes?: Record<string, string>
+          plan?: {
+            goal: string
+            max: number
+            atOnce: number
+            rounds: number
+            money: {
+              amount: string
+              currency: string
+            }
+            tokens?: number
+            timeoutMs?: number
+          }
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -14533,6 +14570,18 @@ export interface ApiRoutes {
           parent: string | null
           branch?: string
           classes?: Record<string, string>
+          plan?: {
+            goal: string
+            max: number
+            atOnce: number
+            rounds: number
+            money: {
+              amount: string
+              currency: string
+            }
+            tokens?: number
+            timeoutMs?: number
+          }
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -14640,6 +14689,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -15023,6 +15084,18 @@ export interface ApiRoutes {
           parent: string | null
           branch?: string
           classes?: Record<string, string>
+          plan?: {
+            goal: string
+            max: number
+            atOnce: number
+            rounds: number
+            money: {
+              amount: string
+              currency: string
+            }
+            tokens?: number
+            timeoutMs?: number
+          }
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -15369,6 +15442,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -15690,6 +15775,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -16009,6 +16106,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -16579,6 +16688,18 @@ export interface ApiRoutes {
           parent: string | null
           branch?: string
           classes?: Record<string, string>
+          plan?: {
+            goal: string
+            max: number
+            atOnce: number
+            rounds: number
+            money: {
+              amount: string
+              currency: string
+            }
+            tokens?: number
+            timeoutMs?: number
+          }
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -16683,6 +16804,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -16784,6 +16917,18 @@ export interface ApiRoutes {
             parent: string | null
             branch?: string
             classes?: Record<string, string>
+            plan?: {
+              goal: string
+              max: number
+              atOnce: number
+              rounds: number
+              money: {
+                amount: string
+                currency: string
+              }
+              tokens?: number
+              timeoutMs?: number
+            }
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -17688,6 +17833,8 @@ runs.in_trouble GET ~/runs/in-trouble builder,operator,auditor,administrator
 runs.retry_step POST ~/runs/{run}/retry-step operator
 runs.failed GET ~/runs/failed builder,operator,auditor,administrator
 runs.retry_steps POST ~/runs/retry-steps operator
+runs.tell_plan POST ~/runs/{run}/plan/words operator
+runs.stop_worker POST ~/runs/{run}/plan/stop-worker operator
 runs.repeat_look GET ~/runs/{run}/repeat operator
 runs.repeat POST ~/runs/{run}/repeat operator
 actions.look POST ~/actions/{action}/look operator
