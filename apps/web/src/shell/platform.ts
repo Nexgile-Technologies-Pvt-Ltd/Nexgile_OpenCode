@@ -32,6 +32,7 @@ import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
 import { withTraceparent } from './traceparent'
+import { noticingClient } from './unread-answers'
 import { noteServerDate } from '../server-clock'
 
 /** The path a `details.signInUrl` of `reauth_required` has for a sign-in at the account server (PLT-03). */
@@ -179,12 +180,12 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
-const tabClient = askingClient(createWebPlatformClient({
+const tabClient = askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
-}))
+})))
 let tabToken: string | null = null
 
 /** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */

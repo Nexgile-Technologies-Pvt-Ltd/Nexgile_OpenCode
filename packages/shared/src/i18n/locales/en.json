@@ -55204,6 +55204,8 @@
   "web.shell.crash.reload": "Reload",
   "web.shell.crash.title": "Something went wrong",
   "web.shell.loading": "Loading…",
+  "web.shell.newer.text": "This page is from before the update and cannot read everything any more. Reload to go on with the new one.",
+  "web.shell.newer.words": "This page is from before the update and cannot read everything any more. Copy what you have not sent yet, then reload.",
   "web.shell.notFound.back": "Go to {{name}}",
   "web.shell.notFound.description": "This page does not exist, or you do not have access to it. If somebody sent you the link, ask them for access.",
   "web.shell.notFound.gone": "“{{name}}” was here when you opened it. Since then somebody deleted it, or you no longer have access to it.",

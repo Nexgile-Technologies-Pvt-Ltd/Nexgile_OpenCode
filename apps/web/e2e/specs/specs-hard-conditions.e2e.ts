@@ -8,12 +8,15 @@
  *   something makes it once, however often it is pressed.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
+ * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
+ *   offers to load it again, the rest works on, and what stands in the agent's box is there again.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
  *   press or a reload, not in the list of projects.
  */
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
@@ -177,6 +180,76 @@ test('after a release, a tab from before loads itself again at the page that was
     await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
     await expect.poll(() => loads).toBe(before + 2)
     await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuildTitle'), { timeout: 30_000 })
+  })
+  await context.close()
+})
+
+test('after a release, a tab from before that cannot read an answer says that the app was updated; the rest works on', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  await connectModel(shop.team)
+  const { context, page, base } = await ownTab(shop)
+  const notice = page.locator('[data-newer-app]')
+  const [reload, close] = ['web.shell.crash.reload', 'common.close'].map((name) => notice.getByRole('button', { name: en(name), exact: true })) as [Locator, Locator]
+  /** The release: the server knows more kinds than this tab, and the site begins with another script. */
+  let [isServerNew, isSiteNew] = [true, false]
+  await page.route(/\/api\/.*\/(?:recommended-automations|templates)(?:\?|$)/, async (route) => {
+    if (!isServerNew || route.request().method() !== 'GET') return route.fallback()
+    const answer = await route.fetch()
+    const body = await answer.json() as { items: Array<Record<string, unknown>> }
+    await route.fulfill({ response: answer, json: { ...body, items: body.items.map((item, at) => (at === 0 ? { ...item, ...(item.trigger ? { trigger: { type: 'full_moon' } } : { type: 'song' }) } : item)) } })
+  })
+  await page.route((url) => url.pathname === '/', async (route) => {
+    if (route.request().resourceType() !== 'fetch' || !isSiteNew) return route.fallback()
+    await route.fulfill({ contentType: 'text/html', body: '<!doctype html><script type="module" crossorigin src="/assets/index-next.js"></script>' })
+  })
+
+  await test.step('without a release it is a fault like any other: nobody is told of an update', async () => {
+    const asked = page.waitForRequest((request) => new URL(request.url()).pathname === '/' && request.resourceType() === 'fetch')
+    await page.goto(`${base}/automations`)
+    await asked
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await holds(() => notice.count(), 0, 2_000, 'the notices')
+  })
+
+  await test.step('after one it is said, also on a phone, and the other places work', async () => {
+    isSiteNew = true
+    await page.goto(`${base}/automations`)
+    await expect(notice).toContainText(en('web.shell.crash.newBuildTitle'))
+    await expect(notice).toContainText(en('web.shell.newer.text'))
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await sideways(page)).toEqual([])
+    await expect(reload).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await place(page, 'items').click()
+    await isThere(page, 'items')
+    await expect(notice).toBeVisible()
+  })
+
+  await test.step('closed, it does not come back for that page, and comes for the next that cannot be read', async () => {
+    await close.focus()
+    await page.keyboard.press('Enter')
+    await expect(notice).toHaveCount(0)
+    await place(page, 'automations').click()
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await holds(() => notice.count(), 0, 2_000, 'the notices')
+    await page.goto(`${base}/settings/templates`)
+    await expect(notice).toContainText(en('web.shell.newer.text'))
+  })
+
+  await test.step('loaded again, the page is there, and so is the question that was not sent', async () => {
+    const box = page.locator('[data-agent-chat] [data-chat-question]')
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await box.fill('What does the shop promise about refunds?')
+    await expect(notice).toContainText(en('web.shell.newer.words'))
+    ;[isServerNew, isSiteNew] = [false, false]
+    await reload.click()
+    await expect(notice).toHaveCount(0)
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected'))).toHaveCount(0)
+    // the panel is open as it was
+    await expect(box).toHaveValue('What does the shop promise about refunds?')
   })
   await context.close()
 })
