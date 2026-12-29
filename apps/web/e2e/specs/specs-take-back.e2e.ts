@@ -4,6 +4,7 @@
  * - Typed words and decisions on suggestions go back in the order in which the person did them, whether the focus is in the text or in the
  *   review bar, also when the bar was closed, when Ctrl+Z comes before the server answered the decision, and with Undo of the browser's menu. What was decided before a
  *   reload is for the button only, and a word that is typed after a decision goes first.
+ * - Who types on elsewhere while the answer is on its way, writes where their cursor is, not over the words of the change that is shown then.
  * - What a colleague did meanwhile stays: beside it, in the same paragraph, and where they deleted the paragraph.
  * - After another document was open, nothing goes back that the person did before they left. A comment keeps its place when its paragraph is
  *   cut out and brought back.
@@ -104,6 +105,56 @@ test('typed words and decided changes go back in the order in which they were do
   await page.keyboard.press(Z)
   await holds(async () => (await markdown(page)).includes('waits 5 minutes'), true, 1_500)
   await expect.poll(() => markdown(page)).toContain('And Eva.')
+})
+
+test('who types on while a decision or its Ctrl+Z waits for the server writes where the cursor is, not over the next change', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { target, documentId, suggest } = await begin(team)
+  await suggest('10 minutes', '5 minutes')
+  await suggest('goes to Ben', 'goes to Eva')
+  const page = team.owner.page
+  await openDocument(page, team, target, 'requirements')
+  const cards = (word: string) => page.getByRole('group', { name: `becomes “${word}”` })
+  await expect(cards('5 minutes')).toBeVisible()
+
+  /** Presses the keys in the text, goes to another line and types there before and after the answer. */
+  const typedAcross = async (answerOf: string, keys: string, before: string, after: string, then: () => Promise<void>) => {
+    let answered!: () => void
+    const answer = new Promise<void>((resolve) => (answered = resolve))
+    const asked = page.waitForRequest(answerOf)
+    await page.route(answerOf, async (route) => {
+      await answer
+      await route.continue()
+    })
+    await page.keyboard.press(keys)
+    await asked
+    await caretAtEndOf(page, 'The last paragraph.')
+    await page.keyboard.press('End')
+    await page.keyboard.type(before)
+    answered()
+    await then()
+    await focusIsIn(page, '[data-spec-editor-content]')
+    await page.keyboard.type(after)
+  }
+
+  await selectText(page, '10 minutes')
+  await typedAcross('**/suggestions/*/accept', 'Alt+Enter', ' One', ' two', async () => {
+    await untilStored(team, documentId, (m) => m.includes('waits 5 minutes'), 'the change is accepted')
+    await expect(cards('goes to Eva')).toBeVisible()
+  })
+  await untilStored(team, documentId, (m) => m.includes('The last paragraph. One two\n') && m.includes('The mail goes to Ben.'), 'the words stand at the cursor')
+
+  // the same with Ctrl+Z, which brings a change back: its words were chosen, and the next letter took their place
+  await openDocument(page, team, target, 'requirements')
+  await expect(cards('goes to Eva')).toBeVisible()
+  await selectText(page, 'goes to Ben')
+  await page.keyboard.press('Alt+Enter')
+  await untilStored(team, documentId, (m) => m.includes('goes to Eva'), 'the second change is accepted')
+  await expect(page.locator('[data-change-card]')).toHaveCount(0)
+  await focusIsIn(page, '[data-spec-editor-content]')
+  await typedAcross('**/suggestions/undo', Z, ' three', ' four', () => expect(cards('goes to Eva')).toBeVisible())
+  await untilStored(team, documentId, (m) => m.includes(' three four') && m.includes('The mail goes to Ben.'), 'the words stand at the cursor again')
 })
 
 test('what a colleague did meanwhile stays, also where they deleted the paragraph', async ({ browser, specsTeam }) => {
