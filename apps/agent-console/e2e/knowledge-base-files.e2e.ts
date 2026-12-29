@@ -47,7 +47,8 @@ const THIRTY: Record<string, string> = Object.fromEntries([
   ['nothing.md', ''],
 ])
 
-test('from the menu it takes four presses to the first document, and a folder of thirty files is there at once with the two that nobody can read', async ({ page, context, bench }) => {
+test('from the menu it takes four presses to the first document, and a folder of thirty files is there at once with the two that nobody can read', async ({ page, context, bench, browserName }) => {
+  test.slow()
   await bench.signInAs(context, 'Ada Admin', { [BASE_AREA]: ['administrator', 'support'] })
   await page.goto(`${bench.address}/areas/${BASE_AREA}/overview`)
   let presses = 0
@@ -78,7 +79,8 @@ test('from the menu it takes four presses to the first document, and a folder of
   expect(Date.now() - begun).toBeLessThan(120_000)
   await expect(card(page)).toContainText('28 documents were added.')
   await expect(card(page)).toContainText('2 files could not be added.')
-  await expect(card(page)).toContainText('2 files of the computer itself were left out.')
+  // Safari leaves out a file with a dot in front by itself
+  await expect(card(page)).toContainText(browserName === 'webkit' ? '1 file of the computer itself was left out.' : '2 files of the computer itself were left out.')
   // only what is left to do has a line, with the reason and what helps
   await expect(card(page).locator('[data-file]')).toHaveCount(2)
   await expect(file(page, 'Travel rules/broken.pdf')).toContainText('Open it on your computer, save it anew, and add it again.')

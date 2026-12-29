@@ -13,6 +13,7 @@ const dialog = (page: Page) => page.getByRole('dialog')
 const at = (bench: Bench, path = '', area = AREA): string => `${bench.address}/areas/${area}/knowledge-bases${path}`
 
 test('one change for two presses and an Enter, and the other tab shows it too', async ({ page, context, bench }) => {
+  test.slow()
   const id = await madeBase(bench, { changes: [[rule('late'), rule('lost'), rule('broken')]] })
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
   const other = await context.newPage()
@@ -34,7 +35,8 @@ test('one change for two presses and an Enter, and the other tab shows it too', 
   await expect(main(page).locator('[data-document]')).toHaveCount(2)
   expect(sent).toBe(1)
   await other.bringToFront()
-  await expect(main(other).locator('[data-document]')).toHaveCount(2, { timeout: 30_000 })
+  // a page asks again when it comes to the front, and in any case after half a minute: WebKit without a window does not say that it came
+  await expect(main(other).locator('[data-document]')).toHaveCount(2, { timeout: 45_000 })
   const { latest } = await (await context.request.get(`${bench.address}/api/v1/areas/${AREA}/knowledge-bases/${id}`)).json()
   expect(latest).toBe(2)
 

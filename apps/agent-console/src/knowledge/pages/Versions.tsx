@@ -96,7 +96,7 @@ function VersionList(of: OfBase) {
                   <Cell className="@max-xl:pt-1.5">
                     <Pill tone={VERSION_TONES[state]}>{t(`bases.version.state.${state}`)}</Pill>
                   </Cell>
-                  {may.change && <Cell className="@max-xl:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
+                  {may.change && <Cell className="@max-xl:pt-2 [&>button]:whitespace-nowrap">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
                 </Row>
               )
             })}

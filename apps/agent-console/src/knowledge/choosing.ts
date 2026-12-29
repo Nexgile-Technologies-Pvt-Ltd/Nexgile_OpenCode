@@ -77,8 +77,9 @@ export function fromDrop(items: Iterable<DataTransferItem>): Promise<Choice> {
       }
     }
     for (const { entry, file } of entries) {
-      if (entry) await walk(entry, false)
-      else if (file) all.push({ path: file.name, isInFolder: false, file })
+      // a file is here already. Its way through the entry can fail where it lies on no disk, such as a picture out of another window in Safari
+      if (file && !entry?.isDirectory) all.push({ path: file.name, isInFolder: false, file })
+      else if (entry) await walk(entry, false)
     }
     return sorted(all, lost)
   })()
