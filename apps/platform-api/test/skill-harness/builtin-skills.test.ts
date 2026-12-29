@@ -2090,7 +2090,7 @@ const writesOf = (chat: SkillChat, turn: number) => chat.turns[turn]!.calls.filt
 describe('Reverse engineering (BRN-1.2)', () => {
   test('is in the catalogue as a general skill with the workflow caps, and every tool its text names is offered', () => {
     expect(reSkill).toMatchObject({ skillSource: 'builtin/reverse-engineering', title: 'Reverse engineering', category: 'general', rules: [] })
-    const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design', 'depends_on', ...INTEGRATION_QUESTIONS].includes(t))
+    const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design', 'depends_on', 'karte_abgelehnt', ...INTEGRATION_QUESTIONS].includes(t))
     expect(named).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state', 'get_code_index_status', 'ask_questions', 'suggest_spec_change', 'propose_document', 'comment_on_document', 'propose_open_point', 'search_knowledge', 'read_skill']))
     // the Specs tools, and the code graph's, which the runner offers
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t) && !isGraphTool(t))).toEqual([])

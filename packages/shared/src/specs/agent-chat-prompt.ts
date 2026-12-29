@@ -1224,7 +1224,7 @@ export const AGENT_CHAT_ORGANISED_LINES: readonly string[] = [
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
-  '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its Impact tab. Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
+  '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its page Impact (More actions, Impact). Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
 
 /** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
 export const AGENT_CHAT_RULE_FILES_LINE =

@@ -41,7 +41,7 @@ describe('Why? beside a rule', () => {
   test('in the list of rules: only while it is on, named for a screen reader, and closed', () => {
     const list = { documentId: id(100), items: [RULE, { ...RULE, id: id(2), ref: 'REQ-PAY-002', certainty: certainty(0) }], counts: { live: 2, changing: 0, retired: 0 }, certainty: null }
     const html = (on: boolean) =>
-      render(createElement(RulesList, { state: { status: 'ready', value: list }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, why: on ? { client: { call: noop as never }, ctx: { orgId: id(3), documentId: id(100), allowed: [] } } : null }))
+      render(createElement(RulesList, { state: { status: 'ready', value: list }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, why: on ? { client: { call: noop as never }, ctx: { orgId: id(3), projectId: id(4), documentId: id(100), allowed: [] } } : null }))
     expect(html(true).match(/data-rule-why="closed"/g)).toHaveLength(1)
     expect(html(true)).toContain('aria-label="Why is this rule as it is? REQ-PAY-001 An invoice is due after 37 days."')
     expect(html(true)).toContain('aria-expanded="false"')

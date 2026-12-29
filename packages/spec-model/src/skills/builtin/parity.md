@@ -2,7 +2,7 @@
 name: parity
 description: "Use when the person wants to know what became of an old system's features in the new one, or asks to pair the two: goes through a parity plan folder by folder, compares the rules by what they ask for, and proposes for each old feature which new ones do the same, or that none does. A person accepts each proposal; the skill decides nothing."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Parity
@@ -15,7 +15,7 @@ This skill is the project's own copy: edit it to compare the way your team does.
 
 Take the plan the person names. Otherwise call `read_parity_folder` without `plan`: a project with one plan needs no name, and with several the refusal lists them. Then ask which one, in one sentence.
 
-When the project has no plan, say that a person starts one on the project's **Parity** page, and stop. When the tools say that parity plans are turned off, or that the person may not read the old project, say so and stop. Never pair features in your answer instead.
+When the project has no plan, say that a person starts one on the page **Old and new compared**, under **All tools**, and stop. When the tools say that parity plans are turned off, or that the person may not read the old project, say so and stop. Never pair features in your answer instead.
 
 ## 2. One page at a time
 

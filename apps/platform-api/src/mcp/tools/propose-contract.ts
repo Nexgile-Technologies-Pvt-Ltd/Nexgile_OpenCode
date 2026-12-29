@@ -138,6 +138,6 @@ function notes(draft: ContractDraft, without: readonly string[], fromRepository:
   const said: string[] = []
   if (without.length > 0) said.push(`${without.length} of its routes name no requirement: ${listed(without, 400)}.`)
   if (draft.skipped.length > 0) said.push(`The requirements of these routes cannot be written into the file (it names others for them, or describes them elsewhere): ${listed(draft.skipped, 400)}.`)
-  if (draft.errorCount > 0) said.push(`The file has ${draft.errorCount} ${draft.errorCount === 1 ? 'error' : 'errors'}, which the Checks tab will show at ${draft.errorCount === 1 ? 'its line' : 'their lines'}.`)
+  if (draft.errorCount > 0) said.push(`The file has ${draft.errorCount} ${draft.errorCount === 1 ? 'error' : 'errors'}, which the document will show under Comments, Checks, with ${draft.errorCount === 1 ? 'its line' : 'their lines'}.`)
   return said.length > 0 ? ` Tell the person: ${said.join(' ')}` : ''
 }

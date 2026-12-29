@@ -207,7 +207,7 @@ describe('linesOf', () => {
 
   test('an AI connection that stopped says its name and what the provider said', () => {
     const connection = { connectionId: 'x', name: 'Our Claude' }
-    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en' })
+    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null })
     expect(AI_CONNECTION_STOP_REASONS.map((stop) => words(stop).detail?.key)).toEqual(['web.settings.ai.lastErrorInvalidApiKey', 'web.settings.ai.lastErrorBilling', 'web.settings.ai.lastErrorInvalidModel', 'web.settings.ai.lastErrorDataPolicy'])
     for (const stop of AI_CONNECTION_STOP_REASONS) {
       expect(words(stop).subject).toBe('Our Claude')
