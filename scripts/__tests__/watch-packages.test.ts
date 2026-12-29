@@ -74,6 +74,39 @@ describe('watchPackages', () => {
     expect(await servedWith(module, 'fourth')).toContain('fourth')
   }, 60_000)
 
+  it('serves the last one of many replacements that come within milliseconds, as a rebase makes them', async () => {
+    folder = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-watch-packages-')))
+    const app = join(folder, 'apps', 'web', 'src')
+    const source = join(folder, 'packages', 'shared', 'src')
+    mkdirSync(app, { recursive: true })
+    mkdirSync(source, { recursive: true })
+    const module = join(source, 'words.ts')
+    const word = (text: string) => `export const word = "${text}"\n`
+    writeFileSync(module, word('first'))
+    writeFileSync(join(folder, 'packages', 'shared', 'package.json'), '{ "name": "shared" }\n')
+    server = await createServer({
+      configFile: false,
+      root: app,
+      cacheDir: join(folder, 'cache'),
+      logLevel: 'silent',
+      server: { middlewareMode: true, ws: false, fs: { allow: [folder] } },
+      optimizeDeps: { noDiscovery: true },
+      plugins: [watchPackages(folder)],
+    })
+    expect(await servedWith(module, 'first')).toContain('first')
+    for (const [round, pause] of [0, 1, 3, 10, 25, 60].entries()) {
+      for (let i = 0; i < 6; i++) {
+        const saved = join(source, 'words.ts.saving')
+        writeFileSync(saved, word(`${round}-${i}`))
+        renameSync(saved, module)
+        // somebody has the page open, so the server reads the module in between
+        void server.transformRequest(`/@fs/${module.replace(/\\/g, '/').replace(/^\//, '')}`).catch(() => undefined)
+        await Bun.sleep(pause)
+      }
+      expect({ pause, code: await servedWith(module, `${round}-5`) }).toEqual({ pause, code: expect.stringContaining(`${round}-5`) })
+    }
+  }, 90_000)
+
   it('finds a module that a pull added to a package\'s exports, without a new start', async () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-watch-packages-')))
     const app = join(folder, 'apps', 'web')
