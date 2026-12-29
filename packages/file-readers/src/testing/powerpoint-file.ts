@@ -137,7 +137,7 @@ export function powerPointFile({ slides, order = slides.map((_, i) => i), attrib
     .filter((path) => path.endsWith('.xml') && !path.includes('diagrams'))
     .map((path) => `<Override PartName="/${path}" ContentType="${TYPE}.${typeOf(`/${path}`)}${typeOf(`/${path}`) === 'comment' ? 's' : typeOf(`/${path}`) === 'presentation' ? '.main' : ''}+xml"/>`)
     .join('')}</Types>`
-  return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])), { level: 6, mtime: new Date('2026-12-22T00:00:00Z') })
+  return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])), { level: 6, mtime: '2026-12-22T00:00:00' })
 }
 
 const olderComment = (idx: number, text: string, answers?: number) =>

@@ -172,7 +172,7 @@ export function visioFile(pages: Array<{ name: string; drawing: MadeDrawing; mor
     ...Object.fromEntries(contents.map((xml, i) => [`visio/pages/page${i + 1}.xml`, xml])),
     ...files,
   }
-  return zipSync(Object.fromEntries(Object.entries(parts).map(([path, content]) => [path, typeof content === 'string' ? strToU8(content) : content])), { level: 6, mtime: new Date('2026-12-22T00:00:00Z') })
+  return zipSync(Object.fromEntries(Object.entries(parts).map(([path, content]) => [path, typeof content === 'string' ? strToU8(content) : content])), { level: 6, mtime: '2026-12-22T00:00:00' })
 }
 
 /** A draw.io file, 100 of its units to an inch. `more` are cells in draw.io's own XML. */
