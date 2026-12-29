@@ -85,10 +85,10 @@ export function TryHostedView({ offer, orgSlug, isPersonal, busy, refused, onSen
       {mayPress && !isPersonal && <p className="text-label-sm text-secondary" data-try-seen="">{t('studio.trial.try.seen')}</p>}
       {maySend && now !== null && !(isSent && sent.state === 'active') && <Notice tone="info"><span data-try-refused={refusal}>{now}</span></Notice>}
       <Refused error={refused} />
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      {(mayPress || sent) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         {mayPress && <PrimaryButton onClick={onSend} disabled={busy} className="min-h-10" data-try-hosted="">{t(busy ? 'studio.trial.try.sending' : isAgain ? 'studio.trial.try.again' : 'studio.trial.try.press')}</PrimaryButton>}
         {sent && <ShellLink href={studioTrialPath(orgSlug)} className={LINK} data-try-open="">{t('studio.trial.try.open')}</ShellLink>}
-      </div>
+      </div>}
     </Part>
   )
 }

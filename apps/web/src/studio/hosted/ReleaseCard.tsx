@@ -64,7 +64,7 @@ function After({ release: { plan, projectId, releaseId }, orgSlug }: { release: 
             {lists.map(([kind, names]) => names.length > 0 && (
               <div key={kind} className="min-w-0" data-way-needs={kind}>
                 <dt className="font-medium">{t(NEEDS[kind])}</dt>
-                {names.map((name) => <dd key={name} dir="auto" className="text-secondary wrap-anywhere">{name}</dd>)}
+                {names.map((name, i) => <dd key={`${i} ${name}`} dir="auto" className="text-secondary wrap-anywhere">{name}</dd>)}
               </div>
             ))}
           </dl>
