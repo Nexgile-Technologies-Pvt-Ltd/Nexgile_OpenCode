@@ -221,7 +221,11 @@ export class KnowledgeTreeStore {
   /** The same after an event of the project, not more often than every `TREE_GAP_MS`. */
   refreshSoon(): void {
     if (this.timer || this.listeners.size === 0) return
-    this.timer = setTimeout(() => void this.refresh(), Math.max(0, this.endedAt + TREE_GAP_MS - Date.now()))
+    this.timer = setTimeout(() => {
+      // also when everything is just being read: the next event must find no timer that is over
+      this.timer = null
+      void this.refresh()
+    }, Math.max(0, this.endedAt + TREE_GAP_MS - Date.now()))
   }
 
   /** The files on their way, and the numbers of the place: while some are being read. */
