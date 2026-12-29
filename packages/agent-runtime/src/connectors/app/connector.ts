@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { valueIn } from '../http/answer.ts'
+import { type Means, valueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
@@ -44,6 +44,8 @@ import { uuidOf, valuesOf } from './values.ts'
 const MOST_PAGES = 1_000
 const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
+/** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */
+const TOKEN_KEPT_MS = 10 * 60_000
 /** For all pages of what has happened since the last time, and the most of it that is read at once. */
 const HAPPENED_MS = 120_000
 const MOST_HAPPENED = 1_000
@@ -141,6 +143,8 @@ interface Sending {
   how?: AskHow
   /** It goes to a place that keeps files for the system. */
   isStore?: boolean
+  /** What a bad status means, for whoever has to hear of it too. */
+  means?: Means
 }
 
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
@@ -179,10 +183,44 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, { ...sending, isStore })
+    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body }, given.run, answer, { ...sending, isStore, ...(means && { means }) })
+    const { change_token: token } = system.settings.app
+    return token === undefined || isStore || method === 'GET' || method === 'HEAD' ? send() : withToken(system, base, token, send)
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false }: Sending): Promise<Answered> {
+  /** The tokens without which a system takes no change, as the headers that go with it: by whose they are, and where they hold. */
+  const tokens = new Map<string, { headers: Record<string, string>; until: number }>()
+  /** A change with the token of the system. One that holds no longer is a clear no to the change, so it goes once more with a new one. */
+  async function withToken(system: System, base: string, { header, ask, again }: NonNullable<AppDescription['change_token']>, send: (headers: Record<string, string>, means: Means) => Promise<Answered>): Promise<Answered> {
+    const { refusals } = system.settings.app
+    const key = JSON.stringify([system.signedInAs, base])
+    const fresh = async (): Promise<Record<string, string>> => {
+      const { headers } = await sent(system, { method: 'GET', url: `${base}/`, headers: headersOf({ accept: 'application/json', ...system.settings.app.headers, [header]: ask }), body: null }, {}, undefined, { isRead: true }).catch((error: unknown) => { throw beforeChange(error) })
+      const [token, cookies] = [headers.get(header), headers.getSetCookie().map((one) => one.split(';', 1)[0]!.trim()).filter((one) => !one.endsWith('='))]
+      // a service can go without this guard, and then it gives none
+      const given = { ...(token !== null && { [header]: token }), ...(cookies.length > 0 && { cookie: cookies.join('; ') }) }
+      for (const [one, { until }] of tokens) if (now().getTime() >= until) tokens.delete(one)
+      tokens.set(key, { headers: given, until: now().getTime() + TOKEN_KEPT_MS })
+      return given
+    }
+    const known = tokens.get(key)
+    for (let [headers, isNew] = known && now().getTime() < known.until ? [known.headers, false] : [await fresh(), true]; ; [headers, isNew] = [await fresh(), true]) {
+      for (const [name, value] of Object.entries(headers)) for (const one of name === 'cookie' ? value.split('; ').map((each) => each.slice(each.indexOf('=') + 1)) : [value]) system.hide(one)
+      let isOver = false
+      try {
+        return await send(headers, (body, status, said, at) => {
+          isOver = status === 403 && said.get(header)?.trim().toLowerCase() === again.toLowerCase()
+          return meantBy(body, status, refusals, { isChange: true, headers: said, now: at })
+        })
+      } catch (error) {
+        if (!isOver) throw error
+        tokens.delete(key)
+        if (isNew) throw new CallFailure('refused', 'server_refused', `${system.name} does not take the token (${header}) that it gave a moment ago, so nothing was changed. Often something in front of the system drops its cookies, or sends the change to another server than the question.`)
+      }
+    }
+  }
+
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
@@ -203,7 +241,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
-      means: (body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now }),
+      means: means ?? ((body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now })),
     })
   }
 

@@ -48,9 +48,11 @@ interface Reply {
 }
 export type Play = (seen: Seen, count: number) => Reply
 
+type First = (seen: Seen) => Reply | null
+
 /** One server for a whole file of tests. Every scene has an address of its own in it. */
 class Stage {
-  private readonly scenes = new Map<string, { base: string; play: Play; seen: Seen[] }>()
+  private readonly scenes = new Map<string, { base: string; play: Play; first: First; seen: Seen[] }>()
   private readonly server = http.createServer((request, response) => void this.answer(request, response))
   private count = 0
 
@@ -62,11 +64,12 @@ class Stage {
     await new Promise((resolve) => this.server.close(resolve))
   }
 
-  scene(play: Play): { url: string; seen: Seen[] } {
+  /** `first`: what the system says to something that is no part of the example. Nobody counts it. */
+  scene(play: Play, first: First = () => null): { url: string; seen: Seen[] } {
     const name = `scene-${++this.count}`
     const url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}/${name}`
     const seen: Seen[] = []
-    this.scenes.set(name, { base: url, play, seen })
+    this.scenes.set(name, { base: url, play, first, seen })
     return { url, seen }
   }
 
@@ -79,8 +82,7 @@ class Stage {
     if (!scene) return void response.writeHead(404).end()
     const body = Buffer.concat(parts).toString('utf8')
     const seen: Seen = { method: request.method!, path: `/${path.join('/')}`, query: [...url.searchParams], headers: request.headers as Record<string, string>, body: body === '' ? null : body }
-    scene.seen.push(seen)
-    const { status = 200, headers = {}, body: given, lost, silent } = scene.play(seen, scene.seen.length)
+    const { status = 200, headers = {}, body: given, lost, silent } = scene.first(seen) ?? scene.play(seen, scene.seen.push(seen))
     if (silent) return
     if (lost) return void request.socket.destroy()
     const text = given === undefined ? '' : typeof given === 'string' ? given : JSON.stringify(given)
@@ -131,8 +133,17 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
+  /** The token that a system wants beside each change, and the cookies that go with it. */
+  const { change_token: guard } = app
+  const [TOKEN, COOKIES] = ['made-up-token-for-changes', ['made_up_session=9876-made-up; path=/; HttpOnly', 'made_up_guard=5432-made-up; secure']]
+  const guarded = ({ method, headers }: Seen): Reply | null => {
+    const said = guard && headers[guard.header.toLowerCase()]
+    if (method === 'GET' || method === 'HEAD') return said === guard?.ask && said !== undefined ? { headers: { [guard!.header]: TOKEN, 'set-cookie': COOKIES as never }, body: {} } : null
+    return !guard || (said === TOKEN && headers.cookie === COOKIES.map((one) => one.split(';')[0]).join('; ')) ? null : { status: 403, headers: { [guard.header]: guard.again }, body: { message: 'The token is missing.' } }
+  }
+
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
-    const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
+    const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
@@ -144,7 +155,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const askOf = async (connector: AppConnector, id: string, call: ToolCall): Promise<ToolOutcome> => {
     const outcome = await (app.actions[id]!.changes ? connector.write(call) : connector.read(call))
     // whatever it is, nobody gets to read the secret in it
-    expect(JSON.stringify(outcome)).not.toContain(SECRET)
+    for (const secret of [SECRET, TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
     return outcome
   }
 
