@@ -85,6 +85,9 @@ The page **Accounts** of the system in the Console shows what the actions that y
 | `Calendars.ReadWrite.Shared` | Read the calendars of shared mailboxes, and make, change and cancel events in them | `Calendars.ReadWrite` | With `mailbox`: Make an event and invite people, Change an event, Cancel an event |
 | `Place.Read.All` | Look up the rooms of the company. An administrator has to agree, also for the account of a person | `Place.Read.All` | Find a room |
 | `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person |
+| `Files.Read` | Read the own files in OneDrive | Only a person can have it | Find files, Look who has a file, Read a file |
+| `Files.ReadWrite` | Read, make, change, share and delete the own files in OneDrive | Only a person can have it | Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel. With `library`: List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
+| `Sites.Selected` | Work in the sites of SharePoint that have said yes to it | `Sites.Selected` | List the libraries of a site. With `library`: Find files, Look who has a file, Read a file, Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
 <!-- /rights -->
 
 `User.Read` comes along when a person or an account signs in: it says whose account it is. `offline_access` lets the access last longer than an hour.

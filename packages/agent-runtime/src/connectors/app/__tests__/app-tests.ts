@@ -9,8 +9,9 @@ import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
+import { rightsFor } from '@nexgile/agent-connectors/rights'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, rightsOf, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
@@ -340,7 +341,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (status === '403') {
           const { message } = outcome as { message: string }
           expect(message).toContain(withSettings(app.rights_page, fields))
-          for (const right of rightsOf(action)) expect(message).toContain(app.rights[right]!.title.en)
+          for (const right of rightsFor(action, input)) expect(message).toContain(app.rights[right]!.title.en)
         }
         // one that signs in as a program asks once for another token
         expect(requests(seen).length).toBe(status === '401' && way !== 'key' && 'program' in way ? 2 : 1)
@@ -356,7 +357,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           // where the try before this one has made the change, the newer version is its own, and nothing is left to do
           const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
           expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
-          const asked = [...(one.before ?? []), ...exchangesOf(one).filter(isQuestion)]
+          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter(isQuestion)]
           expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }
       })
