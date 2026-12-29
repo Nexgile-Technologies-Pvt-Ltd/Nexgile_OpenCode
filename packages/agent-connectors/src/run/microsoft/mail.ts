@@ -299,9 +299,14 @@ async function makeDraft(parts: FunctionParts, box: Box, answered: Json | undefi
   }
   const how = { prepares: true } as const
   // Graph writes the old mail below its answer. Only what somebody has seen before goes out, so our text takes the place of all of it.
-  const { value } = isText(answered)
-    ? await sent(parts, 'POST', `${box.path}/messages/{answered}/createReply`, { values: { ...box.values, answered }, body: { message: marks }, how })
-    : await sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
+  const asked = isText(answered)
+    ? sent(parts, 'POST', `${box.path}/messages/{answered}/createReply`, { values: { ...box.values, answered }, body: { message: marks }, how })
+    : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
+  const { value } = await asked.catch(async (error: unknown) => {
+    // perhaps only the answer was lost, and the next try is another call that does not know of this draft
+    if (refusalIn(error) === null) await cleared(parts, box).catch(() => undefined)
+    throw error
+  })
   const { id, conversationId = '' } = value as unknown as Mail
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {

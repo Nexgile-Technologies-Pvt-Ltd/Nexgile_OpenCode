@@ -11,12 +11,14 @@ export const [MIA, EDDIE, ADAM] = ['member@acme.test', 'editor@acme.test', 'admi
 const DAY = '2026-01-01'
 const OWNED = { state: 'approved', owner: 'role:shop-lead' }
 
-interface Decided {
+export interface Decided {
   action: string
   title: string
   /** The fields that the package takes. Left out: all. */
   takes?: string[]
   undo?: string
+  /** The fields that the company has added over there. */
+  own?: Parameters<typeof entryFromApp>[3]['own']
   /** For whom the service account of the area does it. */
   who?: string
   /** Everything that a person decides about an action. */
@@ -25,11 +27,14 @@ interface Decided {
 /** What stands in place of a decision that a test does not look at. */
 export const FREE = { limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Everybody may do this' } }
 
-export function entry(id: string, { action, title, takes, undo, who = MIA, decides }: Decided): [path: string, text: string] {
-  const { part, value } = entryFromApp(ALL_FACTS[GOOGLE]!, GOOGLE, action, { connection: 'office', title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), limit: 20 })!
-  const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown> } }
-  const { person: _, ...properties } = input.properties
-  return [`ontology/${part}/${id}.yaml`, JSON.stringify({ id, object: 'paper', ...rest, call: { ...call, values: { person: who } }, input: { ...input, properties }, ...decides, ...OWNED })]
+export const entry = (id: string, { who = MIA, ...decided }: Decided): [path: string, text: string] => entryOf(GOOGLE, id, decided, { person: who })
+
+/** The same for every system. `fixed`: what the package says to the system, and no agent chooses. */
+export function entryOf(app: string, id: string, { action, title, takes, undo, own, decides }: Omit<Decided, 'who'>, fixed: Record<string, string>, connection = 'office'): [path: string, text: string] {
+  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection, title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), ...(own && { own }), limit: 20 })!
+  const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown>; required?: string[] } }
+  const properties = Object.fromEntries(Object.entries(input.properties).filter(([name]) => !Object.hasOwn(fixed, name)))
+  return [`ontology/${part}/${id}.yaml`, JSON.stringify({ id, object: 'paper', ...rest, call: { ...call, ...(Object.keys(fixed).length > 0 && { values: fixed }) }, input: { ...input, properties, ...(input.required && { required: input.required.filter((name) => !Object.hasOwn(fixed, name)) }) }, ...decides, ...OWNED })]
 }
 
 const workflowWith = (id: string, title: string, key: string, fields: Record<string, unknown>, step: object): [path: string, text: string] => [`workflows/${id}.yaml`, JSON.stringify({
@@ -47,10 +52,11 @@ export const agent = (id: string, tools: string[], fields: Record<string, unknow
   output: { type: 'object', properties: { did: { type: 'string', maxLength: 2_000 } }, required: ['did'] }, budget: { money: { amount: '0.50', currency: 'EUR' } }, max_model_calls: 12,
 })]
 
-export const officeFiles = (...own: Array<[path: string, text: string]>): Record<string, string> => ({
+export const officeFiles = (...own: Array<[path: string, text: string]>): Record<string, string> => filesOfOffice({ office: { kind: 'app', app: GOOGLE, title: 'The Google of the office', access: 'itself' } }, ...own)
+export const filesOfOffice = (connections: Record<string, { app: string; [more: string]: string }>, ...own: Array<[path: string, text: string]>): Record<string, string> => ({
   'models.yaml': 'models:\n  main: { description: Works in the office. }\n',
-  'connections.yaml': `connections:\n  office: { kind: app, app: ${GOOGLE}, title: The Google of the office, access: itself }\n`,
-  'ontology/objects/paper.yaml': JSON.stringify({ id: 'paper', title: 'Paper', description: 'What lies on a desk.', key: ['number'], fields: { number: { type: 'string' } }, source: { kind: 'service', ref: GOOGLE }, valid: { from: DAY, until: null }, ...OWNED }),
+  'connections.yaml': JSON.stringify({ connections }),
+  'ontology/objects/paper.yaml': JSON.stringify({ id: 'paper', title: 'Paper', description: 'What lies on a desk.', key: ['number'], fields: { number: { type: 'string' } }, source: { kind: 'service', ref: connections.office!.app }, valid: { from: DAY, until: null }, ...OWNED }),
   'policies/office.cedar': 'permit (principal is Agent, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Person, action, resource);\n',
   ...Object.fromEntries(own),
 })
