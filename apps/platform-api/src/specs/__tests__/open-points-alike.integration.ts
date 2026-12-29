@@ -360,6 +360,8 @@ describe('one decision for several', () => {
     const now = await too(a.number, b.number)
     expect(await keep([{ ...now[0]!, rule: 'A loan ends on a Monday.' }])).toEqual([409, 'alike_changed', [b.number]])
     expect(answer(await decide(a, { outcome: 'keep', rule: r1!.text, reason: REASON, also: [{ number: b.number, updatedAt: now[0]!.updatedAt }] }))).toEqual([400, 'validation_failed'])
+    // a number that no point can have
+    expect(answer(await decide(a, { outcome: 'keep', rule: r1!.text, reason: REASON, also: [{ ...now[0]!, number: Number.MAX_SAFE_INTEGER }] }))).toEqual([400, 'validation_failed'])
     expect([await states(a, b, d, fee), (await get(a.number)).history.map((e) => e.event)]).toEqual([['open', 'open', 'decided', 'open'], ['created']])
     // the first one is refused as always
     expect(answer(await decide({ ...a, updatedAt: new Date(0).toISOString() }, { outcome: 'keep', rule: r1!.text, reason: REASON, also: now }))).toEqual([409, 'version_conflict'])
