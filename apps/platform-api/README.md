@@ -3796,7 +3796,7 @@ retention and restore-source indexes. People read the history in the spec page's
   updates when compaction folds updates into a snapshot, before it deletes them, and when a version is written
   (`collab/authors.ts`), so deleting old updates never loses who changed what. A new version copies both lists and
   empties them. Compaction and version writes lock the document's row before the compaction lock, as group commits do.
-- **When the text was written.** `text_at` (migration `0560_version_text_at.sql`) is `spec_documents.text_changed_at` when the version is written.
+- **When the text was written.** `text_at` (migration `0561_version_text_at.sql`) is `spec_documents.text_changed_at` when the version is written.
   A restore to a point in time takes the latest version whose text was written by then, not the latest one that was saved by then.
 - **Names.** 1 to 100 characters, unique among the document's versions (409 `name_taken`, checked under the document's
   row lock); `named_by` and `named_at` say who gave it and when.
