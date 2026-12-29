@@ -121,7 +121,7 @@ function facts(wait: ProjectWait): string[] {
     case 'contract_clause':
       return [`the list: ${quoted(wait.listName)}`, ...(wait.number ? [`its number: ${wait.number}`] : []), wait.delivery === 'in_work' ? 'work on it has begun' : 'work on it has not begun']
     case 'open_point':
-      return [`its number: OP-${wait.number}`, `what it is: ${POINT_WORDS[wait.pointKind]}`, ...(wait.standsInFor ? [`they stand in for ${quoted(wait.standsInFor.name ?? 'somebody who left')}, who was asked`] : [])]
+      return [`its number: OP-${wait.number}`, `what it is: ${wait.isQuestion ? 'a question that nobody answered yet' : POINT_WORDS[wait.pointKind]}`, ...(wait.standsInFor ? [`they stand in for ${quoted(wait.standsInFor.name ?? 'somebody who left')}, who was asked`] : [])]
     case 'proposed_point':
       return [many(wait.waiting, 'point', 'points'), ...(wait.number === null ? [] : [`its number: OP-${wait.number}`])]
     case 'refused_feedback':

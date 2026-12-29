@@ -402,8 +402,8 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const others = await q.others()
     const today = dayOf(reader.now.getTime())
     const isToAnswer = !reader.allowed.has('document.edit')
-    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
-      select p.id, p.number, p.kind as "pointKind", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
+    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; isQuestion: boolean; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
+      select p.id, p.number, p.kind as "pointKind", p.kind = 'assumption' and p.assumed is null as "isQuestion", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
         e.created_by::text as "givenBy", (select left(u.display_name, 200) from users u where u.id = e.created_by) as by, coalesce(p.due_on < ${today}::date, false) as "isOverdue", count(*) over ()::int as total
       from open_points p
       left join lateral (
@@ -429,6 +429,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         dueOn: r.dueOn,
         number: r.number,
         pointKind: r.pointKind,
+        ...(r.isQuestion ? { isQuestion: true as const } : {}),
         standsInFor: forOther ? { name: forOther.displayName } : null,
       }
     })

@@ -96,6 +96,11 @@ describe('the history', () => {
     expect(lines.filter((line) => pushes.includes(line)).sort()).toEqual(pushes)
     expect(lines).toContain('Mia Member decided. The decision follows side 2.')
     expect(lines).toContain('Mia Member made Eddie Editor the owner.')
+    // Whoever takes it, or adds it for themselves, is not named twice (QAL-1)
+    const taken = event({ event: 'assigned', by: EDDIE, byName: 'Eddie Editor', personId: EDDIE, personName: 'Eddie Editor' })
+    expect(eventWords(taken, [], t, day)).toBe('Eddie Editor took the point.')
+    expect(eventWords({ ...taken, source: 'agent' }, [], t, day)).toBe('The agent made Eddie Editor the owner.')
+    expect(eventWords({ ...taken, by: null, byName: null, personId: null, personName: null }, [], t, day)).toBe('Someone took the owner off.')
   })
 
   test('the agent, someone whose account is gone, nobody as the owner, no date', () => {

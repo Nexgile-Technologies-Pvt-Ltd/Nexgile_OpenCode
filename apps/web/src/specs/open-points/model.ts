@@ -111,6 +111,13 @@ export const POINT_STATE_KEYS: Record<PointStateFilter, string> = {
   all: 'specs.openPoints.state.all',
 }
 export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption', behaviour: 'specs.openPoints.kind.behaviour', oddity: 'specs.oddities.kind' }
+/**
+ * A question for which nobody wrote yet what the team goes on with (from a meeting, or from a chat where the agent recommended nothing).
+ * It is kept as an assumption, but there is nothing to confirm and nothing that was wrong: somebody answers it.
+ */
+export const isQuestion = (point: Pick<OpenPoint, 'kind' | 'assumed'>): boolean => point.kind === 'assumption' && !point.assumed
+export const kindKey = (point: Pick<OpenPoint, 'kind' | 'assumed'>): string => (isQuestion(point) ? 'specs.openPoints.kind.question' : POINT_KIND_KEYS[point.kind])
+export const stateKey = (point: Pick<OpenPoint, 'kind' | 'assumed' | 'state'>): string => (point.state === 'confirmed' && isQuestion(point) ? 'specs.openPoints.state.answered' : POINT_STATE_KEYS[point.state])
 /** RUL-4, IMP-7: what was said of what looks wrong. */
 export const VERDICT_KEYS: Record<RuleVerdict, string> = { keep: 'specs.openPoints.verdict.keep', fix: 'specs.openPoints.verdict.fix', unknown: 'specs.openPoints.verdict.unknown' }
 
@@ -157,13 +164,14 @@ const EVENT_KEYS = {
 const ODDITY_EVENT_KEYS = { keep: 'specs.oddities.history.keep', fix: 'specs.oddities.history.fix' } as const
 
 /** One line of a point's history: its sentence and what it needs. */
-export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t: Translate, day: (ymd: string) => string, kind?: OpenPointKind): string {
+export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t: Translate, day: (ymd: string) => string, point?: Pick<OpenPoint, 'kind' | 'assumed'>): string {
   const who = e.source === 'agent' ? t('specs.openPoints.history.agent') : (e.byName ?? t('specs.project.activity.someone'))
   const side = e.sideId ? sides.findIndex((s) => s.id === e.sideId) : -1
   switch (e.event) {
     case 'created':
       return t(e.source === 'agent' ? 'specs.openPoints.history.proposed' : 'specs.openPoints.history.created', { who })
     case 'assigned':
+      if (e.source === 'person' && e.by !== null && e.by === e.personId) return t('specs.openPoints.history.taken', { who })
       return e.personId || e.personName ? t('specs.openPoints.history.assigned', { who, person: e.personName ?? t('specs.project.activity.someone') }) : t('specs.openPoints.history.unassigned', { who })
     case 'due':
       return e.dueOn ? t('specs.openPoints.history.due', { who, day: day(e.dueOn) }) : t('specs.openPoints.history.noDue', { who })
@@ -177,7 +185,9 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
       return t('specs.oddities.history.test', { who, item: e.body ?? '' })
     case 'keep':
     case 'fix':
-      return t((kind === 'oddity' ? ODDITY_EVENT_KEYS : EVENT_KEYS)[e.event], { who })
+      return t((point?.kind === 'oddity' ? ODDITY_EVENT_KEYS : EVENT_KEYS)[e.event], { who })
+    case 'confirmed':
+      return t(point && isQuestion(point) ? 'specs.openPoints.history.answered' : EVENT_KEYS.confirmed, { who })
     case 'linked':
       return t('specs.openPoints.history.linked', { who, what: e.body ?? '' })
     case 'unlinked':

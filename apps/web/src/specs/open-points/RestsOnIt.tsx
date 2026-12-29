@@ -23,7 +23,7 @@ import { STATUS_KEYS } from '../items/model'
 import { workItemPath } from '../paths'
 import { placeName } from '../sources/model'
 import type { SpecsProblem } from '../specs-errors'
-import { pointProblem } from './model'
+import { isQuestion, pointProblem } from './model'
 import type { Place } from './parts'
 
 /** How often the list is read again while the agent works. */
@@ -47,6 +47,8 @@ export interface RestsViewProps {
   at: Place
   /** Null while it is read the first time. */
   rests: RestsOnPoint | null
+  /** Nobody assumed anything (`isQuestion`): the words name a question. */
+  question?: boolean
   /** The assumption was wrong: its changes can be asked for. */
   wrong: boolean
   mayEdit: boolean
@@ -98,7 +100,7 @@ function ItemLine({ item, at }: { item: RestingItem; at: Place }) {
   )
 }
 
-export function RestsView({ at, rests, wrong, mayEdit, mayMakeItems, agentOn, busy, problem, onRetry, onChanges, onFollowUp }: RestsViewProps) {
+export function RestsView({ at, rests, question = false, wrong, mayEdit, mayMakeItems, agentOn, busy, problem, onRetry, onChanges, onFollowUp }: RestsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const job = rests?.job ?? null
@@ -110,7 +112,7 @@ export function RestsView({ at, rests, wrong, mayEdit, mayMakeItems, agentOn, bu
     <section aria-labelledby={`${id}-title`} aria-busy={rests === null && !problem} className="flex min-w-0 flex-col gap-3" data-rests-on-it="">
       <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.openPoints.rests.title')}</h3>
       {rests === null && !problem && <SkeletonRows rows={2} label={t('specs.openPoints.loading')} />}
-      {none && <p className="text-label-sm text-foreground/70" data-rests-none="">{t('specs.openPoints.rests.none')}</p>}
+      {none && <p className="text-label-sm text-foreground/70" data-rests-none="">{t(question ? 'specs.openPoints.rests.noneOfQuestion' : 'specs.openPoints.rests.none')}</p>}
       {rests && rests.requirements.length > 0 && <Part title={t('specs.openPoints.rests.requirements')} count={rests.requirements.length}>{rests.requirements.map((p) => <PlaceLine key={`${p.document.id} ${p.anchor}`} place={p} at={at} />)}</Part>}
       {rests && rests.designs.length > 0 && <Part title={t('specs.openPoints.rests.designs')} count={rests.designs.length}>{rests.designs.map((p) => <PlaceLine key={`${p.document.id} ${p.anchor}`} place={p} at={at} />)}</Part>}
       {rests && rests.items.length > 0 && <Part title={t('specs.openPoints.rests.items')} count={rests.items.length}>{rests.items.map((i) => <ItemLine key={i.id} item={i} at={at} />)}</Part>}
@@ -220,6 +222,7 @@ export function RestsOnIt({ client, at, projectId, point, mayEdit, mayMakeItems 
     <RestsView
       at={at}
       rests={rests}
+      question={isQuestion(point)}
       wrong={point.state === 'wrong'}
       mayEdit={mayEdit}
       mayMakeItems={mayMakeItems}

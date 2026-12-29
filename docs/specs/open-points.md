@@ -90,6 +90,10 @@ it: somebody has to find out.
   instead of writing it as a fact. Both wait as proposed.
 - **From a meeting**: what it only talked about, with **Keep as an open point** ([knowledge.md](knowledge.md)). Nothing is assumed there yet.
 
+**While nobody wrote what is assumed, it is a question** and says so in the list, on its page and on the home: there is nothing to
+confirm and nothing that was wrong. **Answer** asks what holds and how it is known; the state then reads **Answered** (`confirmed` in
+the API). Whoever writes under **Edit** what the team goes on with makes it an assumption like every other.
+
 **What rests on it.** A requirement or a criterion names an assumption as its source ([the place in a
 document](#the-place-in-a-document)), and its mark says so. The point's page lists three levels: the requirements, the
 designs that name one of them ("Validates: Requirements 1.1"), and the work items that build one, with their status; at

@@ -92,6 +92,12 @@ describe('the words of a line', () => {
     expect(chipOf({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }, { kind: 'design', value: null }] })).toEqual({ key: CHIP_KEYS.difference, tone: 'differs' })
   })
 
+  test('an open point of which nobody assumed anything yet is called a question', () => {
+    const point = WAITS.open_point as Extract<ProjectWait, { kind: 'open_point' }>
+    expect(said({ ...point, pointKind: 'assumption' })).toStartWith('Assumption · ')
+    expect(said({ ...point, pointKind: 'assumption', isQuestion: true })).toStartWith('Question · ')
+  })
+
   test('names that are gone, a passage without a quote, a comment without words, and a difference that says nothing', () => {
     expect(said({ ...WAITS.approval, person: { name: null }, comments: { open: 3, settled: 2 } })).toBe('Someone asked 3 hours ago · 3 comments are open')
     expect(said({ ...WAITS.approval, standsInFor: { name: 'Olivia Owner' }, comments: { open: 0, settled: 0 } })).toContain('Olivia Owner')
