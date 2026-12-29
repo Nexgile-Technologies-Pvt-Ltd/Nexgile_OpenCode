@@ -11418,6 +11418,16 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** The file behind a link that the Runtime has given to a system with a call. An area gives such links only when its settings say so. */
+  'file_links.open': {
+    params: {
+      address: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
   /** The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open. */
   'runs.files': {
     params: {
@@ -17316,6 +17326,7 @@ files.go_on PATCH ~/files/{file} * application/octet-stream
 files.drop DELETE ~/files/{file} *
 files.get GET ~/files/{file} *
 files.content GET ~/files/{file}/content *
+file_links.open GET /api/v1/file-links/{address}/{file} -
 runs.files GET ~/runs/{run}/files *
 files.pages GET ~/files/{file}/pages *
 files.page GET ~/files/{file}/pages/{page} *

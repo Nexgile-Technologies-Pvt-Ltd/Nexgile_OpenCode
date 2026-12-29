@@ -11,6 +11,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 4711 }, headers: { 'x-acme-tenant': 'the shop of Ada Example' } },
   { type: 'file.came', v: 1, requestKey: 'work/1', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.sent', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada' },
+  { type: 'file.fetched', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1' },
   { type: 'file.placed', v: 1, requestKey: 'work/2', connection: 'drive', kind: 'sharepoint', file: 'file-1', there: '01ADAEXAMPLE', folder: 'Claims/Ada Example', table: null, record: 'INC0012', name: 'Invoice of Ada Example (2).pdf', address: 'https://example.sharepoint.com/Claims/Ada%20Example', isNew: true },
   { type: 'file.taken_away', v: 1, requestKey: 'work/3', connection: 'drive', kind: 'sharepoint', there: '01ADAEXAMPLE' },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },

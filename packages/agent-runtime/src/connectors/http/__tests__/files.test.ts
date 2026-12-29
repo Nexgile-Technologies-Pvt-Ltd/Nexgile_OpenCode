@@ -64,6 +64,35 @@ describe('a file that goes out', () => {
       }
     }
   })
+  test('as an address where the system fetches it by itself: in JSON, in a form, in XML and behind "?", and none of its bytes', async () => {
+    const wire = await openWire(() => answer(200, '{}', { 'content-type': 'application/json' }))
+    const link = 'https://tools.example.com/agents/api/v1/file-links/finance.a-b_c/file.png'
+    const never = () => { throw new Error('Nobody reads the bytes') }
+    const linked = given(sent(BYTES, { link, read: never }))
+    const body = { source: '${input.letter.link}', title: '${input.letter.name}' }
+    for (const operation of [{ method: 'POST', path: '/a', body }, { method: 'POST', path: '/b', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }, { method: 'POST', path: '/c', xml: '<Get at="${input.letter.link}"/>', answer: { kind: 'json' } }, { method: 'POST', path: '/d', as: 'multipart', body }] as JsonObject[]) {
+      expect(connector.opens!({ areaId: 'finance', operation, input: { letter: ID } }, 'write')).toEqual([ID])
+      expect(connector.linksTo!({ operation, input: { letter: ID } }, 'write')).toEqual([ID])
+      expect(connector.tellsOf!({ operation, input: { letter: ID } }, 'write')).toEqual([])
+      doc(await at(wire.url).write(callOf(operation, { letter: ID }, linked)))
+    }
+    const query: JsonObject = { method: 'GET', path: '/e', query: { url: '${input.letter.link}' } }
+    expect([connector.opens!({ areaId: 'finance', operation: query, input: { letter: ID } }, 'read'), connector.linksTo!({ operation: query, input: { letter: ID } }, 'read')]).toEqual([[ID], [ID]])
+    doc(await at(wire.url).read(callOf(query, { letter: ID }, linked)))
+    const [json, form, xml, parts, asked] = wire.seen
+    expect(JSON.parse(json!.body)).toEqual({ source: link, title: 'Bild 1 – ü.png' })
+    expect(new URLSearchParams(form!.body).get('source')).toBe(link)
+    expect(xml!.body).toContain(`<Get at="${link}"/>`)
+    expect(parts!.body).toContain(`\r\n\r\n${link}\r\n`)
+    expect(new URL(asked!.line.split(' ')[1]!, wire.url).searchParams.get('url')).toBe(link)
+    // the bytes and a link to them in one call: it opens the file once more
+    expect(connector.linksTo!({ operation: { ...BASE64, body: { a: '${input.letter.base64}', b: '${input.other.link}' } }, input: { letter: ID, other: OTHER_ID } }, 'write')).toEqual([OTHER_ID])
+    // nobody has made one
+    const before = wire.seen.length
+    expect(problem(await at(wire.url).write(callOf({ method: 'POST', path: '/a', body }, { letter: ID }, given(sent(BYTES)))))).toEqual(['not_sent', 'no_links', 'Nobody has made a link to this file.'])
+    expect(wire.seen).toHaveLength(before)
+    await wire.close()
+  })
   test('inside of XML, where the package puts it', async () => {
     const wire = await openWire(() => answer(200, '<Ok/>', { 'content-type': 'text/xml' }))
     const operation: JsonObject = { method: 'POST', path: '/x', xml: '<Document name="${input.letter.name}"><Size>${input.letter.size}</Size><Content>${input.letter.base64}</Content></Document>', answer: { kind: 'xml' } }

@@ -91991,6 +91991,67 @@
         ]
       }
     },
+    "/api/v1/file-links/{address}/{file}": {
+      "get": {
+        "operationId": "file_links.open",
+        "summary": "The file behind a link that the Runtime has given to a system with a call. An area gives such links only when its settings say so.",
+        "description": "Needs no sign-in: the address is the proof: nobody can guess it, it holds for some minutes, opens one file and nothing else, and the area has to allow such links.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/areas/{area}/runs/{run}/files": {
       "get": {
         "operationId": "runs.files",

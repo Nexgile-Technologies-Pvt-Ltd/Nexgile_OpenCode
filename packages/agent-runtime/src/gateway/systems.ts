@@ -15,9 +15,10 @@ import { SETTINGS_AWAY } from '../connectors/failure.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
+import { cleanedValue } from '../secrets/without.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
-import type { Accounts, GatewayParts } from './parts.ts'
+import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -58,7 +59,7 @@ export interface Asking {
   /** Writes down what was said to an agent of another platform and what it said. `connection`: as the package calls it. */
   exchanged?(connection: string, exchange: Exchange): Promise<void>
   /** Writes down which files leave with a call, before anything leaves. When that cannot be noted, it rejects. */
-  sends(connection: string, attemptId: string | null, files: readonly SentFile[]): Promise<void>
+  sends(connection: string, attemptId: string | null, files: ReadonlyArray<SentFile & { until?: Date }>): Promise<void>
   /** Writes down where a file of the case is now over there, or that one is gone there, with what the area hides hidden. */
   tellsPlace(attemptId: string | null, event: Extract<RunEvent, { type: 'file.placed' | 'file.taken_away' }>): Promise<void>
   /** Only of the call itself, and of no check beside it. */
@@ -89,7 +90,7 @@ type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -305,11 +306,14 @@ export class Systems {
     const to = await this.wayTo(asking, tool, given)
     if ('code' in to) return to
     const { aroundCalls } = this.parts
-    const told = await this.told(asking, to.connector, to.call)
-    if ('code' in told) return told
-    if (to.leaves.length > 0) await asking.sends(tool.connection.name, to.call.attemptId, to.leaves)
+    const inside = await this.told(asking, to.connector, to.call)
+    if ('code' in inside) return inside
+    const links = await this.linksOf(asking, tool, to, way)
+    if (links === null) return { kind: 'not_sent', code: 'no_links', message: NO_LINKS }
+    if (to.leaves.length > 0) await asking.sends(tool.connection.name, to.call.attemptId, to.leaves.map((file) => ({ ...file, ...links.get(file.id) })))
+    const told = links.size === 0 ? inside : { ...inside, files: new Map([...inside.files!].map(([id, file]) => [id, links.has(id) ? { ...file, link: links.get(id)!.address } : file])) }
     // what stands around the calls sees the true values, as with every other system
-    const send = (): Promise<ToolOutcome> => to.connector[way](told, asking.signal)
+    const send = async (): Promise<ToolOutcome> => withoutLinks(await to.connector[way](told, asking.signal), [...links.values()])
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
@@ -482,6 +486,19 @@ export class Systems {
     return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
+  /** An address for each file that the system fetches by itself, made right before the call. Null: this area gives none. */
+  private async linksOf({ scope, requestKey }: Asking, tool: PreparedRead | PreparedAction, { connector, call, leaves }: { connector: ToolConnector; call: ToolCall; leaves: readonly SentFile[] }, way: 'read' | 'write'): Promise<Map<string, GivenLink> | null> {
+    const links = new Map<string, GivenLink>()
+    const wanted = leaves.length === 0 ? [] : (connector.linksTo?.({ operation: call.operation, input: call.input }, way) ?? [])
+    for (const file of leaves) {
+      if (!wanted.includes(file.id)) continue
+      const link = await this.parts.fileLinks?.give(scope, file, { name: call.attemptId ?? requestKey, requestKey, connection: tool.connection.name, account: call.connection })
+      if (!link) return null
+      links.set(file.id, link)
+    }
+    return links
+  }
+
   /** No connector holds a run up, and none brings it down. */
   private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -527,6 +544,18 @@ const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refu
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
+
+type GivenLink = NonNullable<Awaited<ReturnType<LinksToFiles['give']>>>
+const NO_LINKS = 'The package gives the system a link to a file ("link"), and this area gives none. Whoever runs the Runtime writes "files: { links: { minutes: 10 } }" to the area in its settings.'
+/** Many systems answer with what they were sent. Whoever has a link has the file, so it is not in what comes back. */
+function withoutLinks(outcome: ToolOutcome, links: readonly GivenLink[]): ToolOutcome {
+  if (links.length === 0) return outcome
+  const clean = (text: string): string => links.reduce((all, { address, token }) => all.replaceAll(address, LINK).replaceAll(token, LINK), text)
+  const cleaned = (value: Json): Json => cleanedValue(value, clean)
+  if (outcome.kind !== 'done') return { ...outcome, message: clean(outcome.message) }
+  return { ...outcome, output: cleaned(outcome.output), notes: outcome.notes.map(clean), ...(outcome.version !== null && { version: clean(outcome.version) }) }
+}
+const LINK = '[link]'
 
 export const NO_SUCH_FILE = 'This case has no such file. Name a file with its number, as it stands in the input of the case or in an answer.'
 export interface FilesOfTool {

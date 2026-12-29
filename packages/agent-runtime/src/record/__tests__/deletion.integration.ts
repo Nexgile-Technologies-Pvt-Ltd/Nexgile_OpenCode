@@ -52,6 +52,7 @@ import {
   markRecordsDeleted,
   moveRun,
   openStore,
+  putFileLink,
   putKeptEntry,
   putPerson,
   putRight, putSourceAnswer,
@@ -248,6 +249,7 @@ async function fullRun(): Promise<RunScope> {
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
     const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, files: null, at } as const
     await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
+    await putFileLink(tx, { digest: sha256(new TextEncoder().encode(runId)), runId, fileId: `file-${runId}`, requestKey: 'send/1', connection: 'archive', account: 'archive', at, endsAt: until })
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
@@ -293,6 +295,7 @@ const TABLES: Record<string, string> = {
   a2a_waits: 'x.run_id = $run',
   connection_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
+  file_links: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
@@ -493,6 +496,7 @@ describe('the personal data of a case', () => {
     expect(rows.question_files).toEqual([])
     expect(rows.files).toEqual([])
     expect(rows.worker_calls).toEqual([])
+    expect(rows.file_links).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.agent_memory_proposals).toEqual([])
     // the history of a kept value no longer says what this run did. What the next run needs is still there
@@ -545,7 +549,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

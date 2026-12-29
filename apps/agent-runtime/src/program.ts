@@ -166,6 +166,8 @@ export interface ProgramOptions {
   insteadOf?: ConnectorsParts['insteadOf']
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
+  /** Where a made-up system reaches this program, when it is not at its address in the settings. */
+  addressNow?: () => string
   /** The same for the functions of workers that a step calls. */
   aroundFunctions?: (functions: Functions) => Functions
   /** The same for the calls to models. */
@@ -490,7 +492,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const saidAmounts = new SaidAmounts({ store, keys: settings.encryptionKeys, observations, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }) })
     const calculations = new StoredCalculations({ desk: code, store, keys: settings.encryptionKeys, clock, files, observations })
     const { repairs, part: repairsPart } = createRepairs({ settings, store, clock, engine, connectors, secrets, accounts: areaAccess, stops, isMadeUp: Boolean(tape) || options.inTest !== undefined, log }, options.repairTimes)
-    const { part: actions, gateway, facts, ledger, filesToSend, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, log, time })
+    const { part: actions, gateway, facts, ledger, filesToSend, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, log, time })
     const { tasks, part: otherAgentsPart } = createOtherAgents({ store, clock, engine, stops, agents: connectors.agents, trySystems, log }, options.followTimes)
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
@@ -558,7 +560,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
     const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
     const workerFiles = new WorkerFiles({ exchange: workers, filesToSend, content, record, cameAlong, isOn: (area) => files.isOn(area) })
-    const runtime: Runtime = { workerFiles, settings, areaSettings, priceDates: new PriceDates(areaSettings, (area) => settings.models.areas[area] ?? {}), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+    const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, priceDates: new PriceDates(areaSettings, (area) => settings.models.areas[area] ?? {}), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null

@@ -21,10 +21,16 @@ import type { Settings } from './settings.ts'
 const EVERY_MS = 3_600_000
 
 /** The service of all areas, and which of them take files. */
+export const LINKS_PATH = '/api/v1/file-links'
+/** What a system gets that fetches a file by itself. The name at the end says only of which kind the file is: some systems go by it, and an address is written into many logs. */
+export const fileLinksAt = (addressNow: () => string) => (areaId: string, token: string, file: string): string => `${addressNow()}${LINKS_PATH}/${areaId}.${token}/${file}`
+
 export type FileDesk = Files & {
   isOn(areaId: string): boolean
   /** The letter head and the slides of an area. */
   lookOf(areaId: string): Look
+  /** For how many minutes a system may fetch a file by a link. Null: this area gives none. */
+  linkMinutesOf(areaId: string): number | null
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
@@ -57,6 +63,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
+    linkMinutesOf: (areaId: string) => (hasFeature(settings, areaId, 'files') ? (settings.areas.find(({ id }) => id === areaId)?.files.linkMinutes ?? null) : null),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
     pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages }),

@@ -46,6 +46,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
 }
 
 const ROOMS = 100
+/** A made-up system gets links to files as the real one does, whatever the area allows. */
+const LINK_MINUTES = 10
 /** A test that says what time it is begins at most so much later. */
 const LATE_MS = 30_000
 /** One that says nothing begins now, or later by what the others let pass: after an approval that took hours, the program does not start anew. */
@@ -428,9 +430,9 @@ export class ProgramBench implements Bench {
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.ownKey()).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
-      areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }

@@ -10,7 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
-import { movesFiles } from '@nexgile/agent-spec/places'
+import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
@@ -95,6 +95,15 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
 export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
   Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
+/** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
+export const FILE_LINKS = 'files.links'
+
+/** What has to be written to the area in the settings, so that these parts are on. */
+export function onWith(names: readonly string[]): string {
+  const parts = names.filter((name) => name !== FILE_LINKS)
+  return [...(parts.length > 0 ? [`"features: [${parts.join(', ')}]"`] : []), ...(names.includes(FILE_LINKS) ? ['"files: { links: { minutes: 10 } }"'] : [])].join(' and ')
+}
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -110,6 +119,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
+  // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
+  [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
   // nobody could look at what they keep, or put it right
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go

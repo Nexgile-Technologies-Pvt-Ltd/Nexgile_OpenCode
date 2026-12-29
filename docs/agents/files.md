@@ -169,6 +169,7 @@ areas:
 | `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
+| `links` | For how many `minutes` a system may fetch a file [by a link](#links-to-a-file): 1 to 60. Without it, no system gets a link |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
 | `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
@@ -382,6 +383,39 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came. `file.placed` says where a file is now, by the word of the system: the folder, or the table and the number of the record, its name there and its address. `file.taken_away` says that an action has taken one away there. What the area hides is hidden in these too.
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
+
+### Links to a file
+
+Some systems take no bytes. They want an address, and fetch the file by themselves: a signature service, a printing house, a transcription. For these, a call over HTTP can say `link` of a file:
+
+```yaml
+call:
+  method: POST
+  path: /envelopes
+  body: { title: "${input.contract.name}", documentUrl: "${input.contract.link}" }
+```
+
+**It is off until the area allows it.** Whoever has such a link has the file, without a sign-in. So whoever runs the Runtime writes it into the settings, with the minutes for which a link holds:
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      links: { minutes: 10 }
+```
+
+Without this, a call that needs a link is not made, and the run says `no_links`.
+
+- **A link opens one file, for some minutes, and nothing else.** Its address is `https://tools.example.com/agents/api/v1/file-links/finance.<43 characters>/file.pdf`. Nobody can guess it, and it says nothing about the case: also the name of the file is not in it, because an address is written into many logs. The file comes with its name in `Content-Disposition`, its type, and its SHA-256 in `Repr-Digest`.
+- **The system has to reach the Runtime** at the `address` of its settings. When it is outside of your network, let the paths below `/api/v1/file-links/` through, and nothing else.
+- **All rules hold as when the bytes leave with the call:** the content checks look into the file, a person decides where they want one, and `file.sent` is in the record, with `until`, the end of the link. The link is made right before the call.
+- **Each time that it is opened** stands in the record as `file.fetched`. On the page of a run stands whether the system has fetched its file, and when. A request that only asks how large the file is (`HEAD`) is no fetch.
+- **It opens nothing** after its time, after 20 times, when the run was ended by a person, while somebody holds the connection or the area, and when the setting is taken away. All of these get the same answer, 404, as an address that never was one.
+- **The link is kept nowhere.** The database has its SHA-256, and the log has only that a file was fetched. When the system says the link back in its answer, `[link]` stands in its place, for the record, for an agent and for later steps.
+- **When an answer was lost and the call is sent again,** it has the same link, and the time of it begins anew. So a system that knows a repeat by its key sees the same request.
+
+A connection by link is worth its risk only where the system has no other way. Send the bytes wherever it takes them.
 
 ## Files that agents and workflows make
 

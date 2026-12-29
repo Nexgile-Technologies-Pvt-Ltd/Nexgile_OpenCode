@@ -24,7 +24,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
+import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf, onWith } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
@@ -224,7 +224,7 @@ export class StoredReleases implements Releases {
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
       const [lacks] = missing.labels
       if (lacks) return { kind: 'refused', reason: 'missing_labels', names: [...new Set(missing.labels.map(({ role }) => role))], message: `The model of the role "${lacks.role}" in this area lacks ${labelsInWords(lacks.labels)}, which the agent "${lacks.agent}" asks for. Give the role a model of a connection that has ${lacks.labels.length === 1 ? 'it' : 'them'}, or the connection the ${lacks.labels.length === 1 ? 'label when it holds' : 'labels when they hold'} there.` }
-      if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes "features: [${missing.features.join(', ')}]" to the area in its settings.` }
+      if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes ${onWith(missing.features)} to the area in its settings.` }
       const closed = missing.bases.filter(({ why }) => why !== 'not_approved')
       if (closed.length > 0) return { kind: 'refused', reason: 'missing_bases', names: closed.map(({ base }) => base), message: closed.map((need) => sayBase(need, pkg.manifest.name)).join(' ') }
       if (noCode !== null) return { kind: 'refused', reason: 'code_not_allowed', message: noCode }
@@ -668,7 +668,7 @@ export class StoredReleases implements Releases {
       const off = missing.features.map((one) => `"${one}"`).join(', ')
       const message = [
         ...(named.length > 0 ? [`The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`] : []),
-        ...(off === '' ? [] : [`${name} ${version} uses what is switched off in this area: ${off}. Its cases go on without it as far as they can. Write it to areas.${areaId}.features in the settings.`]),
+        ...(off === '' ? [] : [`${name} ${version} uses what is switched off in this area: ${off}. Its cases go on without it as far as they can. Write ${onWith(missing.features)} to areas.${areaId} in the settings.`]),
       ].join(' ')
       await store.inArea(areaId, (tx) => addTrouble(tx, { code: 'release.lacks', about: { release: id, package: name, version }, message, at: clock.now() }), 'releases.lacks')
       lacking.push({ release, missing })

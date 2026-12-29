@@ -319,7 +319,7 @@ describe('a request that waits', () => {
 
 describe('with the library', () => {
   test('a function gets its own secrets, and a call without a secret that is not there is not made', async () => {
-    const all = await addKey(program, 'finance', 'worker', { worker: { connection: 'probe', functions: ['add', 'echo', 'about', 'careless', 'fails', 'refuses', 'wrong', 'large', 'waits', 'deaf', 'blocks'] } })
+    const all = await addKey(program, 'finance', 'worker', { worker: { connection: 'probe', functions: ['add', 'echo', 'about', 'careless', 'fails', 'refuses', 'wrong', 'large', 'waits', 'deaf', 'blocks', 'copies'] } })
     const worker = started([process.execPath, PROBE], { NEXGILE_RUNTIME: program.url, NEXGILE_ACCESS_KEY: all.headers.authorization!.slice(7) })
     workers.push(worker)
     const own = await ask({ name: 'careless', input: { fails: false } })

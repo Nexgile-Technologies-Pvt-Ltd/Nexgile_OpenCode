@@ -575,7 +575,7 @@ export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCal
 
 /**
  * What is known about a file of the input, for a call: its `name`, `type`, `size` and `sha256`. `base64` is the whole file as a text, for a system
- * that takes it inside of JSON or XML. In a path it stands without this function: `/letters/{letter.name}`.
+ * that takes it inside of JSON or XML. `link` is an address where the system fetches the file by itself for some minutes, when the area allows it. In a path it stands without this function: `/letters/{letter.name}`.
  *
  * @example
  * export const findLetter = read('find-letter', {

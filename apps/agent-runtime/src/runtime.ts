@@ -28,7 +28,7 @@ import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
-import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -178,6 +178,8 @@ export interface Runtime {
   readonly workers: WorkerExchange
   /** The files of the calls that workers have. */
   readonly workerFiles: Pick<WorkerFiles, 'give' | 'take'>
+  /** Links with which a system fetches one file by itself. */
+  readonly fileLinks: Pick<FileLinks, 'open'>
   /** Follows the tasks that agents of other platforms have taken. */
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */

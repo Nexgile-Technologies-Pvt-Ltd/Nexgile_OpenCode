@@ -38,6 +38,15 @@ exports[`every event has a sentence in every language en 1`] = `
     File: ask-freight.files.1 Papers of Ada Example.pdf"
 ,
   
+"file.sent: “contracts” gets a link to a file: PDF, 1 kB. It opens the file until 15 Jan 2027, 10:15.
+    (plain)
+    File: Papers of Ada Example.pdf"
+,
+  
+"file.fetched: “contracts” has fetched a file by its link.
+    (good)"
+,
+  
 "file.placed: A file is in “contracts” now.
     (good)
     File: Papers of Ada Example (2).pdf
@@ -2108,6 +2117,15 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"file.sent: „contracts“ bekommt einen Link zu einer Datei: PDF, 1 kB. Er öffnet sie bis 15. Jan. 2027, 10:15.
+    (plain)
+    Datei: Papers of Ada Example.pdf"
+,
+  
+"file.fetched: „contracts“ hat eine Datei über ihren Link abgeholt.
+    (good)"
 ,
   
 "file.placed: Eine Datei liegt jetzt in „contracts“.

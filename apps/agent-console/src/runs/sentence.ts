@@ -100,9 +100,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', lookedBy === null ? sentence('runs.story.fileCameNotLooked', values) : sentence('runs.story.fileCame', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.sent': {
-      const { connection, name, mediaType, size } = event
-      return say('plain', sentence('runs.story.fileSent', { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }), fact('runs.fact.file', name || null))
+      const { connection, name, mediaType, size, until } = event
+      const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      return say('plain', until === undefined ? sentence('runs.story.fileSent', values) : sentence('runs.story.fileSentAsLink', { ...values, until: words.times.moment(until) }), fact('runs.fact.file', name || null))
     }
+    case 'file.fetched':
+      return say('good', sentence('runs.story.fileFetched', { connection: words.quoted(event.connection) }))
     case 'file.placed': {
       const { connection, name, folder, table, record, address, isNew } = event
       const place = [fact('runs.fact.folder', folder), fact('runs.fact.record', record === null ? null : table === null ? record : `${table} ${record}`)]

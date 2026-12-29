@@ -43,7 +43,7 @@ import { checkXml } from './xml.ts'
 export { checkFileCall, folderProblem } from './file-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
-export { movesFiles } from './moves-files.ts'
+export { linksFiles, movesFiles } from './moves-files.ts'
 
 export type PlacePath = (string | number)[]
 

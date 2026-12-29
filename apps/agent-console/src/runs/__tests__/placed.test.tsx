@@ -72,6 +72,22 @@ test('what was taken away again is said, and leads nowhere', () => {
   expect(placedFiles(record(place(), gone('01A'), place())).map(({ goneAt }) => goneAt)).toEqual([null])
 })
 
+test('a system that fetches the file by itself: whether it has done so, and that the link of one that has not opens nothing any more', () => {
+  const link = (until: string): RunEvent => ({ ...(sent('send') as Extract<RunEvent, { type: 'file.sent' }>), until })
+  const fetched = (file = 'file-1', requestKey = 'send'): RunEvent => ({ type: 'file.fetched', v: 1, requestKey, connection: 'freight', file })
+  const [soon, over] = [new Date(Date.now() + 60_000).toISOString(), '2026-12-28T08:20:00Z']
+  const said = (language: Language, ...events: RunEvent[]) => read(record(asked('send'), ...events), language).lines[0]
+  expect(said('en', link(over), done('send'), fetched())).toBe('Fetched by freight, on 28 Dec 2026, 09:13')
+  // before the answer to the call, and once more after it: the last time stands there
+  expect(said('en', link(over), fetched(), done('send'), fetched())).toBe('Fetched by freight, on 28 Dec 2026, 09:14')
+  expect(said('en', link(soon), done('send'))).toBe('Link given to freight, on 28 Dec 2026, 09:12. It has not fetched the file yet')
+  expect(said('en', link(over), done('send'))).toBe('Link given to freight, on 28 Dec 2026, 09:12. It has not fetched the file, and the link opens nothing any more')
+  // another file of the call, and another call
+  expect(said('en', link(over), done('send'), fetched('file-2'), fetched('file-1', 'other'))).toContain('It has not fetched the file')
+  expect(said('de', link(over), done('send'), fetched())).toBe('Abgeholt von freight, am 28. Dez. 2026, 09:13')
+  expect(said('de', link(soon), done('send'))).toBe('Link an freight gegeben, am 28. Dez. 2026, 09:12. Die Datei ist noch nicht abgeholt')
+})
+
 test('only what has arrived stands there: not a file of a read, not one whose action failed, and each file once', () => {
   expect(placedFiles(record(asked('compare', 'read'), sent('compare'), done('compare'), asked('send'), sent('send')))).toEqual([])
   expect(placedFiles(record(asked('put'), sent('put'), place(), done('put'))).map(({ kind }) => kind)).toEqual(['sharepoint'])

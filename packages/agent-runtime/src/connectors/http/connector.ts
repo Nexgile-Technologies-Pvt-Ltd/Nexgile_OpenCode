@@ -77,6 +77,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     write: (call, signal) => run('write', call, signal),
     isSameRecord: isSameAddress,
     opens: (call, kind) => filesOfCall(kind, call).opened,
+    linksTo: (call, kind) => filesOfCall(kind, call).linked,
     tellsOf: (call, kind) => filesOfCall(kind, call).named,
     description,
     test: (asked) => testHttp(options, asked),

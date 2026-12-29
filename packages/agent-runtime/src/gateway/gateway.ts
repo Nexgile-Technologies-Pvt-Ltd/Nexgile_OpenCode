@@ -1516,8 +1516,8 @@ export class Gateway implements ActionGateway {
   }
 
   /** Which files leave with a call, each once for a call. It does not go out before this is written. */
-  private async writeFiles(scope: ActionRequest['scope'], requestKey: string, connection: string, attemptId: string | null, files: readonly SentFile[]): Promise<void> {
-    for (const { id, name, mediaType, size, digest } of files) await this.parts.record.append({ scope, eventKey: `file.sent:${attemptId ?? requestKey}:${id}`, actor: { kind: 'system' }, event: { type: 'file.sent', v: 1, requestKey, connection, file: id, name, mediaType, size, digest } })
+  private async writeFiles(scope: ActionRequest['scope'], requestKey: string, connection: string, attemptId: string | null, files: ReadonlyArray<SentFile & { until?: Date }>): Promise<void> {
+    for (const { id, name, mediaType, size, digest, until } of files) await this.parts.record.append({ scope, eventKey: `file.sent:${attemptId ?? requestKey}:${id}`, actor: { kind: 'system' }, event: { type: 'file.sent', v: 1, requestKey, connection, file: id, name, mediaType, size, digest, ...(until && { until: until.toISOString() }) } })
   }
 
   private async writePlace(scope: ActionRequest['scope'], attemptId: string | null, event: Parameters<Asking['tellsPlace']>[1]): Promise<void> {

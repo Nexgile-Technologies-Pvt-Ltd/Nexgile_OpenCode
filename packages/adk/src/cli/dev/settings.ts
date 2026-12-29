@@ -273,6 +273,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
   const missing = roles.filter((role) => !Object.hasOwn(chosen, role))
   // a service that the person names goes before one that `dev` has started
   const ownBoxes = own.boxes ?? (boxes ? { address: boxes.address, key: { env: BOXES_KEY } } : undefined)
+  const takesFiles = Array.isArray(own.features) && own.features.includes('files')
   const features = ownBoxes !== undefined && (own.features === undefined || Array.isArray(own.features)) ? [...new Set([...(own.features ?? []), 'sealed_box'])] : own.features
   const name = 'from-dev'
   const address = `http://127.0.0.1:${port}`
@@ -300,6 +301,8 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
         timeZone: own.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(own.content === undefined ? {} : { content: own.content }),
         ...(features === undefined ? {} : { features }),
+        // a system that fetches a file by itself runs on this computer, or it cannot reach the address anyway
+        ...(takesFiles ? { files: { links: { minutes: 10 } } } : {}),
         ...(connections === undefined ? {} : { connections }),
         ...(own.events === undefined ? {} : { events: own.events }),
         ...(own.hashKeys === undefined ? {} : { hashKeys: own.hashKeys }),
@@ -312,7 +315,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     text: `${JSON.stringify(settings, null, 2)}\n`,
     env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }), ...(boxes !== null && { [BOXES_KEY]: boxes.key }), ...(servers !== null && { [SERVERS_KEY]: servers.key }) },
     withoutModel: model ? [] : missing,
-    takesFiles: Array.isArray(own.features) && own.features.includes('files'),
+    takesFiles,
     hasBoxes: ownBoxes !== undefined,
   }
 }

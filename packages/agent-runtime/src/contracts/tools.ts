@@ -147,6 +147,8 @@ export interface SentFile {
   size: number
   /** SHA-256, as hexadecimal digits. */
   digest: string
+  /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
+  link?: string
   /**
    * Its bytes, one part after the other. Rejects with `FileLost` when they are gone.
    *
@@ -392,6 +394,16 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   opens?(call: Pick<ToolCall, 'areaId' | 'operation' | 'input'>, way: 'read' | 'write'): string[]
+
+  /**
+   * Those of `opens` for which the system gets an address in place of the bytes, and fetches them by itself. They come with `SentFile.link`, or the
+   * call is not made, because the area gives no links.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  linksTo?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
 
   /**
    * The files of which a call says only what they are called, of which kind and how large they are, and what their digest is. They are handed over in

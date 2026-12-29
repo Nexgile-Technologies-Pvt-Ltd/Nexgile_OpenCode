@@ -3,7 +3,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dollarsFor, lacksInRole, reportValuesOf } from '@nexgile/agent-runtime/models'
-import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
+import { FILE_LINKS, ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -30,7 +30,10 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     leftOut: (area) => areas.get(area)?.connectionsLeftOut ?? [],
-    features: (area) => areas.get(area)?.features ?? [],
+    features: (area) => {
+      const own = areas.get(area)
+      return own ? [...own.features, ...(own.files.linkMinutes === null ? [] : [FILE_LINKS])] : []
+    },
     ...(accounts && { accounts }),
     ...(!inTest && { whyNoCode: async (area) => {
       const off = await code.whyOff(area)

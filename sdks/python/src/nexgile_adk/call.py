@@ -224,7 +224,8 @@ def http(
     ``as_`` sends a file. With ``"multipart"``, ``body`` is a form with a part for each field, and ``{"file": c.input.letter}`` in it is a
     file: ``body=lambda c: {"comment": c.input.comment, "file": {"file": c.input.letter}}``. With ``"file"``, the bytes of one file are all that
     is sent: ``body=lambda c: c.input.letter``. What is known about a file stands in its fields ``name``, ``type``, ``size`` and ``sha256``, and
-    all of it as Base64 in ``base64``: ``body=lambda c: {"title": c.input.letter.name, "content": c.input.letter.base64}``.
+    all of it as Base64 in ``base64``: ``body=lambda c: {"title": c.input.letter.name, "content": c.input.letter.base64}``. ``link`` is an
+    address where the system fetches the file by itself for some minutes, when the area allows it.
 
     ``is_error`` is for a system that answers an error with a good code: ``lambda c: none_of(is_missing(c.output.error))``.
     """

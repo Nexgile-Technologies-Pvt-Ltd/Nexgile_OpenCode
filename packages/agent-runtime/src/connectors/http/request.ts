@@ -44,6 +44,8 @@ export interface FilesForRequest {
   opened(id: string): SentFile
   /** Only what is known about it leaves: its name, its kind, its size or its digest. */
   named(id: string): Omit<SentFile, 'read'>
+  /** An address where the system gets it. */
+  linked(id: string): string
 }
 
 /** Without the sign-in, which is only known right before the call. */
@@ -55,11 +57,17 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
     if (!found) throw bad('The file that the input names is not here, or it may not leave.')
     return found
   }
-  const from: FilesForRequest = given ?? { opened: file, named: file }
+  const linked = (id: string): string => {
+    const { link } = file(id)
+    if (link === undefined) throw bad('Nobody has made a link to this file.', 'no_links')
+    return link
+  }
+  const from: FilesForRequest = given ?? { opened: file, named: file, linked }
   const type = Object.entries(operation.headers ?? {}).find(([name]) => /^content-type$/i.test(name))?.[1]
   const marks = new Marks(operation, input, operation.as === undefined && operation.xml === undefined && operation.soap === undefined && sentAs(type) === 'form')
   const fieldOfFile: FieldOfFile = (id, name) => {
     if (name === 'base64') return marks.of(from.opened(id), 'text')
+    if (name === 'link') return from.linked(id)
     const { name: called, mediaType, size, digest } = from.named(id)
     return { name: called, type: mediaType, size, sha256: digest }[name]
   }
@@ -235,24 +243,25 @@ export function isSameAddress(read: Pick<ToolCall, 'operation' | 'input'>, write
 
 const NOWHERE = 'https://system.invalid'
 /** For who only asks which files a request has. Each number stands for itself, so two requests with the same file are the same. */
-const anyFile = (see: (what: 'opened' | 'named', id: string) => void): FilesForRequest => {
+const anyFile = (see: (what: 'opened' | 'named' | 'linked', id: string) => void): FilesForRequest => {
   const one = (what: 'opened' | 'named') => (id: string): SentFile => {
     see(what, id)
     return { id, name: id, mediaType: 'application/octet-stream', size: 0, digest: '0'.repeat(64), read: async function* () {} }
   }
-  return { opened: one('opened'), named: one('named') }
+  return { opened: one('opened'), named: one('named'), linked: (id) => (see('linked', id), id) }
 }
 
-/** The files of a call: those whose bytes leave, and those of which only something is said. */
-export function filesOfCall(way: 'read' | 'write', { operation, input }: Pick<ToolCall, 'operation' | 'input'>): { opened: string[]; named: string[] } {
-  const found = { opened: new Set<string>(), named: new Set<string>() }
+/** The files of a call: those whose bytes leave, those of them that the system fetches by itself, and those of which only something is said. */
+export function filesOfCall(way: 'read' | 'write', { operation, input }: Pick<ToolCall, 'operation' | 'input'>): { opened: string[]; linked: string[]; named: string[] } {
+  const found = { opened: new Set<string>(), linked: new Set<string>(), named: new Set<string>() }
   try {
     requestOf(way, operationOf(way, operation), { input, key: null, expectVersion: null }, NOWHERE, anyFile((what, id) => void found[what].add(id)))
   } catch (error) {
     // one that cannot be made is told by the call itself
     if (!(error instanceof CallFailure)) throw error
   }
-  return { opened: [...found.opened], named: [...found.named].filter((id) => !found.opened.has(id)) }
+  const opened = new Set([...found.opened, ...found.linked])
+  return { opened: [...opened], linked: [...found.linked], named: [...found.named].filter((id) => !opened.has(id)) }
 }
 
 function pathOf(path: string, input: JsonObject, fieldOfFile: FieldOfFile, bad: Bad): string {

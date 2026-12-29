@@ -5,11 +5,14 @@
  * - `POST /files`                     a form with parts (multipart/form-data): `folder`, `file`, and if you like `comment`, `about` (JSON) and `name`
  * - `PUT  /folders/{folder}/{name}`   the bytes of the file and nothing else
  * - `POST /letters`                   JSON or a form of single values, with the file as Base64 in `content`
+ * - `POST /fetches`                   takes no bytes: JSON with `folder`, `name` and `source`, an address where Filely gets the file by itself, right after its answer (202)
+ * - `GET  /fetches/{id}`              what became of that
  * - `GET  /files?folder=&name=&sha256=` what is there, with SHA-256 and without the bytes
  * - `GET  /files/{id}`                one file; with `?with=content` its Base64 stands in `content`
  * - `DELETE /files/{id}`              takes it away, with all its versions
  * - `GET  /files/{id}/content`        its bytes; with `?version=1` those of an older version
  * - `POST /signatures/check`          takes the bytes of a file and says who has signed it: whoever stands behind "Signed by:" in it. It keeps nothing
+ * - `GET  /signatures?sha256=`       the same of a file that is here, by its digest
  * - `GET  /files/{id}/bundle`         an answer in XML with several parts (MTOM), as a SOAP system sends a file
  *
  * What it refuses, as real ones do: a name with one of `" * : < > ? | \` (422), a file above its limit (413), the same name in the same folder
@@ -38,7 +41,9 @@ interface Version { number: number; bytes: Uint8Array; sha256: string; type: str
 interface Filed { id: string; folder: string; name: string; comment: string | null; about: unknown; versions: Version[] }
 
 export interface FilelyFile { id: string; folder: string; name: string; type: string; size: number; sha256: string; version: number; comment: string | null; about: unknown; at: string }
-export interface FilelyState { files: FilelyFile[] }
+/** A file that Filely gets by itself. `status`: why it did not. */
+export interface Fetched { id: string; name: string; source: string; state: 'waiting' | 'done' | 'failed'; file: string | null; status: number | string | null }
+export interface FilelyState { files: FilelyFile[]; fetches: Fetched[] }
 
 export interface Filely extends MadeUpSystem {
   state(): FilelyState
@@ -57,6 +62,11 @@ function stop(status: number, code: string, message: string, more: Record<string
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const textIn = (bytes: Uint8Array): string => Buffer.from(bytes).toString('utf8')
+
+function signatureIn(bytes: Uint8Array): Record<string, unknown> {
+  const signedBy = /Signed by: ([^\r\n)]{1,200})/.exec(textIn(bytes))?.[1]
+  return { sha256: sha256(bytes), signed: signedBy !== undefined, ...(signedBy !== undefined && { signedBy }) }
+}
 
 /** The parts of `multipart/form-data` (RFC 7578). */
 export function partsIn(body: Uint8Array, type: string): Part[] {
@@ -104,6 +114,7 @@ export function createFilely(start?: unknown): Filely {
   const given = readStart(start)
   let files: Filed[] = []
   let made = 0
+  let fetches: Fetched[] = []
   /** What was answered to a key, and to which body. */
   const answered = new Map<string, { digest: string; answer: Answer }>()
 
@@ -134,8 +145,25 @@ export function createFilely(start?: unknown): Filely {
     return { file, isNew: true }
   }
 
+  /** Gets the file at an address, as a system does that wants a link: it looks first how large it is. */
+  async function fetchOne(one: Fetched, { folder, name }: { folder: string; name: string }): Promise<void> {
+    try {
+      const head = await fetch(one.source, { method: 'HEAD' })
+      const size = head.headers.get('content-length')
+      const answer = head.ok ? await fetch(one.source, { redirect: 'error' }) : head
+      if (!answer.ok) return void Object.assign(one, { state: 'failed', status: answer.status })
+      const bytes = new Uint8Array(await answer.arrayBuffer())
+      if (size !== null && Number(size) !== bytes.length) return void Object.assign(one, { state: 'failed', status: 'other_size' })
+      const { file } = put({ folder, name, bytes, type: answer.headers.get('content-type') ?? 'application/octet-stream', whenThere: 'version', at: new Date() })
+      Object.assign(one, { state: 'done', file: file.id })
+    } catch (error) {
+      Object.assign(one, { state: 'failed', status: error instanceof Refusal ? error.answer.status : 'not_reached' })
+    }
+  }
+
   function reset(): void {
     files = []
+    fetches = []
     made = 0
     answered.clear()
     for (const file of given.files) put({ ...file, at: SEED_DAY })
@@ -189,10 +217,29 @@ export function createFilely(start?: unknown): Filely {
       if (sent.size !== undefined && Number(sent.size) !== bytes.length) return stop(400, 'other_size', 'size is that of another file.')
       return once(call, (at) => put({ folder, name, bytes, type: typeof sent.type === 'string' ? sent.type : 'application/octet-stream', comment: typeof comment === 'string' ? comment : null, whenThere: typeof sent.when_there === 'string' ? sent.when_there : undefined, at }))
     }
+    if (path === '/fetches' && method === 'POST') {
+      const sent = jsonOf(body)
+      if (!isRecord(sent) || typeof sent.folder !== 'string' || typeof sent.name !== 'string' || typeof sent.source !== 'string' || !/^https?:\/\//.test(sent.source)) return stop(400, 'field_missing', 'folder, name and source are texts, and source is an address.')
+      const key = headers['idempotency-key']
+      const digest = sha256(body)
+      const before = key === undefined ? undefined : answered.get(key)
+      if (before) return before.digest === digest ? before.answer : stop(409, 'key_used', 'This key was used with another request.')
+      const one: Fetched = { id: `fetch-${fetches.length + 1}`, name: sent.name, source: sent.source, state: 'waiting', file: null, status: null }
+      fetches.push(one)
+      const answer: Answer = { status: 202, body: { ...one } }
+      if (key !== undefined) answered.set(key, { digest, answer })
+      void fetchOne(one, { folder: sent.folder, name: sent.name })
+      return answer
+    }
+    const fetched = fetches.find(({ id }) => path === `/fetches/${id}`)
+    if (fetched && method === 'GET') return { status: 200, body: { ...fetched } }
     if (path === '/signatures/check' && method === 'POST') {
       if (body.length === 0) return stop(400, 'empty', 'The file is empty.')
-      const signedBy = /Signed by: ([^\r\n)]{1,200})/.exec(textIn(body))?.[1]
-      return { status: 200, body: { sha256: sha256(body), signed: signedBy !== undefined, ...(signedBy !== undefined && { signedBy }) } }
+      return { status: 200, body: signatureIn(body) }
+    }
+    if (path === '/signatures' && method === 'GET') {
+      const there = files.flatMap(({ versions }) => versions).find((version) => version.sha256 === query.get('sha256'))
+      return there ? { status: 200, body: signatureIn(there.bytes) } : stop(404, 'not_found', 'There is no such file.')
     }
     const [, folder, name] = /^\/folders\/([^/]+)\/([^/]+)$/.exec(path) ?? []
     if (folder !== undefined && name !== undefined) {
@@ -226,7 +273,7 @@ export function createFilely(start?: unknown): Filely {
       }
     },
     failure: (status, message) => ({ status, body: { error: { code: 'failed', message } } }),
-    state: () => ({ files: files.map(seen) }),
+    state: () => ({ files: files.map(seen), fetches: fetches.map((one) => ({ ...one })) }),
     reset,
   }
 }

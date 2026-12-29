@@ -24,7 +24,7 @@ function problemOf(files: string): string {
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
   for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, USUAL_FILES])
-  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
+  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 
@@ -60,6 +60,12 @@ test('files of events are fetched below the addresses of connections that the se
   expect(says('[archive, archive]')).toBe('areas.finance.files.from has the same name twice')
   expect(says('["https://files.example.com"]')).toContain('is no connection of this area')
   expect(says('archive')).toBe('areas.finance.files.from has to be a list')
+})
+
+test('a system gets links to files only where the settings say for how long: 1 to 60 minutes', () => {
+  for (const [files, minutes] of [['{ links: { minutes: 1 } }', 1], ['{ links: { minutes: 60 } }', 60], ['{ links: null }', null]] as const) expect([files, read(files)]).toEqual([files, { ...USUAL_FILES, linkMinutes: minutes }])
+  for (const minutes of ['0', '61', '1.5', '"5"', 'null']) expect([minutes, problemOf(`{ links: { minutes: ${minutes} } }`)]).toEqual([minutes, expect.stringMatching(/^files\.links\.minutes /)])
+  for (const links of ['{}', '10', 'true', '{ minutes: 5, hours: 1 }']) expect([links, problemOf(`{ links: ${links} }`)]).toEqual([links, expect.stringMatching(/^files\.links/)])
 })
 
 test('what is wrong is told with its field', () => {
