@@ -88,9 +88,10 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('run.started'),
       v: v2,
       workflow: name,
-      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name }),
+      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name, package: name.optional(), agent: name.optional() }),
       input: personal(json),
       headers: personal(z.record(name, words)),
+      uses: z.array(z.union([z.strictObject({ package: name, range: name, version: name, digest: name }), z.strictObject({ package: name, range: name, problem: words })])).optional(),
     }),
   },
   'file.given': {

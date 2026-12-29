@@ -70,6 +70,15 @@ A run begins when what is used, what is set aside and what it may use itself fit
 
 An event that another system sends again starts its run then. A [ready connection](starts.md#something-that-happens-in-a-ready-connection) is asked again until its run has begun, and a schedule makes its start the next time. In a conversation the message stays with a sentence that it waits, or is not taken. A [try](try-a-draft.md) of a draft never waits: it is refused with the sentence. **Nobody who starts something reads an amount**, nor who has used how much.
 
+## When one package calls another one
+
+A run can [call a flow or ask an agent of another package](other-packages.md). For the budgets, this call counts at both packages:
+
+- **It asks the budget of the package that it calls**, and that of the agents there, as a start would. The caller's own budget was asked when its case began.
+- **When there is no room,** a budget with `wait` lets the step wait, over a stop of the program too, and it goes on by itself. An agent of the caller does not wait: it hears that the other one has no room and goes on without it. So does a call in a [try](try-a-draft.md) or in a [conversation](conversations.md), where somebody sits there. With `refuse`, the step fails with `budget_over`, and its `on_failure` can answer it.
+- **What it uses** counts for the budget of the package that is called and for that of the caller. For the area, a unit with both packages, the person and the access key it counts once.
+- **Runs** count for the package that is called, and not once more for the area.
+
 ## Who sees it, and who gives more
 
 `GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with its limit, what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, the 20 who have used the most, and what each of them has now (`each.limit`).

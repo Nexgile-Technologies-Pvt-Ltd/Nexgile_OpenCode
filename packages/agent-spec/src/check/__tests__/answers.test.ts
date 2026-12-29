@@ -183,3 +183,32 @@ test('deleting a step says which tests answer there, those of the workflows that
   expect(now.ok ? [] : now.problem.places!.filter(({ file }) => file === ANSWERED).map(({ path, uses }) => [path.join('.'), uses])).toEqual([['answers.1.step', 'book']])
   expect(text(base.get('workflows/month.yaml'))).toContain('workflow: day')
 })
+
+/** `new-offer` calls the flow and the agent of "credit-check". A test that does not answer in their place is given that package. */
+describe('a test that asks another package for real', () => {
+  const PAYS = 'tests/pays-first.yaml'
+  const others = text(good('new-offer').get(PAYS)).slice(text(good('new-offer').get(PAYS)).indexOf('# What the finance'), text(good('new-offer').get(PAYS)).indexOf('expect:'))
+  const lines = others.split('\n').filter((line) => line.startsWith('  - '))
+  const start = '  ledgerly: { customers: [] }\n'
+  const codesWith = (change: (text: string) => string) => {
+    const files = new Map(good('new-offer'))
+    const now = change(text(files.get(PAYS)))
+    expect(now).not.toBe(text(files.get(PAYS)))
+    files.set(PAYS, bytes(now))
+    return checkPackage(files).findings.map(({ code, path }) => `${code} ${path.join('.')}`)
+  }
+  const at = (yaml: string) => yaml.replace('start:\n', `start:\n${start}`)
+
+  test('says how its systems begin, and answers for its people at the step that calls it', () => {
+    expect(codesWith((yaml) => at(yaml).replace(others, 'answers:\n  - { step: check-customer, by: role:finance-lead, value: { may: "no" } }\n'))).toEqual([])
+    expect(codesWith((yaml) => at(yaml).replace(others, 'faults: [{ connection: ledgerly, tool: get-customer, fault: error_500 }]\n'))).toEqual([])
+    // one of the two is asked for real, whichever it is
+    expect(lines).toHaveLength(2)
+    for (const line of lines) expect(codesWith((yaml) => at(yaml).replace(`${line}\n`, ''))).toEqual([])
+  })
+
+  test('one that answers for all of them names no system that nobody here has, and no step that calls nobody', () => {
+    expect(codesWith(at)).toEqual(['UNKNOWN_NAME start.ledgerly'])
+    expect(codesWith((yaml) => yaml.replace(others, 'answers:\n  - { step: write, answer: "no" }\n  - { step: checking, answer: "no" }\n'))).toEqual(['UNKNOWN_NAME answers.1.step'])
+  })
+})

@@ -4,6 +4,7 @@ import type { Askable } from '@nexgile/agent-spec/asked'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
+  AskedAsHelper,
   ContentAllowed,
   ContentChecks,
   Decimal,
@@ -25,6 +26,8 @@ import type {
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
+import type { AsksOther } from './other-helper.ts'
+import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
@@ -136,7 +139,8 @@ export interface StepPrompt {
   values: JsonObject | string
 }
 
-export interface AgentStepRequest {
+/** `calledBy` and `askedBy`: it works as a helper. */
+export interface AgentStepRequest extends AskedAsHelper {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
   scope: RunScope
@@ -226,8 +230,8 @@ export interface AgentStepRequest {
   onAsked?(given: { request: ModelRequest; call: number }): Promise<void>
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
-  /** The agent that asked, when this one works as its helper. */
-  calledBy?: string
+  /** Asks agents of other packages (docs/agents/other-packages.md), for this agent and its helpers. Left out: nobody can, and the model hears it. */
+  asksOther?: AsksOther
   /** Somebody tries a draft, as `FileToPrint.isTrial` says it. */
   isTrial?: true
   /** It is one of several answers to the same input, and the best one is used (FLW-6). */
@@ -236,8 +240,10 @@ export interface AgentStepRequest {
   readBefore?: readonly ReadThing[]
   /** Whoever starts it needs to know what it has read (`AgentStepResult.things`): the agent that asks a helper, or a judge that holds its sentences against that. */
   tellsThings?: true
-  /** For a helper: what others of its team ask a person too. */
+  /** For a helper: what others of its team ask a person too. The team is that of the first agent, with every level below it. */
   sameQuestions?: SameQuestions
+  /** For a helper: the places of that team. It has one of them. */
+  places?: Places
 }
 
 /** Which of the answers this one is, and what is known of those before it. */
@@ -324,6 +330,8 @@ export type AgentStepResult = {
   read: readonly SourceText[]
   /** What it has read that a sentence can rest on. Empty when nobody needs it. */
   things: readonly ReadThing[]
+  /** The actions that its helpers and theirs have done, by the names of their tools. */
+  helpersDid: readonly string[]
 } & (
   /** `sentences`: whether they have a source, when that was looked at. */
   | { kind: 'done'; output: Json; sentences?: LookedAt }

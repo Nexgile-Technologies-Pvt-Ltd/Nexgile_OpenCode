@@ -2,16 +2,15 @@
 import type { Stop, StopQuestion } from '../contracts/index.ts'
 
 const FIELD = {
-  agent: 'agentId',
   tool: 'toolId',
   connection: 'connection',
   model: 'model',
 } as const satisfies Partial<Record<Stop['covers'], keyof StopQuestion>>
 
 /** The run itself, the one whose step started it, and so on outwards. */
-export type RunsAround = ReadonlyArray<{ runId: string; workflow: string; releaseId: string }>
+export type RunsAround = ReadonlyArray<{ runId: string; workflow: string; releaseId: string; /** The agents of the run around it that ask it. */ askedBy?: readonly string[] }>
 
-/** `around`: a stop of an outer run, of its workflow or of its release covers what its steps have started too. */
+/** `around`: a stop of an outer run, of its workflow, of its release or of an agent that asks covers what was started there too. */
 export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion, around: RunsAround = []): boolean {
   switch (stop.covers) {
     case 'area':
@@ -24,6 +23,8 @@ export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion
     // which release a run has, only its row says
     case 'release':
       return around.some(({ releaseId }) => releaseId === stop.id)
+    case 'agent':
+      return stop.id !== null && (question.agentId === stop.id || around.some(({ askedBy = [] }) => askedBy.includes(stop.id!)))
     default:
       return stop.id !== null && question[FIELD[stop.covers]] === stop.id
   }

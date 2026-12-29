@@ -21,6 +21,7 @@ import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
 import { StoredObservations } from '../src/observations/index.ts'
+import { StoredOthers } from '../src/others/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../src/people/index.ts'
 import { createPolicyDecider } from '../src/policy/index.ts'
 import { StoredRunRecord, verifyRecord } from '../src/record/index.ts'
@@ -133,14 +134,15 @@ export class World {
       tell: async (notice) => log.warn('model', notice),
     })
     const journal = new StoredJournal({ store, record, clock })
+    const others = new StoredOthers({ store, releases })
     this.services = {
-      releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
+      others, releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
       rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),
       },
-      runs: new StoredInnerRuns({ store, clock, journal, releases, engine, approvals }),
+      runs: new StoredInnerRuns({ store, clock, journal, releases, engine, approvals, others }),
       events: new StoredEventWaits({ store, engine, clock, content, keys: KEYS }),
       functions: { call: () => Promise.reject(new Error('This package has no functions.')) },
     }
@@ -221,8 +223,8 @@ let cases = 0
 export class Area {
   readonly ledger = new Ledger()
   readonly notes = new Notes()
-  /** The active release. */
-  release!: { id: string; digest: string }
+  /** The active release, of the package that was installed last. */
+  release!: { id: string; digest: string; package: string }
 
   constructor(
     readonly world: World,
@@ -247,7 +249,7 @@ export class Area {
     if (installed.kind === 'refused') throw new Error(JSON.stringify(installed))
     const active = await releases.activate({ areaId: this.id, releaseId: installed.release.id, actor: { kind: 'person', id: 'otto' }, reason: 'A new release.' })
     if (active.kind === 'refused') throw new Error(JSON.stringify(active))
-    this.release = { id: installed.release.id, digest: installed.release.digest }
+    this.release = { id: installed.release.id, digest: installed.release.digest, package: installed.release.package }
     await openConnections(this.world.t.store, this.id, (await releases.load(this.id, this.release.digest))!)
   }
 
@@ -257,9 +259,9 @@ export class Area {
     const at = clock.now()
     const runId = Bun.randomUUIDv7()
     const key = given.case ?? `case-${++cases}`
-    const { caseId } = await store.inArea(this.id, (tx) => takeCase(tx, { package: 'letters', workflow, key, caseId: Bun.randomUUIDv7(), runId, until: new Date(at.getTime() + 30 * 86_400_000), at }))
+    const { caseId } = await store.inArea(this.id, (tx) => takeCase(tx, { package: this.release.package, workflow, key, caseId: Bun.randomUUIDv7(), runId, until: new Date(at.getTime() + 30 * 86_400_000), at }))
     const { value, ...note } = await content.check({ areaId: this.id, caseId, place: 'input', value: { ...given, case: key } as JsonObject })
-    await store.inArea(this.id, (tx) => addRun(tx, { id: runId, caseId, releaseId: this.release.id, package: 'letters', workflow, state: 'queued', startedBy: { kind: 'person', id: by }, input: { inline: value }, at }))
+    await store.inArea(this.id, (tx) => addRun(tx, { id: runId, caseId, releaseId: this.release.id, package: this.release.package, workflow, state: 'queued', startedBy: { kind: 'person', id: by }, input: { inline: value }, at }))
     const scope = { areaId: this.id, runId, caseId, releaseDigest: this.release.digest }
     const input: RunStart = { scope, workflow, startedBy: { kind: 'person', id: by }, forPerson, input: value, content: note.marks.length + note.found.length > 0 ? note : null, startedAt: at.toISOString(), level: 1, parentRunId: null }
     await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })

@@ -1,3 +1,4 @@
+import { withAsked } from '@nexgile/agent-spec/others'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../agent-step/index.ts'
 import { CodeDesk } from '../code/index.ts'
@@ -7,6 +8,8 @@ import {
   startedBefore, takenOver, trialInside,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
+import { chooseOthers } from '../others/index.ts'
+import { sameCall } from '../runs/inner-runs.ts'
 import type { Store } from '../store/index.ts'
 import { ManualClock, turn } from './manual-clock.ts'
 import { MemoryEngine, type RunEnd } from './memory-engine.ts'
@@ -40,6 +43,8 @@ export interface MemoryWorkflowsOptions {
   tables?: MemoryCaseFiles['tables']
   /** Before a release is read, for one that cannot be read at the moment. */
   onOpen?: () => void
+  /** Releases of other packages, all of them installed here. Of each package, the first one is active and the others were before it. */
+  others?: readonly AgentPackage[]
 }
 
 /** Finds nothing and changes nothing. */
@@ -69,6 +74,8 @@ export class MemoryWorkflows {
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
   engine: MemoryEngine
+  /** By their digests. A test may put another one in, or take one away. */
+  readonly others: Map<string, AgentPackage>
   private readonly services: InterpreterServices
   /** What a person wrote for the step with which a repeat begins, by the run. */
   private readonly asked = new Map<string, JsonObject>()
@@ -78,14 +85,25 @@ export class MemoryWorkflows {
     options: MemoryWorkflowsOptions = {},
   ) {
     this.files = new MemoryCaseFiles(options.files, options.tables)
+    this.others = new Map((options.others ?? []).map((one) => [digestOfOther(one), withAsked(one)]))
     this.gateway = options.gateway ?? new MemoryGateway({ clock: this.clock })
     this.engine = new MemoryEngine({ clock: this.clock })
     this.services = {
       releases: {
         open: async (_areaId, digest) => {
           options.onOpen?.()
-          if (digest !== DIGEST) throw new CannotRun('There is no such release.')
-          return this.pkg
+          const found = digest === DIGEST ? this.pkg : this.others.get(digest)
+          if (!found) throw new CannotRun('There is no such release.')
+          return found
+        },
+      },
+      others: {
+        choose: ({ workflow }) => {
+          const all = [...this.others].map(([digest, { manifest: { name, version } }]) => ({ package: name, id: `release-${name}-${version}`, digest, version }))
+          return chooseOthers({ pkg: this.pkg, kind: 'workflow', id: workflow }, {
+            releasesOf: async (names) => all.filter((one) => names.includes(one.package)).map((one, index, its) => ({ ...one, isActive: its.findIndex((other) => other.package === one.package) === index })),
+            open: async (digest) => this.others.get(digest) ?? null,
+          })
         },
       },
       agents: options.agents ?? agentRequests({ dollarsFor: () => '1.10' }),
@@ -242,13 +260,15 @@ export class MemoryWorkflows {
 
   private innerRuns(): InnerRuns {
     return {
-      start: async ({ parent: { repeats, begunAt: _, ...parent }, key, workflow, input, rests }) => {
+      start: async ({ parent: { repeats, begunAt: _, ...parent }, key, workflow, input, rests, other, askedBy = [], content = null }) => {
         const runId = `${parent.scope.runId}>${key}`
         const startsOf = (id: string) => [...this.journal.steps.values()].filter((row) => row.runId === id && row.kind === 'workflow' && row.state !== 'skipped').map((row) => row.key)
         const there = repeats && startedBefore(repeats, key, this.repeated(parent.scope.runId).slice(1).map((id) => ({ runId: id, keys: startsOf(id) })))
-        const before = there && this.journal.runs.get(`${there.runId}>${there.key}`)
+        // the same call of an agent, in an earlier attempt of its step or in a run that this one repeats
+        const asked = askedBy.length === 0 ? undefined : (repeats ? this.repeated(parent.scope.runId) : [parent.scope.runId]).flatMap((id) => [...this.journal.runs.keys()].filter((one) => one !== runId && sameCall(one) === sameCall(`${id}>${key}`)).toReversed())[0]
+        const before = this.journal.runs.get(asked ?? `${there?.runId}>${there?.key}`)
         const { trial, ...above } = parent
-        const start: RunStart = { ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: before?.start.startedAt ?? this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId, ...(there && before && { begunAt: this.clock.now().toISOString(), repeats: { runId: before.start.scope.runId, origin: before.start.repeats?.origin ?? before.start.scope.runId, askedIn: repeats.askedIn, ...(there.from && { from: there.from }) } }) }
+        const start: RunStart = { ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...parent.scope, runId, ...(other && { releaseDigest: other.digest }) }, workflow, input, rests, content, startedBy: { kind: 'workflow', id: parent.workflow, ...(other && { package: other.calledBy }), ...(askedBy[0] !== undefined && { agent: askedBy[0] }) }, startedAt: before?.start.startedAt ?? this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId, ...(before && { begunAt: this.clock.now().toISOString(), repeats: { runId: before.start.scope.runId, origin: before.start.repeats?.origin ?? before.start.scope.runId, askedIn: repeats?.askedIn ?? parent.scope.runId, ...(there?.from && { from: there.from }) } }) }
         await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
         return runId
       },
@@ -264,3 +284,4 @@ export class MemoryWorkflows {
 }
 
 const DIGEST = 'sha256-made-up'
+export const digestOfOther = ({ manifest: { name, version } }: AgentPackage): string => `sha256-made-up-${name}-${version}`

@@ -55,6 +55,7 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   const names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
   const of = (runId: string) => names.get(runId)!
   w.outside.gateway = { act: (call, signal) => of(call.scope.runId).outside.gateway.act(call, signal) }
+  w.outside.models = { highestCost: (request) => of(request.runId!).outside.models.highestCost(request), call: (request, ...args) => of(request.runId!).outside.models.call(request, ...args) }
   w.outside.functions = (call, signal) => of(call.scope.runId).outside.functions(call, signal)
   const modelsOf = ({ runId }: ModelRequest) => of(runId!).outside.models
   w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }

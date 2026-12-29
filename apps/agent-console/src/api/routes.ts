@@ -2640,10 +2640,12 @@ export interface ApiRoutes {
         helpers: Array<{
           id: string
           title: string
+          package: string | null
         }>
         askedBy: Array<{
           id: string
           title: string
+          package: string | null
         }>
         tools: Array<{
           id: string
@@ -3118,21 +3120,21 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs. */
+  /** What the agents of the area cost in a month, by package, agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs. */
   'usage.get': {
     params: {
       area: string
     }
     query: {
       month?: string
-      by?: "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
+      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
       format?: "json" | "csv"
       language?: "en" | "de"
     }
     body: undefined
     answer: {
       month: string
-      by: "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
+      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
       timeZone: string
       currency: "USD"
       isOver: boolean
@@ -3196,6 +3198,29 @@ export interface ApiRoutes {
           costUsd: string
           runs: number
         } | null
+        across?: {
+          title: string | null
+          inOthers: {
+            costUsd: string
+            runs: number
+          }
+          others: Array<{
+            package: string
+            title: string | null
+            costUsd: string
+            runs: number
+          }>
+          forOthers: {
+            costUsd: string
+            runs: number
+          }
+          calledBy: Array<{
+            package: string
+            title: string | null
+            costUsd: string
+            runs: number
+          }>
+        }
       }>
     }
   }
@@ -3664,6 +3689,28 @@ export interface ApiRoutes {
             }> | null
             refused: string | null
           }>
+          others: Array<{
+            package: string
+            kind: "workflow" | "agent"
+            id: string
+            takes: string | null
+            asked: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+            gave: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            refused: string | null
+          }>
           documents: Array<{
             connection: string
             title: Array<{
@@ -3985,6 +4032,16 @@ export interface ApiRoutes {
         connections: Array<string>
         why: "not_there" | "not_open" | "not_approved"
       }>
+      missingPackages?: Array<{
+        package: string
+        range: string
+        called?: {
+          kind: "workflow" | "agent"
+          id: string
+        }
+        why: "not_active" | "no_release" | "not_in_range" | "not_there" | "not_open" | "other_input" | "other_output" | "changes_something" | "circle" | "too_many_levels"
+        message: string
+      }>
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -4067,6 +4124,25 @@ export interface ApiRoutes {
         connections: Array<string>
         why: "not_there" | "not_open" | "not_approved"
       }>
+      missingPackages?: Array<{
+        package: string
+        range: string
+        called?: {
+          kind: "workflow" | "agent"
+          id: string
+        }
+        why: "not_active" | "no_release" | "not_in_range" | "not_there" | "not_open" | "other_input" | "other_output" | "changes_something" | "circle" | "too_many_levels"
+        message: string
+      }>
+      usedBy: Array<{
+        package: string
+        range: string
+      }>
+      uses: Array<{
+        package: string
+        range: string
+        version: string | null
+      }>
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -4134,7 +4210,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. */
+  /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. One that does not give other active packages what they expect is refused with `breaks_others`. */
   'releases.activate': {
     params: {
       area: string
@@ -4144,6 +4220,7 @@ export interface ApiRoutes {
     body: {
       reason: string
       instead?: string | null
+      isConfirmed?: boolean
     }
     answer: {
       release: {
@@ -4240,13 +4317,28 @@ export interface ApiRoutes {
         connections: Array<string>
         why: "not_there" | "not_open" | "not_approved"
       }>
+      missingPackages?: Array<{
+        package: string
+        range: string
+        called?: {
+          kind: "workflow" | "agent"
+          id: string
+        }
+        why: "not_active" | "no_release" | "not_in_range" | "not_there" | "not_open" | "other_input" | "other_output" | "changes_something" | "circle" | "too_many_levels"
+        message: string
+      }>
+      stay: Array<{
+        package: string
+        range: string
+        version: string
+      }>
       warnings: Array<{
         code: string
         message: string
       }>
     }
   }
-  /** No new run takes this release. Its open runs go on to their end. */
+  /** No new run takes this release. Its open runs go on to their end. When other active packages use it and would get none then, it is refused with `used_by_others` and their names, until `isConfirmed` says that it shall be so. */
   'releases.retire': {
     params: {
       area: string
@@ -4255,6 +4347,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       reason: string
+      isConfirmed?: boolean
     }
     answer: {
       release: {
@@ -4938,6 +5031,16 @@ export interface ApiRoutes {
         base: string
         connections: Array<string>
         why: "not_there" | "not_open" | "not_approved"
+      }>
+      missingPackages?: Array<{
+        package: string
+        range: string
+        called?: {
+          kind: "workflow" | "agent"
+          id: string
+        }
+        why: "not_active" | "no_release" | "not_in_range" | "not_there" | "not_open" | "other_input" | "other_output" | "changes_something" | "circle" | "too_many_levels"
+        message: string
       }>
     }
   }
@@ -13751,7 +13854,21 @@ export interface ApiRoutes {
         workflow: string
         subject: string | null
         state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        step: string | null
       }>
+      others?: {
+        uses: Array<{
+          package: string
+          range: string
+          version: string | null
+          problem: string | null
+        }>
+        calledBy: {
+          package: string
+          version: string
+          agent: string | null
+        } | null
+      }
       error: {
         code: string
         step: string | null
@@ -13797,6 +13914,11 @@ export interface ApiRoutes {
           notes: Record<string, string>
         }>
         agents: Record<string, string>
+        others?: Record<string, {
+          title: string
+          workflows: Record<string, string>
+          agents: Record<string, string>
+        }>
       }
       searches?: Record<string, string>
       facts?: {
@@ -13872,6 +13994,7 @@ export interface ApiRoutes {
         id: string
         askedBy: string | null
         kind: "workflow" | "agent" | "helper"
+        package: string
         workflow: string
         step: string | null
         agent: string | null
@@ -14392,6 +14515,11 @@ export interface ApiRoutes {
           notes: Record<string, string>
         }>
         agents: Record<string, string>
+        others?: Record<string, {
+          title: string
+          workflows: Record<string, string>
+          agents: Record<string, string>
+        }>
       }
     }
   }
@@ -14494,6 +14622,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }
@@ -14872,6 +15005,11 @@ export interface ApiRoutes {
           notes: Record<string, string>
         }>
         agents: Record<string, string>
+        others?: Record<string, {
+          title: string
+          workflows: Record<string, string>
+          agents: Record<string, string>
+        }>
       }
     }
   }
@@ -15213,6 +15351,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }
@@ -15529,6 +15672,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }
@@ -15843,6 +15991,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }
@@ -16408,6 +16561,11 @@ export interface ApiRoutes {
           notes: Record<string, string>
         }>
         agents: Record<string, string>
+        others?: Record<string, {
+          title: string
+          workflows: Record<string, string>
+          agents: Record<string, string>
+        }>
       }
     }
   }
@@ -16507,6 +16665,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }
@@ -16603,6 +16766,11 @@ export interface ApiRoutes {
             notes: Record<string, string>
           }>
           agents: Record<string, string>
+          others?: Record<string, {
+            title: string
+            workflows: Record<string, string>
+            agents: Record<string, string>
+          }>
         }
       }
     }

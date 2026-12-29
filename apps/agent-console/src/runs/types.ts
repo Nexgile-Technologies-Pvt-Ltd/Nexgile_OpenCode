@@ -46,6 +46,10 @@ export interface RunNames {
   /** `notes`: what the package says about a row, for people. */
   rules: Record<string, { title: string; notes: Record<string, string> }>
   agents: Record<string, string>
+  /** Of the other packages that the run uses, and of the one that has started it, by their names. */
+  others?: Record<string, { title: string; workflows: Record<string, string>; agents: Record<string, string> }> | undefined
+  /** The pages of the runs that this one has started in other packages, by the key of the step or of the call. */
+  started?: Record<string, string>
   people: Record<string, string>
   /** The access keys of programs. */
   keys: Record<string, string>

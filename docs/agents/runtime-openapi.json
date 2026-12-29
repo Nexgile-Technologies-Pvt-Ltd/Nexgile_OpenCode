@@ -21986,11 +21986,18 @@
                               },
                               "title": {
                                 "type": "string"
+                              },
+                              "package": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
-                              "title"
+                              "title",
+                              "package"
                             ],
                             "additionalProperties": false
                           }
@@ -22008,11 +22015,18 @@
                               },
                               "title": {
                                 "type": "string"
+                              },
+                              "package": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
-                              "title"
+                              "title",
+                              "package"
                             ],
                             "additionalProperties": false
                           }
@@ -25797,7 +25811,7 @@
     "/api/v1/areas/{area}/usage": {
       "get": {
         "operationId": "usage.get",
-        "summary": "What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.",
+        "summary": "What the agents of the area cost in a month, by package, agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Also with the access key of the role costs, which can do nothing else. Only where the area has \"usage\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -25825,6 +25839,7 @@
               "default": "agent",
               "type": "string",
               "enum": [
+                "package",
                 "agent",
                 "workflow",
                 "release",
@@ -25876,6 +25891,7 @@
                     "by": {
                       "type": "string",
                       "enum": [
+                        "package",
                         "agent",
                         "workflow",
                         "release",
@@ -26213,6 +26229,117 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "across": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "inOthers": {
+                                "type": "object",
+                                "properties": {
+                                  "costUsd": {
+                                    "type": "string"
+                                  },
+                                  "runs": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "costUsd",
+                                  "runs"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "others": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "package": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "costUsd": {
+                                      "type": "string"
+                                    },
+                                    "runs": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "package",
+                                    "title",
+                                    "costUsd",
+                                    "runs"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "forOthers": {
+                                "type": "object",
+                                "properties": {
+                                  "costUsd": {
+                                    "type": "string"
+                                  },
+                                  "runs": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "costUsd",
+                                  "runs"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "calledBy": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "package": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "costUsd": {
+                                      "type": "string"
+                                    },
+                                    "runs": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "package",
+                                    "title",
+                                    "costUsd",
+                                    "runs"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "inOthers",
+                              "others",
+                              "forOthers",
+                              "calledBy"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -29900,6 +30027,208 @@
                                     "additionalProperties": false
                                   }
                                 },
+                                "others": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "workflow",
+                                          "agent"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "takes": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "asked": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "text": {
+                                                    "type": "string"
+                                                  },
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "card",
+                                                      "iban",
+                                                      "us_ssn",
+                                                      "email",
+                                                      "phone",
+                                                      "secret",
+                                                      "name",
+                                                      "address",
+                                                      "birth_date",
+                                                      "user_name",
+                                                      "tax_id",
+                                                      "national_id",
+                                                      "health_id",
+                                                      "passport",
+                                                      "driving_licence",
+                                                      "number_plate",
+                                                      "bank_code",
+                                                      "ip_address",
+                                                      "mac_address",
+                                                      "location",
+                                                      "own",
+                                                      "id",
+                                                      "date",
+                                                      "by_hand"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "value": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "text": {
+                                                    "type": "string"
+                                                  },
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "card",
+                                                      "iban",
+                                                      "us_ssn",
+                                                      "email",
+                                                      "phone",
+                                                      "secret",
+                                                      "name",
+                                                      "address",
+                                                      "birth_date",
+                                                      "user_name",
+                                                      "tax_id",
+                                                      "national_id",
+                                                      "health_id",
+                                                      "passport",
+                                                      "driving_licence",
+                                                      "number_plate",
+                                                      "bank_code",
+                                                      "ip_address",
+                                                      "mac_address",
+                                                      "location",
+                                                      "own",
+                                                      "id",
+                                                      "date",
+                                                      "by_hand"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "plain": {
+                                              "type": [
+                                                "string",
+                                                "number",
+                                                "boolean"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "gave": {
+                                        "anyOf": [
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "text": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "card",
+                                                    "iban",
+                                                    "us_ssn",
+                                                    "email",
+                                                    "phone",
+                                                    "secret",
+                                                    "name",
+                                                    "address",
+                                                    "birth_date",
+                                                    "user_name",
+                                                    "tax_id",
+                                                    "national_id",
+                                                    "health_id",
+                                                    "passport",
+                                                    "driving_licence",
+                                                    "number_plate",
+                                                    "bank_code",
+                                                    "ip_address",
+                                                    "mac_address",
+                                                    "location",
+                                                    "own",
+                                                    "id",
+                                                    "date",
+                                                    "by_hand"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "text"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "refused": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "package",
+                                      "kind",
+                                      "id",
+                                      "takes",
+                                      "asked",
+                                      "gave",
+                                      "refused"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "documents": {
                                   "type": "array",
                                   "items": {
@@ -30585,6 +30914,7 @@
                                 "input",
                                 "files",
                                 "recorded",
+                                "others",
                                 "documents",
                                 "memory",
                                 "kept",
@@ -32570,6 +32900,65 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -32993,6 +33382,65 @@
                           "base",
                           "connections",
                           "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
                         ],
                         "additionalProperties": false
                       }
@@ -33542,6 +33990,110 @@
                         "additionalProperties": false
                       }
                     },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "usedBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "uses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "version"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "canBeOpened": {
                       "type": "boolean"
                     },
@@ -33640,6 +34192,8 @@
                     "missingReserves",
                     "missingAccess",
                     "missingAsks",
+                    "usedBy",
+                    "uses",
                     "canBeOpened",
                     "tests"
                   ],
@@ -34153,7 +34707,7 @@
     "/api/v1/areas/{area}/releases/{release}/activate": {
       "post": {
         "operationId": "releases.activate",
-        "summary": "New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes.",
+        "summary": "New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. One that does not give other active packages what they expect is refused with `breaks_others`.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -34199,6 +34753,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "isConfirmed": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -34763,6 +35320,88 @@
                         "additionalProperties": false
                       }
                     },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "stay": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "version"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "warnings": {
                       "type": "array",
                       "items": {
@@ -34789,6 +35428,7 @@
                     "missingReserves",
                     "missingAccess",
                     "missingAsks",
+                    "stay",
                     "warnings"
                   ],
                   "additionalProperties": false
@@ -34903,7 +35543,7 @@
     "/api/v1/areas/{area}/releases/{release}/retire": {
       "post": {
         "operationId": "releases.retire",
-        "summary": "No new run takes this release. Its open runs go on to their end.",
+        "summary": "No new run takes this release. Its open runs go on to their end. When other active packages use it and would get none then, it is refused with `used_by_others` and their names, until `isConfirmed` says that it shall be so.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -34936,6 +35576,9 @@
                   "reason": {
                     "type": "string",
                     "maxLength": 4000
+                  },
+                  "isConfirmed": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -40501,6 +41144,65 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -40924,6 +41626,65 @@
                           "base",
                           "connections",
                           "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingPackages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "range": {
+                            "type": "string"
+                          },
+                          "called": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "workflow",
+                                  "agent"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_active",
+                              "no_release",
+                              "not_in_range",
+                              "not_there",
+                              "not_open",
+                              "other_input",
+                              "other_output",
+                              "changes_something",
+                              "circle",
+                              "too_many_levels"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "range",
+                          "why",
+                          "message"
                         ],
                         "additionalProperties": false
                       }
@@ -109864,6 +110625,12 @@
                               "canceled",
                               "overdue"
                             ]
+                          },
+                          "step": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -109871,10 +110638,84 @@
                           "package",
                           "workflow",
                           "subject",
-                          "state"
+                          "state",
+                          "step"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "others": {
+                      "type": "object",
+                      "properties": {
+                        "uses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "package": {
+                                "type": "string"
+                              },
+                              "range": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "problem": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "package",
+                              "range",
+                              "version",
+                              "problem"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "calledBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "package": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "agent": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "package",
+                                "version",
+                                "agent"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "uses",
+                        "calledBy"
+                      ],
+                      "additionalProperties": false
                     },
                     "error": {
                       "anyOf": [
@@ -110196,6 +111037,44 @@
                           },
                           "additionalProperties": {
                             "type": "string"
+                          }
+                        },
+                        "others": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "workflows": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "agents": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "workflows",
+                              "agents"
+                            ],
+                            "additionalProperties": false
                           }
                         }
                       },
@@ -110810,6 +111689,9 @@
                               "helper"
                             ]
                           },
+                          "package": {
+                            "type": "string"
+                          },
                           "workflow": {
                             "type": "string"
                           },
@@ -110871,6 +111753,7 @@
                           "id",
                           "askedBy",
                           "kind",
+                          "package",
                           "workflow",
                           "step",
                           "agent",
@@ -115218,6 +116101,44 @@
                           "additionalProperties": {
                             "type": "string"
                           }
+                        },
+                        "others": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "workflows": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "agents": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "workflows",
+                              "agents"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -115938,6 +116859,44 @@
                               },
                               "additionalProperties": {
                                 "type": "string"
+                              }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
                               }
                             }
                           },
@@ -118650,6 +119609,44 @@
                           "additionalProperties": {
                             "type": "string"
                           }
+                        },
+                        "others": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "workflows": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "agents": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "workflows",
+                              "agents"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -121046,6 +122043,44 @@
                               "additionalProperties": {
                                 "type": "string"
                               }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -123241,6 +124276,44 @@
                               "additionalProperties": {
                                 "type": "string"
                               }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -125416,6 +126489,44 @@
                               },
                               "additionalProperties": {
                                 "type": "string"
+                              }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
                               }
                             }
                           },
@@ -129638,6 +130749,44 @@
                           "additionalProperties": {
                             "type": "string"
                           }
+                        },
+                        "others": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "workflows": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "agents": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "workflows",
+                              "agents"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -130314,6 +131463,44 @@
                               "additionalProperties": {
                                 "type": "string"
                               }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -130979,6 +132166,44 @@
                               },
                               "additionalProperties": {
                                 "type": "string"
+                              }
+                            },
+                            "others": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "workflows": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "agents": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "workflows",
+                                  "agents"
+                                ],
+                                "additionalProperties": false
                               }
                             }
                           },

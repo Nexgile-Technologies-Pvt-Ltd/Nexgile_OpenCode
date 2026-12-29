@@ -88,6 +88,8 @@ answers:
   - { step: ask-finance, by: role:finance-lead, value: { note: We told the customer why. } }
 ```
 
+**When the workflow calls a flow or an agent of [another package](other-packages.md#tests)**, the test says under `others` what that one answers, and its people are not asked. Or the real package runs beside it (`--with <package>`), and then the answers of its people stand at the step of this workflow that calls it.
+
 **In a test of one agent, action or rule alone** the only step has the name of its kind: `{ step: action, by: role:finance-lead, answer: "yes" }`, or `step: agent`, or `step: rule` for a rule that a person decides.
 
 **A conversation with several messages** stands in `talk`, in a test of one agent that has `chat`: `talk: [Has INV-1 been paid?, And how much was it?]`, with `input: {}`. The next message goes when the agent has answered the one before. What each answer has to hold, and files that come with a message: [Talk with an agent](#talk-with-an-agent).

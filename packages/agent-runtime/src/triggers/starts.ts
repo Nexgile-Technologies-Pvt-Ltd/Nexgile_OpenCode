@@ -212,7 +212,7 @@ export class Starts {
     return {
       id: row.id, kind: row.kind, title: found.trigger.trigger.title ?? null, package: row.package, packageTitle: found.pkg.manifest.title,
       workflow: workflow.id, workflowTitle: workflow.title, description: workflow.description ?? null, input: workflow.input,
-      needsPerson: personNeedOf(found.pkg, workflow.id), examples: examplesOf(found.pkg).examples.flatMap(({ workflow: of, ...example }) => (of === workflow.id ? [example] : [])),
+      needsPerson: this.options.others ? await this.options.others.personNeed(areaId, found.pkg, workflow.id) : personNeedOf(found.pkg, workflow.id), examples: examplesOf(found.pkg).examples.flatMap(({ workflow: of, ...example }) => (of === workflow.id ? [example] : [])),
     }
   }
 
@@ -348,6 +348,7 @@ export class Starts {
     const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
+    const other = await budgets?.othersOf(areaId, pkg, row.workflow)
     const isInLine = hasLimit(row)
     let waits = isInLine
     const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text, row.releaseDigest) : false
@@ -373,7 +374,7 @@ export class Starts {
       // the last thing: all starts of the area come through here one after the other
       if (taken.isTaken && budgetsNow) {
         const personId = asked.forPerson ?? (asked.by.kind === 'person' ? asked.by.id : null)
-        const may = await budgets!.enter(tx, { runId, pkg, workflow: row.workflow, personId, accessKey: asked.accessKey, at, until: new Date(at.getTime() + start.deadlineMs) }, { isInLine })
+        const may = await budgets!.enter(tx, { runId, pkg, other, workflow: row.workflow, personId, accessKey: asked.accessKey, at, until: new Date(at.getTime() + start.deadlineMs) }, { isInLine })
         if (may.kind === 'refused') throw new OverBudget(may.stop)
         waits = may.kind === 'waits'
         if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: asked.by.kind === 'person' }) }

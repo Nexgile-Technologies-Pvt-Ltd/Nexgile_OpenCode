@@ -4,7 +4,7 @@ import { beginsAt, CannotRun, type CheckedWorkflow, checkedWorkflow, keyOfPlace,
 import { innerRunId } from '../runs/inner-runs.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import type { StartsOptions } from '../triggers/types.ts'
-import { type AreaTx, getRun, getRunEvent, listRestsOfSteps, listStartsOfRuns, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AreaTx, askedFor, getRun, getRunEvent, listRestsOfSteps, listStartsOfRuns, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
 
 /** The id of a step in the run: the last one of a step that the run did more than once. */
 export interface LastStep extends StepRow {
@@ -40,12 +40,22 @@ export async function wayDown(tx: AreaTx, run: RunRow, key: string): Promise<Lev
       const place = placeOfKey(one)
       return place ? [{ key: one, place }] : []
     })
-    const mine = starts.find((one) => innerRunId(parent.id, one.key) === at.id)
+    const call = await askedFor(tx, at.id)
+    const mine = call === null ? starts.find((one) => innerRunId(parent.id, one.key) === at.id) : { key: call, place: placeOfCall(call) }
     if (!mine || starts.some(({ place }) => keyOfPlace(place) === keyOfPlace(mine.place) && place.back > mine.place.back)) return null
+    // what another package has done is done anew as a whole: its release is chosen anew too, and the people who run it answer for its steps
+    if (at.releaseId !== parent.releaseId) levels.length = 0
     levels.unshift({ run: parent, key: keyOfPlace(mine.place) })
     at = parent
   }
   return levels
+}
+
+/** The step of a workflow in which an agent has called one of another package: `assess/2` of `assess/2/back-1/attempt-2/clerk/1`. */
+export function placeOfCall(call: string): Place & { back: number } {
+  const [id, ...rest] = call.split('/')
+  const isNext = (one: string): boolean => /^(?:\d+|back-\d+)$/.test(one)
+  return placeOfKey([id, ...rest.slice(0, rest.findIndex((one) => !isNext(one)))].join('/'))!
 }
 
 /** The workflow of a run as its release has it. Null: the release cannot be read any more. */

@@ -5,6 +5,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Waiting } from '../../ui/Page.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { OVER } from '../follow.ts'
 import { nameIn } from '../types.ts'
@@ -28,11 +29,15 @@ export function AgentsView({ area, run }: { area: string; run: Run }) {
   const places = new Map(asked.map((place) => [place.id, place]))
   const depthOf = ({ askedBy }: Asked): number => (askedBy === null ? 0 : depthOf(places.get(askedBy)!) + 1)
   /** The steps of the runs inside are not in the names of this run. */
-  const stepIn = ({ step, workflow }: Asked): string => (workflow === run.workflow ? nameIn(run.names.steps, step!)?.title : undefined) ?? step!
+  const stepIn = ({ step, workflow, package: name }: Asked): string => (name === run.package && workflow === run.workflow ? nameIn(run.names.steps, step!)?.title : undefined) ?? step!
   const nameOf = (place: Asked): string => {
-    if (place.kind === 'workflow') return nameIn(run.names.workflows, place.workflow) ?? place.workflow
-    return place.agent === null ? t('runs.agents.unknown') : (nameIn(run.names.agents, place.agent) ?? place.agent)
+    const { workflows, agents } = place.package === run.package ? run.names : (nameIn(run.names.others ?? {}, place.package) ?? { workflows: {}, agents: {} })
+    if (place.kind === 'workflow') return nameIn(workflows, place.workflow) ?? place.workflow
+    if (place.agent === null) return t('runs.agents.unknown')
+    return nameIn(agents, place.agent) ?? place.agent
   }
+  /** Whose release it works on, when it is another package than that of this run. */
+  const packageOf = ({ package: name }: Asked): string | null => (name === run.package ? null : (nameIn(run.names.others ?? {}, name)?.title ?? name))
   const cost = moneyIn(language)
   const withoutPrice = asked.reduce((sum, place) => sum + place.callsWithoutPrice, 0)
   return (
@@ -55,7 +60,7 @@ export function AgentsView({ area, run }: { area: string; run: Run }) {
                   <div className={indentOf(depthOf(place))}>
                     {place.askedBy !== null && <span className="sr-only">{t('runs.agents.askedBy', { who: nameOf(places.get(place.askedBy)!) })} </span>}
                     <span className="font-medium break-words">{nameOf(place)}</span>
-                    <span className="text-secondary"> · {place.kind === 'agent' ? t('runs.agents.step', { step: stepIn(place) }) : t(`runs.agents.kind.${place.kind}`)}</span>
+                    <span className="text-secondary"> · {place.kind === 'agent' ? t('runs.agents.step', { step: stepIn(place) }) : t(`runs.agents.kind.${place.kind}`)}{packageOf(place) !== null && ` · ${visible(packageOf(place)!)}`}</span>
                   </div>
                 </th>
                 <td className={`${CELL} tabular-nums`}>{place.times}</td>

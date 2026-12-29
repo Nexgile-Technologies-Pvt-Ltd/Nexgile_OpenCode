@@ -4,6 +4,7 @@ import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
+import type { Consequences, OtherNeed } from '../others/index.ts'
 import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
 
@@ -51,6 +52,8 @@ export interface Missing {
   asks: AsksNeed | null
   /** Knowledge bases of the area in which it cannot search. */
   bases: BaseNeed[]
+  /** Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). */
+  others: OtherNeed[]
 }
 
 export interface AsksNeed {
@@ -92,6 +95,14 @@ export type ChangeRefusal =
   | 'missing_labels'
   | 'missing_features'
   | 'missing_bases'
+  /** A flow or an agent of another package that it uses is not as it expects. `about` says which, and why. */
+  | 'missing_packages'
+  /** It uses packages of which no release is active here that it takes. With `isConfirmed` it is activated all the same: they can come later. */
+  | 'packages_later'
+  /** Other packages use this one, and would not get what they expect any more. `about` has them. */
+  | 'breaks_others'
+  /** Other packages use this release, and would get none. `about` has them. With `isConfirmed` it is retired all the same. */
+  | 'used_by_others'
   /** It has scripts, and no code runs in this area. */
   | 'code_not_allowed'
   /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
@@ -109,10 +120,12 @@ export type Refused = {
   message: string
   /** The connections, roles, parts or knowledge bases that are missing. */
   names?: string[]
+  /** Other packages, each with a sentence about it. */
+  about?: Array<{ package: string; message: string }>
   reasons?: TestsReason[]
   active?: ReleaseRow | null
 }
-export type ActivateResult = { kind: 'active'; release: ReleaseRow; before: ReleaseRow | null; missing: Missing; /** What an operator who steps back should know about its tests. */ warnings: TestsReason[] } | Refused
+export type ActivateResult = { kind: 'active'; release: ReleaseRow; before: ReleaseRow | null; missing: Missing; /** What an operator who steps back should know about its tests. */ warnings: TestsReason[]; /** Packages that go on with an older release of this one. */ stay: Consequences['stay'] } | Refused
 export type RetireResult = { kind: 'retired'; release: ReleaseRow; openRuns: number } | Refused
 export type RemoveResult = { kind: 'removed' } | Refused
 
@@ -121,6 +134,11 @@ export interface By {
   actor: AreaActor
   /** Why, in the words of a person. It stays in the record of the area. */
   reason: string
+}
+
+/** Somebody has read which packages use this one, or which it lacks, and wants it all the same. */
+export interface Confirmed {
+  isConfirmed?: boolean
 }
 
 export interface ReleasesOptions {

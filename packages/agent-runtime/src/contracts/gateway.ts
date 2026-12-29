@@ -1,12 +1,12 @@
 import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject } from './json.ts'
-import type { RunScope, ToolRef } from './scope.ts'
+import type { AskedAsHelper, RunScope, ToolRef } from './scope.ts'
 
 /** By the number of an observation: who has seen it. */
 export type SeenBy = Readonly<Record<string, string>>
 
-/** What an agent or a step of a workflow asks for. */
-export interface ActionRequest {
+/** What an agent or a step of a workflow asks for. What a helper does needs the rights of everybody above it, and only an agent is one. */
+export interface ActionRequest extends AskedAsHelper {
   scope: RunScope
   /**
    * Names the request within the run, for example `book/2` for the second item of an `each`. A request that is sent again after a restart
@@ -18,8 +18,6 @@ export interface ActionRequest {
   input: JsonObject
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
-  /** The agent that asked `agentId` as its helper. What happens then needs the rights of both. Never without `agentId`. */
-  calledBy?: string
   /**
    * The id of the access key with which an agent of another kit asked (`packages/agent-runtime/src/open-door`). The record names it with
    * each event of the request. Never without `agentId`.

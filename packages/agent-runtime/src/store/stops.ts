@@ -69,14 +69,14 @@ export async function remindStop(tx: AreaTx, stopId: string, at: Date): Promise<
 // Runs that a stop covers
 
 /** A run, the one whose step started it, and so on outwards. A stop of an outer one covers the inner ones. */
-export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string; releaseId: string }>> {
-  return all(await sqlOf(tx)<{ runId: string; workflow: string; releaseId: string }>`
+export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string; releaseId: string; askedBy: string[] }>> {
+  return all(await sqlOf(tx)<{ runId: string; workflow: string; releaseId: string; askedBy: string[] }>`
     with recursive around as (
-      select id, workflow, release_id, parent_run_id, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      select id, workflow, release_id, parent_run_id, asked_by, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
       union all
-      select r.id, r.workflow, r.release_id, r.parent_run_id, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
+      select r.id, r.workflow, r.release_id, r.parent_run_id, r.asked_by, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
     )
-    select id as "runId", workflow, release_id as "releaseId" from around order by level`)
+    select id as "runId", workflow, release_id as "releaseId", coalesce(asked_by, '[]'::jsonb) as "askedBy" from around order by level`)
 }
 
 export interface CoveredRun {

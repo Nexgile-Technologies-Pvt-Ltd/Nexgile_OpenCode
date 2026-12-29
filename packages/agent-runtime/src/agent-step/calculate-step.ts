@@ -5,7 +5,7 @@
  */
 import { bytesOfValue, type Calculations, type CaseFileInFolder, endingOf, type FolderFile, INPUT_NAME, type KeptRun, nameInFolder, ONLY_FOR_PROGRAMS, withFiles, type Written } from '../calculations/index.ts'
 import { type CodeAnswer, problemOf, runCode } from '../code/index.ts'
-import type { Actor, CodeRefusal, DurableContext, Json, JsonObject, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
+import { type Actor, asHelper, type AskedAsHelper, type CodeRefusal, type DurableContext, type Json, type JsonObject, type RunEvent, type RunRecord, type RunScope } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import { sha256 } from '../store/index.ts'
 import { markAsData, shorten } from './data-text.ts'
@@ -122,7 +122,7 @@ export async function answerFile(calculations: Calculations, scope: RunScope, ou
   return { bytes: bytes.length, digest: sha256(bytes), ending: endingOf(output), ...(came.length > 0 && { came }) }
 }
 
-export interface CalculateCall {
+export interface CalculateCall extends AskedAsHelper {
   ctx: DurableContext
   calculations: Calculations
   record: RunRecord
@@ -130,7 +130,6 @@ export interface CalculateCall {
   actor: Actor
   workflowId: string
   agentId: string
-  calledBy?: string
   /** The step that asks. */
   step: string
   /** Unique in the run, and the key of the durable steps. */
@@ -150,10 +149,10 @@ export interface Calculated {
 }
 
 export async function calculate(call: CalculateCall): Promise<Calculated> {
-  const { ctx, calculations, scope, actor, workflowId, agentId, calledBy, step, key, of, code, folder, leftMs, until } = call
+  const { ctx, calculations, scope, actor, workflowId, agentId, step, key, of, code, folder, leftMs, until } = call
   const by = { scope, agentId, step: step.replace(/\/attempt-\d+$/, ''), requestKey: key }
   const answer = await runCode(calculations.desk, {
-    ctx, scope, actor, workflowId, agentId, ...(calledBy !== undefined && { calledBy }), step, key, writtenBy: 'agent', language: 'python', program: code,
+    ctx, scope, actor, workflowId, agentId, ...asHelper(call), step, key, writtenBy: 'agent', language: 'python', program: code,
     folder: { list: folder.map(({ name, bytes, digest }) => ({ name, bytes, digest })), open: () => calculations.open(scope, folder) },
     keep: async (ran) => (await calculations.keep(by, { ...ran, program: code, folder })) as unknown as Json,
     limits: { seconds: Math.max(LEAST_SECONDS, Math.min(of.seconds, Math.floor(leftMs / 1000))), ...(of.memoryMb !== undefined && { memory: of.memoryMb * MB }) }, takesLess: true, until,

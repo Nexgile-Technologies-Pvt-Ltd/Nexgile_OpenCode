@@ -23,6 +23,20 @@ export type Actor =
   | { kind: 'schedule'; id: string }
   | { kind: 'system' }
 
+/** Who has asked an agent that works as a helper. Without `calledBy`, a step of the workflow did. */
+export interface AskedAsHelper {
+  /** The agent that asked it. */
+  calledBy?: string
+  /** The agents above that one, when it is a helper too: from the nearest to the first. Left out: there is none. */
+  askedBy?: readonly string[]
+}
+/** Every agent above a helper, from the nearest to the first. What it may do, each of them may do too, and what holds one of them holds it. */
+export const callersOf = ({ calledBy, askedBy = [] }: AskedAsHelper): string[] => (calledBy === undefined ? [] : [calledBy, ...askedBy])
+/** The same fields again, without those that say nothing. */
+export const asHelper = ({ calledBy, askedBy = [] }: AskedAsHelper): AskedAsHelper => ({ ...(calledBy !== undefined && { calledBy }), ...(askedBy.length > 0 && { askedBy }) })
+/** What the helpers of an agent bring with them. */
+export const asHelperOf = (agentId: string, above: AskedAsHelper): AskedAsHelper & { calledBy: string } => ({ ...asHelper({ askedBy: callersOf(above) }), calledBy: agentId })
+
 /** A read or an action of the package, by the id of its file. */
 export interface ToolRef {
   kind: 'read' | 'action'

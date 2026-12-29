@@ -10,9 +10,9 @@ import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
-import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
+import { ANSWERS_OF_THE_TEST, type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, OtherAnswers, type OtherInTest, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
-import type { Functions } from '@nexgile/agent-runtime/interpreter'
+import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
@@ -41,6 +41,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   rooms?: number
   /** Where the action workers for the tests come to. Several benches can have the same. Without it, no test can call a function of one. */
   workers?: TestWorkers | null
+  /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
+  others?: ReadonlyMap<string, AgentPackage>
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
   around?(client: ModelClient): ModelClient
 }
@@ -102,6 +104,15 @@ const withPerson = (pkg: AgentPackage, name: string): boolean => pkg.connections
 const isNamed = (pkg: AgentPackage, name: string): boolean => Object.hasOwn(pkg.connections?.connections ?? {}, name) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(({ connection }) => connection === name)
 /** Whether it has an action of a connection. */
 const actsIn = (pkg: AgentPackage) => (name: string): boolean => Object.values(pkg.actions).some(({ connection }) => connection === name)
+
+/** A package with everything that the others use too, for what a test sets up: their systems, their documents and their people are there as well. */
+function withUsedByOthers(pkg: AgentPackage, others: readonly AgentPackage[]): AgentPackage {
+  if (others.length === 0) return pkg
+  const all = [...others, pkg]
+  const each = <T>(of: (one: AgentPackage) => Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(all.flatMap((one) => Object.entries(of(one)).map(([id, value]) => [one === pkg ? id : `${one.manifest.name}/${id}`, value])))
+  const connections = Object.assign({}, ...all.map((one) => one.connections?.connections ?? {})) as NonNullable<AgentPackage['connections']>['connections']
+  return { ...pkg, reads: each(({ reads }) => reads), actions: each(({ actions }) => actions), connections: { ...pkg.connections, connections } as NonNullable<AgentPackage['connections']> }
+}
 
 /** With whom the person of a test talks, and as whom: one who has a role with which people may. */
 function talkOf(pkg: AgentPackage, { agent, person }: PackageTest): { agent: string; person: string; roles: string[] } {
@@ -177,6 +188,8 @@ export class ProgramBench implements Bench {
   private readonly started = new Map<string, Tested['inTest']>()
   /** The answers of those tests that hold them, by their areas. */
   private readonly recorded = new Map<string, RecordedSystems>()
+  /** What the tests answer in place of other packages, by their areas. */
+  private readonly others = new Map<string, OtherAnswers>()
   /** The areas whose tests are over. */
   private readonly over = new Set<string>()
   /** What the vendors called their models, by the role that asked, and by its level where it has some: `main easy`. */
@@ -273,21 +286,24 @@ export class ProgramBench implements Bench {
     // whoever takes the turn hears of it
     prepared.catch(() => {})
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
-    const { archive, inTest, workflow, outputOf, functions, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
+    const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
     try {
-      const answered = recordedConnections(pkg, test)
+      const answered = [...recordedConnections(pkg, test), ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
+      const all = withUsedByOthers(pkg, before.flatMap(({ real }) => (real ? [real] : [])))
       const recorded = test.recorded ? new RecordedSystems(pkg, test.recorded, () => runtime.clock.now()) : null
       if (recorded) this.recorded.set(areaId, recorded)
-      const named = this.connections.filter(({ name }) => isNamed(pkg, name) && !answered.includes(name))
-      const shelves = this.shelvesOf(pkg, test, areaId, () => runtime.clock.now())
+      const named = this.connections.filter(({ name }) => isNamed(all, name) && !answered.includes(name))
+      const shelves = this.shelvesOf(all, test, areaId, () => runtime.clock.now())
       this.shelves.set(areaId, shelves)
       const bases = basesOf(pkg, test)
-      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg), shelves, bases.flatMap(({ connections }) => connections))
+      const nobodys = Object.keys(test.start ?? {}).find((name) => !isNamed(all, name))
+      if (nobodys !== undefined) throw new CannotTest('no_such_connection', `The test says with what "${nobodys}" begins, and this package has no such connection.${others.releases.length > 0 ? ` If it is one of ${others.releases.map(({ package: name }) => `"${name}"`).join(' or ')}, give the test that package.` : ''}`)
+      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections))
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
         const { person } = test
-        await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases, answered })
+        await this.furnish(runtime, areaId, { roles: [...new Set([pkg, ...before.flatMap(({ real }) => (real ? [real] : []))].flatMap((one) => rolesFor(one, test.start)))].sort(), person, people, urls: systems.urls, shelves, pkg: all, bases, answered })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
@@ -296,16 +312,18 @@ export class ProgramBench implements Bench {
         const actor = { kind: 'person' as const, id: STARTER }
         // whoever has named a service that makes boxes wants the scripts of the package tested in them
         if (this.settings.boxes) await runtime.code.turn(areaId, true, 'A test', actor)
-        this.started.set(areaId, inTest)
+        this.others.set(areaId, others)
+        this.started.set(areaId, (installed) => (installed.manifest.name === pkg.manifest.name ? inTest(installed) : others.inTest(installed)))
+        for (const one of before) await this.installOther(runtime, areaId, one, actor)
         const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
         if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
-        const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test' })
+        const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test', isConfirmed: true })
         if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
         const { store, clock } = runtime
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, files: runtime.workerFiles, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         const talk = test.talk ? talkOf(pkg, test) : null
         return new ProgramRoom({
-          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, writes, workers, files, talk,
+          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, others, writes, workers, files, talk,
           inbox, starter: person?.account ?? talk?.person ?? STARTER, isForStarter: person !== undefined || talk !== null,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
@@ -329,6 +347,15 @@ export class ProgramBench implements Bench {
     }
   }
 
+  /** A release of another package, before the tested one: that one finds everything that it uses when it becomes active. */
+  private async installOther(runtime: Runtime, areaId: string, { package: name, archive, real }: OtherInTest & { archive: Uint8Array }, actor: { kind: 'person'; id: string }): Promise<void> {
+    const whose = real ? `The package "${name}", which the test was given,` : `What stands in for the package "${name}"`
+    const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
+    if (installed.kind === 'refused') throw new CannotTest('not_installed', `${whose} cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
+    const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test', isConfirmed: true })
+    if (active.kind === 'refused') throw new CannotTest('not_active', `${whose} cannot be active: ${active.message}`)
+  }
+
   /** Made once, for all releases of this bench. */
   private ownKey(): NonNullable<ProgramBench['key']> {
     return (this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) })))
@@ -337,12 +364,15 @@ export class ProgramBench implements Bench {
   /** The release that the test installs. When the package uses own functions, their worker is there. */
   private async prepare(key: NonNullable<ProgramBench['key']>, pkg: AgentPackage, test: PackageTest) {
     const tested = await (await key).releases.of(pkg, test)
-    const functions = test.recorded ? [] : functionsOf(pkg).filter(({ connection }) => this.connections.some(({ name, kind }) => name === connection && kind === 'worker'))
+    const others = new OtherAnswers(pkg, test, this.options.others ?? new Map(), () => this.running?.time.clock.now() ?? new Date())
+    const before = await Promise.all(others.releases.map(async (one) => ({ ...one, archive: await (await key).releases.ofOther(one) })))
+    const all = [pkg, ...before.flatMap(({ real }) => (real ? [real] : []))]
+    const functions = test.recorded ? [] : all.flatMap(functionsOf).filter(({ connection }) => this.connections.some(({ name, kind }) => name === connection && kind === 'worker'))
     if (functions.length > 0) {
       if (!this.options.workers) throw new CannotTest('worker_away', `The package uses functions of the connection "${functions[0]!.connection}", and no worker can come to these tests.`)
       await this.options.workers.ready(functions)
     }
-    return { ...tested, functions }
+    return { ...tested, functions, others, before }
   }
 
   /** The people of the package, and the connections, which lead to the systems of this test. */
@@ -420,7 +450,7 @@ export class ProgramBench implements Bench {
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const, 'web' as const])]
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const, 'web' as const, 'flows' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -432,7 +462,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
@@ -443,6 +473,10 @@ export class ProgramBench implements Bench {
     if (this.over.has(areaId)) return { kind: 'not_sent', code: 'canceled', message: 'The test is over.' }
     const recorded = RecordedSystems.isOne(operation) ? this.recorded.get(areaId) : undefined
     if (recorded) return recorded.call(operation, input)
+    if (OtherAnswers.isOne(operation)) {
+      const others = this.others.get(areaId)
+      if (others) return others.call(operation, input)
+    }
     const writes = way === 'write' && attemptId !== null ? this.writes.get(areaId) : undefined
     return writes ? writes.around(connection, attemptId!, send) : send()
   }
@@ -454,6 +488,17 @@ export class ProgramBench implements Bench {
       const answer = recorded.function(call.function, call.input)
       return answer.kind === 'done' ? answer : { ...answer, again: false }
     },
+  })
+
+  /** Whoever calls another package hears what the test says of it, in its own words. */
+  private readonly aroundRuns = (runs: InnerRuns): InnerRuns => ({
+    start: async (asked) => {
+      const refused = asked.other && this.others.get(asked.parent.scope.areaId)?.refusal(asked.other.package, asked.workflow, asked.input)
+      if (refused) throw new StepProblem(refused.code, refused.message)
+      return runs.start(asked)
+    },
+    resultOf: (...args) => runs.resultOf(...args),
+    cancelAll: (...args) => runs.cancelAll(...args),
   })
 
   private readonly aroundModels = (vendors: ModelClient): ModelClient => {
@@ -478,6 +523,7 @@ export class ProgramBench implements Bench {
     await running?.program.stop()
     this.over.clear()
     this.recorded.clear()
+    this.others.clear()
     this.started.clear()
     this.shelves.clear()
   }

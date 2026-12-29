@@ -210,4 +210,14 @@ describe('what a run shows to its judges', () => {
     ])
     expect([...evidence.models]).toEqual(['m', 'm-1'])
   })
+  test('the answer of an agent of another package is something that was read, for whichever agent has asked', () => {
+    const told = (step: string, helper: string) => ({ type: 'helper.asked' as const, v: 1 as const, step, helper, input: { q: step }, handsOver: [] })
+    const over = (step: string, result: 'done' | 'failed') => ({ type: 'step.finished' as const, v: 2 as const, step, result, output: result === 'done' ? `of ${step}` : null, problem: null, observationIds: [] })
+    const [first, below, away] = ['write/attempt-2/credit.expert/1', 'write/attempt-2/clerk/1/credit.expert/1', 'write/attempt-2/credit.expert/2']
+    const { tools } = evidenceOf([{
+      steps: [{ key: 'write', agent: 'a', isDone: true, input: { n: 1 }, output: 'A' }],
+      events: [told(first!, 'credit/expert'), over(first!, 'done'), told('write/attempt-2/clerk/1', 'clerk'), asked('r1', 'write/attempt-2/clerk/1', 'one'), told(below!, 'credit/expert'), over(below!, 'done'), over('write/attempt-2/clerk/1', 'done'), told(away!, 'credit/expert'), over(away!, 'failed')],
+    }])
+    expect(tools).toEqual([{ agent: 'a', tool: 'credit/expert', input: { q: first! }, output: `of ${first}` }, { agent: 'clerk', tool: 'one', input: { key: 'r1' }, output: null }, { agent: 'clerk', tool: 'credit/expert', input: { q: below! }, output: `of ${below}` }])
+  })
 })

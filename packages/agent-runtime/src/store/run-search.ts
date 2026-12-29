@@ -107,7 +107,7 @@ export interface RunFacts {
   /** The time for which the area keeps records was over, and the events are gone. */
   recordDeleted: boolean
   /** The runs that this one started, the oldest first. At most 200. */
-  children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState }>
+  children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState; /** The key of the step there that started it, or that of the call of an agent. Null for a run of long ago. */ step: string | null }>
 }
 
 export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts | null> {
@@ -127,7 +127,7 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     where r.area_id = ${tx.area} and r.id = ${runId}`)
   if (!row) return null
   const children = await sqlOf(tx)<RunFacts['children'][number]>`
-    select id, package, workflow, subject, state from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
+    select id, package, workflow, subject, state, parent_step as step from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
   return {
     release: { version: row.version, digest: row.digest, state: row.state },
     events: row.events,

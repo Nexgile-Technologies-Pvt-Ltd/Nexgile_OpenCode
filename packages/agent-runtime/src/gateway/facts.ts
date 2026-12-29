@@ -1,9 +1,10 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listStarters, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listRunsAround, listStarters, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 export class StoredFacts implements GatewayFacts {
@@ -16,7 +17,7 @@ export class StoredFacts implements GatewayFacts {
     return this.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const [area, release, startedBy, isMarked, afterRestore, first] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId)])
+      const [area, release, startedBy, isMarked, afterRestore, first, around] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId), run.parentRunId === null ? [] : listRunsAround(tx, runId)])
       if (!area || !release) return null
       return {
         workflowId: run.workflow,
@@ -26,6 +27,7 @@ export class StoredFacts implements GatewayFacts {
         startedBy,
         release: { digest: release.digest },
         isTry: run.isTry,
+        isTalk: [run, ...around].some(({ workflow }) => chatAgentOf(workflow) !== null),
         isMarked,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
         passOn: run.passOn,

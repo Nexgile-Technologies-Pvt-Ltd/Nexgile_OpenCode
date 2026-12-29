@@ -16,7 +16,7 @@ const examples = fixtureNames.flatMap((name) =>
   SCHEMA_PARTS.flatMap((part) => {
     const content = fixture(name)[part]
     if (content === undefined) return []
-    return PACKAGE_PARTS[part].after === undefined ? [{ part, at: `${name} ${part}`, value: content as unknown }] : Object.entries(content).map(([id, value]) => ({ part, at: `${name} ${part} ${id}`, value: value as unknown }))
+    return PACKAGE_PARTS[part].after === undefined ? [{ name, part, at: `${name} ${part}`, value: content as unknown }] : Object.entries(content).map(([id, value]) => ({ name, part, at: `${name} ${part} ${id}`, value: value as unknown }))
   }),
 )
 
@@ -45,21 +45,23 @@ describe('the JSON Schema files', () => {
 
   // An editor that marks a right file as wrong is worse than one that says nothing. So each value that JSON Schema refuses has to be
   // refused by the format as well. Here every field of every example is taken out, and a strange one is added in every place.
-  test('never refuse what the format takes', () => {
-    let refused = 0
-    for (const { part, at, value } of examples) {
+  // One test for each package, so that a longer example takes only its own time.
+  test.each(fixtureNames)('never refuse what the format takes: %s', (name) => {
+    let [refused, tried] = [0, 0]
+    for (const { part, at, value } of examples.filter((one) => one.name === name)) {
       const { schema } = PACKAGE_PARTS[part]
       for (const path of objectsIn(value)) {
         const fields = Object.keys(path.reduce((inner: unknown, key) => (inner as Record<string | number, unknown>)[key], value) as object)
         const values = [changed(value, path, (inner) => { inner.strange = 1 }), ...fields.map((field) => changed(value, path, (inner) => { delete inner[field] }))]
         for (const other of values) {
+          tried++
           if (mistakes(part, other).length === 0) continue
           refused++
           expect(readPart(schema, other).ok, `${at} ${path.join('.')}`).toBe(false)
         }
       }
     }
-    expect(refused).toBeGreaterThan(300)
+    expect(refused).toBeGreaterThan(tried / 3)
     // 3 s of calculation alone, and more on a machine that runs other tests beside it
   }, 30_000)
 

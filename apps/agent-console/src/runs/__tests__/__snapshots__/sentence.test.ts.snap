@@ -318,6 +318,18 @@ exports[`every event has a sentence in every language en 1`] = `
     For the systems that it calls: x-acme-tenant Ada Example"
 ,
   
+"run.started: “offer” of the package “new-offer” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    Other packages: gone none fits ^1.0"
+,
+  
+"run.started: “writer” of “new-offer” asked “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    Other packages: gone none fits ^1.0"
+,
+  
 "kept.found: The run looked for what earlier runs have kept. There was nothing yet under: “last-letter” and “customers”.
     (plain)
     Values at the start: customers Ada Example"
@@ -2419,6 +2431,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
+,
+  
+"run.started: „offer“ aus dem Paket „new-offer“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example
+    Andere Pakete: gone keine Version passt zu ^1.0"
+,
+  
+"run.started: „writer“ von „new-offer“ hat „Refund a customer“ gefragt.
+    (plain)
+    Mit: customer Ada Example
+    Andere Pakete: gone keine Version passt zu ^1.0"
 ,
   
 "kept.found: Der Lauf hat nachgesehen, was frühere Läufe behalten haben. Es gab noch nichts unter: „last-letter“ und „customers“.

@@ -8,6 +8,7 @@ export { type AnswersJudged, type AnswerToJudge, judgeAnswers, type JudgeAnswers
 export { judgingCost, type JudgingPrices } from './judging-cost.ts'
 export { judgeRun, type Judged } from './judges.ts'
 export { JUDGE_ROLE, modelJudge } from './model-judge.ts'
+export { ANSWERS_OF_THE_TEST, OtherAnswers, type OtherInTest } from './others.ts'
 export { RECORDED_AS, recordedConnections, RecordedSystems, withRecordedSystems } from './recorded.ts'
 export { MOST_TO_JUDGE, rate, type RateOptions, textFor } from './rate.ts'
 export { runTest, type RunTestOptions } from './run-test.ts'

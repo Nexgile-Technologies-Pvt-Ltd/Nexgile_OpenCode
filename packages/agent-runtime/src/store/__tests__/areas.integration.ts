@@ -144,6 +144,7 @@ interface Ids {
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
 /** It repeats the run `runId`. */
+const OF_OTHERS = 'asked-by-another-package'
 const REPEAT = 'repeat-of-sales'
 const KEPT: store.KeptOwner = { package: 'refunds', workflow: 'refund', name: 'last', keys: [''], tryCase: null }
 /** What a run or a person changes. */
@@ -386,7 +387,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdRights: { call: (tx, ids) => store.holdRights(tx, ids.caseId, 'invoice'), answer: [] },
   openStepAround: { call: (tx, ids) => store.openStepAround(tx, ids.runId, 'read/get/1'), answer: 'read/get/1' },
   putRight: { call: (tx, ids) => store.putRight(tx, ids.caseId, 'invoice', { runId: ids.runId, step: 'read', agentId: 'mine', givenTo: null, givenStep: null }, at), answer: 'refused' },
-  endGivenRights: { call: (tx, ids) => store.endGivenRights(tx, ids.runId, 'read/clerk/1'), answer: undefined },
+  endGivenRights: { call: (tx, ids) => store.endGivenRights(tx, ids.runId, 'read/clerk/1', null), answer: undefined },
   endTeams: { call: (tx, ids) => store.endTeams(tx, [ids.runId]), answer: undefined },
   holdBudget: { call: (tx, ids) => store.holdBudget(tx, { runId: ids.runId, key: 'case' }, at), answer: 'refused' },
   takeFromBudget: { call: (tx, ids) => store.takeFromBudget(tx, { runId: ids.runId, key: 'case' }, { id: 'mine', usd: 1, tokens: 1, until: at }), answer: 'refused' },
@@ -444,6 +445,19 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listBelow: { call: (tx, ids) => store.listBelow(tx, [ids.runId, REPEAT]), answer: [] },
   listRepeatsOf: { call: (tx, ids) => store.listRepeatsOf(tx, ids.runId), answer: [] },
   listSameWork: { call: (tx) => store.listSameWork(tx, REPEAT), answer: [] },
+  listAskedRuns: { call: async (tx, ids) => [await store.listAskedRuns(tx, ids.runId), await store.listAskedRuns(tx, ids.runId, 'read/credit-check.expert/1')], answer: [[], []] },
+  askedFor: { call: (tx) => store.askedFor(tx, OF_OTHERS), answer: null },
+  getOthersOfRun: { call: (tx) => store.getOthersOfRun(tx, OF_OTHERS), answer: { uses: [], calledBy: null } },
+  getRunsAbove: { call: (tx) => store.getRunsAbove(tx, OF_OTHERS), answer: { callers: [], workflows: [], personId: null, accessKey: null } },
+  costOfOthers: { call: (tx, ids) => store.costOfOthers(tx, ids.runId), answer: '0' },
+  packagesOfRuns: { call: (tx, ids) => store.packagesOfRuns(tx, [ids.runId, OF_OTHERS]), answer: new Map() },
+  addRunReleases: { call: (tx, ids) => store.addRunReleases(tx, ids.runId, [{ package: 'refunds', range: '^9.0', release: null, problem: 'There is none.' }]), answer: 'refused' },
+  listRunReleases: { call: (tx, ids) => store.listRunReleases(tx, ids.runId), answer: [] },
+  listPackagesUsing: { call: (tx, ids) => store.listPackagesUsing(tx, ids.releaseId), answer: [] },
+  listReleasesToUse: { call: (tx) => store.listReleasesToUse(tx, ['refunds']), answer: [] },
+  // of nobody, so that nothing of the other area may go with it
+  writePackageUses: { call: (tx) => store.writePackageUses(tx, []), answer: undefined },
+  listPackageUses: { call: async (tx, ids) => [await store.listPackageUses(tx), await store.listPackageUses(tx, { of: ids.releaseId })], answer: [[], []] },
   listStarters: { call: (tx) => store.listStarters(tx, REPEAT), answer: [] },
   repeatsOfRuns: { call: (tx, ids) => store.repeatsOfRuns(tx, [ids.runId]), answer: new Map() },
   listRestsOfSteps: { call: (tx, ids) => store.listRestsOfSteps(tx, ids.runId), answer: { rests: new Map(), tooLarge: [] } },
@@ -1821,6 +1835,10 @@ beforeAll(async () => {
     const theirs = (await store.getRun(tx, runId))!
     await store.addRun(tx, { id: REPEAT, caseId: theirs.caseId, releaseId, package: theirs.package, workflow: theirs.workflow, state: 'running', startedBy: { kind: 'schedule', id: 'nightly' }, input: { inline: 1 }, at, repeats: { runId, from: ['read'], origin: { runId, at: theirs.createdAt } } })
     await store.moveRun(tx, REPEAT, { from: ['running'], to: 'canceled', at })
+    await store.addRunReleases(tx, runId, [{ package: 'credit-check', range: '^3.2', release: { id: releaseId, digest: 'd', version: '1.0.0' }, problem: null }])
+    await store.addRun(tx, { id: OF_OTHERS, caseId: theirs.caseId, releaseId, package: 'credit-check', workflow: 'ask:expert', state: 'running', startedBy: { kind: 'workflow', id: 'refund' }, input: { inline: 1 }, at, parentRunId: runId, parentStep: 'read/credit-check.expert/1', askedBy: ['reader'] })
+    await store.moveRun(tx, OF_OTHERS, { from: ['running'], to: 'canceled', at })
+    await store.writePackageUses(tx, [{ package: 'refunds', used: 'credit-check', range: '^3.2', releaseId }])
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
     await store.addAttempt(tx, attemptIn(runId, 'attempt'))
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
@@ -2120,7 +2138,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -2240,12 +2258,16 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAreaEvents(tx)).toHaveLength(3)
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(7)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
+      expect([await store.listAskedRuns(tx, ids.runId, 'read/credit-check.expert/1'), await store.askedFor(tx, OF_OTHERS), await store.getOthersOfRun(tx, OF_OTHERS), await store.getRunsAbove(tx, OF_OTHERS), await store.packagesOfRuns(tx, [OF_OTHERS])]).toMatchObject([
+        [{ runId: OF_OTHERS }], 'read/credit-check.expert/1', { uses: [{ package: 'credit-check' }], calledBy: { package: 'refunds', agent: 'reader' } }, { callers: ['credit-check', 'refunds'] }, new Map([[OF_OTHERS, 'credit-check']]),
+      ])
+      expect([await store.listRunReleases(tx, ids.runId), await store.listPackagesUsing(tx, ids.releaseId), await store.listReleasesToUse(tx, ['refunds']), await store.listPackageUses(tx, { of: ids.releaseId })].map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([await store.listRepeatsOf(tx, ids.runId), await store.listSameWork(tx, ids.runId), await store.listSameWork(tx, REPEAT), await store.listBelow(tx, [REPEAT]), await store.repeatsOfRuns(tx, [ids.runId])]).toEqual([
-        [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId], new Map([[ids.runId, REPEAT]]),
+        [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId, OF_OTHERS], new Map([[ids.runId, REPEAT]]),
       ])
       expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, content: null }, 0])
-      expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, REPEAT])
-      expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([6, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
+      expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, OF_OTHERS, REPEAT])
+      expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([7, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
       expect([await store.hasAlertWork(tx), (await store.listAlertTimesNow(tx)).map(({ id }) => id).toSorted(), await store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01'))]).toEqual([true, [ALERT.id, 'near-there'], true])
       expect([(await store.listToldAlerts(tx, { id: ALERT.id })).map(({ takenBy, messages }) => [takenBy, messages.length]), [...(await store.listLastAlerts(tx)).keys()].toSorted(), (await store.listAlertMessages(tx, [ALERT.id])).length]).toEqual([
         [[PERSON, 1]], [ALERT.alert, 'over-there'], 1])
@@ -2383,7 +2405,7 @@ describe('no function reaches a row of another area', () => {
     expect(await count(null)).toEqual({ runs: 0, areas: 0 })
     expect(await count('')).toEqual({ runs: 0, areas: 0 })
     expect(await count('finance')).toEqual({ runs: 0, areas: 1 })
-    expect(await count('sales')).toEqual({ runs: 6, areas: 1 })
+    expect(await count('sales')).toEqual({ runs: 7, areas: 1 })
     // writing into another area
     const insert = owner.begin(async (tx) => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`

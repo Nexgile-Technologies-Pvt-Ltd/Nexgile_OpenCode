@@ -122,6 +122,10 @@ export interface NewRun {
   startedBy: { kind: StarterKind; id: string }
   /** Of a run that another one has started. */
   subject?: string
+  /** Of a run that another one has started: the key of the step there, or that of the call of an agent. */
+  parentStep?: string
+  /** The agents of the run above that ask it, the nearest first. Left out: a step wants it. */
+  askedBy?: readonly string[]
   isTest?: boolean
   input: Kept
   /** In whose name it acts, when somebody else has started it. */
@@ -160,11 +164,12 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const says = saveableJson(shortValuesOf('inline' in run.input ? run.input.inline : (run.whole ?? null)))
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, settings_number, passed_on, cost_centre)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked_by, settings_number, passed_on, cost_centre)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
       ${run.subject ?? null}, lower(${run.subject ?? null}::text),
       ${run.repeats?.runId ?? null}, ${run.repeats?.from ? JSON.stringify(run.repeats.from) : null}::text::jsonb, ${run.repeats?.origin.runId ?? null}, ${run.repeats?.origin.at ?? null},
+      ${run.parentStep ?? null}, ${run.askedBy ? JSON.stringify(run.askedBy) : null}::text::jsonb,
       -- a run that another one has started works with the settings of that one
       coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})),
       coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})),
@@ -627,6 +632,19 @@ export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
 export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<string[]> {
   const rows = await sqlOf(tx)<{ key: string }>`select distinct key from run_steps where area_id = ${tx.area} and run_id = ${runId} and kind = 'workflow' and state <> 'skipped' order by key`
   return rows.map(({ key }) => key)
+}
+
+/** The runs in which agents of other packages have answered agents of this run, the last one first. `call`: only this call, by its key without the attempts in it. */
+export async function listAskedRuns(tx: AreaTx, parentRunId: string, call: string | null = null): Promise<Array<{ runId: string; key: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; key: string }>`
+    select id as "runId", parent_step as key from runs
+    where area_id = ${tx.area} and parent_run_id = ${parentRunId} and asked_by is not null and (${call}::text is null or regexp_replace(parent_step, '/attempt-[0-9]+(?=/)', '', 'g') = ${call})
+    order by created_at desc, id limit 1000`)
+}
+
+/** The call of an agent for which this run was started, by its key in the run above. Null: no agent of another package asked for it. */
+export async function askedFor(tx: AreaTx, runId: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ key: string }>`select parent_step as key from runs where area_id = ${tx.area} and id = ${runId} and asked_by is not null`)?.key ?? null
 }
 
 /**

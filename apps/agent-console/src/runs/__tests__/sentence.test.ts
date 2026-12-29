@@ -4,8 +4,8 @@ import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, Content
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
-import { Words } from '../words.ts'
-import { NAMES, views, wordsFor } from './made-up.ts'
+import { placeOf, Words } from '../words.ts'
+import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 
 /** The Console takes only types of the Runtime. So these lists are typed: one more kind in the Runtime, and they do not compile. */
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
@@ -141,6 +141,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...[['l2', '12'], ['l2', 'l2'], ['~', ''], ['', '12']].map(([was, now]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: was!, now: now! }]),
   ...[[[1], [], 0], [[1, 2, 5], [2], 3]].map(([pages, unread, covered]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: pages as number[], unread: unread as number[], covered: covered as number }]),
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { customer: 'Ada Example' }, headers: { 'x-acme-tenant': 'Ada Example' } },
+  ...[{}, { agent: 'writer' }].map((asked): RunEvent => ({ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'workflow', id: 'offer', package: 'new-offer', ...asked }, input: { customer: 'Ada Example' }, headers: {}, uses: [{ package: 'gone', range: '^1.0', problem: 'none' }] })),
   ...[[], ['last-letter'], ['last-letter', 'customers']].map((found): RunEvent => ({ type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found, values: { customers: ['Ada Example'] } })),
   { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' },
   ...(['done', 'failed', 'skipped', 'canceled'] as const).map((result): RunEvent => ({ type: 'step.finished', v: 1, step: 'read-letter', result, output: 'Ada Example has asked twice', problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, observationIds: [] })),
@@ -403,6 +404,51 @@ test('names that nobody knows are said by their ids, and an id cannot be a part 
   expect(sentenceOf(strange!, other, words).text).toBe('“constructor” began.')
   const [row] = views([rule({ row: 'toString' })])
   expect(sentenceOf(row!, other, wordsFor('en', events)).text).toBe('The rule “When a refund is allowed” decided by its row “toString”.')
+})
+
+/** What two packages say of each other in their records (docs/agents/other-packages.md). */
+const OTHERS = { others: { 'new-offer': { title: 'New offers', workflows: { offer: 'Write an offer' }, agents: { writer: 'Writer' } }, 'credit-check': { title: 'Credit check', workflows: { check: 'Check the customer' }, agents: { expert: 'Credit expert' } } } }
+
+test('a run that another package has started says which one, and which of its agents asked', () => {
+  const began = (startedBy: object): RunEvent => ({ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'workflow', id: 'offer', package: 'new-offer', ...startedBy }, input: {}, headers: {} })
+  const said = (startedBy: object, language: 'en' | 'de', names: RunNames = { ...NAMES, ...OTHERS }) => {
+    const told = views([began(startedBy)])
+    return sentenceOf(told[0]!, other, wordsFor(language, told, names)).text
+  }
+  expect(said({}, 'en')).toBe('“Write an offer” of the package “New offers” started “Refund a customer”.')
+  expect(said({}, 'de')).toBe('„Write an offer“ aus dem Paket „New offers“ hat „Refund a customer“ gestartet.')
+  expect(said({ agent: 'writer' }, 'en')).toBe('“Writer” of “New offers” asked “Refund a customer”.')
+  expect(said({ agent: 'writer' }, 'de')).toBe('„Writer“ von „New offers“ hat „Refund a customer“ gefragt.')
+  // the release of the other one cannot be read any more
+  expect(said({ agent: 'writer' }, 'en', NAMES)).toBe('“writer” of “new-offer” asked “Refund a customer”.')
+  expect(said({}, 'en', { ...NAMES, others: {} })).toBe('“offer” of the package “new-offer” started “Refund a customer”.')
+})
+
+test('the first event says which releases of other packages the run has chosen, and where it found none', () => {
+  const told = views([{ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: {}, headers: {}, uses: [{ package: 'credit-check', range: '^3.2', version: '3.2.0', digest: 'd' }, { package: 'gone', range: '~1.0', problem: 'There was none.' }] }])
+  const { text, facts } = sentenceOf(told[0]!, other, wordsFor('en', told, { ...NAMES, ...OTHERS }))
+  expect(text).toBe('Mia Member started “Refund a customer”.')
+  expect(facts).toContainEqual({ label: 'Other packages', values: [{ name: 'Credit check', value: '3.2.0' }, { name: 'gone', value: 'none fits ~1.0' }] })
+})
+
+test('an agent of another package has its own name and that of its package, and its run is one step away', () => {
+  const step = 'assess/credit-check.expert/1'
+  const told = views([begin('assess', 'agent'), [{ kind: 'agent', id: 'letter-reader' }, { type: 'helper.asked', v: 1, step, helper: 'credit-check/expert', input: { customerId: 'C-1' }, handsOver: [] }], end(step)])
+  const names: RunNames = { ...NAMES, ...OTHERS, started: { [step]: '/areas/finance/runs/run-2', assess: '/areas/finance/runs/run-3' } }
+  const words = wordsFor('en', told, names)
+  const [first, asked, done] = told.map((view) => sentenceOf(view, other, words))
+  expect(asked!.text).toBe('“Letter reader” asked “Credit expert” of “Credit check” for help.')
+  expect(asked!.facts.at(-1)).toEqual({ label: 'Its run', values: [], pages: [{ name: 'Open the run in the other package', to: '/areas/finance/runs/run-2', is: 'run' }] })
+  expect(done!.text).toBe('“Credit expert” of “Credit check” is done.')
+  // of a flow, the step itself leads there
+  expect(first!.facts).toContainEqual({ label: 'Its run', values: [], pages: [{ name: 'Open the run in the other package', to: '/areas/finance/runs/run-3', is: 'run' }] })
+  const [over] = views([end('assess')])
+  expect(sentenceOf(over!, other, words).facts).toContainEqual(first!.facts.at(-1)!)
+  // the question to an agent leads there, and its answer does not say it again
+  expect(done!.facts.some(({ pages }) => pages)).toBe(false)
+  expect(sentenceOf(told[1]!, other, wordsFor('en', told)).facts.some(({ pages }) => pages)).toBe(false)
+  // it stands below the agent that asked, as every helper
+  expect(placeOf(step)).toMatchObject({ callerKey: 'assess', id: 'credit-check.expert' })
 })
 
 test('a text of somebody else stays one line and brings no text of ours with it', () => {

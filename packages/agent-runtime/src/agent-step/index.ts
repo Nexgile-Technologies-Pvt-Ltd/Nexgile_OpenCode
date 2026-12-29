@@ -6,6 +6,7 @@ export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, 
 export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile } from './input-files.ts'
 export { type CasePictures, MOST_PICTURES, type ShownFile } from './pictures.ts'
 export type { StepHelper } from './helper-step.ts'
+export type { AsksOther, OtherAnswer, OtherAsked, OtherHelper } from './other-helper.ts'
 export { asMoney, moneyToBillionths, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
 export type { RulesInUse, RuleStanding, RunTime, StepRule } from './own-tools.ts'
 export type { StepSkill, StepSkillFile } from './skills.ts'

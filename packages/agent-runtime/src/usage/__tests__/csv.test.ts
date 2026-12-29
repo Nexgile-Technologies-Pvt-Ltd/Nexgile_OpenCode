@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_BY, type UsageLine } from '../../store/index.ts'
 import { type CsvLanguage, usageColumns, usageCsv, type UsageTitles } from '../csv.ts'
 
-const TITLES: UsageTitles = { agent: (_, id) => (id === 'reader' ? 'Reads "letters"; and mails' : null), workflow: () => null, centre: (id) => (id === '4711' ? 'Service' : null) }
+const TITLES: UsageTitles = { agent: (_, id) => (id === 'reader' ? 'Reads "letters"; and mails' : null), workflow: () => null, package: (name) => (name === 'credit-check' ? 'Credit check' : null), centre: (id) => (id === '4711' ? 'Service' : null) }
 const NUMBERS = { runs: 2, calls: 3, callsWithoutPrice: 1, tokensIn: 1_200_000, tokensCached: 7, tokensOut: 3, tools: 4, costUsd: '1234.000000000000000001' }
 const line = (more: object): UsageLine => ({ payer: null, package: null, workflow: null, release: null, agent: null, connection: null, model: null, day: null, centres: [], before: null, ...NUMBERS, ...more }) as unknown as UsageLine
 const file = (by: (typeof USAGE_BY)[number], lines: UsageLine[], language: CsvLanguage | null = null): string => [...usageCsv({ month: '2026-12', by, lines }, TITLES, language)].join('')
@@ -31,7 +31,7 @@ function read(text: string, comma = ','): string[][] {
 
 describe('the file of a report', () => {
   test('has as many cells in each row as names of columns, whatever is asked for', () => {
-    const all = line({ payer: { kind: 'key', id: 'k1', name: 'SAP', email: null }, package: 'refund', workflow: 'refund', release: { id: 'r1', version: '1.0.0' }, agent: 'reader', connection: 'models', model: 'large', day: '2026-12-28', centres: [''] })
+    const all = line({ payer: { kind: 'key', id: 'k1', name: 'SAP', email: null }, package: 'refund', workflow: 'refund', release: { id: 'r1', version: '1.0.0' }, agent: 'reader', connection: 'models', model: 'large', day: '2026-12-28', centres: [''], across: { inOthers: { costUsd: '0', runs: 0 }, others: [], forOthers: { costUsd: '0', runs: 0 }, calledBy: [] } })
     for (const by of USAGE_BY) {
       for (const [language, comma] of [[null, ','], ['en', ','], ['de', ';']] as const) {
         const [head, row, ...more] = read(file(by, [all], language), comma)
@@ -48,6 +48,13 @@ describe('the file of a report', () => {
     expect(cost(null)).toEqual(['2026-12', '2026-12-28', '2', '3', '1', '1200000', '7', '3', '4', '1234.000000000000000001'])
     expect(cost('en')!.at(-1)).toBe('1234.000000000000000001')
     expect(cost('de')!.at(-1)).toBe('1234,000000000000000001')
+  })
+
+  test('says of a package what it has used for others, and what in others, beside its cost', () => {
+    const across = { inOthers: { costUsd: '0.5', runs: 1 }, others: [{ package: 'credit-check', costUsd: '0.5', runs: 1 }], forOthers: { costUsd: '3', runs: 2 }, calledBy: [{ package: 'a', costUsd: '3', runs: 2 }, { package: 'b', costUsd: '3', runs: 2 }] }
+    const [head, row] = read(file('package', [line({ package: 'credit-check', across })]))
+    expect(Object.fromEntries(head!.map((name, at) => [name, row![at]]))).toMatchObject({ package: 'credit-check', package_title: 'Credit check', cost_usd: '1234.000000000000000001', cost_usd_for_others: '3', cost_usd_in_others: '0.5' })
+    expect(read(file('package', [line({ package: 'credit-check', across })], 'de').slice(1), ';')[1]!.slice(-3)).toEqual(['1234,000000000000000001', '3', '0,5'])
   })
 
   test('begins with the mark that Excel needs when a person opens it, and with none for a program', () => {

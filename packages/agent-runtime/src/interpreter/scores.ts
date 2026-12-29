@@ -10,6 +10,7 @@ import { agentRequest, askedOfAnswers, FINAL_FOR_AGENTS, later, mayGoAgain, must
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
+import { asksOther } from './others.ts'
 import { notReadable, StepProblem } from './problems.ts'
 import { type Done, OVERDUE, type Read, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
@@ -62,7 +63,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
         const request = agentRequest(run, step, key, value, observationIds, sourcesRule)
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-        const asked: AgentStepRequest = { ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }
+        const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }
         const result = await runAgentStep(asked, { ...services, ctx: run.ctx })
         if (result.kind === 'done') there.set(key, { asked, result })
         return result

@@ -1,4 +1,5 @@
 import { all, type AreaTx, partOf, sqlOf } from './internal.ts'
+import type { Decimal } from '../contracts/index.ts'
 import type { StarterKind } from './runs.ts'
 
 /**
@@ -38,6 +39,15 @@ export async function listSameWork(tx: AreaTx, runId: string): Promise<string[]>
   return all(rows).map(({ id }) => id)
 }
 
+/** For a run with which a step or an agent of `runId` begins: the packages of all runs above it, each once, their workflows, and for whom the first of them works. */
+export async function getRunsAbove(tx: AreaTx, runId: string): Promise<{ callers: string[]; workflows: string[]; personId: string | null; accessKey: string | null }> {
+  const [row] = await sqlOf(tx)<{ callers: string[]; workflows: string[]; person_id: string | null; access_key: string | null }>`
+    select array(select distinct one from unnest(above.packages) one order by one) as callers, array(select r.workflow from runs r where r.area_id = ${tx.area} and r.id = any(above.ids)) as workflows, payer.person_id, payer.access_key
+      from runs_above(${tx.area}, ${runId}) above cross join lateral payer_of_run(${tx.area}, above.ids[cardinality(above.ids)]) payer`
+  if (!row) throw new Error(`There is no run ${runId}`)
+  return { callers: row.callers, workflows: row.workflows, personId: row.person_id, accessKey: row.access_key }
+}
+
 /** Who started this run, those above it, and those that they repeat: the nearest first. */
 export async function listStarters(tx: AreaTx, runId: string): Promise<Array<{ runId: string; kind: StarterKind; id: string }>> {
   return all(await sqlOf(tx)<{ runId: string; kind: StarterKind; id: string }>`
@@ -57,6 +67,22 @@ export async function listBelow(tx: AreaTx, runIds: readonly string[]): Promise<
         union all select id, repeats_run_id from runs where area_id = ${tx.area} and id = b.repeats_run_id) r
     ) select id from below`
   return all(rows).map(({ id }) => id)
+}
+
+/** Of these runs: whose release each one works on. */
+export async function packagesOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, string>> {
+  const rows = await sqlOf(tx)<{ id: string; package: string }>`select id, package from runs where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+  return new Map(all(rows).map((row) => [row.id, row.package]))
+}
+
+/** What the runs of other packages have cost that the steps and the agents of this run have started, with everything below them. */
+export async function costOfOthers(tx: AreaTx, runId: string): Promise<Decimal> {
+  const [row] = await sqlOf(tx)<{ cost: Decimal }>`
+    with recursive below as (
+      select r.id, r.cost_usd + r.cost_rest as cost from runs r join runs own on own.area_id = r.area_id and own.id = r.parent_run_id where r.area_id = ${tx.area} and r.parent_run_id = ${runId} and r.package <> own.package
+      union all select r.id, r.cost_usd + r.cost_rest from below b join runs r on r.area_id = ${tx.area} and r.parent_run_id = b.id
+    ) select trim_scale(coalesce(sum(cost), 0))::text as cost from below`
+  return row!.cost
 }
 
 /** The runs that repeat this one, the newest first. Not those that repeat one of them. */

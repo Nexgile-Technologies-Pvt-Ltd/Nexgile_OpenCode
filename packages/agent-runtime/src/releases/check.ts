@@ -9,8 +9,9 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
+import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
 import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
@@ -75,10 +76,13 @@ export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
   })
 }
 
-/** What the models of an area lack for the agents of a package: a helper reads what the agent that asks it reads, and needs its labels too. */
+/**
+ * What the models of an area lack for the agents of a package: a helper reads what the agents above it read, and needs their labels too. One of another
+ * package works with the models of its own.
+ */
 export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: readonly string[]) => readonly string[]): LabelsMissing[] {
   const callers = new Map<string, Agent[]>()
-  for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
+  for (const agent of Object.values(pkg.agents)) for (const helper of agentsOfTeam(pkg.agents, agent.id)) if (helper !== agent.id) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   // the model that a step names for the sources reads what the agent has read
   const ofSteps = new Map<string, string[]>()
   for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'agent' && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
@@ -117,6 +121,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
+  // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
+  flows: (pkg) => usesOthers(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
@@ -129,6 +135,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
   sealed_box: (pkg) => codeOf(pkg) !== null,
 }
+const usesOthers = (pkg: AgentPackage): boolean =>
+  otherCalls(pkg).length > 0 || [...Object.values(pkg.workflows), ...Object.values(pkg.agents)].some(({ open_to }) => open_to !== undefined) || Object.keys(pkg.agents).some((id) => levelsOf(pkg.agents, id) > 2)
 const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
   if (Object.values(agents).some(({ write_files }) => write_files !== undefined)) return true
   let found = false

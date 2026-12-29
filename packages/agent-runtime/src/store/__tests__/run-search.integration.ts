@@ -222,7 +222,7 @@ test('what is known of a run before its events: its release, how many there are,
   await run('child 2', 'mother', { parentRunId: 'mother', at: minute(2), workflow: 'letters', subject: 'L-2' })
   const facts = (id: string) => t.store.inArea('finance', (tx) => getRunFacts(tx, id))
   const release = { version: '1.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }
-  const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', subject: null, state: 'running' }, { id: 'child 2', package: 'refunds', workflow: 'letters', subject: 'L-2', state: 'running' }]
+  const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', subject: null, state: 'running', step: null }, { id: 'child 2', package: 'refunds', workflow: 'letters', subject: 'L-2', state: 'running', step: null }]
   expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children } as never)
   await t.store.inArea('finance', async (tx) => {
     await appendRunEvent(tx, 'mother', 'start', () => ({ at: minute(5), type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) }))

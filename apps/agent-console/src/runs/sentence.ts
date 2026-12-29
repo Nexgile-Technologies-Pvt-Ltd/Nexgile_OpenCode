@@ -14,7 +14,7 @@ import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
-import type { Fact, Words } from './words.ts'
+import { type Fact, placeOf, type Words } from './words.ts'
 
 export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
 
@@ -79,13 +79,18 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'run.started': {
       const { kind, id } = event.startedBy
       const workflow = words.workflow(event.workflow)
-      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null]
+      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null, event.v === 2 ? usedPackages(event.uses, words) : null]
       switch (kind) {
         case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
         case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
         case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
         case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), ...given)
-        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), ...given)
+        case 'workflow': {
+          const { package: of, agent } = event.startedBy
+          if (of === undefined) return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), ...given)
+          if (agent !== undefined) return say('plain', sentence('runs.story.askedByPackage', { agent: words.agent(agent, of), workflow }), ...given)
+          return say('plain', sentence('runs.story.startedByPackage', { who: words.workflow(id, of), package: words.package(of), workflow }), ...given)
+        }
       }
       return missing(kind)
     }
@@ -174,19 +179,21 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.fileShown', values), ...about)
     }
     case 'step.started':
-      return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
+      return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }), startedRun(event.step, words))
     case 'step.finished': {
       const step = words.step(event.step)
+      // the question to an agent leads to its run already
+      const run = placeOf(event.step).callerKey === null ? startedRun(event.step, words) : null
       switch (event.result) {
-        case 'done': return say('good', sentence('runs.story.stepDone', { step }), scoredFacts(event.step, event.output, words) ?? fact('runs.fact.output', event.output))
-        case 'failed': return say('bad', sentence('runs.story.stepFailed', { step, problem: words.problem(event.problem) }), words.problemFacts(event.problem), fact('runs.fact.output', event.output))
+        case 'done': return say('good', sentence('runs.story.stepDone', { step }), scoredFacts(event.step, event.output, words) ?? fact('runs.fact.output', event.output), run)
+        case 'failed': return say('bad', sentence('runs.story.stepFailed', { step, problem: words.problem(event.problem) }), words.problemFacts(event.problem), fact('runs.fact.output', event.output), run)
         case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
         case 'canceled': return say('plain', sentence(goesBack(event) ? 'runs.story.stepBack' : 'runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
       }
       return missing(event)
     }
     case 'helper.asked':
-      return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null)
+      return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null, startedRun(event.step, words))
     case 'step.retried':
       return say('plain', sentence('runs.story.stepRetried', { who: words.person(event.person), step: words.step(event.step) }), fact('runs.fact.reason', event.reason))
     case 'run.repeated': {
@@ -595,4 +602,19 @@ function whyNotKept({ t }: Words, code: string): string {
 function proposedFact(words: Words, { as, entry = '', against, why = '' }: EventOf<'memory.proposed'>['facts'][number], said: Json): Fact | null {
   if (as === 'left_out') return words.fact('runs.proposed.leftOut', said, { why: whyNotKept(words, why) })
   return against === undefined ? words.fact(PROPOSED_AS[as], said, { entry }) : words.fact('runs.proposed.against', said, { entry: against })
+}
+
+/** The way to the run that a step or an agent has started in another package. */
+export function startedRun(step: string, words: Words): Fact | null {
+  const to = nameIn(words.names.started ?? {}, step)
+  return to === undefined ? null : { label: words.t('runs.fact.started'), values: [], pages: [{ name: words.t('runs.fact.started.open'), to, is: 'run' }] }
+}
+
+/** Which releases of other packages the run has chosen when it began. */
+function usedPackages(uses: Extract<RunEvent, { type: 'run.started'; v: 2 }>['uses'], words: Words): Fact | null {
+  if (uses === undefined || uses.length === 0) return null
+  return {
+    label: words.t('runs.fact.uses'),
+    values: uses.map((one) => ({ name: nameIn(words.names.others ?? {}, one.package)?.title ?? one.package, value: one.version ?? words.t('runs.fact.uses.none', { range: one.range }) })),
+  }
 }

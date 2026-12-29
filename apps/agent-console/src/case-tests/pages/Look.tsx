@@ -82,7 +82,7 @@ export function wordsMarkedIn(box: Element): string | null {
 /** Drawn anew only when it changes: whoever writes below a long case does not wait for it. */
 const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
   const { t } = useTexts()
-  const { input, files, recorded, documents, memory, kept, answers, end } = shown
+  const { input, files, recorded, others, documents, memory, kept, answers, end } = shown
   const before = kept.filter(({ when }) => when === 'before')
   const after = kept.filter(({ when }) => when === 'after')
   return (
@@ -113,18 +113,10 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
         <Kept kept={before} />
       </Part>
       <Part title={t('caseTests.part.recorded')} isEmpty={recorded.length === 0}>
-        {recorded.map(({ title, asked, gave, refused }, index) => (
-          <Entry key={index} title={visible(title)}>
-            <Fields fields={asked} />
-            {gave !== null && (
-              <Answer>
-                <Quiet>{t('caseTests.recorded.gave')} </Quiet>
-                <Marked text={gave} />
-              </Answer>
-            )}
-            {refused !== null && <Answer>{t('caseTests.recorded.refused', { why: visible(refused) })}</Answer>}
-          </Entry>
-        ))}
+        {recorded.map(({ title, ...answer }, index) => <Answered key={index} title={title} {...answer} />)}
+      </Part>
+      <Part title={t('caseTests.part.others')} isEmpty={others.length === 0}>
+        {others.map(({ package: name, id, ...answer }, index) => <Answered key={index} title={`${name}/${id}`} {...answer} />)}
       </Part>
       <Part title={t('caseTests.part.answers')} isEmpty={answers.length === 0}>
         {answers.map(({ title, answer, value, reason }, index) => (
@@ -146,6 +138,23 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
     </>
   )
 })
+
+/** What a system, or a flow or an agent of another package, was asked, and its answer. */
+function Answered({ title, asked, gave, refused }: { title: string } & Pick<ShownCase['recorded'][number], 'asked' | 'gave' | 'refused'>) {
+  const { t } = useTexts()
+  return (
+    <Entry title={visible(title)}>
+      <Fields fields={asked} />
+      {gave !== null && (
+        <Answer>
+          <Quiet>{t('caseTests.recorded.gave')} </Quiet>
+          <Marked text={gave} />
+        </Answer>
+      )}
+      {refused !== null && <Answer>{t('caseTests.recorded.refused', { why: visible(refused) })}</Answer>}
+    </Entry>
+  )
+}
 
 const Part = ({ title, isEmpty, children }: { title: string; isEmpty: boolean; children: ReactNode }) =>
   isEmpty ? null : (

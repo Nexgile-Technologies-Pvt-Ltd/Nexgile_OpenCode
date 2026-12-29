@@ -87,6 +87,8 @@ export interface RunFacts {
   attempts: AttemptFact[]
   /** What the systems changed while no action was under way, also when their end does not show it any more. */
   unasked: AttemptFact['changes']
+  /** What flows and agents of other packages have changed: their own tests look at that. */
+  ofOthers?: AttemptFact['changes']
   /** How many steps of agents the model of each level did, also in the runs that this one started (MDL-3). Left out: no role has levels. */
   levels?: LevelCounts
   costUsd: Decimal

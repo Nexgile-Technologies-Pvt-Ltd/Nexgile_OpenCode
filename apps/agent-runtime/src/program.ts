@@ -28,7 +28,8 @@ import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { ReadyConnections, type RepairTimes } from '@nexgile/agent-runtime/connectors/area'
 import { browserInBox } from '@nexgile/agent-runtime/connectors/web'
 import { type GatewayParts, SaidAmounts } from '@nexgile/agent-runtime/gateway'
-import type { Functions } from '@nexgile/agent-runtime/interpreter'
+import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
+import { StoredOthers } from '@nexgile/agent-runtime/others'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { type StudioLink, WantedTests } from '@nexgile/agent-runtime/studio-link'
@@ -171,6 +172,8 @@ export interface ProgramOptions {
   addressNow?: () => string
   /** The same for the functions of workers that a step calls. */
   aroundFunctions?: (functions: Functions) => Functions
+  /** What stands around the runs that steps and agents start, such as the answers of a test in place of another package. */
+  aroundRuns?: (runs: InnerRuns) => InnerRuns
   /** The same for the calls to models. */
   aroundModels?: (client: ModelClient) => ModelClient
   /** The keys of connections to models that say `stored`, in place of those in the database: a package is tested with the models of a Runtime that has another one. */
@@ -498,17 +501,18 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, cameAlong, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions ? { around: { functions: options.aroundFunctions } } : {}) })
+    const others = new StoredOthers({ store, releases })
+    const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, clock, log, studioRules, onMore: () => line.onWaits() })
+    const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, cameAlong, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(connectionsNow, settings, secrets)]
-    const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, studioRules, onMore: () => line.onWaits() })
     const { usage, part: usagePart } = createUsage({ settings, areaSettings, store, clock, log }, options.usageTimes)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log })
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const wantedTests = new WantedTests({ store, clock, ask: async (wanted) => (studio ? await studio.askTests(wanted) : null) })
     const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })

@@ -1,6 +1,6 @@
 /** The agents of the releases that runs use now, with what the package says about each. */
 import { listReleasesInUse, type ReleaseInUse } from '@nexgile/agent-runtime/store'
-import { type Agent, type AgentPackage, agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentOfStep, agentsOfTeam, ownHelpersOf, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 
 export interface Named {
@@ -30,9 +30,7 @@ function workflowsOf(pkg: AgentPackage): Map<string, Named[]> {
       const agent = agentOfStep(step)
       if (agent !== null) asked.add(agent)
     })
-    // a helper has no helpers
-    for (const id of [...asked]) for (const { agent } of pkg.agents[id]?.team?.helpers ?? []) asked.add(agent)
-    for (const id of asked) found.set(id, [...(found.get(id) ?? []), named(workflow)])
+    for (const id of new Set([...asked].flatMap((one) => agentsOfTeam(pkg.agents, one)))) found.set(id, [...(found.get(id) ?? []), named(workflow)])
   }
   return found
 }
@@ -42,8 +40,21 @@ function agentsOf(pkg: AgentPackage): Array<Omit<AgentInUse, 'release'>> {
   const agents = Object.values(pkg.agents)
   return agents.map((agent) => ({
     agent, pkg, workflows: workflows.get(agent.id) ?? [],
-    askedBy: agents.filter(({ team }) => team?.helpers.some((helper) => helper.agent === agent.id)).map(named),
+    askedBy: agents.filter((other) => ownHelpersOf(other).includes(agent.id)).map(named),
   }))
+}
+
+/** `package`: of another package; null: of its own. */
+type TeamMember = Named & { package: string | null }
+/** Whom an agent may ask, and who may ask it. */
+export function teamOf({ agent, pkg, askedBy, release }: AgentInUse, all: readonly AgentInUse[]): Record<'helpers' | 'askedBy', TeamMember[]> {
+  const helpers = (agent.team?.helpers ?? []).flatMap(({ agent: id, package: name }): TeamMember[] => {
+    // one that is not here now is missing for the agent too, so people see its id
+    if (name !== undefined) return [{ id, title: all.find((other) => other.release.package === name && other.agent.id === id)?.agent.title ?? id, package: name }]
+    return pkg.agents[id] ? [{ id, title: pkg.agents[id].title, package: null }] : []
+  })
+  const others = all.filter((other) => other.release.package !== release.package && other.agent.team?.helpers.some((helper) => helper.package === release.package && helper.agent === agent.id))
+  return { helpers, askedBy: [...askedBy.map((one) => ({ ...one, package: null })), ...others.map((other) => ({ ...named(other.agent), package: other.release.package }))] }
 }
 
 /** What is behind a digest never changes, and `StoredReleases` answers with the same package again. */

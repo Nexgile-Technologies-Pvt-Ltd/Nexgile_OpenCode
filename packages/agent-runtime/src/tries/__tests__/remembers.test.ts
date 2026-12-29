@@ -13,7 +13,7 @@ const used = (number: number, more: object = {}) => event(number, { type: 'memor
 async function stepWith(events: KeptEvent[]): Promise<TryStep> {
   const row = { key: 'read', step: 'read', kind: 'agent', attempt: 1, state: 'running', input: undefined, output: undefined, error: null, costUsd: '0', startedAt: new Date(AT), endedAt: null }
   const options = {
-    store: { inArea: async () => ({ run: { id: 'r', costUsd: '0', state: 'running' }, rows: [row] }), load: async () => null },
+    store: { inArea: async () => ({ run: { id: 'r', costUsd: '0', state: 'running' }, rows: [row], others: '0' }), load: async () => null },
     record: { async *each() { yield* [event(1, { type: 'step.started', step: 'read' }), ...events] } },
     approvals: { get: async () => null }, questions: { get: async () => null },
   } as unknown as StepsOptions

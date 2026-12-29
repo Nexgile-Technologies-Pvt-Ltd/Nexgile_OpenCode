@@ -1,6 +1,7 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
+import { callsFrom } from '../others/calls.ts'
 import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -201,8 +202,11 @@ export function checkNames(known: Known, add: Add): void {
     const { systems, actions, output, kept, judge, judges, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
-    for (const name of Object.keys(test.start ?? {})) inside(from, ['start', name], 'connections', name)
+    // a system of another package that this test is given: nobody here can say which ones that has
+    const mayBeOfOthers = (name: string): boolean => known.connection(name) === undefined && asksOthers(pkg, test)
+    for (const name of Object.keys(test.start ?? {})) if (!mayBeOfOthers(name)) inside(from, ['start', name], 'connections', name)
     test.faults?.forEach(({ connection, tool }, index) => {
+      if (mayBeOfOthers(connection)) return
       inside(from, ['faults', index, 'connection'], 'connections', connection)
       if (tool === undefined || known.is('reads', tool) !== 'absent' || known.is('actions', tool) !== 'absent') return
       const tools = [...known.ids('reads'), ...known.ids('actions')]
@@ -257,7 +261,7 @@ function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): 
   const steps = [own, ...inner].flat()
   const asking = [...new Set(steps.filter((step) => canAsk(known, step)).map(({ id }) => id))]
   // the steps of a workflow that is not there or cannot be read are not known
-  const isWhole = steps.every((step) => step.kind !== 'workflow' || (step.package === undefined && known.is('workflows', step.workflow) === 'there'))
+  const isWhole = steps.every((step) => step.kind !== 'workflow' || step.package !== undefined || known.is('workflows', step.workflow) === 'there')
   test.answers.forEach(({ step }, index) => {
     const named = steps.find(({ id }) => id === step)
     if (asking.includes(step) || (!named && !isWhole)) return
@@ -274,7 +278,15 @@ const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided
 /** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server and an agent of another platform can ask something before they answer a read. */
 const canAsk = (known: Known, step: Step): boolean =>
   (step.kind === 'read' && ['mcp', 'a2a'].includes(known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind ?? '')) ||
+  // the people of the other package can be asked in its flow
+  (step.kind === 'workflow' && step.package !== undefined) ||
   step.kind === 'ask' || step.kind === 'action' || agentOfStep(step) !== null || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
+
+/** Whether a test asks a flow or an agent of another package for real, because it does not say itself what comes back. */
+function asksOthers(pkg: Known['pkg'], test: PackageTest): boolean {
+  const { kind, id } = testedBy(test)
+  return !test.recorded && (kind === 'workflow' || kind === 'agent') && callsFrom(pkg, { kind, id }).some((call) => !test.others?.some((one) => one.package === call.package && one[call.kind] === call.id))
+}
 
 /** What does the work of a step, by its name. */
 export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string; field: string } | null {

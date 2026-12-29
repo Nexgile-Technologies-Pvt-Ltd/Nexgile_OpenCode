@@ -3,7 +3,7 @@ import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFa
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
 import { CannotRun, problemOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
-import type { InterpreterServices, RunStart } from './services.ts'
+import type { InterpreterServices, OthersOfRun, RunStart } from './services.ts'
 import { finish, WorkflowRun, writeNote, WRITING } from './workflow-run.ts'
 
 /**
@@ -21,17 +21,19 @@ export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, ser
 }
 
 
-export async function runWorkflow(ctx: DurableContext, start: RunStart, services: InterpreterServices, decidesOnSigns = false) {
-  const { scope } = start
-  await ctx.step(
+export async function runWorkflow(ctx: DurableContext, begun: RunStart, services: InterpreterServices, decidesOnSigns = false) {
+  const { scope } = begun
+  const others = (await ctx.step(
     '@begin',
     async () => {
-      await services.journal.runBegins(start)
-      if (start.content) await writeNote(start, services, { kind: 'system' }, null, 'input', start.content)
-      return null
+      const chosen = begun.parentRunId === null ? await chooseOthers(begun, services) : null
+      const uses = await services.journal.runBegins(chosen ? { ...begun, uses: chosen.uses } : begun)
+      if (begun.content) await writeNote(begun, services, { kind: 'system' }, null, 'input', begun.content)
+      return chosen && ({ uses: uses ?? chosen.uses, problem: chosen.problem } as unknown as Json)
     },
     WRITING,
-  )
+  )) as Awaited<ReturnType<typeof chooseOthers>>
+  const start: RunStart = others ? { ...begun, uses: others.uses } : begun
   // A person let the step on which the run had failed go again: the run is open once more
   if (ctx.retries > 0) {
     await ctx.step(
@@ -44,12 +46,24 @@ export async function runWorkflow(ctx: DurableContext, start: RunStart, services
     )
   }
   try {
+    // these packages use each other without an end
+    if (others?.problem) await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', others.problem!.message)), { ...WRITING, retryOn: 'never' })
     return await new WorkflowRun(ctx, start, await open(ctx, start, services), services, decidesOnSigns).all()
   } catch (error) {
     // A step that failed has written the end of the run already. Of a canceled run nothing can be written in here: `cancelRun` does it
     if (RunCanceled.is(error) || (StepFailed.is(error) && error.step !== '@check')) throw error
     const problem = StepFailed.is(error) ? problemOf(error) : { code: 'internal', message: 'Something went wrong in the Runtime itself. An operator finds the reason at the failed runs.' }
     await finish(ctx, start, services, { result: 'failed', output: null, problem, observationIds: [] })
+    throw error
+  }
+}
+
+/** The releases of other packages for this run and all below it. A run whose own release cannot be read says so when it opens it. */
+async function chooseOthers(start: RunStart, { others }: InterpreterServices): Promise<Awaited<ReturnType<OthersOfRun['choose']>>> {
+  try {
+    return (await others?.choose(start)) ?? null
+  } catch (error) {
+    if (error instanceof CannotRun) return null
     throw error
   }
 }

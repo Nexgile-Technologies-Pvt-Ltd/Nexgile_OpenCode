@@ -18,13 +18,14 @@ import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
-import { agentRequest, askedOfAnswers, later, mayGoAgain, mustFit, pinnedReads } from './attempts.ts'
+import { agentRequest, askedOfAnswers, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
 import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
+import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtByOther, MOST_LEVELS, nameOfCalled, otherFor, tooDeep, whenThereIsRoom } from './others.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { classify, improve, rank } from './scores.ts'
@@ -47,8 +48,6 @@ const GRACE_MS = 30_000
 const ROUND_MS = 90_000 + 5 * 60_000
 /** How often people may be asked for one action, for example when the data changed after each approval, or when the access of a person ends again each time. */
 const MOST_APPROVALS = 5
-/** How deep a run may stand, the first one counted: a workflow that starts itself comes to an end. */
-export const MOST_LEVELS = 5
 /** How long a person has for a rule that a person decides, because a rule names no time. */
 const RULE_ANSWER_MS = 2 * 86_400_000
 /** A step that calculates lets the other runs of this program go on after this time. */
@@ -413,7 +412,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = agentRequest(run, step, key, value, rests, sourcesRule)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const asked: AgentStepRequest = { ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+    const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
     const result = await runAgentStep(asked, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
@@ -462,44 +461,56 @@ function chatsOf({ services: { chats } }: WorkflowRun): ChatTurns {
   return chats
 }
 
-/** A run of its own, with the same release and the same case. */
+/** A run of its own in the same case: with the same release, or with that of another package. */
 async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const takes = run.checked.pkg.workflows[step.workflow]!.input
+  const called = `"${nameOfCalled(step)}"`
+  const takes = isOther(step) ? step.expects.input : run.checked.pkg.workflows[step.workflow]!.input
   const given = run.input(work, takes)
-  const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
-  const begun = await run.first(work, input, async () => {
-    await mustFit(run, input, takes, `the workflow "${step.workflow}"`)
+  const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: tooDeep(start) } : given
+  const act = async (signal: AbortSignal): Promise<string> => {
+    await mustFit(run, input, takes, `the workflow ${called}`)
     const { value } = input as Extract<typeof input, { value: unknown }>
-    const parent = { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }
+    const budgets = budgetsOver(start, run.checked.pkg, ctx.retries)
+    const parent = { ...start, budgets }
     // Its failure has an answer here, which must not come hours later
     if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
-    const runId = await services.runs.start({ parent, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) }, subject: await shownSubject(run, step.workflow, value) })
+    const asked = { key: name.key, workflow: step.workflow, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } }
+    let runId: string
+    if (isOther(step)) {
+      const { pkg, ...other } = await otherFor(run, { ...step, kind: 'workflow', id: step.workflow })
+      const looked = await lookedAtByOther(run, work, { digest: other.digest, pkg }, { workflow: step.workflow, input: value }, signal)
+      runId = await services.runs.start({
+        ...asked, parent: { ...aboveOther(parent), budgets: sharedBudgets(budgets, run.checked.pkg, services.agents) }, input: looked.input, content: looked.content, other: { ...other, calledBy: run.checked.pkg.manifest.name },
+        subject: await shownSubject(run, { pkg, digest: other.digest }, step.workflow, looked.input),
+      })
+    } else runId = await services.runs.start({ ...asked, parent, input: value, subject: await shownSubject(run, { pkg: run.checked.pkg }, step.workflow, value) })
     await services.journal.stepWaits(scope, name)
     return runId
-  })
-  if (begun === null) return OVERDUE
-  if (run.checked.canAct(step.workflow)) hasActed(step.id, frame.stretch)
-  const runId = begun.value
+  }
+  const runId = await whenThereIsRoom<string>(run, work, async (again, asks) => (await (again === null ? run.first(work, input, signal => asks(() => act(signal))) : run.begin(work, again, signal => asks(() => act(signal)))))?.value ?? null, name.key)
+  if (runId === null) return OVERDUE
+  if (run.checked.acts(step)) hasActed(step.id, frame.stretch)
   work.innerRun = runId
   if ((await ctx.waitFor(runSignal(runId), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
-  const done = await run.last(work, async () => {
+  const done = await run.last(work, async (signal) => {
     // Read here and not taken from the signal: a person may have repaired that run since, and then lets this step go again
     const end = await services.runs.resultOf(scope.areaId, runId)
     if (end === null) throw new Error('The run has said that it is over, and it is open')
-    if (end.result !== 'done') throw new StepProblem(`run_${end.result}`, `The run ${runId} of "${step.workflow}" ended as ${end.result}${end.problem ? `: ${end.problem.message}` : '.'}`)
-    return { output: end.output, rests: together(restsOf(input), end.observationIds) }
+    if (end.result !== 'done') throw isOther(step) ? failedThere(called, runId, end) : new StepProblem(`run_${end.result}`, `The run ${runId} of ${called} ended as ${end.result}${end.problem ? `: ${end.problem.message}` : '.'}`)
+    const output = isOther(step) ? await broughtByOther(run, work, step.expects.output, end.output, called, signal) : end.output
+    return { output, rests: together(restsOf(input), end.observationIds) }
   })
   return done.kind === 'done' && run.checked.canStop(step) ? { ...done, passed: done.rests } : done
 }
 
 /** Lists and searches show it to people who may not see the values of a run, so there is none when it would show something that the area hides. */
-async function shownSubject({ checked, scope: { areaId, caseId }, services }: WorkflowRun, workflow: string, input: JsonObject): Promise<string | null> {
-  const subject = subjectOf(checked.pkg, workflow, input)
+async function shownSubject({ scope: { areaId, caseId }, services }: WorkflowRun, { pkg, digest }: { pkg: AgentPackage; /** Of another package, whose rules hold then. */ digest?: string }, workflow: string, input: JsonObject): Promise<string | null> {
+  const subject = subjectOf(pkg, workflow, input)
   if (subject === null || holdsSigns(subject)) return null
   try {
-    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject, onlyHere: true })
+    const { verdict, value } = await services.content.check({ areaId, caseId, ...(digest !== undefined && { release: digest }), place: 'input', value: subject, onlyHere: true })
     return verdict === 'pass' && value === subject ? subject : null
   } catch {
     // a check of the area that is away stops what it has to look at, and not a run for the sake of its name
@@ -756,9 +767,6 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   }
 }
 
-/** What ends a wait: its own time, or the deadline of the run when that comes first. */
-const earlier = (deadline: Date | null, own: Date): Date => (deadline !== null && deadline < own ? deadline : own)
-
 /** A day begins at midnight in the time zone of the workflow. */
 function momentOf(value: string, timeZone: string | null): string {
   if (timeZone === null) return new Date(value).toISOString()
@@ -908,5 +916,4 @@ async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
 
 // --- Small things -------------------------------------------------------------------------------------------------------------------------
 
-const untilOf = (deadline: Date | null): { until?: Date } => (deadline === null ? {} : { until: deadline })
 const restsOf = (read: Read<unknown>): readonly string[] => ('rests' in read ? read.rests : [])

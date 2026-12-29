@@ -8,7 +8,7 @@
 import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetWaitOf, factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -24,6 +24,7 @@ import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf, talkOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
+import { OthersOfRun, othersOfRun } from '../runs/others-of-run.ts'
 import { searchesFor } from '../runs/search-of-run.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
@@ -161,8 +162,9 @@ const AskedPlace = z.object({
   id: z.string(),
   /** The `id` of who asked. Null for the run itself. */
   askedBy: z.string().nullable(),
-  /** `agent`: the agent of a step of the workflow. `helper`: an agent that it asked. `workflow`: the run itself, and the runs that its steps started. */
+  /** `agent`: the agent of a step of the workflow. `helper`: an agent that it asked. `workflow`: the run itself, and the runs that its steps started. One of another package has its own `package`, also when an agent asked it. */
   kind: z.enum(['workflow', 'agent', 'helper']),
+  package: z.string(),
   workflow: z.string(),
   /** The step of the workflow in which it works. Null for a workflow. */
   step: z.string().nullable(),
@@ -244,7 +246,10 @@ export const runRoutes = [
     answer: Run.extend({
       release: z.object({ version: z.string(), digest: z.string(), state: z.enum(['installed', 'retired', 'revoked']) }),
       parentRunId: Id.nullable(),
-      children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State })),
+      /** `step`: the key of the step of this run that started it, or that of the call of an agent, as the events have it. Null for a run of long ago. */
+      children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State, step: z.string().nullable() })),
+      /** The other packages that it uses, and the one that has started it. Left out: none. */
+      others: OthersOfRun.optional(),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
       error: z.object({ code: z.string(), step: z.string().nullable() }).nullable(),
       /**
@@ -293,11 +298,12 @@ export const runRoutes = [
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
         const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
         const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false)
-        return { run, facts, repeatedBy, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        return { run, facts, repeatedBy, others: await getOthersOfRun(tx, run.id), stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
       const { run, facts, repeatedBy, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
+      const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
       return {
         ...found.described,
@@ -316,7 +322,8 @@ export const runRoutes = [
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
-        names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
+        ...others,
+        names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
         ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack) }),
       }
     },

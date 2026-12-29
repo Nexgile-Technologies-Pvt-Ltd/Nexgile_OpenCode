@@ -27,6 +27,7 @@ import { indexRun } from '../run-index.ts'
 import { type StepLine, stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
+import { nameIn } from '../types.ts'
 import { waitSentences } from '../waits.ts'
 import { placeOf } from '../words.ts'
 import { Cost } from './Cost.tsx'
@@ -164,16 +165,40 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   const now = useNow()
   const { startedBy, release, names } = run
   const { parentRunId } = run
-  const starter = parentRunId === null ? (startedBy.name ?? startedBy.id) : <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>
+  const { uses = [], calledBy = null } = run.others ?? {}
+  const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
+  const starter =
+    parentRunId === null ? (
+      (startedBy.name ?? startedBy.id)
+    ) : (
+      <>
+        <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>
+        {calledBy && ` ${t('runs.head.ofPackage', { package: titleOf(calledBy.package), version: visible(calledBy.version) })}`}
+      </>
+    )
   // a run of the open door is quiet whenever its agent outside does not ask: that is no sign of trouble
   const isQuiet = run.state === 'running' && !run.door && run.lastEventAt !== null && now - Date.parse(run.lastEventAt) > QUIET_MS
-  const workflowOf = (child: Run['children'][number]): string => visible((child.package === run.package && names.workflows[child.workflow]) || child.workflow)
+  const workflowOf = ({ package: name, workflow }: Run['children'][number]): string => {
+    if (name === run.package) return visible(names.workflows[workflow] ?? workflow)
+    const other = nameIn(names.others ?? {}, name)
+    return t('runs.head.inPackage', { name: visible(nameIn(other?.workflows ?? {}, workflow) ?? workflow), package: titleOf(name) })
+  }
   const agentName = run.door ? visible(names.agents[run.door.agent] ?? run.door.agent) : ''
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
     run.subject === null ? null : ['runs.head.case', <bdi>{visible(run.caseKey)}</bdi>],
     ['runs.head.workflow', `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
     ['runs.head.startedBy', starter],
+    uses.length === 0
+      ? null
+      : [
+          'runs.head.uses',
+          <ul className="space-y-1">
+            {uses.map((one) => (
+              <li key={`${one.package} ${one.range}`} data-uses={one.package}>{one.version === null ? t('runs.head.uses.none', { package: titleOf(one.package), range: visible(one.range) }) : `${titleOf(one.package)} ${visible(one.version)}`}</li>
+            ))}
+          </ul>,
+        ],
     run.repeats === null
       ? null
       : [

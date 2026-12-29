@@ -103,7 +103,7 @@ interface RunStarted {
   type: 'run.started'
   v: 1
   workflow: string
-  startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string }
+  startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string; /** Of a run that a flow of another package has started: that package. */ package?: string; /** Of a run in which an agent answers one of another package: the agent that asked. */ agent?: string }
   input: Json
 }
 /** Newer: with the headers of its start that go to the systems which it calls (`pass_on`). */
@@ -111,6 +111,8 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
   v: 2
   /** By names in small letters. Mostly there are none. They are personal. */
   headers: Record<string, string>
+  /** The releases of other packages that this run and all below it take. Only of a run that no other one has started. Left out: it uses none. */
+  uses?: Array<{ package: string; /** As the package writes it: `^3.2`. */ range: string } & ({ version: string; digest: string; problem?: undefined } | { /** There was none. */ problem: string; version?: undefined; digest?: undefined })>
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
@@ -422,8 +424,9 @@ interface AnswersPinned {
 interface HelperAsked {
   type: 'helper.asked'
   v: 1
-  /** The key of the helper's step: that of the agent that asks, the helper and the number of the call, such as `assess/payments/1`. */
+  /** The key of the helper's step: that of the agent that asks, the helper and the number of the call, such as `assess/payments/1`. Of another package: `assess/credit-check.expert/1`. */
   step: string
+  /** Of another package: `credit-check/expert`. */
   helper: string
   input: JsonObject
   /** The objects of the business map that the helper may change until it answers. The right to it comes back then. */

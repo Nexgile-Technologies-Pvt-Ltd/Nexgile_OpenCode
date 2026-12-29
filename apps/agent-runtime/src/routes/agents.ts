@@ -3,7 +3,7 @@ import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overview.ts'
-import { agentsInUse } from '../agents/in-use.ts'
+import { agentsInUse, teamOf } from '../agents/in-use.ts'
 import { personalDataOf } from '../agents/personal-data.ts'
 import { rightsOf } from '../agents/rights.ts'
 import { HttpError } from '../http/errors.ts'
@@ -119,8 +119,9 @@ const OneAgent = Agent.extend({
   model: z.object({ role: z.string(), connection: z.string().nullable(), name: z.string().nullable() }),
   /** What one step may cost and use at most. */
   step: z.object({ money: z.object({ amount: z.string(), currency: z.string() }), modelCalls: z.number(), toolCalls: z.number().nullable(), time: z.string().nullable() }),
-  helpers: z.array(Named),
-  askedBy: z.array(Named),
+  /** `package`: of an agent of another package. Null: of this one. */
+  helpers: z.array(Named.extend({ package: z.string().nullable() })),
+  askedBy: z.array(Named.extend({ package: z.string().nullable() })),
   tools: z.array(Tool),
   /** Its reads of which the package does not say whether they give personal data, by their titles. */
   personalUnsaid: z.array(z.string()),
@@ -209,7 +210,7 @@ export const agentRoutes = [
     async handle({ runtime, area, params }) {
       const { overview, found } = await agentOf(runtime, area, params.package, params.agent)
       const { one, identity } = found
-      const { agent, pkg, askedBy } = one
+      const { agent, pkg } = one
       const since = new Date(runtime.clock.now().getTime() - ACTIONS_OF_DAYS * DAY_MS)
       const actions = await runtime.store.inArea(area, (tx) => listAgentActions(tx, { package: params.package, id: agent.id }, { since, limit: MOST_ACTIONS }), 'agents.actions')
       const model = runtime.areaSettings.of(area, 'models')[agent.model]
@@ -220,7 +221,7 @@ export const agentRoutes = [
           description: agent.description ?? null, mode: agent.mode,
           model: { role: agent.model, connection: model?.connection ?? null, name: model?.model ?? null },
           step: { money: { amount: agent.budget.money.amount, currency: agent.budget.money.currency }, modelCalls: agent.max_model_calls, toolCalls: agent.max_tool_calls ?? null, time: agent.timeout ?? null },
-          helpers: (agent.team?.helpers ?? []).flatMap(({ agent: id }) => (pkg.agents[id] ? [{ id, title: pkg.agents[id].title }] : [])), askedBy,
+          ...teamOf(one, overview.agents.map((other) => other.one)),
           tools: rightsOf(one, overview.limits, identity?.connections ?? null), personalUnsaid: personalDataOf(one).unsaid,
           sameName: overview.agents.filter((other) => other !== found && other.one.agent.id === agent.id).map(({ one: other }) => ({ package: other.release.package, packageTitle: other.pkg.manifest.title, title: other.agent.title })),
           actions: actions.map(({ attemptId, action, ...rest }) => ({ id: attemptId, action, title: pkg.actions[action]?.title ?? null, ...rest })),

@@ -286,9 +286,9 @@ function Where({ area, agent }: { area: string; agent: Agent }) {
             {t('agents.where.workflow', { workflow: visible(title) })} {t('agents.where.open', { count: openRuns })}
           </li>
         ))}
-        {team.map(({ id, title, text }) => (
-          <li key={`${text} ${id}`} className="px-4 py-2 break-words">
-            <Link to={areaPath(area, 'agents', agent.package, id)} className="underline underline-offset-2">
+        {team.map(({ id, title, package: other, text }) => (
+          <li key={`${text} ${other} ${id}`} className="px-4 py-2 break-words">
+            <Link to={areaPath(area, 'agents', other ?? agent.package, id)} className="underline underline-offset-2">
               {t(text, { agent: visible(title) })}
             </Link>
           </li>

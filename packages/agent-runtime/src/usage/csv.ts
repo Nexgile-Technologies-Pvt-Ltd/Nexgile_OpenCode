@@ -12,6 +12,7 @@ export type CsvLanguage = (typeof CSV_LANGUAGES)[number]
 export interface UsageTitles {
   agent(packageName: string, id: string): string | null
   workflow(packageName: string, id: string): string | null
+  package(name: string): string | null
   centre(id: string): string | null
 }
 
@@ -60,6 +61,7 @@ const CENTRES = [
   text('cost_centre_title', 'Name of the cost centre', 'Name der Kostenstelle', ({ centres }, _, titles) => centres.map((id) => (id === '' ? '' : (titles.centre(id) ?? ''))).filter((title) => title !== '').join(' + ')),
 ]
 const COLUMNS: Record<UsageBy, readonly Column[]> = {
+  package: [PACKAGE, text('package_title', 'Name of the package', 'Name des Pakets', (line, _, titles) => titles.package(line.package!) ?? '')],
   agent: [PACKAGE, ...AGENT],
   workflow: [PACKAGE, ...WORKFLOW],
   release: [PACKAGE, RELEASE],
@@ -80,7 +82,14 @@ const NUMBERS: readonly Column[] = [
   { id: 'cost_usd', en: 'Cost in USD', de: 'Kosten in USD', cell: ({ costUsd }) => ({ decimal: costUsd }) },
 ]
 
-export const usageColumns = (by: UsageBy): string[] => ['month', ...COLUMNS[by].map(({ id }) => id), ...NUMBERS.map(({ id }) => id)]
+/** `cost_usd` alone adds up to what the month cost: these two say parts of it once more. */
+const ACROSS: readonly Column[] = [
+  { id: 'cost_usd_for_others', en: 'Of this, for other packages', de: 'Davon für andere Pakete', cell: ({ across }) => ({ decimal: across!.forOthers.costUsd }) },
+  { id: 'cost_usd_in_others', en: 'Beside this, in other packages', de: 'Daneben in anderen Paketen', cell: ({ across }) => ({ decimal: across!.inOthers.costUsd }) },
+]
+const columnsOf = (by: UsageBy): Column[] => [...COLUMNS[by], ...NUMBERS, ...(by === 'package' ? ACROSS : [])]
+
+export const usageColumns = (by: UsageBy): string[] => ['month', ...columnsOf(by).map(({ id }) => id)]
 
 /** Spreadsheets take a cell for a formula when it begins with one of these, also in quotation marks. */
 const IS_FORMULA = /^[\s'"]*[=+\-@\t\r\n＝＋－＠]/
@@ -101,7 +110,7 @@ export function csvRow(cells: readonly Cell[], language: CsvLanguage | null): st
 /** The file, a line at a time. `language` null: for a program. */
 export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null): Generator<string> {
   const words = WORDS[language ?? 'en']
-  const columns = [...COLUMNS[by], ...NUMBERS]
+  const columns = columnsOf(by)
   const row = (cells: Cell[]): string => csvRow(cells, language)
   const head = language === null ? usageColumns(by) : [language === 'de' ? 'Monat' : 'Month', ...columns.map((column) => column[language])]
   // without this mark, Excel takes the letters of a file for those of its own country

@@ -29,7 +29,7 @@ export const AnsweredBySchema = z.string().superRefine((value, ctx) => {
 
 export const AnswerSchema = z
   .strictObject({
-    step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts.'),
+    step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. For people of another package: the step of this one that calls it.'),
     by: AnsweredBySchema.describe('In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks.').optional(),
     answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers. "no", also for what a business system asks: the person does not want to answer it.').optional(),
     value: z.record(FieldNameSchema, BroughtJsonSchema).describe('For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }.').optional(),
@@ -190,7 +190,7 @@ export const TestSchema = z
       })
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
-    start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them.').optional(),
+    start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. A test that asks another package for real may name the connections of that one too.').optional(),
     memory: list(
       z.strictObject({
         agent: IdSchema.describe('A file in agents/ with "memory".'),

@@ -84,3 +84,19 @@ export function packageWith(...workflows: Array<[path: string, content: string |
 
 /** A workflow with the id `flow`, alone in its package. */
 export const flow = (steps: string, more?: string): AgentPackage => packageWith(workflowFile('flow', steps, more))
+
+const FIXTURES = resolve(EXAMPLE, '..')
+/** A package of the examples of the format, with other texts in some of its files. Null takes a file away. */
+export function fixtureWith(name: string, changes: Record<string, string | null | ((text: string) => string)> = {}): AgentPackage {
+  const files = new Map<string, Uint8Array>(filesOf(join(FIXTURES, name)))
+  for (const [path, change] of Object.entries(changes)) {
+    const before = files.has(path) ? new TextDecoder().decode(files.get(path)) : ''
+    const text = typeof change === 'function' ? change(before) : change
+    if (typeof change === 'function' && text === before) throw new Error(`Nothing changed in ${path}`)
+    if (text === null) files.delete(path)
+    else files.set(path, new TextEncoder().encode(text))
+  }
+  const result = readPackage(files)
+  if (!result.ok) throw new Error(result.problems.map(({ file, line, message }) => `${file}:${line} ${message}`).join('\n'))
+  return result.package.model
+}

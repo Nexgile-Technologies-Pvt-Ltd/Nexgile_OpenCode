@@ -67,7 +67,7 @@ export async function deleteOldUsage(tx: AreaTx, { keepFrom, month }: { keepFrom
 
 // --- Reports ----------------------------------------------------------------------------------------------------------------------------------
 
-export const USAGE_BY = ['agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day', 'all'] as const
+export const USAGE_BY = ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day', 'all'] as const
 export type UsageBy = (typeof USAGE_BY)[number]
 /** `people`: the area does not say who. `nobody`: a time, an event or a test began it. */
 export type UsagePayerKind = 'person' | 'key' | 'gone' | 'people' | 'nobody'
@@ -103,6 +103,26 @@ export interface UsageLine extends UsageSums {
   centres: string[]
   /** The same in the month before. Null for a day. */
   before: { costUsd: Decimal; runs: number } | null
+  /** Only of a report by package. */
+  across?: UsageAcross
+}
+
+/** What packages have used because others have called them (docs/agents/other-packages.md). It is in the line of the one that was called, and in no sum twice. */
+export interface UsageAcross {
+  /** What this package has used of others by calling them. It is in their lines and not in this one. */
+  inOthers: { costUsd: Decimal; runs: number }
+  /** The same for each of them, the dearest first. */
+  others: UsageOfOther[]
+  /** How much of this line the package has used because others have called it. */
+  forOthers: { costUsd: Decimal; runs: number }
+  /** The same for each of them. A call that goes on to a third package counts there for both above it, so these can be more than `forOthers`. */
+  calledBy: UsageOfOther[]
+}
+
+export interface UsageOfOther {
+  package: string
+  costUsd: Decimal
+  runs: number
 }
 
 export interface UsageReport {
@@ -114,6 +134,7 @@ export interface UsageReport {
 const COLUMNS = ['payer_kind', 'payer', 'package', 'workflow', 'release_id', 'agent', 'connection', 'model', 'cost_centre', 'day'] as const
 type Column = (typeof COLUMNS)[number]
 const GROUPS: Record<UsageBy, readonly Column[]> = {
+  package: ['package'],
   agent: ['package', 'agent'],
   workflow: ['package', 'workflow'],
   release: ['package', 'release_id'],
@@ -184,7 +205,7 @@ export async function sumUsage(tx: AreaTx, { month, by }: { month: string; by: U
     order by l.is_total desc, l.day, l.usd desc, l.tokens_in desc, l.payer_kind, name, l.payer, l.package, l.workflow, l.release_id, l.agent, l.connection, l.model, centres`)
   const [total, ...lines] = rows as [Row, ...Row[]]
   const beforeOf = (row: Row) => ({ costUsd: row.costBefore, runs: row.runsBefore })
-  return {
+  const report: UsageReport = {
     total: sumsOf(total),
     before: beforeOf(total),
     lines: lines.map((row) => ({
@@ -199,6 +220,53 @@ export async function sumUsage(tx: AreaTx, { month, by }: { month: string; by: U
       day: row.day,
       centres: JSON.parse(row.centres) as string[],
       before: by === 'day' ? null : beforeOf(row),
+    })),
+  }
+  return by === 'package' ? withOthers(report, await usageOfCalled(tx, month)) : report
+}
+
+/** `package` null: everything that `caller` has used of others. `caller` null: everything that the package has used for others. */
+interface Called {
+  package: string | null
+  caller: string | null
+  costUsd: Decimal
+  runs: number
+}
+
+async function usageOfCalled(tx: AreaTx, month: string): Promise<Called[]> {
+  return all(await sqlOf(tx)<Called>`
+    with used as (
+      select l.package, l.callers, sum(d.usd) as usd, sum(d.runs) as runs from usage_lines l join usage_days d on d.area_id = l.area_id and d.line = l.id
+        where l.area_id = ${tx.area} and l.callers <> '' and d.day >= ${`${month}-01`}::text::date and d.day < (${`${month}-01`}::text::date + interval '1 month')::date
+        group by 1, 2 having sum(d.calls) > 0 or sum(d.usd) > 0
+    )
+    select package, null as caller, trim_scale(sum(usd))::text as "costUsd", sum(runs)::int as runs from used group by 1
+    union all select * from (
+      select u.package, one.caller, trim_scale(sum(u.usd))::text, sum(u.runs)::int from used u cross join lateral unnest(string_to_array(u.callers, ' ')) one (caller) group by grouping sets ((1, 2), (2)) order by sum(u.usd) desc, 1, 2) each`)
+}
+
+function withOthers({ lines, ...report }: UsageReport, called: readonly Called[]): UsageReport {
+  const nothing = { costUsd: '0', runs: 0 }
+  const totalOf = (is: (one: Called) => boolean): { costUsd: Decimal; runs: number } => {
+    const found = called.find(is)
+    return found ? { costUsd: found.costUsd, runs: found.runs } : nothing
+  }
+  // a package can do all its work with others, and asks no model itself
+  const without = called.flatMap(({ package: name, caller }) => (name === null && caller !== null && !lines.some((line) => line.package === caller) ? [caller] : []))
+  const empty = without.map((name): UsageLine => ({
+    payer: null, package: name, workflow: null, release: null, agent: null, connection: null, model: null, day: null, centres: [], before: nothing,
+    ...nothing, calls: 0, callsWithoutPrice: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, tools: 0,
+  }))
+  return {
+    ...report,
+    lines: [...lines, ...empty].map((line) => ({
+      ...line,
+      across: {
+        inOthers: totalOf((one) => one.package === null && one.caller === line.package),
+        others: called.flatMap(({ caller, package: name, ...one }) => (caller === line.package && name !== null ? [{ package: name, ...one }] : [])),
+        forOthers: totalOf((one) => one.caller === null && one.package === line.package),
+        calledBy: called.flatMap(({ caller, package: name, ...one }) => (name === line.package && caller !== null ? [{ package: caller, ...one }] : [])),
+      },
     })),
   }
 }
