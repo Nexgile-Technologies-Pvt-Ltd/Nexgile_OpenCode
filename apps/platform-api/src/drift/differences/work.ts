@@ -2,7 +2,8 @@
  * DFT-4: what follows from an answer (docs/specs/drift-checks.md, "What follows from an answer"), in the transaction of the answer:
  *
  * - **The code is wrong**: a bug with everything in it (bug.ts), for the author of the pull request when they are of the project, and
- *   the draft of a test for the criterion that is right. The bug of an earlier answer is taken up again as long as nobody finished it.
+ *   the draft of a test for the criterion that is right. The bug of an earlier answer is taken up again as long as nobody finished it;
+ *   and one mistake of the code has one bug: what another answer or a decision made for these lines is joined (same-lines.ts).
  *   A bug changes no document: where another text of the difference says the old thing too, the agent suggests its change as below.
  * - **A text is wrong**: an agent job that suggests what the documents have to say (changes.ts). Where none can be started, the
  *   answer stays, the difference says why, and its page lists the documents for a person.
@@ -11,7 +12,7 @@
  * (settle.ts). An answer that is taken back takes its work back as far as nobody started on it.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { type DifferencePlan } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, WORK_ITEM_LIMITS, type DifferencePlan } from '@nexgile/platform-client'
 import { documentLanguage } from '@nexgile/spec-model/ears-languages'
 import { sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import type { z } from 'zod'
@@ -32,12 +33,14 @@ import { addComment, cancelWorkItem, createWorkItem, restoreWorkItem, updateWork
 import { whoMayStart } from '../../feedback/answers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { testsJobEnv } from '../../testing/routes.ts'
+import { linkBugWorkItem, unlinkBugWorkItem } from '../../testing/bugs.ts'
 import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/service.ts'
 import { differenceUrl } from './address.ts'
-import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
+import { bugAcceptance, bugAlso, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
 import { differencesEnv, type DifferencesEnv } from './env.ts'
 import { askToWithdraw } from './queue.ts'
 import { readersOfLess, repositoriesOf } from './repositories.ts'
+import { itemsForBug, mistakeOf, onSameLines } from './same-lines.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
 import { problemCode } from './states.ts'
 import { asksOf, placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
@@ -153,11 +156,14 @@ async function hasActiveTest(tx: OrgTx, projectId: string, criterion: Pick<Crite
 
 const isOpen = (item: WorkItemRow): boolean => item.status !== 'done' && item.status !== 'canceled'
 
-/** The bug of an earlier answer that nobody finished. */
+/** The work item of an earlier answer, unless it is done. */
 async function earlierItem(tx: OrgTx, row: Pick<DifferenceRow, 'madeItemId' | 'projectId'>): Promise<WorkItemRow | null> {
   const item = row.madeItemId ? await readItem(tx, row.madeItemId) : null
   return item && item.projectId === row.projectId && item.status !== 'done' ? item : null
 }
+
+/** One that was canceled is taken up again only when there is no other for these lines. */
+const isWorkedOn = (earlier: WorkItemRow | null): earlier is WorkItemRow => earlier !== null && earlier.status !== 'canceled'
 
 const byName = (a: ProjectPerson, b: ProjectPerson) => (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id)
 
@@ -175,9 +181,12 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   const people = project ? await projectPeople(tx, project) : new Map<string, ProjectPerson>()
   const known = await knownOf(tx, row, { state: 'code_wrong', rightPosition: null })
   const criterion = await criterionOf(tx, known)
-  const earlier = await earlierItem(tx, row)
+  const earlier = await ownItem(tx, row)
   const author = await authorOf(tx, env.db, row, people)
-  const canDraft = criterion !== null && env.testsOn(tx.orgId, reader.userId) && (await mayOnTests(tx, reader.userId, row.projectId, 'tests.write'))
+  const writesTests = env.testsOn(tx.orgId, reader.userId) && (await mayOnTests(tx, reader.userId, row.projectId, 'tests.write'))
+  const canDraft = criterion !== null && writesTests
+  const there = await onSameLines(tx, row, mistakeOf(row, known.places, known.right))
+  const joins = isWorkedOn(earlier) ? null : there.item
   const hasTest = criterion !== null && (await hasActiveTest(tx, row.projectId, criterion))
   const runsOn = env.runsOn(tx.orgId)
   const start = reader.mayStart && runsOn(reader.userId) ? 'may' : (await whoMayStart(tx, { projectId: row.projectId, not: reader.userId, themeAssigneeId: null, itemId: null }, runsOn)).length > 0 ? 'ask' : 'off'
@@ -188,7 +197,9 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   return {
     assignee: author ? { userId: author.id, name: author.name } : null,
     test: hasTest ? 'exists' : canDraft ? 'draft' : null,
-    item: earlier ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
+    item: earlier && !joins ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
+    ...(joins ? { joins: { id: joins.id, key: keyOf(joins), title: joins.title, status: joins.status, difference: there.difference } } : {}),
+    ...(there.bugs.length > 0 ? { bugs: there.bugs.slice(0, DIFFERENCE_LIMITS.places), plansBugs: writesTests } : {}),
     start,
     suggests: await isOfWholeProject(tx, reader.userId, row.projectId),
     ask: ask ? { userId: ask.id, name: ask.name } : null,
@@ -239,6 +250,35 @@ async function hasOwnWords(tx: OrgTx, itemId: string): Promise<boolean> {
   return row !== undefined
 }
 
+/** What an item keeps of the difference: in its history, of the one it was made for; with a comment, of the one that wrote it. */
+const REF = 'difference:'
+const refOf = (differenceId: string): string => `${REF}${differenceId}`
+
+/** Whether the item was made for this difference (`any`: or for another one). One that it only joined is somebody else's. */
+async function isMadeFor(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'purpose'>, difference: Pick<DifferenceRow, 'id' | 'number'> | 'any'): Promise<boolean> {
+  const [made] = await tx.named('drift.differences.item_made_for')<{ ref: string | null }>`
+    select source_ref as ref from work_item_events where org_id = ${tx.orgId} and item_id = ${item.id} and field = 'created' order by at, id limit 1`
+  // one from before this was kept: what it says ends with the way to its difference (`bugPurpose`)
+  if (difference === 'any') return made?.ref ? made.ref.startsWith(REF) : /\/differences\/\d+\)/.test(item.purpose)
+  return made?.ref ? made.ref === refOf(difference.id) : item.purpose.includes(`/differences/${difference.number})`)
+}
+
+/** The bug of an earlier answer that nobody finished, when it was made for this difference: one that it only joined is found again as long as it is about the same mistake. */
+async function ownItem(tx: OrgTx, row: Pick<DifferenceRow, 'id' | 'number' | 'madeItemId' | 'projectId'>): Promise<WorkItemRow | null> {
+  const item = await earlierItem(tx, row)
+  return item && (await isMadeFor(tx, item, row)) ? item : null
+}
+
+/** The other differences whose answer waits for this item, by their numbers. */
+async function othersOn(tx: OrgTx, itemId: string, differenceId: string): Promise<number[]> {
+  const rows = await tx.named('drift.differences.others_on_item')<{ number: number }>`
+    select number from drift_differences where org_id = ${tx.orgId} and work_item_id = ${itemId} and id <> ${differenceId} and state = 'code_wrong' order by number limit 20`
+  return rows.map((r) => r.number)
+}
+
+/** Two people who answer two differences about one mistake at one moment make one bug: the second one sees what the first one made. */
+const oneAtATime = (tx: OrgTx, projectId: string) => tx.named('drift.differences.bugs_lock')`select pg_advisory_xact_lock(hashtextextended(${`difference-bugs:${projectId}`}, 0))`
+
 const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>, words: { title: string; description: { purpose: string; acceptance: string[] } }): boolean =>
   item.title === words.title && item.purpose === words.description.purpose && JSON.stringify(item.acceptance) === JSON.stringify(words.description.acceptance)
 
@@ -254,20 +294,31 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   const author = await authorOf(tx, env.db, row, await projectPeople(tx, project))
   const by = { ...actor, source: 'person' as const }
 
-  let item = await earlierItem(tx, row)
-  const isStale = item !== null && !saysTheSame(item, words) && !(await hasOwnWords(tx, item.id))
-  // one that was canceled comes back when it says what this answer says; one that somebody works on is brought up to date
-  if (item?.status === 'canceled') item = isStale ? null : await restoreWorkItem(tx, env.workItems, by, item.id)
-  else if (item && isStale) item = await updateWorkItem(tx, env.workItems, by, item.id, words)
+  await oneAtATime(tx, row.projectId)
+  const there = await onSameLines(tx, row, mistakeOf(row, known.places, right))
+  const earlier = await ownItem(tx, row)
+  const isStale = earlier !== null && !saysTheSame(earlier, words) && !(await hasOwnWords(tx, earlier.id))
+  let item: WorkItemRow | null = null
+  if (isWorkedOn(earlier)) {
+    // it is brought up to date, unless another answer that says what this one said before waits for it
+    if (!isStale) item = earlier
+    else if ((await othersOn(tx, earlier.id, row.id)).length === 0) item = await updateWorkItem(tx, env.workItems, by, earlier.id, words)
+  }
+  const joins = item === null ? there.item : null
+  if (joins) item = await join(tx, env, by, joins, known, bug, criterion)
+  // one that was canceled comes back when it says what this answer says
+  else if (!item && earlier?.status === 'canceled' && !isStale) item = await restoreWorkItem(tx, env.workItems, by, earlier.id)
   if (!item) {
     const specId = known.documents.get(right.documentId ?? '')?.specId ?? null
-    item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never)
+    item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never, { sourceRef: refOf(row.id) })
   }
   await tx.named('drift.differences.bug_made')`
     update drift_differences set work_item_id = ${item.id}, made_item_id = ${item.id}, changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
 
-  if (!criterion || !env.testsOn(tx.orgId, actor.userId) || !(await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) return
-  if ((await hasActiveTest(tx, row.projectId, criterion)) || (await draftedTest(tx, item.id, criterion))) return
+  if (!env.testsOn(tx.orgId, actor.userId) || !(await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) return
+  for (const { id } of there.bugs) await planIn(tx, env, by, id, item)
+  if (!criterion) return
+  if ((await hasActiveTest(tx, row.projectId, criterion)) || (await draftedTests(tx, item.id, criterion)).length > 0) return
   const draft = draftTest({ number: bug.number, url: bug.url, question: bug.question, decidedBy: bug.decidedBy, criterion, language: criterion.language })
   try {
     await createTestCase(tx, env.tests, by, row.projectId, { ...draft, status: 'draft', workItems: [keyOf(item)], criteria: [`${criterion.specSlug}:${criterion.id}`] })
@@ -278,15 +329,56 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   }
 }
 
-/** The draft that belongs to a bug and its criterion. `untouched`: only as it was made. */
-async function draftedTest(tx: OrgTx, itemId: string, criterion: Pick<Criterion, 'id'> | null, untouched = false): Promise<string | null> {
-  const [row] = await tx.named('drift.differences.drafted_test')<{ id: string }>`
+/** Adds what this difference says to a work item that is there for the same lines: its words are somebody else's and stay. */
+async function join(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, item: WorkItemRow, { row, right, documents }: Known, bug: BugInput, criterion: Criterion | null): Promise<WorkItemRow> {
+  // the item of another spec is read by people of parts and by guests who may not open this one's document
+  const less = await readersOfLess(tx, item.projectId)
+  const isElsewhere = item.specId === null || item.specId !== documents.get(right?.documentId ?? '')?.specId
+  const isShort = isElsewhere && (less.parts || less.guests)
+  if (!(await comment(tx, env, by, item.id, row.id, bugAlso(bug, isShort))) && !isShort) await comment(tx, env, by, item.id, row.id, bugAlso(bug, true))
+  const isNamed = !criterion || item.specId !== criterion.specId || item.requirementIds.includes(criterion.id) || item.requirementIds.length >= WORK_ITEM_LIMITS.requirementIds
+  return isNamed ? item : updateWorkItem(tx, env.workItems, by, item.id, { requirementIds: [...item.requirementIds, criterion.id] })
+}
+
+/** Plans a bug in a work item, so that it is resolved with it. One that is planned in as many as it may be stays as it is. */
+async function planIn(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, bugId: string, item: WorkItemRow): Promise<void> {
+  try {
+    await linkBugWorkItem(tx, env.tests, by, bugId, { workItem: keyOf(item) }, false)
+  } catch (err) {
+    // refused before anything was written
+    if (!(err instanceof ApiError && err.code === 'limit_reached')) throw err
+  }
+}
+
+/** The other way round: a decision filed a bug for lines of which an answer said already that the code is wrong. */
+export async function planBugOfDecision(tx: OrgTx, env: DifferenceWorkEnv, bug: { projectId: string; id: string; by: string | null }): Promise<number> {
+  if (!bug.by || !env.testsOn(tx.orgId, bug.by) || !(await mayOnTests(tx, bug.by, bug.projectId, 'tests.write'))) return 0
+  const items = await itemsForBug(tx, bug.projectId, bug.id)
+  for (const item of items) await planIn(tx, env, { userId: bug.by, source: 'automation' }, bug.id, item)
+  return items.length
+}
+
+/** A comment that nobody waits for: where it is refused (an item takes only so many), what it goes with is done all the same. Whether it is there. */
+async function comment(tx: OrgTx, env: DifferenceWorkEnv, by: SpecsChangeActor, itemId: string, differenceId: string, body: string): Promise<boolean> {
+  try {
+    await addComment(tx, env.workItems, by, itemId, { body }, { sourceRef: refOf(differenceId) })
+    return true
+  } catch (err) {
+    // refused before anything was written
+    if (!(err instanceof ApiError) || err.status >= 500) throw err
+    return false
+  }
+}
+
+/** The drafts that belong to a bug, of one criterion or of all. `untouched`: only as they were made. */
+async function draftedTests(tx: OrgTx, itemId: string, criterion: Pick<Criterion, 'id'> | null, untouched = false): Promise<string[]> {
+  const rows = await tx.named('drift.differences.drafted_tests')<{ id: string }>`
     select c.id from test_case_work_items x join test_cases c on c.org_id = x.org_id and c.id = x.case_id
     where x.org_id = ${tx.orgId} and x.work_item_id = ${itemId} and c.status = 'draft' and c.deleted_at is null
       and (${criterion?.id ?? null}::text is null or exists (select 1 from test_case_criteria k where k.org_id = c.org_id and k.case_id = c.id and k.criterion_id = ${criterion?.id ?? null}))
       and (not ${untouched}::boolean or (c.version = 1 and not exists (select 1 from test_case_events e where e.org_id = c.org_id and e.case_id = c.id and e.field <> 'created')))
-    order by c.number limit 1`
-  return row?.id ?? null
+    order by c.number limit 20`
+  return rows.map((r) => r.id)
 }
 
 /** Asks those who may start the coding agent on the bug, when the person who answered may not. */
@@ -384,11 +476,19 @@ async function hasOtherTexts(tx: OrgTx, row: DifferenceRow): Promise<boolean> {
   return right !== null && otherPlacesOf(right, places, 'text').some((p) => p.documentId !== null && documents.has(p.documentId))
 }
 
-/** Nobody started on the item: no work in it, no words of somebody else, nothing linked to it but its own test. */
+/** The bugs of decisions (same-lines.ts) that are planned in an item, and whether a person planned another one there. */
+async function bugsIn(tx: OrgTx, itemId: string): Promise<{ ofDecisions: string[]; hasOthers: boolean }> {
+  const rows = await tx.named('drift.differences.bugs_in_item')<{ id: string; isOfDecision: boolean }>`
+    select b.id, exists (select 1 from open_points p where p.org_id = b.org_id and p.bug_id = b.id) or exists (select 1 from old_spec_decisions s where s.org_id = b.org_id and s.bug_id = b.id) as "isOfDecision"
+    from test_bug_work_items l join test_bugs b on b.org_id = l.org_id and b.id = l.bug_id where l.org_id = ${tx.orgId} and l.work_item_id = ${itemId} and b.deleted_at is null order by b.number`
+  return { ofDecisions: rows.flatMap((r) => (r.isOfDecision ? [r.id] : [])), hasOthers: rows.some((r) => !r.isOfDecision) }
+}
+
+/** Nobody started on the item: no work in it, no words of somebody else (what an answer wrote there itself is none), nothing linked to it but its own test. */
 async function isUntouched(tx: OrgTx, item: WorkItemRow): Promise<boolean> {
   if (item.status !== 'backlog' && item.status !== 'ready') return false
   const [row] = await tx.named('drift.differences.item_touched')<{ touched: boolean }>`
-    select exists (select 1 from work_item_comments c where c.org_id = ${tx.orgId} and c.item_id = ${item.id}) or exists (select 1 from work_item_links l where l.org_id = ${tx.orgId} and l.item_id = ${item.id})
+    select exists (select 1 from work_item_comments c where c.org_id = ${tx.orgId} and c.item_id = ${item.id} and coalesce(c.source_ref, '') not like ${`${REF}%`}) or exists (select 1 from work_item_links l where l.org_id = ${tx.orgId} and l.item_id = ${item.id})
       or exists (select 1 from work_item_runs r where r.org_id = ${tx.orgId} and r.work_item_id = ${item.id}) as touched`
   return row?.touched !== true && !(await hasOwnWords(tx, item.id))
 }
@@ -402,17 +502,25 @@ export async function takeWorkBack(tx: OrgTx, env: DifferenceWorkEnv, actor: Spe
   const item = row.workItemId ? await readItem(tx, row.workItemId, { forUpdate: true }) : null
   if (!item || !isOpen(item)) return
   const by = { ...actor, source: 'person' as const }
-  if (await isUntouched(tx, item)) {
-    const test = await draftedTest(tx, item.id, null, true)
-    if (test && (await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) await deleteTestCase(tx, env.tests, by, test)
+  const [about] = await tx.named('drift.differences.take_back_about')<{ slug: string; key: string }>`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  const urlOf = (number: number) => differenceUrl(env.publicUrl, about!.slug, about!.key, number)
+  const others = await othersOn(tx, item.id, row.id)
+  // the last answer that waits for it takes it along, also when it was made for one that was taken back before
+  const isOwn = await isMadeFor(tx, item, others.length === 0 ? 'any' : row)
+  const bugs = await bugsIn(tx, item.id)
+  if (isOwn && others.length === 0 && !bugs.hasOthers && (await isUntouched(tx, item))) {
+    const drafts = await draftedTests(tx, item.id, null, true)
+    if (drafts.length > 0 && (await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) for (const id of drafts) await deleteTestCase(tx, env.tests, by, id)
+    // the decision that filed a bug still counts: nobody plans it any more
+    for (const id of bugs.ofDecisions) await unlinkBugWorkItem(tx, env.tests, by, id, item.id)
     await cancelWorkItem(tx, env.workItems, by, item.id)
     return
   }
-  const [about] = await tx.named('drift.differences.take_back_about')<{ slug: string; key: string }>`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
-  try {
-    await addComment(tx, env.workItems, by, item.id, { body: `The decision that the code is wrong was taken back: [difference ${row.number}](${differenceUrl(env.publicUrl, about!.slug, about!.key, row.number)}) is open again. Wait for the new answer before you go on.` })
-  } catch (err) {
-    // the item has as many comments as it may: the answer is taken back all the same
-    if (!(err instanceof ApiError && ['limit_reached', 'rate_limited'].includes(err.code))) throw err
-  }
+  const left =
+    others.length > 0
+      ? `${others.map((n) => `[Difference ${n}](${urlOf(n)})`).join(', ')} ${others.length === 1 ? 'is' : 'are'} about the same mistake and still ${others.length === 1 ? 'waits' : 'wait'} for this item.`
+      : isOwn
+        ? 'Wait for the new answer before you go on.'
+        : 'What else this item is for is still to be done.'
+  await comment(tx, env, by, item.id, row.id, `The decision that the code is wrong was taken back: [difference ${row.number}](${urlOf(row.number)}) is open again. ${left}`)
 }

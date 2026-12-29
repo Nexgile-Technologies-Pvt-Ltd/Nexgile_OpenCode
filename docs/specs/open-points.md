@@ -160,7 +160,8 @@ statements say different things about the rule, when the rule has other words by
 **The document goes on saying what the product does today.** What is right is never written into it, and never becomes the
 source of today's rule, before the code changed. After **Fix the code** the point's page and the section **Rules** say what is next:
 
-1. The bug waits. **Promote to work item** plans it, as on the bug's page.
+1. The bug waits. **Promote to work item** plans it, as on the bug's page. When a [difference](drift-checks.md#what-follows-from-an-answer) about
+   the same lines was answered with "Fix the code", or is later, the bug is planned in that one's work item by itself.
 2. The bug is resolved: the point waits for a push that changes the rule's lines ([after a push](rule-evidence.md#after-a-push)).
    A rule without lines of code does not wait for one.
 3. **Suggest the new wording** puts what is right into the text, as a suggestion that a person accepts.

@@ -125,7 +125,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   const names = await namesOf(tx, [...all.map((p) => p.byUserId), ...rows.flatMap((r) => [r.responsibleId, r.responsibleBy, r.askedId, r.askedBy, r.decidedBy]), ...[...asks.values()].flat().map((a) => a.userId)])
   const findings = await findingsOf(tx, ids)
   const items = await itemsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
-  const drafts = await draftsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
+  const draftOf = await draftsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
   const others = await numbersOf(tx, rows.flatMap((r) => r.sameAs ?? []))
   const oddities = reader.isForParts || reader.isGuest ? new Map<string, never>() : await odditiesOf(tx, rows.flatMap((r) => r.openPointId ?? []))
   const waiting = await waitingOf(tx, projectId, ids, reader.me)
@@ -216,7 +216,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason, right: r.rightPosition } : null,
       item: r.workItemId ? (items.get(r.workItemId) ?? null) : null,
       mustStay: r.openPointId ? (oddities.get(r.openPointId) ?? null) : null,
-      test: r.workItemId ? (drafts.get(r.workItemId) ?? null) : null,
+      test: draftOf(r, own),
       suggestions: r.suggestionIds,
       changes,
       plan: plans.get(r.id) ?? null,

@@ -336,7 +336,7 @@ export interface CreateOptions {
   source?: WorkItemEventSource
   /** The key the line's `_Item:` held when it belonged to another item (history: "copied from NEX-12"). */
   copiedFrom?: string
-  /** The `created` history row's source reference (SAG-09: `agent-chat:<chatId>`, an item made from Ask the agent). */
+  /** The source reference of the `created` history row, or of a comment (SAG-09: `agent-chat:<chatId>`, an item made from Ask the agent). */
   sourceRef?: string
 }
 
@@ -1246,7 +1246,7 @@ export const COMMENT_RATE = { limit: COMMENT_LIMITS.perMinute, windowSeconds: 60
  * A comment in an item's discussion: 422 `secret_in_comment` (naming the rule, never the value) for a body that looks
  * like a credential, 422 `limit_reached` past 200 comments, 429 past 30 a minute; nothing is stored then.
  */
-export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, input: { body: string }): Promise<CommentRow> {
+export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, input: { body: string }, opts: Pick<CreateOptions, 'sourceRef'> = {}): Promise<CommentRow> {
   const written = input.body.trim()
   const found = findSecretsInContent(written)
   if (found.length > 0) {
@@ -1270,9 +1270,10 @@ export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
   const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
+  const sourceRef = opts.sourceRef ?? clientRefOf(actor)
   await tx.named('specs.work_items.comment_insert')`
     insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, source_ref, body, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${actor.userId}::uuid, ${actor.source}, ${clientRefOf(actor)}, ${body}, ${at}, ${at})`
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${actor.userId}::uuid, ${actor.source}, ${sourceRef}, ${body}, ${at}, ${at})`
   await recordSpecsEvent(tx, c, {
     projectId: row.projectId,
     verb: 'specs.work_item.commented',
@@ -1284,7 +1285,7 @@ export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
     meta: actor.meta,
   })
   const names = await tx.named('specs.work_items.comment_author')<{ name: string | null }>`select display_name as name from users where id = ${actor.userId}`
-  return { id, authorUserId: actor.userId, authorName: names[0]?.name ?? null, source: actor.source, sourceRef: clientRefOf(actor), body, createdAt: at }
+  return { id, authorUserId: actor.userId, authorName: names[0]?.name ?? null, source: actor.source, sourceRef, body, createdAt: at }
 }
 
 function limitReachedComments(c: WorkItemsContext): ApiError {

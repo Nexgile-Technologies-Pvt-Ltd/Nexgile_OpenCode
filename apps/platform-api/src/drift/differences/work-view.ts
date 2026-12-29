@@ -1,6 +1,7 @@
 /** DFT-4: what came of the answers of differences, as one reader may see it: the test that was drafted, and what the agent suggests for the documents. */
 import type { OrgTx } from '@nexgile/db'
 import { DIFFERENCE_LIMITS, testCaseKey, type Difference, type DifferenceChanges, type SuggestionStatus } from '@nexgile/platform-client'
+import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import type { z } from 'zod'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { madeFor, reportOf, sayingOf, type DifferenceChangesReport } from './changes.ts'
@@ -10,13 +11,36 @@ import { hasNoBug } from './work.ts'
 
 const L = DIFFERENCE_LIMITS
 
-/** The test of each bug that is there: the one that was drafted with it is its first. */
-export async function draftsOf(tx: OrgTx, itemIds: readonly string[]): Promise<Map<string, NonNullable<z.input<typeof Difference>['test']>>> {
-  if (itemIds.length === 0) return new Map()
-  const rows = await tx.named('drift.differences.drafts')<{ itemId: string; id: string; number: number; title: string; status: string }>`
-    select distinct on (x.work_item_id) x.work_item_id as "itemId", c.id, c.number, c.title, c.status from test_case_work_items x join test_cases c on c.org_id = x.org_id and c.id = x.case_id
+type Draft = NonNullable<z.input<typeof Difference>['test']>
+interface DraftRow {
+  itemId: string
+  id: string
+  number: number
+  title: string
+  status: string
+  /** `<spec>:<criterion>` of each it is about. */
+  criteria: string[]
+  /** Several differences are about this bug (same-lines.ts). */
+  shared: boolean
+}
+
+/** The test of the bug of a difference: the one of the criterion that is right, else the first of a bug that is about this difference alone. */
+export async function draftsOf(tx: OrgTx, itemIds: readonly string[]): Promise<(row: Pick<DifferenceRow, 'state' | 'rightPosition' | 'workItemId'>, places: readonly PlaceRow[]) => Draft | null> {
+  if (itemIds.length === 0) return () => null
+  const rows = await tx.named('drift.differences.drafts')<DraftRow>`
+    select x.work_item_id as "itemId", c.id, c.number, c.title, c.status,
+           coalesce((select json_agg(k.spec_id || ':' || k.criterion_id) from test_case_criteria k where k.org_id = c.org_id and k.case_id = c.id), '[]') as criteria,
+           (select count(*) from drift_differences d where d.org_id = x.org_id and d.work_item_id = x.work_item_id and d.state = 'code_wrong') > 1 as shared
+    from test_case_work_items x join test_cases c on c.org_id = x.org_id and c.id = x.case_id
     where x.org_id = ${tx.orgId} and x.work_item_id = any(${uuidArray([...new Set(itemIds)])}::uuid[]) and c.deleted_at is null order by x.work_item_id, c.number`
-  return new Map(rows.map(({ itemId, number, ...test }) => [itemId, { ...test, key: testCaseKey(number) }]))
+  const of = Map.groupBy(rows, (r) => r.itemId)
+  return (row, places) => {
+    const all = of.get(row.workItemId ?? '') ?? []
+    const right = rightPlaceOf(row, places)
+    const criterion = right?.specId && right.anchor ? `${right.specId}:${writtenAnchorId(right.anchor).id}` : null
+    const test = all.find((t) => criterion !== null && t.criteria.includes(criterion)) ?? all.find((t) => !t.shared)
+    return test ? { id: test.id, key: testCaseKey(test.number), title: test.title, status: test.status } : null
+  }
 }
 
 interface JobOf {

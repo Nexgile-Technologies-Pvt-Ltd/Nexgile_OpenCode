@@ -115,7 +115,7 @@ export function reportDifference(chat: ReportingChat, given: NamedDifference): R
   })
   if (problems.length > 0) return { is: 'refused', code: problems[0]!.code, says: `Nothing was written down: ${problems.map((p) => `${p.at}: ${p.says}`).join('; ')}. Put it right and report this difference again, or leave it and go on with your other findings.` }
 
-  const known = chat.known.find((k) => likeness(k.keys, keys).is === 'same')
+  const known = chat.known.find((k) => ['same', 'beside'].includes(likeness(k.keys, keys).is))
   if (known) return { is: 'known', difference: known }
   if (chat.inAnswer >= DIFFERENCE_LIMITS.perRun) return { is: 'refused', code: 'limit_reached', says: `${DIFFERENCE_LIMITS.perRun} new differences are written down, the most for one run, so this one was not.` }
   return { is: 'new', difference: { number: chat.known.length + 1, question: given.question, documents, code, opinion: given.opinion, keys } }

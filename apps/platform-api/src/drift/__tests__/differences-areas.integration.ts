@@ -133,7 +133,7 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
       documentId: shipping.docs.requirements!,
       says: `${OURS} is kept for 90 days.`,
       and: { documentId: pricing.docs.requirements!, says: `${SECRET} is kept for 30 days.` },
-      code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 60` },
+      code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 45`, value: '45 days' },
     })
     const decided = await ask<Difference>(P.whole, 'POST', `/${d.number}/decide`, { answer: 'code_wrong', right: 1 })
     // who works in the whole project gets a draft of a test with it
@@ -155,6 +155,23 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect([whole.body.may.again, whole.body.changes?.problem]).toEqual([true, 'not_for_part'])
     expect((await ask(P.whole, 'POST', `/${d.number}/reopen`)).status).toBe(200)
     await w.t.admin`delete from drift_differences where org_id = ${A} and number = ${d.number}`
+  })
+
+  test('an answer about the same lines joins the bug of a part: its people read that there is another difference, and none of its words (QAL-2)', async () => {
+    const { w, A, P, project, pricing } = world
+    const { number } = await w.t.db.withOrg(A, (tx) => aDifference(tx, { projectId: project.id, now: w.clock.now, question: `How long is ${SECRET} kept?`, documentId: pricing.docs.requirements!, says: `${SECRET} is kept for 90 days.`, code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 60` } }), { userId: P.lead.userId })
+    const { item } = (await ask<Difference>(P.whole, 'GET', `/${ours}`)).body
+    // who has the other part reads nothing of the bug that is there, and whoever has all of it does
+    const plan = async (who: Person) => (await ask<Difference>(who, 'GET', `/${number}`)).body.plan
+    expect([(await plan(P.pia))?.joins, (await plan(P.whole))?.joins]).toEqual([undefined, { ...item!, difference: ours }])
+    const decided = await ask<Difference>(P.whole, 'POST', `/${number}/decide`, { answer: 'code_wrong' })
+    expect([decided.status, decided.body.item?.key]).toEqual([200, item!.key])
+    const comments = await w.call(P.sue, 'GET', `/api/v1/orgs/${A}/work-items/${item!.key}/comments`)
+    expect([comments.status, (comments.body as { items: unknown[] }).items.length, traces(world, comments.text)]).toEqual([200, 1, []])
+    expect(comments.text).toContain(`[Difference ${number}](`)
+    expect(comments.text).not.toContain('90 days')
+    expect((await ask(P.whole, 'POST', `/${number}/reopen`)).status).toBe(200)
+    await w.t.admin`delete from drift_differences where org_id = ${A} and number = ${number}`
   })
 
   test('a guest of the project reads both passages, and of a side in the code only that there is one (SGN-10)', async () => {

@@ -241,6 +241,15 @@ export const DifferencePlan = z.strictObject({
   test: z.enum(['draft', 'exists']).nullable(),
   /** The bug of an earlier answer, which is taken up again. */
   item: Item.nullable(),
+  /**
+   * An unfinished work item that is about the same lines already, which the answer joins instead of making a second bug. `difference`: the one it
+   * belongs to; null for the work item of a bug. Absent where there is none, and from an older server.
+   */
+  joins: Item.extend({ difference: z.number().int().min(1).nullable() }).optional(),
+  /** The bugs that a decision filed for the same lines and nobody resolved yet; `openPoint`: where it was decided, null for a decision about an old document. */
+  bugs: z.array(z.strictObject({ id: Id, key: z.string().max(32), openPoint: z.number().int().min(1).nullable() })).max(L.places).optional(),
+  /** Whether these are planned in the work item of the answer, so that both end together: only somebody who may write tests can. */
+  plansBugs: z.boolean().optional(),
   /** `may`: the reader starts the coding agent on it; `ask`: somebody who may is asked; `off`: nobody can. */
   start: z.enum(['may', 'ask', 'off']),
   /** The agent suggests the change of the documents when this reader gives an answer after which a text has to change; for a guest, or a role on a part of the project, somebody else has to start it. */

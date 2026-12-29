@@ -6,7 +6,7 @@
  * What documents, code and people say is quoted: it stands there as it is, and none of it is a link, a mention or a heading of the
  * bug. The rows it comes from have their secrets hidden already (words.ts, decide.ts).
  */
-import { TEST_LIMITS, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, TEST_LIMITS, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { parseEarsStatement } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 
@@ -99,6 +99,26 @@ function purposeWith(b: BugInput, max: number): string {
 export function bugPurpose(b: BugInput): string {
   const fits = (text: string) => new TextEncoder().encode(text).length <= WORK_ITEM_LIMITS.sectionBytes
   return [1000, 400, 100].map((max) => purposeWith(b, max)).find(fits) ?? cut(purposeWith(b, 100), WORK_ITEM_LIMITS.sectionBytes / 4)
+}
+
+/**
+ * The comment on a work item that is there for the same lines already: what this difference is about, and what is right by it. `isShort`: only
+ * that there is this difference, for readers who may not open its document, or where the rules of the organisation refuse the words.
+ */
+export function bugAlso(b: BugInput, isShort = false): string {
+  const what = link(`Difference ${b.number}`, b.url)
+  const by = `${plain(oneLine(b.decidedBy ?? 'Somebody'))} decided that the code is wrong.`
+  const end = `${what} ends by itself once both sides say the same.`
+  if (isShort) return [`${what} is about the same mistake. ${by}`, end].join('\n\n')
+  const words = (max: number): string =>
+    [
+      `${what} is about the same mistake: **${plain(oneLine(cut(b.question, max)))}** ${by}`,
+      `**What is right**, in ${plain(b.right.what)}:`,
+      quoted(cut(b.right.says ?? b.right.value ?? '(it says nothing about it)', max)),
+      ...(b.code ?? []).map((c) => `**In the code**: ${link(`${inCode(c.path)}, line ${c.from}`, c.url)}.`),
+      end,
+    ].join('\n\n')
+  return [1000, 200].map(words).find((text) => [...text].length <= COMMENT_LIMITS.bodyChars) ?? cut(words(100), COMMENT_LIMITS.bodyChars)
 }
 
 /** "Done when": the words that are right, and that both sides come to one value. */

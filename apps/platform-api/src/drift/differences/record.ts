@@ -6,6 +6,9 @@
  *   packages/spec-model/src/differences.ts) under the project's lock: the same one gets another finding and its places as they
  *   are now. When only the file or the name is another one, the Git host says whether the old code still stands in its
  *   file: then there are two. It is asked outside the transaction, which starts again with the answer.
+ * - **One mistake of the code, shown by several passages** (`beside`): the same lines with the same value, against another passage that
+ *   asks for what the first one asks for. It is a place more of the known difference, as long as nobody answered it otherwise than
+ *   with "The code is wrong" and it has room: one question, one bug.
  * - **A pull request that is not merged** has differences of its own (`before_merge`), which nobody waits for. What the default
  *   branch has already gets another finding only, and what somebody said there is no difference is not found again while its sides say
  *   what they said (MAP-5). `settlePullRequest` counts them from the merge on, joins what turns out to be
@@ -218,22 +221,48 @@ async function candidates(tx: OrgTx, projectId: string, places: readonly Differe
   return [...rows.values()].filter((row) => row.projectId === projectId && row.endedWhy !== 'same').map((row) => ({ row, places: placesNow.get(row.id) ?? [] }))
 }
 
+/** Whoever finds the same lines beside another passage has nothing new to ask as long as the answer to these is open, or is that the code is wrong. */
+const TAKES_ANOTHER_PASSAGE: ReadonlySet<DifferenceState> = new Set(['open', 'asked', 'code_wrong'])
+const hasRoomFor = (known: readonly NewPlace[], found: readonly NewPlace[]): boolean => known.length + found.filter((f) => !known.some((p) => isSamePlace(p, f))).length <= L.places
+
 /** The one of `known` that these places are of; a host that has to be asked first is asked with all others of the call. */
-function sameAs(known: readonly Known[], places: readonly DifferencePlaceKey[], commit: string | null, moved: (was: DifferencePlaceKey, commit: string) => boolean | undefined, ask: Proof[]): Known | null {
+function sameAs(known: readonly Known[], found: readonly NewPlace[], moved: (was: DifferencePlaceKey, commit: string) => boolean | undefined, ask: Proof[]): Known | null {
+  const places = found.map(keyOf)
+  const commit = found.find((p) => p.kind === 'code')?.commit ?? null
   let best: { known: Known; shared: number } | null = null
+  let beside: { known: Known; shared: number } | null = null
   for (const k of known) {
     const like = likeness(k.places.map(keyOf), places)
     if (like.is === 'other') continue
+    const counts = (x: Known) => (x.row.beforeMerge ? 0 : 1)
+    const isBetter = (than: { known: Known; shared: number } | null, shared: number) => !than || counts(k) > counts(than.known) || (counts(k) === counts(than.known) && (shared > than.shared || (shared === than.shared && k.row.number < than.known.row.number)))
+    if (like.is === 'beside') {
+      if (TAKES_ANOTHER_PASSAGE.has(k.row.state) && hasRoomFor(k.places, found) && isBetter(beside, like.shared)) beside = { known: k, shared: like.shared }
+      continue
+    }
     if (like.is === 'moved') {
       const at = commit === null ? false : moved(like.was, commit)
       if (at === undefined) ask.push(proofOf(like.was, commit!))
       if (at !== true) continue
     }
-    const counts = (x: Known) => (x.row.beforeMerge ? 0 : 1)
-    const better = !best || counts(k) > counts(best.known) || (counts(k) === counts(best.known) && (like.shared > best.shared || (like.shared === best.shared && k.row.number < best.known.row.number)))
-    if (better) best = { known: k, shared: like.shared }
+    if (isBetter(best, like.shared)) best = { known: k, shared: like.shared }
   }
-  return best?.known ?? null
+  return (best ?? beside)?.known ?? null
+}
+
+/** What becomes of one that was found: another finding of `known`, a part of an earlier one of the same call (`first`), or a new difference. */
+interface Planned {
+  checked: Checked
+  known: Known | null
+  first: number | null
+}
+
+/** Which earlier one of the same call `c` belongs to: of the same known one, or new both; -1 for none. */
+function foundBefore(plan: ReadonlyArray<Planned | RecordProblem>, c: Checked, known: Known | null): number {
+  if (known) return plan.findIndex((p) => typeof p !== 'string' && p.known === known && hasRoomFor(p.checked.places, c.places))
+  const like = plan.map((p) => (typeof p === 'string' || p.known || p.first !== null ? 'other' : likeness(p.checked.places.map(keyOf), c.places.map(keyOf)).is))
+  const same = like.indexOf('same')
+  return same >= 0 ? same : like.findIndex((is, i) => is === 'beside' && hasRoomFor((plan[i] as Planned).checked.places, c.places))
 }
 
 const isSamePlace = (a: NewPlace, b: NewPlace): boolean =>
@@ -370,18 +399,21 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
     const all = await candidates(tx, projectId, checked.flatMap((c) => (typeof c === 'string' ? [] : c.places.map(keyOf))))
     // of another pull request that is not merged: a difference there, not here. What the default branch has is known; what it had once is not
     const mayBe = (k: Known, now: readonly NewPlace[]) => (counts ? true : k.row.beforeMerge ? isPullRequestOf(k.row, pr!) : k.row.state !== 'gone' && (k.row.state !== 'not_a_difference' || saysTheSame(k.places, now)))
-    const plan: Array<{ checked: Checked; known: Known | null; first: number | null } | RecordProblem> = []
+    const plan: Array<Planned | RecordProblem> = []
     const ask: Proof[] = []
     for (const c of checked) {
       if (typeof c === 'string') {
         plan.push(c)
         continue
       }
-      const keys = c.places.map(keyOf)
-      const known = sameAs(all.filter((k) => mayBe(k, c.places)), keys, c.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask)
-      // found twice in one call
-      const first = known ? -1 : plan.findIndex((p) => typeof p !== 'string' && p.known === null && p.first === null && likeness(p.checked.places.map(keyOf), keys).is === 'same')
-      plan.push({ checked: c, known, first: first < 0 ? null : first })
+      const known = sameAs(all.filter((k) => mayBe(k, c.places)), c.places, moved, ask)
+      // found twice in one call, or a second passage that the same lines are against: one, with the places of both
+      const first = foundBefore(plan, c, known)
+      if (first >= 0) {
+        const { checked: to } = plan[first] as Planned
+        to.places = [...to.places, ...c.places.filter((p) => !to.places.some((x) => isSamePlace(x, p)))].slice(0, L.places)
+      }
+      plan.push({ checked: c, known, first: known || first < 0 ? null : first })
     }
     if (ask.length > 0) throw new AskFirst(ask)
 
@@ -510,7 +542,7 @@ export async function settlePullRequest(env: DifferencesEnv, orgId: string, proj
     }
     const ask: Proof[] = []
     const others = all.filter((k) => !k.row.beforeMerge)
-    const plan = own.map((k) => ({ k, known: sameAs(others, k.places.map(keyOf), k.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask) }))
+    const plan = own.map((k) => ({ k, known: sameAs(others, k.places, moved, ask) }))
     if (ask.length > 0) throw new AskFirst(ask)
     const waiting: string[] = []
     const settled = { ...none, back: ended.length }
