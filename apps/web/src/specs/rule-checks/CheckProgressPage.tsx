@@ -14,7 +14,7 @@ import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { usePagedList } from '../../settings/components/use-paged-list'
-import type { PagedListSnapshot } from '../../settings/components/paged-list'
+import type { PageAnswer, PagedListSnapshot } from '../../settings/components/paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
@@ -320,17 +320,14 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
   const [filters, setFilters] = useInAddress(progressFiltersOf, progressSearch)
   const [dialog, setDialog] = useState<ProgressDialog>(null)
   const [said, setSaid] = useState('')
-  const [total, setTotal] = useState<number | null>(null)
   const asking = useFlag('specs.expert_interviews', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
   const place: ProgressPlace = { orgSlug: org.slug, projectKey: project.key }
   const { state, reload, refresh } = useLoaded(`rule-progress:${project.id}:${filters.by}`, () => client.call('specs.ruleChecks.progress', { params, query: { by: filters.by } }))
   const areas = useAreas(client, org.orgId, project.id, dialog !== null)
-  const [list, rules] = usePagedList<CheckedRule>(`checked-rules:${project.id}:${progressSearch(filters)}`, async (cursor) => {
-    const page = await client.call('specs.ruleChecks.rules', { params, query: { by: filters.by, show: filters.show, ...(filters.person ? { personId: filters.person } : {}), ...(filters.feature ? { documentId: filters.feature } : {}), ...(cursor ? { cursor } : {}) } })
-    setTotal(page.total)
-    return page
-  })
+  const [list, rules] = usePagedList<CheckedRule, PageAnswer<CheckedRule> & { total: number }>(`checked-rules:${project.id}:${progressSearch(filters)}`, async (cursor) =>
+    client.call('specs.ruleChecks.rules', { params, query: { by: filters.by, show: filters.show, ...(filters.person ? { personId: filters.person } : {}), ...(filters.feature ? { documentId: filters.feature } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
   const again = () => {
     refresh()
     void rules.refresh()
@@ -374,7 +371,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
           <>
             <ProgressView progress={progress} place={place} filters={filters} onFilters={narrow} onPassOn={(from) => setDialog({ kind: 'passOn', from })} />
             {asking && <InterviewsSection client={client} org={org} project={project} />}
-            <RulesSection list={list} total={total} progress={progress} place={place} filters={filters} onFilters={setFilters} onMore={() => void rules.loadMore()} onRetry={() => void rules.load()} />
+            <RulesSection list={list} total={list.page?.total ?? null} progress={progress} place={place} filters={filters} onFilters={setFilters} onMore={() => void rules.loadMore()} onRetry={() => void rules.load()} />
           </>
         )}
       </div>

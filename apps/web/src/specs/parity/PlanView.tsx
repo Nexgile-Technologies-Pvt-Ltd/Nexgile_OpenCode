@@ -10,6 +10,7 @@ import type { ParityChanged, ParityItem, ParityItemDetail, ParityPlan, ParitySho
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
+import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -182,12 +183,10 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
 
   // ---- the list ----
   const listKey = `parity:${plan.id}:${query.level}:${query.show ?? ''}:${query.q}`
-  const [total, setTotal] = useState<number | null>(null)
-  const [list, pages] = usePagedList<ParityItem>(listKey, async (cursor) => {
-    const page = await client.call('specs.parity.items', { params, query: { limit: PAGE, level: query.level, ...(query.show ? { show: query.show } : {}), ...(query.q ? { q: query.q } : {}), ...(cursor ? { cursor } : {}) } })
-    setTotal(page.total)
-    return page
-  })
+  const [list, pages] = usePagedList<ParityItem, PageAnswer<ParityItem> & { total: number }>(listKey, async (cursor) =>
+    client.call('specs.parity.items', { params, query: { limit: PAGE, level: query.level, ...(query.show ? { show: query.show } : {}), ...(query.q ? { q: query.q } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const total = list.page?.total ?? null
   const ticked = useTicked(listKey, list.items)
 
   // ---- the one that is open ----

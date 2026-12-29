@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, FileText, History, Link, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
 import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
 import { Notice } from '../../../pages/page-parts'
+import type { PageAnswer } from '../../../settings/components/paged-list'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
@@ -158,12 +159,9 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     if (made || refused) outcome.current?.scrollIntoView({ block: 'nearest' })
   }, [made, refused])
 
-  const [total, setTotal] = useState(0)
-  const [reports, reportList] = usePagedList<ThemeReport>(`${org.orgId}:${themeId ?? ''}`, async (cursor) => {
+  const [reports, reportList] = usePagedList<ThemeReport, PageAnswer<ThemeReport> & { total: number }>(`${org.orgId}:${themeId ?? ''}`, async (cursor) => {
     if (!themeId) return new Promise<never>(() => {})
-    const page = await client.call('specs.themeAnswers.reports', { params: { orgId: org.orgId, themeId }, query: cursor ? { limit: MORE_REPORTS, cursor } : { limit: FIRST_REPORTS } })
-    setTotal(page.total)
-    return page
+    return client.call('specs.themeAnswers.reports', { params: { orgId: org.orgId, themeId }, query: cursor ? { limit: MORE_REPORTS, cursor } : { limit: FIRST_REPORTS } })
   })
 
   const refresh = useCallback(async () => {
@@ -378,7 +376,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
           now={now}
           canTriage={canTriage}
           list={reports}
-          total={total}
+          total={reports.page?.total ?? 0}
           chosen={chosen}
           saving={moves.saving}
           onChoose={onChoose}
