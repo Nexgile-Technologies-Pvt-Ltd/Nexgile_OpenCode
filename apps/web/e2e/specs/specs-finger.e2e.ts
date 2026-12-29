@@ -208,6 +208,12 @@ test('on a computer with a touch screen a finger scrolls Scope and the desk of F
       await expect(page.locator(`[data-desk-new="${key}"]`)).toHaveCount(0)
       await expect.poll(async () => (await Promise.all(said.map((id) => client.call('specs.feedback.get', { params: { orgId: team.orgId, itemId: id } })))).filter(({ item }) => item.theme?.key === theme.key).length).toBe(1)
       expect(new URL(page.url()).pathname, 'and nothing opens').toBe(`${base}/feedback/themes/${theme.key}`)
+      // The box of a message stands where its symbol is, and nobody presses what they do not see; a finger has "Select several"
+      await finger.tap(await middleOf(news.first().locator('[data-desk-choose]')))
+      await holds(() => news.first().locator('[data-desk-choose]').isChecked(), false, 700, 'the box under the symbol')
+      await finger.tap(await middleOf(page.locator('[data-desk-choose-several]')))
+      await finger.tap(await middleOf(news.first().locator('[data-desk-choose]')))
+      await expect(news.first().locator('[data-desk-choose]')).toBeChecked()
     })
   } finally {
     await context.close()
@@ -258,7 +264,7 @@ test('on a computer with a touch screen the menus and the boxes that wait for th
   }
 })
 
-test('on a computer with a touch screen the bar for marked words leaves the handles of a finger free', async ({ browser, specsTeam }) => {
+test('on a computer with a touch screen the bar for marked words leaves the handles of a finger free, and the pages beside the text have their menus', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {}, 'WO')
@@ -276,16 +282,21 @@ test('on a computer with a touch screen the bar for marked words leaves the hand
     await expect(bar).toBeVisible()
     expect(await under(), 'close to the words for the mouse').toBeLessThan(12)
 
+    const menus = page.locator('.frame-tree .tree-menu [data-row-menu]')
+    await expect(menus.first()).not.toBeInViewport()
     // A finger in the text puts the cursor there; a long press marks a word, and the system hangs its two handles below it. A browser without
     // a screen makes no long press, so the word is marked as the system would do it
     await finger.tap(await middleOf(editorContent(page).getByText('Introduction')))
     await expect(bar).toHaveCount(0)
+    await expect(menus.first(), 'the menu of a page in the list beside the text').toBeInViewport()
     await selectText(page, 'wallet')
     await expect(bar).toBeVisible()
     expect(await under(), 'room for the handles').toBeGreaterThan(24)
     await finger.tap(await middleOf(bar.locator('[data-selection-mark="bold"]')))
     await expect(editorContent(page).locator('strong')).toHaveText('wallet')
     expect((await word()).text, 'the word stays marked').toBe('wallet')
+    await finger.tap(await middleOf(menus.first()))
+    await expect(page.locator('[data-row-actions]')).toBeVisible()
   } finally {
     await context.close()
   }

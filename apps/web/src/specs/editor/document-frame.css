@@ -1161,6 +1161,7 @@
   opacity: 0;
 
   li:is(:hover, :focus-visible, :focus-within) > &,
+  [data-finger] &,
   &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
   @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
 }

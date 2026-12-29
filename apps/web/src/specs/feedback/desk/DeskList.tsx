@@ -98,12 +98,12 @@ function NewRow({ item, props, hasBoxes }: { item: FeedbackSummary; props: DeskL
       data-desk-new={item.key}
     >
       <span className="relative mt-3 ml-3 flex size-4 shrink-0 items-center justify-center">
-        {/* the box takes the place of the symbol while somebody is at the row, and in all rows with "Choose several" and once something is chosen */}
+        {/* the box takes the place of the symbol while somebody is at the row, and in all rows with "Choose several" and once something is chosen; a finger never presses it unseen */}
         <Icon aria-hidden="true" className={`size-4 text-secondary ${canTriage ? (hasBoxes ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0') : ''}`} />
         {canTriage && (
           <input
             type="checkbox"
-            className={`absolute inset-0 size-4 ${hasBoxes ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}`}
+            className={`absolute inset-0 size-4 ${hasBoxes ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:pointer-events-none finger:pointer-events-none'}`}
             checked={isChosen}
             disabled={isSaving}
             aria-label={t('specs.feedback.bulk.tick', { key: item.key })}
