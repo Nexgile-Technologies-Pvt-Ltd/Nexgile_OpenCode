@@ -427,6 +427,12 @@ export async function endRunRow(tx: OrgTx, id: string, end: RunEnd, at: Date): P
   return rows[0] ?? null
 }
 
+/** What the work of a run cost that was stopped with it: the run had ended before its work did, so its cost was not in it. */
+export async function addStoppedCost(tx: OrgTx, id: string, costUsd: number): Promise<void> {
+  await tx.named('automations.run_stopped_cost')`
+    update automation_runs set cost_usd = coalesce(cost_usd, 0) + ${costUsd}::numeric where org_id = ${tx.orgId} and id = ${id}`
+}
+
 /** AUTO-1.2: an `agent_prompt` run whose answer ended with calls for a person waits, with its cost so far. */
 export async function markRunWaiting(tx: OrgTx, id: string, costUsd: number | null): Promise<RunRow> {
   const rows = await tx.named('automations.run_wait')<RunRow>`
