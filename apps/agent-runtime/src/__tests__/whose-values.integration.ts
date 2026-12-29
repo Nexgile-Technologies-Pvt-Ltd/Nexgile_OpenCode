@@ -161,9 +161,10 @@ async function answerAll(): Promise<number> {
     for (const { kind, id } of body.entries as Array<{ kind: string; id: string }>) {
       const path = kind === 'approval' ? `/approvals/${id}/decide` : `/questions/${id}/answer`
       const word = values.mark(`said-${name}`)
-      // which of two approved documents is right, or one of the questions of the workflows
-      const isAboutSources = kind === 'question' && (await get(name, `/questions/${id}`)).body.form.properties.right !== undefined
-      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: word } : { answer: isAboutSources ? { right: values.random.pick((await hasDecided()) ? ['a', 'b', 'none'] : ['a', 'b']), note: word } : { text: word } })
+      // which of two approved documents is right, what happens with a plan, or one of the questions of the workflows
+      const asks = kind === 'question' ? (await get(name, `/questions/${id}`)).body.form.properties : {}
+      const answer = asks.right !== undefined ? { right: values.random.pick((await hasDecided()) ? ['a', 'b', 'none'] : ['a', 'b']), note: word } : asks.words !== undefined ? { answer: values.random.pick(['start', 'start', 'change', 'stop']), words: word } : { text: word }
+      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: word } : { answer })
       if (status !== 200) throw new Error(`${name} ${path}: ${status} ${JSON.stringify(said)}`)
       count++
     }

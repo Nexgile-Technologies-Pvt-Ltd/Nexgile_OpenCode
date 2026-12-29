@@ -1,14 +1,16 @@
 /** The names that a package gives its steps, tools, rules and agents, for the pages that tell a run to people. */
-import type { AgentPackage, Step } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PlanStep, type Step, USUAL_PLANS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 
 const Titles = z.record(z.string(), z.string())
+/** What a step that plans its own work may use up at most, and what has to come out. */
+const PlanLimits = z.object({ goal: z.string(), max: z.int(), atOnce: z.int(), rounds: z.int(), money: z.object({ amount: z.string(), currency: z.string() }), tokens: z.int().optional(), timeoutMs: z.int().optional() })
 
 /** Names by id. What is not here is called by its id. */
 export const PackageNames = z.object({
   workflows: Titles,
-  /** The steps of the workflow of the run, also those inside of others. `parent` is the step around it, `branch` the title of its branch, `classes` what a step `classify` decides between. */
-  steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional(), classes: Titles.optional() })),
+  /** The steps of the workflow of the run, also those inside of others. `parent` is the step around it, `branch` the title of its branch, `classes` what a step `classify` decides between, `plan` the limits of a step `plan`. */
+  steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional(), classes: Titles.optional(), plan: PlanLimits.optional() })),
   /** `read:get-invoice`, `action:book-refund`. */
   tools: Titles,
   /** The actions that can be taken back, by their ids. */
@@ -23,14 +25,21 @@ export type PackageNames = z.infer<typeof PackageNames>
 
 export const NO_NAMES: PackageNames = { workflows: {}, steps: {}, tools: {}, undo: [], rules: {}, agents: {} }
 
+const planLimits = ({ goal, max, at_once, rounds = USUAL_PLANS, budget: { money, tokens }, timeout }: PlanStep): z.infer<typeof PlanLimits> => ({
+  goal, max, atOnce: at_once, rounds, money, ...(tokens !== undefined && { tokens }), ...(timeout !== undefined && { timeoutMs: durationMs(timeout)! }),
+})
+
 const titles = (parts: Record<string, { title: string }>, start = ''): Array<[string, string]> => Object.entries(parts).map(([id, { title }]) => [start + id, title])
+
+const ofKind = (step: Step): Pick<PackageNames['steps'][string], 'classes' | 'plan'> =>
+  step.kind === 'classify' ? { classes: Object.fromEntries(step.classes.map(({ id, title }) => [id, title])) } : step.kind === 'plan' ? { plan: planLimits(step) } : {}
 
 /** The names for the runs of one workflow. A package without this workflow gives the others. */
 export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNames {
   const steps: Array<[string, PackageNames['steps'][string]]> = []
   const add = (list: readonly Step[], parent: string | null, branch?: string): void => {
     for (const step of list) {
-      steps.push([step.id, { title: step.title, kind: step.kind, parent, ...(branch === undefined ? {} : { branch }), ...(step.kind === 'classify' && { classes: Object.fromEntries(step.classes.map(({ id, title }) => [id, title])) }) }])
+      steps.push([step.id, { title: step.title, kind: step.kind, parent, ...(branch === undefined ? {} : { branch }), ...ofKind(step) }])
       if (step.kind === 'choose' || step.kind === 'parallel') for (const one of step.branches) add(one.steps, step.id, one.title)
       if (step.kind === 'choose' && step.otherwise) add(step.otherwise.steps, step.id, step.otherwise.title)
       if (step.kind === 'each' || step.kind === 'repeat') add(step.steps, step.id)

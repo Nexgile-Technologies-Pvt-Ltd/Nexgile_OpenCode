@@ -1037,14 +1037,37 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     */
+    public record RunInfoNamesStepsPlanMoney(String amount, String currency) {
+        static RunInfoNamesStepsPlanMoney of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesStepsPlanMoney(As.read(it, "amount", As::text), As.read(it, "currency", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param tokens can be null
+     * @param timeoutMs can be null
+     */
+    public record RunInfoNamesStepsPlan(String goal, Long max, Long atOnce, Long rounds, RunInfoNamesStepsPlanMoney money, Long tokens, Long timeoutMs) {
+        static RunInfoNamesStepsPlan of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesStepsPlan(As.read(it, "goal", As::text), As.read(it, "max", As::whole), As.read(it, "atOnce", As::whole), As.read(it, "rounds", As::whole), As.read(it, "money", RunInfoNamesStepsPlanMoney::of), As.read(it, "tokens", As::whole), As.read(it, "timeoutMs", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
      * @param parent can be null
      * @param branch can be null
      * @param classes can be null
+     * @param plan can be null
      */
-    public record RunInfoNamesSteps(String title, String kind, String parent, String branch, Map<String, String> classes) {
+    public record RunInfoNamesSteps(String title, String kind, String parent, String branch, Map<String, String> classes, RunInfoNamesStepsPlan plan) {
         static RunInfoNamesSteps of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNamesSteps(As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "parent", As::text), As.read(it, "branch", As::text), As.read(it, "classes", As.map(As::text)));
+            return new RunInfoNamesSteps(As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "parent", As::text), As.read(it, "branch", As::text), As.read(it, "classes", As.map(As::text)), As.read(it, "plan", RunInfoNamesStepsPlan::of));
         }
     }
 

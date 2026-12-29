@@ -6,7 +6,7 @@ import { checkExpressions } from '@nexgile/agent-spec/places'
 import { type AgentPackage, type Step, type Workflow, walkSteps, WorkflowSchema } from '@nexgile/agent-spec/schema'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { type MadeUpPlans, MemoryGateway, MemoryWorkflows, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
@@ -108,7 +108,12 @@ class Maker {
         if (this.count % 3 === 0) return { kind: 'write-file', name: id, as: 'md', content: '{{who}} {{#list}}{{.}} {{/list}}', with: { who: fails ? NOT_THERE : id, list: `\${input.${list}}` } }
         return { kind, results: { twice: `\${steps.${id}.output.count} * 2`, count: `len(\${input.${list}})`, ...(fails && { [NO_NUMBER]: 'parse_number(join(${input.some}, ""), "en")' }) } }
       }
-      case 'remember': return { kind, ...(random.below(8) === 0 ? { name: FEW, set: 5000 } : { name: ROUNDS, add: 1 }) }
+      // every third one lets an agent plan its work, and the seeds give what they gave before
+      case 'remember': {
+        const doesNotFit = random.below(8) === 0
+        if (this.count % 3 === 0) return { kind: 'plan', agent: 'letter-reader', goal: 'Say what both letters want.', with: { invoiceId: id, letter: 'Please.' }, tools: [], at_once: 2, max: 4, rounds: 2, budget: { money: { amount: '9.00', currency: 'EUR' } } }
+        return { kind, ...(doesNotFit ? { name: FEW, set: 5000 } : { name: ROUNDS, add: 1 }) }
+      }
       case 'workflow': return { kind, workflow: 'inner' }
       case 'ask': return { kind, to: 'role:finance-lead', question: 'Why?', form: [{ id: 'why', label: 'Why', kind: 'text' }], deadline: '1h' }
       case 'wait': {
@@ -173,6 +178,14 @@ function tried(seed: number, { most = 25, deadline = '30d', doesMore }: MakeOpti
   return { seed, workflow: read.data, pkg: { ...base, workflows: { ...base.workflows, flow: read.data } } }
 }
 
+/** A plan with two workers side by side, and a third one that needs what they have found. */
+const PLANS: MadeUpPlans = {
+  plan: () => ({ why: 'There are two.', jobs: [{ id: 'letters', title: 'Letters', what: 'Read it.', parts: ['A', 'B'] }] }),
+  look: ({ came }) => (came.length > 1 ? { why: 'All is there.', enough: true, jobs: [] } : { why: 'It has to be put in order.', enough: false, jobs: [{ id: 'order', title: 'Order', what: 'Put it in order.', needs: ['letters'] }] }),
+  job: () => ({ result: 'It is late.' }),
+  whole: () => ({ amount: '40.00', reason: 'late' }),
+}
+
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
 export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
@@ -180,10 +193,10 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
     if (fate !== 'done') throw new SystemSays(fate, fate)
   }
   return {
-    models: new ScriptedModel(request => {
+    models: new ScriptedModel(async request => {
       const id = /^(?:The question|What counts): (s\d+)\n|"invoiceId": "(s\d+)"/.exec(request.messages[0]!.text)
       if (id && of(nameOf(request.runId!) + (id[1] ?? id[2])) !== 'done') return { fails: 'filtered' }
-      return scoreReply(request, { classOf: (_given, titles) => ({ [titles[0]!]: 50, b: 50 }), pointsOf: entry => entry.length }) ?? '{"amount":"40.00","reason":"late"}'
+      return (await planReply(request, PLANS)) ?? scoreReply(request, { classOf: (_given, titles) => ({ [titles[0]!]: 50, b: 50 }), pointsOf: entry => entry.length }) ?? '{"amount":"40.00","reason":"late"}'
     }),
     gateway: new MemoryGateway({
       reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
@@ -278,7 +291,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     const outside = (name = RUN + key): End => (of(name, key) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
-      case 'action': case 'script': case 'classify': case 'improve': return outside(RUN + step.id)
+      case 'action': case 'script': case 'classify': case 'improve': case 'plan': return outside(RUN + step.id)
       // nobody is asked about an empty list
       case 'rank': return step.items.includes('none') ? 'finished' : outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'

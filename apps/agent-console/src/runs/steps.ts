@@ -41,7 +41,8 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
         title: words.stepTitle(step.key),
         kind: step.kind,
         depth,
-        place: placeOf(step.key).places.join('.'),
+        // the number of a worker is in its name
+        place: words.workerOf(step.key) === null ? placeOf(step.key).places.join('.') : '',
         again: placeOf(step.key).again,
         // what was going on when the run ended did not end by itself
         state: step.isTaken && step.result === 'done' ? 'taken' : step.result === 'canceled' && step.isPast ? 'back' : (step.result ?? (index.finished ? 'canceled' : 'open')),

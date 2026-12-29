@@ -873,6 +873,25 @@ public sealed record RunInfoRepeatedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesStepsPlanMoney
+{
+    [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
+    [JsonPropertyName("currency")] public string Currency { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesStepsPlan
+{
+    [JsonPropertyName("goal")] public string Goal { get; init; } = null!;
+    [JsonPropertyName("max")] public long Max { get; init; }
+    [JsonPropertyName("atOnce")] public long AtOnce { get; init; }
+    [JsonPropertyName("rounds")] public long Rounds { get; init; }
+    [JsonPropertyName("money")] public RunInfoNamesStepsPlanMoney Money { get; init; } = null!;
+    [JsonPropertyName("tokens")] public long? Tokens { get; init; }
+    [JsonPropertyName("timeoutMs")] public long? TimeoutMs { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesSteps
 {
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
@@ -880,6 +899,7 @@ public sealed record RunInfoNamesSteps
     [JsonPropertyName("parent")] public string? Parent { get; init; }
     [JsonPropertyName("branch")] public string? Branch { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyDictionary<string, string>? Classes { get; init; }
+    [JsonPropertyName("plan")] public RunInfoNamesStepsPlan? Plan { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>

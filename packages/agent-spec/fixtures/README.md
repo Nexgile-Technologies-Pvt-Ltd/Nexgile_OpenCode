@@ -20,6 +20,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/contract-changes` | [Files in ServiceNow, in SharePoint and on a server](../../../docs/agents/file-places.md): the last contract is fetched, compared with the new one, and the comparison goes into a folder and beside the ticket. Every answer to a name that is there already, a folder that is made, and a contract beside a ticket that goes to the archive |
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
+| `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
 | `v1/opening-hours` | [The web](../../../docs/agents/web.md): a search on named sites, the text of one page, and a browser that fills in and clicks |
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |

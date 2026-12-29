@@ -3841,6 +3841,282 @@
             },
             "kind": {
               "type": "string",
+              "const": "plan"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in agents/, without helpers. It writes the plan, its workers do the jobs with its instructions, and it puts the results together: what its \"output\" says is the result."
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What has to come out, for whoever makes the plan: \"Work out an offer for each part in the request.\""
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "tools": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(read|action|rule):[a-z0-9][a-z0-9-]*$"
+              },
+              "description": "What the workers may use, out of the tools of the agent: \"read:get-price\". Left out: all of them. An empty list: they only think."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "How many workers work side by side."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "The most workers of all rounds. Each does one piece of work, and a plan that needs more is refused."
+            },
+            "rounds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "description": "How often it makes a plan at most. After each one it looks at the results, and may change what is not done yet. 3 when nothing is written, and 1 never changes it."
+            },
+            "worker": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The role of the model in models.yaml, such as \"small\". Left out: the model of the agent."
+                },
+                "max_model_calls": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 500,
+                  "description": "The most calls of a model."
+                },
+                "timeout": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The longest time, without the time it waits for a person."
+                },
+                "budget": {
+                  "type": "object",
+                  "properties": {
+                    "money": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                          "description": "How much, in quotes: \"0.10\"."
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$",
+                          "description": "The currency, with three capital letters: EUR, USD."
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "currency"
+                      ],
+                      "additionalProperties": false,
+                      "description": "What the calls of models may cost in this step."
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000000,
+                      "description": "Tokens of this step, read and written."
+                    }
+                  },
+                  "required": [
+                    "money"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What it may cost."
+                }
+              },
+              "additionalProperties": false,
+              "description": "What one worker may use up. What the file of the agent says holds too, so this only makes it less."
+            },
+            "approval": {
+              "type": "object",
+              "properties": {
+                "to": {
+                  "type": "string",
+                  "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                  "description": "Who looks at the plan: \"role:sales-lead\"."
+                },
+                "deadline": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "After this time the stand-in is asked too."
+                },
+                "stand_in": {
+                  "type": "string",
+                  "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                  "description": "Who is asked when nobody answered before the deadline."
+                },
+                "give_up": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "After this time the step fails. Twice the deadline when nothing is written."
+                }
+              },
+              "required": [
+                "to",
+                "deadline"
+              ],
+              "additionalProperties": false,
+              "description": "A person looks at the first plan before anybody begins, and can have it changed. Without it, the work begins at once."
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "money": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What the calls of models may cost in this step."
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000,
+                  "description": "Tokens of this step, read and written."
+                }
+              },
+              "required": [
+                "money"
+              ],
+              "additionalProperties": false,
+              "description": "What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "agent",
+            "goal",
+            "at_once",
+            "max",
+            "budget"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "remember"
             },
             "after": {

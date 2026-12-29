@@ -44,8 +44,11 @@ describe('what a new session of the assistant is told', () => {
     const [on, off] = [PROJECT, { ...PROJECT, hasScores: false }].map((project) => assistantPrompt(project, [person('Sort the letters.')])) as [string, string]
     expect(on).toContain('use a step of the kind "classify" and not an agent')
     expect(on).toContain('such as ${steps.kind.output.score} < 0.8.')
+    expect(on).toContain('can be a step "plan": an agent writes the list of jobs')
+    expect(on).toContain('  - plans: ')
     expect(off).not.toContain('use a step of the kind "classify"')
-    expect(off).toContain('- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.\n')
+    expect(off).not.toContain('can be a step "plan"')
+    expect(off).toContain('- Do not write steps of the kinds "classify", "rank", "improve" and "plan" into a package that has none of them: this organisation cannot use them yet.\n')
     expect(on).not.toContain('cannot use them yet')
   })
 

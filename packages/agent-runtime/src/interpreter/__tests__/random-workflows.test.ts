@@ -20,14 +20,23 @@ function orderProblems({ workflow }: MadeUp, events: readonly RunEvent[]): strin
   const begins = new Map<string, number>()
   const ends = new Map<string, number>()
   const problems: string[] = []
+  /** The workers of a plan that are at work. */
+  const atWork = new Set<string>()
   events.forEach((event, at) => {
+    if (event.type === 'job.asked') return void atWork.add(event.step)
     if (event.type !== 'step.started' && event.type !== 'step.finished') return
+    const [plan, worker] = event.step.split('/workers/')
+    if (worker !== undefined) {
+      if (!atWork.delete(event.step)) problems.push(`${event.step} ended and never began`)
+      if (!begins.has(plan!) || ends.has(plan!)) problems.push(`${event.step} ended outside of its plan`)
+      return
+    }
     const places = event.type === 'step.started' ? begins : ends
     if (places.has(event.step)) problems.push(`${event.type} ${event.step} twice`)
     places.set(event.step, at)
     if (event.type === 'step.finished' && (event.result === 'skipped' || event.result === 'canceled') === false && !begins.has(event.step)) problems.push(`${event.step} ended and never began`)
   })
-  for (const key of begins.keys()) if (!ends.has(key)) problems.push(`${key} began and never ended`)
+  for (const key of [...begins.keys(), ...atWork]) if (!ends.has(key)) problems.push(`${key} began and never ended`)
   const placesOf = (map: Map<string, number>, id: string, loops: string) => [...map].flatMap(([key, at]) => (key === `${id}${loops}` || key.startsWith(`${id}${loops}/`) ? [at] : []))
   const inside = (step: Step): string[] => listsInside(step).flatMap(({ steps }) => steps.flatMap(one => [one.id, ...inside(one)]))
   const walk = (steps: readonly Step[]) =>
@@ -81,7 +90,7 @@ describe('1,000 made-up workflows', () => {
   }, 30_000)
 
   test('they were no toys: every kind of step was begun at least 100 times, and many runs failed and many did not', () => {
-    expect(kinds.size).toBe(19) // all but "agent", which the tests of the kinds and of the flow have
+    expect(kinds.size).toBe(20) // all but "agent", which the tests of the kinds and of the flow have
     for (const [kind, times] of kinds) expect({ kind, isEnough: times >= 100 }).toEqual({ kind, isEnough: true })
     expect(results.get('done')).toBeGreaterThan(200)
     expect(results.get('failed')).toBeGreaterThan(200)

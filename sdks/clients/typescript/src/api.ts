@@ -774,12 +774,30 @@ export interface RunInfoRepeatedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoNamesStepsPlanMoney {
+  amount: string
+  currency: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesStepsPlan {
+  goal: string
+  max: number
+  atOnce: number
+  rounds: number
+  money: RunInfoNamesStepsPlanMoney
+  tokens?: number
+  timeoutMs?: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesSteps {
   title: string
   kind: string
   parent: string | null
   branch?: string
   classes?: Record<string, string>
+  plan?: RunInfoNamesStepsPlan
 }
 
 /** Of `runs.get`. */

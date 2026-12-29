@@ -130,6 +130,12 @@ export class StoredJournal implements Journal {
     })
   }
 
+  async stepWorks(scope: RunScope, { key, retries }: StepName): Promise<void> {
+    await this.write(scope, 'step-works', async tx => {
+      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'running' }), settleRunState(tx, scope.runId)])
+    })
+  }
+
   async stepEnds(scope: RunScope, { key, id, kind, retries, result, output, problem, observationIds }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
     const { runId, areaId } = scope
     const attempt = attemptOf(retries)

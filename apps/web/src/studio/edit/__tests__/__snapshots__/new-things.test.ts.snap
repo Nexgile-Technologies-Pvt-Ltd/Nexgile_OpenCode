@@ -566,3 +566,15 @@ exports[`a new thing in "examples" is there under its name, and asks for what is
   },
 }
 `;
+
+exports[`a new step of the kind "plan" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "agent",
+    "goal",
+    "at_once",
+    "max",
+    "budget",
+  ],
+}
+`;

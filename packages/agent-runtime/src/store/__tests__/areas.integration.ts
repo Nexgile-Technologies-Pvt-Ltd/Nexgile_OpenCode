@@ -675,6 +675,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // the notes of `sales` stay, which the test looks at afterwards
   deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
   listEventsOfFamily: { call: (tx, ids) => store.listEventsOfFamily(tx, ids.runId, ['run.started']), answer: { events: [], firstRunIds: [] } },
+  listPlanTalk: { call: (tx, ids) => store.listPlanTalk(tx, ids.runId, { step: 'offer', after: 0 }), answer: { numbers: [], last: 0 } },
+  getPlanPlace: { call: (tx, ids) => store.getPlanPlace(tx, ids.runId, 'offer'), answer: { isMade: false, isEnded: false } },
+  getWorkerPlace: { call: (tx, ids) => store.getWorkerPlace(tx, ids.runId, 'offer/workers/1'), answer: { hasBegun: false, isOver: false, isStopped: false } },
+  isOfStoppedWorker: { call: (tx, ids) => store.isOfStoppedWorker(tx, ids.runId, 'offer/workers/1/reserve'), answer: false },
   listRunEventsOf: { call: (tx, ids) => store.listRunEventsOf(tx, ids.runId, [1, 2, 3]), answer: [] },
   listRunEventsWithin: { call: async (tx, ids) => [await store.listRunEventsWithin(tx, ids.runId, { after: 0, limit: 10, bytes: 1_000_000 }), await store.listRunEventsWithin(tx, ids.runId, { before: 1000, limit: 10, bytes: 1_000_000 })], answer: [{ rows: [], isCut: false }, { rows: [], isCut: false }] },
   listRunEventsBefore: { call: (tx, ids) => store.listRunEventsBefore(tx, ids.runId, 1000), answer: [] },

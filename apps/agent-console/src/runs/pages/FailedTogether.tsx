@@ -22,7 +22,7 @@ import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
 import { problemKey } from '../words.ts'
 import { PartOf } from './PartOf.tsx'
-import { EFFECTS } from './RunAgain.tsx'
+import { EFFECTS } from './AgainButton.tsx'
 import { useTimes } from './useTimes.ts'
 
 type Failed = Answer<'runs.failed'>
@@ -129,7 +129,7 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
   }
   const tick = (id: string, isIn: boolean): void => setOut(new Set(isIn ? [...out].filter((one) => one !== id) : [...out, id]))
   return (
-    <Section title={t('problems.together.group', { step: visible(step.title ?? (step.id.startsWith('@') ? t('runs.again.itself') : step.id)), workflow: visible(workflowTitle ?? workflow) })}>
+    <Section title={t('problems.together.group', { step: visible(step.title ?? (step.id.startsWith('@') ? t('runs.itself') : step.id)), workflow: visible(workflowTitle ?? workflow) })}>
       <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
         <div>
           <p className="font-medium text-destructive">{t(first === last ? 'problems.together.countAt' : 'problems.together.count', { count, first, last })}</p>

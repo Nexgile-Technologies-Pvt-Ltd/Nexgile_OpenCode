@@ -26,6 +26,7 @@ import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
+import { PlanBox, planLine } from './Plan'
 import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
@@ -69,6 +70,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (step.problem) return step.problem.message
   const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
+  if (step.plan) return planLine(t, step.plan)
   const scored = step.state === 'skipped' ? null : scoreLine(t, step, name.step)
   if (scored !== null) return scored
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
@@ -158,6 +160,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
       <CodeRuns runs={step.code ?? []} />
+      <PlanBox step={step} />
       <Answers answers={answers} fields={fields.output} />
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />

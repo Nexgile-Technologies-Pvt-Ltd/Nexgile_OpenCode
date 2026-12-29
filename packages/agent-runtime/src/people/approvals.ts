@@ -11,7 +11,7 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listFilesBehind, listQuestionsAbout,
+  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
   lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, outsideIdOf, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
@@ -22,6 +22,7 @@ import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteL
 import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
+import { STOPPED_WORKER } from './taken-back.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, planOf } from './times.ts'
 import { mayDecide, whoOf, type MayDecide } from './who.ts'
@@ -87,6 +88,8 @@ export class PostgresApprovals implements Approvals {
           deadline: row.deadlineAt.toISOString(), askedBy: row.rule, peopleNeeded: row.peopleNeeded,
         },
       })
+      // it was stopped while it was about to ask: nobody has to decide, and the run hears that
+      if (await isOfStoppedWorker(tx, runId, request.requestKey)) return { row: await finishApproval(this.deps, tx, row, 'withdrawn', STOPPED_WORKER, now, true), votes: [] }
       await noteLooked(this.deps, tx, row, note)
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, new Date(request.people.deadline), now))
@@ -94,6 +97,7 @@ export class PostgresApprovals implements Approvals {
       if (!isOutside || needsInside(row)) await askFirst(tx, 'approval', row, now)
       return { row, votes: [] }
     }, 'approvals.ask')
+    if (found.row.state === 'withdrawn' && found.row.signalDue) await tellRun(this.deps, areaId, 'approval', found.row.id)
     return await this.toApproval(areaId, found)
   }
 

@@ -257,6 +257,51 @@ describe('steps that hold others', () => {
   })
 })
 
+test('a step that plans its own work: its plans, its workers together below it, what people did, and what each of them has cost', () => {
+  const names = { ...NAMES, steps: { ...NAMES.steps, offer: { title: 'Work out the offer', kind: 'plan', parent: null }, workers: { title: 'Another step', kind: 'read', parent: null } } }
+  const planner = { kind: 'agent', id: 'writer' } as const
+  const made = (version: number, enough = false): [typeof planner, RunEvent] => [planner, {
+    type: 'plan.made', v: 1, step: 'offer', version, why: 'It is quicker.', enough, missing: [], jobs: enough ? [] : [{ id: 'prices', title: 'Prices', what: 'Read them.', parts: ['P-1', 'P-2'], needs: [], tools: [] }],
+  }]
+  const asks = (number: number): [typeof planner, RunEvent] => [planner, { type: 'job.asked', v: 1, step: `offer/workers/${number}`, plan: 'offer', version: 1, job: 'prices', part: `P-${number}`, tools: [] }]
+  const all = views([
+    started, begin('offer', 'plan'), model('offer/plan-1', '0.10'), made(1), asks(1), asks(2), asks(3), model('offer/workers/1', '0.01'), model('offer/workers/1/attempt-2', '0.02'), end('offer/workers/1'),
+    { type: 'job.stopped', v: 1, step: 'offer/workers/2', person: 'person-2' }, end('offer/workers/2', 'canceled'), end('offer/workers/3', 'failed'),
+    { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'No blue ones.' }, made(2, true), { type: 'plan.ended', v: 1, step: 'offer', version: 2, stopped: 'enough', complete: false, missing: ['P-3'] },
+    model('offer/together-1', '0.20'), end('offer'),
+  ])
+  const told = (language: 'en' | 'de', events: typeof all): string[] => lines(storyOf(events, wordsFor(language, events, names))).slice(1)
+  expect(told('en', all)).toEqual([
+    '  “Work out the offer”: the plan for the work is made.',
+    '! “Work out the offer”: 1 worker is through, 1 failed, 1 was stopped.',
+    '  + Worker 1', '      Worker 1 begins.', '    + Worker 1 is done.',
+    '    Worker 2', '      Worker 2 begins.', '      Olivia Owner stopped Worker 2. The others go on.', '      Worker 2 was broken off.',
+    '  ! Worker 3', '      Worker 3 begins.', '    ! Worker 3 failed. (no_answer)',
+    '  Olivia Owner said something to the planner of “Work out the offer”.',
+    '  “Work out the offer”: the planner has looked at the results, and nothing more has to be done.',
+    '  “Work out the offer”: the work is over, and the results are put together.',
+    '+ “Work out the offer” is done.',
+  ])
+  expect(told('en', all.slice(0, 10))).toEqual([
+    '  “Work out the offer”: the plan for the work is made.', '… “Work out the offer”: 1 worker is through, 2 at work.', '  + Worker 1', '      Worker 1 begins.', '    + Worker 1 is done.',
+    '  … Worker 2', '      Worker 2 begins.', '    … Worker 2 is under way.', '  … Worker 3', '      Worker 3 begins.', '    … Worker 3 is under way.', '… “Work out the offer” is under way.',
+  ])
+  expect(told('de', all)[1]).toBe('! „Work out the offer“: 1 Teilagent ist fertig, 1 ist gescheitert, 1 wurde angehalten.')
+  // the job by its title, and the part beside the sentence
+  const [, , group] = storyOf(all, wordsFor('en', all, names))
+  const first = group?.kind === 'group' && group.items[0]?.kind === 'group' ? group.items[0].items[0] : null
+  expect(first?.kind === 'line' ? first.facts.map(({ label, values }) => `${label}: ${values[0]!.value}`) : null).toEqual(['Job: Prices', 'Its part: P-1'])
+  expect(stepLines(all, wordsFor('en', all, names)).map(({ title, place, depth, modelCalls, costUsd }) => `${depth} ${title}${place} ${modelCalls} ${costUsd}`)).toEqual([
+    '0 Work out the offer 2 0.30', '1 Worker 1 2 0.03', '1 Worker 2 0 0.00', '1 Worker 3 0 0.00',
+  ])
+})
+
+test('a helper that is called like the workers of a plan is a helper', () => {
+  const by = { kind: 'agent', id: 'assessor' } as const
+  const events = views([started, begin('assess', 'agent'), [by, { type: 'helper.asked', v: 1, step: 'assess/workers/1', helper: 'workers', input: {}, handsOver: [] }], end('assess/workers/1'), end('assess')])
+  expect(tell(events)[2]).toBe('  + The helper “workers”')
+})
+
 test('an agent that begins once more does it in the same step, with its helpers, its actions and what it costs', () => {
   const by = { kind: 'agent', id: 'assessor' } as const
   const [first, second] = ['assess/credit/1', 'assess/attempt-2/credit/1']

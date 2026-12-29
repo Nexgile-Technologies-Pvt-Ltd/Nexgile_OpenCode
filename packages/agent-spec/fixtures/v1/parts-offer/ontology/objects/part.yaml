@@ -1,0 +1,11 @@
+id: part
+title: Part
+key: [number]
+fields:
+  number: { type: string }
+  name: { type: string }
+  price: { type: string, format: decimal, currency: EUR }
+state: approved
+source: { kind: service, ref: stock, place: "GET /parts/{number}" }
+owner: role:sales-lead
+valid: { from: 2026-12-01, until: null }

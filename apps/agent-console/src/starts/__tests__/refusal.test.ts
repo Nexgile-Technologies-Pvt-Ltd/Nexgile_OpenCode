@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { namesOfRequests, refusalText } from '../refusal.ts'
+import { namesOfRequests } from '../../api/names-of-requests.ts'
+import { refusalText } from '../refusal.ts'
 
 test('each reason of the Runtime has its sentence, and another one when nothing stands at a field', () => {
   const text = (reason: string | null, hasPlace = false, code = 'bad_request') => refusalText({ code, reason }, hasPlace)

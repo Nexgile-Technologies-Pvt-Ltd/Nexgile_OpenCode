@@ -625,6 +625,7 @@ export class WorkflowRun {
         return { ...question, connection: step.connection }
       case 'agent':
       case 'improve':
+      case 'plan':
         return { ...question, agentId: step.agent }
       default:
         return question

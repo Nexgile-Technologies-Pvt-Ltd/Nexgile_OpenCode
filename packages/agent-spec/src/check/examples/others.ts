@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const OFFER_WRITER = 'agents/offer-writer.yaml'
+const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
@@ -163,6 +165,7 @@ owner: role:finance-head
 source: { kind: service, ref: handbook }
 valid: { from: 2027-01-01, until: null }
 `
+const TERMS = FIND_RULES.replace('id: find-rules', 'id: find-terms').replace('Search the rules', 'Search the terms of sale').replaceAll('handbook', 'terms')
 const READER_MAY = `permit (
   principal == Agent::"letter-reader",
   action == Action::"get-invoice",
@@ -893,6 +896,32 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'IMPROVES_AN_ACTION', name: 'six-letters-and-six-marks', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
     changes: [...again(), write('judges/polite.yaml', POLITE_POINTS)],
     repair: ONLY_READS,
+  },
+  {
+    code: 'PLANS_WITH_HELPERS', name: 'a-plan-of-one-with-a-helper', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].agent' },
+    changes: [
+      swap(OFFER_WRITER, 'max_model_calls: 12\n', `max_model_calls: 12\n${WITH_CLERK}`),
+      write('agents/clerk.yaml', 'id: clerk\ntitle: Clerk\ndescription: Reads the stock.\nrole: You work in the warehouse.\ninstructions: Read the stock with read:get-stock.\nmodel: small\nmode: read\ntools: [read:get-stock]\ninput: { type: object, properties: { number: { type: string } }, required: [number] }\noutput: { type: object, properties: { pieces: { type: integer } }, required: [pieces] }\nbudget: { money: { amount: "0.05", currency: EUR } }\nmax_model_calls: 3\n'),
+      swap('policies/sales.cedar', 'permit (\n  principal == Agent::"offer-writer"', 'permit (principal == Agent::"clerk", action == Action::"get-stock", resource);\npermit (\n  principal == Agent::"offer-writer"'),
+    ],
+    repair: [swap(OFFER_WRITER, WITH_CLERK, '')],
+  },
+  {
+    code: 'PLAN_TOOL_UNKNOWN', name: 'workers-that-may-do-more', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].tools[1]' },
+    changes: [swap(OFFER_WRITER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part]'), swap(OFFER_WRITER, ' and the stock with read:get-stock', '')],
+    repair: [swap(OFFER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part]')],
+  },
+  {
+    code: 'PLAN_DECIDES_BY_DOCUMENTS', name: 'workers-that-read-the-price-list', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].tools[2]' },
+    changes: [
+      swap(OFFER_WRITER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part, read:get-stock, read:find-terms]'),
+      swap(OFFER_WRITER, '  required: [lines]\n', '    paid_in: { type: integer, title: Days until it is paid }\n  required: [lines, paid_in]\n'),
+      swap(OFFER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part, read:get-stock, read:find-terms]'),
+      write('ontology/reads/find-terms.yaml', TERMS),
+      swap('connections.yaml', 'connections:\n', 'connections:\n  terms: { kind: sharepoint, title: The terms of sale, access: itself }\n'),
+      swap('policies/sales.cedar', 'Action::"get-stock"', 'Action::"get-stock", Action::"find-terms"'),
+    ],
+    repair: [swap('ontology/reads/find-terms.yaml', 'use: decide\n', '')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

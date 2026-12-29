@@ -29,6 +29,7 @@ import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtBy
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { classify, improve, rank } from './scores.ts'
+import { plan } from './plans.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
 import type { FileRow } from '../store/index.ts'
@@ -56,7 +57,7 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, classify, rank, improve, remember, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, classify, rank, improve, plan, remember, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 

@@ -2038,6 +2038,114 @@
       },
       "private": "AAGlCgE2LIzgo+yqU1fa/k0KBkA5XUq8pkotDigLW7WRme76lz7RLggrHWYFcxLdlhUsGPc/c9HfiRDoczJ7PDNiD90wbIN9gpAdj7hFQ1L2WXSyKhtlZnq/JKpnanrYou6q3RaMgYb/WEiuCXDf+Nu48WZPKFl3IAJmD6oKojwBKGvT3p6EoBTYMW8wNj2zHcHzbZ7/cOK22gBiBczDy7JHCg==",
       "digest": "98e91f50c3194f8c73b389abda61f1a38a60d9249472eeceae569e148fac8822"
+    },
+    {
+      "number": 79,
+      "key": "example-79",
+      "at": "2026-12-04T10:01:19.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.made",
+      "v": 1,
+      "previousDigest": "98e91f50c3194f8c73b389abda61f1a38a60d9249472eeceae569e148fac8822",
+      "details": {
+        "type": "plan.made",
+        "v": 1,
+        "step": "offer",
+        "version": 2,
+        "enough": false
+      },
+      "private": "AAFJ/0dmdhq2HifY68ZtPRshGZGCEf20OFkzb66MFEX24p4NI/KZf2EwXIaaB8PL134NwG58wfA+zcjfcphATwiUsl7YJjTVFw7Ylgv+fzEihR/OFH2ne6tqukcWLueGxiiNvMPMBF3q0m0iJHb+PeRNew3lmkTIL7lN41FlINUSF9njGQwlDqNW//CJAidpz0RJKsk+mkEFNvWpkSFuSC4Cwuv/pXu3DJG3p3EXztGRb/V60Od/EPqDN/hCeVHqmop8TejT2jmI6PWFegt1qz/DIyE90pZ9BhCtVdgaoldcKxOQXoWtZT4JHYBIaQ8AtxsFhYZSstghW8gjatRdR1ylUq3hRwUJlHO9zxiniDP0NmJ2M+5mGgPTRCggNtmDBgEgiScqI+v5an/DsdnABq0fEVNvagBcr1UPwrJ1mHn8gNIqsgiyUEuCNBCIU4Zivl4P+A==",
+      "digest": "b711f64fe677638d3a3ad39013e8e83d336da4da2c12ff9014f93ee31e90efc0"
+    },
+    {
+      "number": 80,
+      "key": "example-80",
+      "at": "2026-12-04T10:01:20.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "job.asked",
+      "v": 1,
+      "previousDigest": "b711f64fe677638d3a3ad39013e8e83d336da4da2c12ff9014f93ee31e90efc0",
+      "details": {
+        "type": "job.asked",
+        "v": 1,
+        "step": "offer/workers/2",
+        "plan": "offer",
+        "version": 2,
+        "job": "prices",
+        "tools": [
+          "read:get-part"
+        ]
+      },
+      "private": "AAFBUgBjYS+DSimr9yYVPQfXiqMWE3DEGhK48bmEvFw+FGvrQVaWIaaUCVZXqXh81Qi1cjQ7V3FddvK+",
+      "digest": "ca02d5741c3a0e520403eec787c5cbeb3f222baccaaa6432794871c8a89bd2f7"
+    },
+    {
+      "number": 81,
+      "key": "example-81",
+      "at": "2026-12-04T10:01:21.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "job.stopped",
+      "v": 1,
+      "previousDigest": "ca02d5741c3a0e520403eec787c5cbeb3f222baccaaa6432794871c8a89bd2f7",
+      "details": {
+        "type": "job.stopped",
+        "v": 1,
+        "step": "offer/workers/2",
+        "person": "person-4"
+      },
+      "private": null,
+      "digest": "036f42ae5ec143f232cb6027a484e32eda72fd635f91b12add3eb4a2c309b8e9"
+    },
+    {
+      "number": 82,
+      "key": "example-82",
+      "at": "2026-12-04T10:01:22.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.told",
+      "v": 1,
+      "previousDigest": "036f42ae5ec143f232cb6027a484e32eda72fd635f91b12add3eb4a2c309b8e9",
+      "details": {
+        "type": "plan.told",
+        "v": 1,
+        "step": "offer",
+        "person": "person-4"
+      },
+      "private": "AAH5SvKEBzS6zBSSRsIZSPF/hmtqQzQhetBPNTPSB++he1c6/9oKH6Vj5TvUJg7TDnnQwrdN4BkmXYCMGtHqhHgtuXw/1DCq",
+      "digest": "44f7780bdc8ad2b75ca445f2c61132652bdc2c6b3b6373d44a6c5c6e7febf275"
+    },
+    {
+      "number": 83,
+      "key": "example-83",
+      "at": "2026-12-04T10:01:23.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.ended",
+      "v": 1,
+      "previousDigest": "44f7780bdc8ad2b75ca445f2c61132652bdc2c6b3b6373d44a6c5c6e7febf275",
+      "details": {
+        "type": "plan.ended",
+        "v": 1,
+        "step": "offer",
+        "version": 3,
+        "stopped": "enough",
+        "complete": false
+      },
+      "private": "AAGce/JRMLTaOQHboxeusw2EmMDVSQX/bkFRmqbPv7ftZtVu9YIfNuvmJGkjEY0t2gNz5rjGtOclpi5Qwkn11f4nXCHI7tzShvY4Kp8X3mbNfMcmudK4CIiQxQ==",
+      "digest": "3e1494e6d062637f8152a01c6e3541996d6f7ca607dde3234806cd23b11fe735"
     }
   ]
 }

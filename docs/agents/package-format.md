@@ -636,7 +636,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -662,20 +662,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`:
+For `classify`, `rank`, `improve`, `plan`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -910,6 +910,33 @@ For `classify`, `rank`, `improve`:
 | `without_gain` |  | whole number | It stops after so many rounds without a better answer. 2 when nothing is written. |
 | `budget` | yes | fields | What all answers and their scores may cost together. When it is used up, the best answer so far goes on. |
 | `timeout` |  | text | The longest time of one answer, without the time it waits for a person. |
+
+**`kind: plan`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers. It writes the plan, its workers do the jobs with its instructions, and it puts the results together: what its "output" says is the result. |
+| `goal` | yes | text | What has to come out, for whoever makes the plan: "Work out an offer for each part in the request." |
+| `tools` |  | list: text | What the workers may use, out of the tools of the agent: "read:get-price". Left out: all of them. An empty list: they only think. |
+| `at_once` | yes | whole number | How many workers work side by side. |
+| `max` | yes | whole number | The most workers of all rounds. Each does one piece of work, and a plan that needs more is refused. |
+| `rounds` |  | whole number | How often it makes a plan at most. After each one it looks at the results, and may change what is not done yet. 3 when nothing is written, and 1 never changes it. |
+| `worker` |  | fields | What one worker may use up. What the file of the agent says holds too, so this only makes it less. |
+| `worker.model` |  | text | The role of the model in models.yaml, such as "small". Left out: the model of the agent. |
+| `worker.max_model_calls` |  | whole number | The most calls of a model. |
+| `worker.timeout` |  | text | The longest time, without the time it waits for a person. |
+| `worker.budget` |  | fields | What it may cost. |
+| `worker.budget.money` | yes | fields | What the calls of models may cost in this step. |
+| `worker.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `worker.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `worker.budget.tokens` |  | whole number | Tokens of this step, read and written. |
+| `approval` |  | fields | A person looks at the first plan before anybody begins, and can have it changed. Without it, the work begins at once. |
+| `approval.to` | yes | text | Who looks at the plan: "role:sales-lead". |
+| `approval.deadline` | yes | text | After this time the stand-in is asked too. |
+| `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
+| `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
 **`kind: remember`**
 

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
-import { namesOfRequests } from '../../starts/refusal.ts'
+import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'

@@ -18,7 +18,7 @@ const HOW = 'Write it there, or add the kind to "nothing" of that place in scrip
 const problems = (places: readonly Place[], names: readonly string[], of = read): string[] => names.flatMap((name) => forgotten(places, name, of).map(({ file, what }) => `"${name}" is missing in ${file}: ${what} ${HOW}`))
 
 describe.each([
-  ['step', STEP_PLACES, STEP_KINDS as readonly string[], ['mark', 'plan', 'search', 'box', 'converse', 'say_it']],
+  ['step', STEP_PLACES, STEP_KINDS as readonly string[], ['mark', 'think', 'search', 'box', 'converse', 'say_it']],
   ['connection', CONNECTION_PLACES, CONNECTION_KINDS as readonly string[], ['warehouse_x', 'soapy', 'postbox', 'chatroom']],
 ] as const)('every place that has to know a kind of %s', (_, places, kinds, madeUp) => {
   test('knows each one of the format, or says why it has nothing to do with it', () => {

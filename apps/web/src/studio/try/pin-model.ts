@@ -78,7 +78,7 @@ export function pinnableOf(model: PackageModel, start: StudioTryStart, step: Try
 
 /** The pins that a try of this workflow meets at a step of its picture: first that of the step and of what it starts or repeats, then those of the reads that it asks. */
 export function pinsAtStep(model: PackageModel, workflow: string, step: PictureStep, pins: readonly PinInDraft[]): PinInDraft[] {
-  const agent = (step.known === 'agent' || step.known === 'improve') && typeof step.value.agent === 'string' && Object.hasOwn(model.agents, step.value.agent) ? model.agents[step.value.agent]! : null
+  const agent = (step.known === 'agent' || step.known === 'improve' || step.known === 'plan') && typeof step.value.agent === 'string' && Object.hasOwn(model.agents, step.value.agent) ? model.agents[step.value.agent]! : null
   const reads = new Set(step.known === 'read' ? [step.value.read] : agent ? [...agent.tools, ...(agent.team?.tools ?? [])].flatMap((tool) => (tool.startsWith('read:') ? [tool.slice('read:'.length)] : [])) : [])
   return pins.filter(({ pin: { what }, problem }) => problem === null && (what.kind === 'read' ? reads.has(what.read) : what.workflow === workflow && what.step.split(/[>/]/, 1)[0] === step.id))
     .toSorted((a, b) => Number(a.pin.what.kind === 'read') - Number(b.pin.what.kind === 'read'))

@@ -182,6 +182,15 @@ export interface AgentEntry<I extends Shape = Shape, O extends Shape = Shape> ex
 
 const TOOL_WORDS = { reads: 'read', actions: 'action', rules: 'rule', objects: 'object' } as const
 
+/** Entries as the format names them: `read:get-price`. `list`: the field in which they stand. */
+export function toolNames(compiler: Compiler, refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]): string[] {
+  if (!Array.isArray(refs)) throw new DescriptionError(`"${list}" is a list of entries: [listInvoices, bookRefund].`)
+  return refs.map((ref, index) => {
+    const used = compiler.use(ref, `${list}[${index}]`, ...parts)
+    return `${TOOL_WORDS[used.part as keyof typeof TOOL_WORDS]}:${used.id}`
+  })
+}
+
 /**
  * One agent: what it is told, what it may use and how much it may cost.
  *
@@ -197,13 +206,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
   return makeEntry('agents', id, { input: spec?.input as I | undefined, output: spec?.output as O }, (compiler) => {
     needs(spec, 'role', 'instructions', 'model', 'mode', 'tools', 'output', 'budget', 'maxModelCalls')
     only(spec, 'An agent', AGENT_FIELDS)
-    const named = (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => {
-      if (!Array.isArray(refs)) throw new DescriptionError(`"${list}" is a list of entries: [listInvoices, bookRefund].`)
-      return refs.map((ref, index) => {
-        const used = compiler.use(ref, `${list}[${index}]`, ...parts)
-        return `${TOOL_WORDS[used.part as keyof typeof TOOL_WORDS]}:${used.id}`
-      })
-    }
+    const named = (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => toolNames(compiler, refs, list, ...parts)
     const tools = named(spec.tools, 'tools', 'reads', 'rules', 'actions')
     const action = tools.find((tool) => tool.startsWith('action:'))
     if (spec.mode === 'read' && action) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and "${action.slice('action:'.length)}" in its tools is an action. Write "mode: 'act'", or take the action out.`)

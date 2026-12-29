@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -39,6 +39,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
+  plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -586,6 +587,21 @@ export const CODES = codes({
     why: 'A second person has to read every script before a release, and this one for nothing.',
   },
 
+  PLANS_WITH_HELPERS: {
+    group: 'plans', severity: 'error',
+    says: 'A step lets an agent plan its own work, and this agent has helpers.',
+    why: 'The jobs of a plan are done by copies of the agent, so nobody would ever ask the helpers. In a step of the kind "agent" they are asked.',
+  },
+  PLAN_TOOL_UNKNOWN: {
+    group: 'plans', severity: 'error',
+    says: 'The workers of a plan would use a tool that their agent may not use.',
+    why: 'A worker is a copy of its agent, and a step never gives it a right that the agent does not have.',
+  },
+  PLAN_DECIDES_BY_DOCUMENTS: {
+    group: 'plans', severity: 'error',
+    says: 'The workers of a plan would search in documents for a decision.',
+    why: 'The answer of an agent that decides by documents is held to what they say. In a plan each worker reads other documents and hands on only what it has understood, so the result could say something that no document says, and nobody would notice.',
+  },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',

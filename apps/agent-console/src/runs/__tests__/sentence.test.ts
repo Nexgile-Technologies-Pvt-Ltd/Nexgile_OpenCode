@@ -12,7 +12,7 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -78,6 +78,11 @@ const compared = (result: string, person: string | null = null): RunEvent => ({
   ],
   notUsed: LEFT_OUT.map((why) => ({ title: 'An old letter to Ada Example', address: 'https://acme.test/old', version: '1.0', changedAt: null, why })),
 }) as RunEvent
+const planned = (more: object): RunEvent => ({
+  type: 'plan.made', v: 1, step: 'offer', version: 1, why: 'Ada Example wants it quickly.', enough: false, missing: [],
+  jobs: [{ id: 'prices', title: 'Prices for Ada Example', what: 'Read them.', parts: ['P-1', 'P-2'], needs: [], tools: [] }], ...more,
+})
+const PLAN_ENDS = all<Extract<RunEvent, { type: 'plan.ended' }>['stopped']>({ enough: true, rounds: true, budget: true, time: true, planner: true })
 const letterReader: Actor = { kind: 'agent', id: 'letter-reader' }
 const program = (more: object): RunEvent => ({ type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'people', program: 'print("Ada Example")', files: [], sites: [], ...more }) as RunEvent
 const LIMITS = all<BoxLimit>({ time: true, memory: true, processes: true, disk: true, output: true, files: true })
@@ -139,6 +144,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     type: 'answer.scored', v: 1, step: 'read-letter', number: index + 1, round: 1, answer: { letter: 'Dear Ada Example' }, score: '3.85', most, reason: 'It greets Ada Example.',
     judges: results.map((result, at) => ({ judge: `judge-${at + 1}`, result, least: 1, most: 5, reason: `Judge ${at + 1} on Ada Example.` })),
   })),
+  ...[{}, { version: 2 }, { version: 3, enough: true, jobs: [], missing: ['The price for Ada Example'] }].map((more): [Actor, RunEvent] => [letterReader, planned(more)]),
+  ...['P-1 for Ada Example', ''].map((part): RunEvent => ({ type: 'job.asked', v: 1, step: 'offer/workers/3', plan: 'offer', version: 1, job: 'prices', part, tools: ['read:get-invoice'] })),
+  { type: 'job.stopped', v: 1, step: 'offer/workers/3', person: 'person-2' },
+  { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'Ada Example wants no blue ones.' },
+  ...PLAN_ENDS.map((stopped): RunEvent => ({ type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped, complete: stopped === 'enough', missing: stopped === 'enough' ? [] : ['The price for Ada Example'] })),
   [{ kind: 'agent', id: 'letter-reader' }, { type: 'code.kept', v: 1, step: 'read-letter', requestKey: 'program-1', receipt: 'obs-1' }],
   ...[[245, 0, 0], [12_450, 3, 2], [0, 0, 1], [0, 0, 0]].map(([words, unsure, unread]): RunEvent => ({ type: 'file.read', v: 1, file: 'file-1', pages: words === 0 ? 0 : 1, words: words!, unsure: unsure!, unread: unread! })),
   { type: 'file.read', v: 2, file: 'file-1', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }, { what: 'formulas', count: 30 }], noticed: [{ code: 'hidden_sheets', count: 1 }, { code: 'pictures', count: 2 }], recognised: null },
@@ -289,11 +299,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
 const events = views(WAYS)
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
-const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], name: '', there: '', folder: null, record: null, address: null, program: '', files: [], judges: [], errors: '', was: '', now: '', values: {}, text: null, data: null }
+const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], name: '', there: '', folder: null, record: null, address: null, program: '', files: [], judges: [], errors: '', was: '', now: '', values: {}, text: null, data: null, jobs: [], missing: [], part: '' }
 /** The event as somebody without the right to the data gets it. */
 function emptied(event: RunEvent): RunEvent {
   // the answer to a question is a value of the case, and a yes or a no is not; the name of a file says who it is about, and how many words are in it does not
-  const isPersonal = (field: string) => (field in EMPTY && !(event.type === 'approval.said' && field === 'answer') && event.type !== 'file.read') || ((event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.made' || event.type === 'file.written' || event.type === 'file.deleted') && field === 'name') || (event.type === 'case.given_out' && ['digest', 'file'].includes(field))
+  const isPersonal = (field: string) => (field in EMPTY && !(event.type === 'approval.said' && field === 'answer') && event.type !== 'file.read') || (event.type === 'plan.made' && field === 'why') || ((event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.made' || event.type === 'file.written' || event.type === 'file.deleted') && field === 'name') || (event.type === 'case.given_out' && ['digest', 'file'].includes(field))
   const fields = Object.entries(event).map(([field, value]) => [field, isPersonal(field) ? (Array.isArray(value) ? [] : field in EMPTY ? EMPTY[field] : '') : value])
   // since their second version, of a problem too
   const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
@@ -321,7 +331,7 @@ describe('every event has a sentence in every language', () => {
   test('a missing text is found: without any one of them, some sentence cannot be made', () => {
     // what stands in a fact or a word of the pages is not a sentence
     const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap)|code)\./.test(key))
-    const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper$|helpers|item$|round$|chosen|stepOpen)/
+    const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper$|helpers|workers|item$|round$|chosen|stepOpen)/
     const notFound: string[] = []
     for (const key of keys) {
       if (ofTheStory.test(key)) continue
@@ -337,8 +347,8 @@ describe('every event has a sentence in every language', () => {
     expect(notFound).toEqual([])
   })
 
-  test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, and an answer that nobody let go on', () => {
-    const codes = [...REFUSALS, 'not_known', 'not_sourced']
+  test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, an answer that nobody let go on, and a plan that came to nothing', () => {
+    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted']
     for (const language of LANGUAGES) for (const code of codes) expect([language, code, Object.hasOwn(LOCALES[language], `runs.problem.${code}`)]).toEqual([language, code, true])
     expect(Object.keys(LOCALES.en).filter((key) => key.startsWith('runs.problem.')).sort()).toEqual(codes.map((code) => `runs.problem.${code}`).sort())
   })

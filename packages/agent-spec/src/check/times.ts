@@ -3,7 +3,7 @@
  * the case was taken, and every step begins after it. So the run is over first: the stand-in is never asked, and what should happen without
  * an answer never does. A test with a quick answer passes all the same.
  */
-import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type Step, type StepPath, type WaitStep, type Workflow } from '../schema/index.ts'
+import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workflow } from '../schema/index.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 import type { BrokenOrder } from './order.ts'
@@ -81,6 +81,7 @@ class Times {
     else if (step.kind === 'ask') this.ask(step, path, begin)
     else if (step.kind === 'action') this.approval(step.action, `The step "${step.id}"`, [...path, 'action'], begin, saysMore(step))
     else if (step.kind === 'agent') this.agent(step, path, begin)
+    else if (step.kind === 'plan') this.plan(step, path, begin)
     else if (step.kind === 'choose') end = step.otherwise ? Math.min(...ends) : begin
     else if (step.kind === 'parallel' || step.kind === 'repeat') end = Math.max(begin, ...ends)
     return step.when === undefined ? end : begin
@@ -115,8 +116,22 @@ class Times {
     })
   }
 
+  /** Somebody looks at the plan before anybody begins, and its workers can wait for an approval as any agent. */
+  private plan(step: PlanStep, path: StepPath, begin: number): void {
+    const { approval } = step
+    if (approval) {
+      const at = [...path, 'approval']
+      const last = approval.give_up === undefined ? 'deadline' : 'give_up'
+      this.person({ deadline: approval.deadline, giveUp: approval.give_up, standIn: approval.stand_in, saysMore: saysMore(step) }, `The step "${step.id}" shows its plan to a person. It`, begin, {
+        deadline: [[...at, 'deadline'], 'Write a shorter "deadline" {here}'],
+        giveUp: [[...at, last], `Write a shorter "${last}" {here}`],
+      })
+    }
+    this.agent(step, path, begin)
+  }
+
   /** An agent, or a helper that it asks, can wait for an approval too. */
-  private agent(step: AgentStep, path: StepPath, begin: number): void {
+  private agent(step: Pick<AgentStep, 'id' | 'agent'>, path: StepPath, begin: number): void {
     const agent = this.known.agent(step.agent)
     if (!agent) return
     const actions = new Set(this.known.teamOf(agent).flatMap((one) => this.known.actionsOf(one)))

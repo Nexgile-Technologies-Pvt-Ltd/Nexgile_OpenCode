@@ -104,12 +104,12 @@ export const IMPROVE_FIELDS = ['score', 'goodFrom', 'atOnce', 'max', 'withoutGai
 const CLASS_FIELDS = ['title', 'description', 'examples'] as const
 
 /** The fields of a step, as they stand in its workflow, and the shape of what it gives. */
-interface Written {
+export interface Written {
   fields: object
   output: unknown
 }
 
-function budgetOf(id: string, budget: unknown): object {
+export function budgetOf(id: string, budget: unknown): object {
   if (!isGroup(budget)) throw new DescriptionError(`"budget" of the step "${id}" says what it may cost: { money: money('0.05', 'EUR') }. This is ${inWords(budget)}.`)
   only(budget, `"budget" of the step "${id}"`, ['money', 'tokens'])
   needs(budget, 'money')

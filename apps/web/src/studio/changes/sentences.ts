@@ -56,15 +56,15 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role class.description connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
-  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.message step.question test.description', TEXT),
+  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.goal step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.start wish.start', DATA),
   // numbers, times and money
-  ...all('agent.budget.money agent.chat.budget.money step.budget.money workflow.budget.money', { as: v.money }),
-  ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model', PLAIN),
-  ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.votes', { as: v.count('times') }),
+  ...all('agent.budget.money agent.chat.budget.money step.budget.money step.worker.budget.money workflow.budget.money', { as: v.money }),
+  ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens step.worker.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
+  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model step.worker.model', PLAIN),
+  ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.rounds step.votes step.worker.max_model_calls', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
   ...all('trigger.limit.at_once trigger.limit.per_hour', { as: v.count('runs') }),
@@ -74,7 +74,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
+  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -106,7 +106,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists
-  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to agent.chat.open_to trigger.open_to', { as: v.who }),
+  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to agent.chat.open_to trigger.open_to', { as: v.who }),
   ...all('action.depends_on data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
@@ -215,6 +215,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.expects.output', { as: v.fieldNames }],
   ['step.retry', { as: v.retry }],
   ['step.score', { as: v.scoredBy }],
+  // a plan and those who work at it
+  ['step.approval', { as: inside('to', v.who) }],
+  ['step.tools', { as: v.tools }],
+  ['step.worker', {}],
+  ['step.worker.budget', { as: inside('money', v.money) }],
   ['step.set_right', { as: v.setRight }],
   ['step.without_gain', { as: v.count('rounds') }],
   ['trigger', { as: v.trigger }],

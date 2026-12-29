@@ -127,6 +127,11 @@ export const PACKAGE_LIMITS = {
   /** Answers that one step `improve` makes, and the judges that score each of them. */
   candidates: 50,
   judgesOfStep: 5,
+  /** Characters of the goal of one step `plan`, its workers side by side, all that it sends to work, and how often it makes a plan. */
+  goal: 4_000,
+  planWorkers: 50,
+  plannedJobs: 200,
+  planRounds: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,

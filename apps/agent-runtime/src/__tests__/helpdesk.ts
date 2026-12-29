@@ -27,6 +27,8 @@ export interface Heard {
   said: string[]
   /** What the tools have answered to the last message so far. */
   answers: string[]
+  /** How often it has asked for tools since that message. */
+  turns: number
   tools: string[]
   /** What it was told before all of them: how to work, and with what. */
   told: string
@@ -105,7 +107,7 @@ export class HelpdeskWorld {
     const last = messages.findLastIndex(({ role }) => role === 'user')
     const heard: Heard = {
       asked: messages.filter(({ role }) => role === 'user').map(textOf), said: messages.slice(0, last).filter(({ role }) => role === 'assistant').map(textOf),
-      answers: messages.slice(last).filter(({ role }) => role === 'tool').map(textOf), tools: tools.map((tool) => tool.function.name),
+      answers: messages.slice(last).filter(({ role }) => role === 'tool').map(textOf), turns: messages.slice(last).filter(({ role }) => role === 'assistant').length, tools: tools.map((tool) => tool.function.name),
       told: messages.filter(({ role }) => role === 'system').map(textOf).join('\n\n'),
       isSummary: messages.some(({ role, content }) => role === 'system' && typeof content === 'string' && content.startsWith('You keep the minutes')),
     }

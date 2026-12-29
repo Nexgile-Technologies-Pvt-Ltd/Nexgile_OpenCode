@@ -152,6 +152,11 @@ export const everyStep: Step[] = [
     budget: { money: { amount: '0.60', currency: 'EUR' } }, timeout: '5m', on_failure: 'continue',
   },
   { kind: 'improve', id: 'shorten', title: 'Make it short', agent: 'writer', score: { rule: 'letter-points', with: { text: '${output.text}' }, field: 'points' }, good_from: '100', at_once: 1, max: 3, budget: { money: { amount: '0.20', currency: 'EUR' } } },
+  {
+    kind: 'plan', id: 'offer', title: 'Work out the offer', agent: 'writer', goal: 'One offer with a price for each part.', with: { letter: '${steps.find.output.text}' }, tools: ['read:get-invoice'], at_once: 8, max: 40, rounds: 3,
+    worker: { model: 'small', max_model_calls: 5, timeout: '2m', budget: { money: { amount: '0.10', currency: 'EUR' } } }, approval: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head' },
+    budget: { money: { amount: '2.00', currency: 'EUR' } }, timeout: '10m', on_failure: 'stop',
+  },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },

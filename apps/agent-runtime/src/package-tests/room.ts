@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { answerIn, type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -400,10 +400,14 @@ export class ProgramRoom implements Room {
       const said = chatAgentOf(workflow) === null ? null : await this.saidInRun(id)
       runs.push({
         caseId,
-        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({
-          key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done',
-          ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: await load(output) }),
-        }))),
+        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => {
+          const loaded = await load(output)
+          const answer = answerIn(kind, loaded)
+          return {
+            key, agent: answer && (agents.get(step) ?? agentAlone ?? step), isDone: state === 'done',
+            ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: answer ? answer.answer : loaded }),
+          }
+        })),
         events,
       })
     }
