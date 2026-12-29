@@ -297,10 +297,12 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
   return env.db.withOrg(
     orgId,
     async (tx) => {
-      const before = await readVersion(tx, versionId, actor.userId)
+      const found = await readVersion(tx, versionId, actor.userId)
+      if (!found) throw new ApiError('not_found')
+      const doc = await lockDocument(tx, found.documentId)
+      // read again: somebody may have named it since
+      const before = doc && (await readVersion(tx, versionId, actor.userId))
       if (!before) throw new ApiError('not_found')
-      const doc = await lockDocument(tx, before.documentId)
-      if (!doc) throw new ApiError('not_found')
       if (before.name === name) return before
       if (name !== null) await checkNameFree(tx, before.documentId, name, versionId)
       await tx.named('specs.versions.rename')`

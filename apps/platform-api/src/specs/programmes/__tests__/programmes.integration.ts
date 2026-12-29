@@ -144,6 +144,20 @@ describe('programmes', () => {
     ok(await archive(seen.id))
   })
 
+  test('a project that is archived while it is taken in: it is in, or the answer says that it cannot be', async () => {
+    const both = await newProgramme('Archived meanwhile', 'ARCM', P.owner, 'private')
+    for (let i = 0; i < 8; i++) {
+      const one = await newProject(`Gone soon ${i}`, `GS${i}`, [[P.owner, 'owner']])
+      const adding = add(P.owner, one.id, both.id)
+      await Bun.sleep(i)
+      const [added, archived] = await Promise.all([adding, archive(one.id)])
+      ok(archived)
+      const isIn = (await projectsOf(P.owner, both.id)).some((p) => p.id === one.id)
+      expect([added.status, isIn]).toEqual(added.status < 300 ? [added.status, true] : [400, false])
+    }
+    ok(await archive(both.id))
+  })
+
   test('who may do what: the people of the programme, of the project, and of neither', async () => {
     const people = ['owner', 'admin', 'fay', 'gus', 'hal', 'pia', 'quin', 'ian', 'lou', 'outsider', null] as const
     // Fay and Gus may see this project, so they can take it in; whoever runs it decides the rest

@@ -276,10 +276,13 @@ export async function releasesOfProject(tx: OrgTx, projectId: string, releaseId:
 
 /** The project's people name its release for the programme's, and say that it is ready, or take that back. */
 export async function nameProjectRelease(tx: OrgTx, c: ProgrammesContext, actor: SpecsChangeActor, projectId: string, releaseId: string, body: NameProjectReleaseBody): Promise<ProjectProgrammeRelease> {
+  const [listed] = await releasesOfProject(tx, projectId, releaseId)
+  if (!listed) throw new ApiError('not_found')
+  await requirePlannedRelease(tx, listed.programmeId, releaseId, null)
+  await requireInProgramme(tx, listed.programmeId, projectId)
+  // read again now that the release is held: somebody else of the project may have named the same
   const [found] = await releasesOfProject(tx, projectId, releaseId)
   if (!found) throw new ApiError('not_found')
-  await requirePlannedRelease(tx, found.programmeId, releaseId, null)
-  await requireInProgramme(tx, found.programmeId, projectId)
   if (body.projectReleaseId !== null) {
     // held against a change of the release, which would ask for the word again
     const [own] = await tx.named('specs.programmes.own_release')<{ version: number }>`

@@ -203,6 +203,7 @@ describe('what each kind of right sees and may do', () => {
       kase: s.org(`/test-cases/${p.caseId}`),
       caseComments: s.org(`/test-cases/${p.caseId}/comments`),
       file: s.org(`/knowledge/${p.fileId}`),
+      passages: s.org(`/knowledge/${p.fileId}/quotes`),
       attachment: s.org(`/attachments/${p.attachmentId}/info`),
     })
     const people_ = people()

@@ -278,7 +278,8 @@ export function gitHandlers(deps: AppDeps): {
             // PLT-06: a token connection's credential goes with it
             const credential = inst.provider === 'github' ? null : await credentialOf(tx, inst.id)
             const removed = await removeInstallation(tx, inst.id, new Date(deps.now()))
-            if (!removed) throw new ApiError('not_found')
+            // somebody else detached it at the same moment: one of the two did it
+            if (!removed?.first) throw new ApiError('not_found')
             if (credential) await deleteCredential(tx, inst.id)
             if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached', actor.userId)
             await deps.auditSink.record(

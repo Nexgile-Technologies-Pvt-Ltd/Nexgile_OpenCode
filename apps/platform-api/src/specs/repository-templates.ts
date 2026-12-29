@@ -161,9 +161,11 @@ export async function hasRepositoryTemplates(tx: OrgTx): Promise<boolean> {
 async function templateOf(tx: OrgTx, id: string, c: Connections): Promise<TemplateRow> {
   const rows = await tx.named('specs.repository_templates.get')<TemplateRow>`select ${COLUMNS(tx)} from repository_templates where id = ${id} and org_id = ${tx.orgId}`
   const row = rows[0]
-  if (!row || !c.byId.has(row.installationId)) throw new ApiError('not_found', 'The organisation has no such template.')
+  if (!row || !c.byId.has(row.installationId)) throw noTemplate()
   return row
 }
+
+const noTemplate = () => new ApiError('not_found', 'The organisation has no such template.')
 
 const auditActor = (actor: SpecsChangeActor) => ({ actor: { type: 'user' as const, id: actor.userId }, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null, requestId: actor.meta?.requestId ?? null })
 
@@ -229,7 +231,8 @@ export async function updateTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
 export async function deleteTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, githubWebUrl: string, id: string): Promise<void> {
   const c = await connectionsOf(tx, githubWebUrl)
   const row = await templateOf(tx, id, c)
-  await tx.named('specs.repository_templates.delete')`delete from repository_templates where id = ${id} and org_id = ${tx.orgId}`
+  const gone = await tx.named('specs.repository_templates.delete')`delete from repository_templates where id = ${id} and org_id = ${tx.orgId} returning id`
+  if (gone.length === 0) throw noTemplate()
   await audited(tx, ctx, actor, 'deleted', row, providerOf(c.byId.get(row.installationId)!))
 }
 
