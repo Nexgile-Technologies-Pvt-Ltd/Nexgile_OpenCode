@@ -67,7 +67,7 @@ export function automationOverviewHandlers(deps: AppDeps): Handlers<typeof SPECS
         const page = await listProjectRuns(tx, params.projectId, { ...query, start: asked.start, end: asked.end })
         const items = []
         for (const { run: { automationName, ...run }, waits } of page.items) items.push({ run: await runJson(tx, run), waits, automation: { id: run.automationId, name: automationName } })
-        return { items, nextCursor: page.nextCursor, month: asked.month, total: page.total, costUsd: page.costUsd }
+        return { items, nextCursor: page.nextCursor, month: asked.month, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown }
       },
     },
 

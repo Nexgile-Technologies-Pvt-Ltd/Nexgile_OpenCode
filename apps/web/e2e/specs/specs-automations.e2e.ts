@@ -505,6 +505,7 @@ test.describe('automations with runner containers', () => {
     await expect(page.getByText(en('specs.automations.figures.costUnknown_other', { count: 2 }))).toBeVisible()
     await page.goto(`${automationsPath(team.orgSlug, target.project.key)}/runs`)
     await expect(page.locator('[data-automation-runs-page]').getByText(en('specs.agent.price.costNotKnown'))).toHaveCount(2)
+    await expect(page.locator('main')).toContainText(en('specs.automations.runsPage.fact_other', { count: 2, cost: en('specs.agent.price.costNotKnown') }))
     // and the page of the usage names the model
     await expect.poll(async () => (await client.call('usage.summary', { params: { orgId: team.orgId } })).meters.find(m => m.meter === 'ai.cost_estimate_microusd')?.withoutPrice, { timeout: 60_000 }).toEqual([model.model])
     await page.goto(`/o/${team.orgSlug}/settings/usage`)

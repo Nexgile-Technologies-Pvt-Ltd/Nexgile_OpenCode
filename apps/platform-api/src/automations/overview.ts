@@ -74,6 +74,10 @@ function figureFilter(tx: OrgTx, of: AutomationRunsOf) {
   return tx.fragment`r.status <> 'skipped'`
 }
 
+/** Runs that ended without saying what they cost: no amount at all, or 0 for one that ended well (nobody entered a price for its model). */
+const costNotKnown = (tx: OrgTx) => tx.fragment`(r.status in ('succeeded', 'failed', 'canceled') and (r.cost_usd is null or (r.cost_usd = 0 and r.status = 'succeeded')) and r.started_at is not null and r.webhook_status is null
+        and not exists (select 1 from automations w where w.org_id = r.org_id and w.id = r.automation_id and w.action ->> 'type' = 'webhook'))`
+
 /** The runs of a project's automations. */
 const ofProject = (tx: OrgTx, projectId: string) => tx.fragment`r.org_id = ${tx.orgId} and r.automation_id = any(array(select a.id from automations a where a.org_id = ${tx.orgId} and a.project_id = ${projectId}))`
 
@@ -92,8 +96,7 @@ export async function automationFigures(
       count(*) filter (where r.created_at < ${m.start} and ${figureFilter(tx, 'ended_well')})::int as "wellBefore",
       coalesce(sum(r.cost_usd) filter (where r.created_at >= ${m.start} and ${figureFilter(tx, 'cost')}), 0)::float8 as usd,
       coalesce(sum(r.cost_usd) filter (where r.created_at < ${m.start} and ${figureFilter(tx, 'cost')}), 0)::float8 as "usdBefore",
-      count(*) filter (where r.created_at >= ${m.start} and r.status in ('succeeded', 'failed', 'canceled') and (r.cost_usd is null or (r.cost_usd = 0 and r.status = 'succeeded')) and r.started_at is not null and r.webhook_status is null
-        and not exists (select 1 from automations w where w.org_id = r.org_id and w.id = r.automation_id and w.action ->> 'type' = 'webhook'))::int as unknown
+      count(*) filter (where r.created_at >= ${m.start} and ${costNotKnown(tx)})::int as unknown
     from automation_runs r
     where ${ofProject(tx, projectId)} and r.created_at >= ${m.startBefore} and r.created_at < ${m.next}`
   const [waited] = await tx.named('automations.figures_waited')<{ now: number; before: number; open: number }>`
@@ -220,12 +223,13 @@ export async function listProjectRuns(
   tx: OrgTx,
   projectId: string,
   q: { start: Date; end: Date; of: AutomationRunsOf; automationId?: string | undefined; limit: number; cursor?: string | undefined },
-): Promise<{ items: Array<{ run: RunRow & { automationName: string }; waits: boolean }>; nextCursor: string | null; total: number; costUsd: number }> {
+): Promise<{ items: Array<{ run: RunRow & { automationName: string }; waits: boolean }>; nextCursor: string | null; total: number; costUsd: number; costUnknown: number }> {
   const after = decodeRunCursor(q.cursor)
   const which = () => tx.fragment`${ofProject(tx, projectId)} and r.created_at >= ${q.start} and r.created_at < ${q.end} and ${figureFilter(tx, q.of)}
     and (${q.automationId ?? null}::uuid is null or r.automation_id = ${q.automationId ?? null}::uuid)`
-  const [all] = await tx.named('automations.project_runs_total')<{ total: number; usd: number }>`
-    select count(*)::int as total, coalesce(sum(r.cost_usd), 0)::float8 as usd from automation_runs r where ${which()}`
+  const [all] = await tx.named('automations.project_runs_total')<{ total: number; usd: number; unknown: number }>`
+    select count(*)::int as total, coalesce(sum(r.cost_usd), 0)::float8 as usd, count(*) filter (where ${costNotKnown(tx)})::int as unknown
+    from automation_runs r where ${which()}`
   const rows = await tx.named('automations.project_runs')<{ id: string; us: string; waits: boolean }>`
     select r.id, ${waitsNow(tx)} as waits, (extract(epoch from r.created_at) * 1000000)::bigint::text as us
     from automation_runs r
@@ -244,5 +248,6 @@ export async function listProjectRuns(
     nextCursor: rows.length > q.limit && last ? encodeRunCursor(last.us, last.id) : null,
     total: all?.total ?? 0,
     costUsd: usd(all?.usd ?? 0),
+    costUnknown: all?.unknown ?? 0,
   }
 }

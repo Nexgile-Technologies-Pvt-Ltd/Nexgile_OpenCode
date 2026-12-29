@@ -864,8 +864,8 @@ its limits of a run and of a day and by your organisation's.
 **A model without a price.** Where nobody entered a price for the model of a server of your own
 ([The models of a server of your own](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)), what a run costs is not known, and no
 limit in dollars stops it. The settings of the automation and the question before a line is switched on say so beside the amounts, no estimate
-is given, and a run that ended well says "Not known" where its cost would stand. The figures of the month say of how many runs the cost is
-not known.
+is given, and a run that ended well says "Not known" where its cost would stand. The figures of the month and the list of the runs behind them
+say of how many runs the cost is not known.
 
 ## The loop guard
 

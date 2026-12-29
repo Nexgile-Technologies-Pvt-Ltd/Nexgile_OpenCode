@@ -9,7 +9,7 @@ import { PlatformApiError, type Automation, type AutomationFacts, type Automatio
 import { IDEA_TO_CODE_LINES, LINES } from '@nexgile/spec-model/automations/lines'
 import { RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { barDay, barHeights, costWords, doneWords, dollars, failingWords, figuresOf, lineProblem, missingWords, monthOf, monthsKept, otherEntries, ownAutomations, pausedWords, runsFilterOf, switchState, together, whenWords } from '../overview-model'
+import { barDay, barHeights, costWords, doneWords, dollars, failingWords, figuresOf, lineProblem, missingWords, monthOf, monthsKept, otherEntries, ownAutomations, pausedWords, runsFact, runsFilterOf, switchState, together, whenWords } from '../overview-model'
 import { automationChips } from '../AutomationsHome'
 import { AskedOnes, FailingOnes, Figures, Lines, MiniBars, type LinesProps } from '../OverviewParts'
 import { RunStatusBadge } from '../parts'
@@ -118,6 +118,15 @@ describe('what an automation did', () => {
   test('in words', () => {
     expect([[48, 2, 0], [6, 1, 0], [1, 0, 0], [0, 0, 0], [9, 0, 8], [2, 1, 1]].map(([runs, waiting, pullRequests]) => doneWords({ runs: runs!, waiting: waiting!, pullRequests: pullRequests! }, say))).toEqual(['48 runs, 2 wait', '6 runs, 1 waits', '1 run', '0 runs', '9 runs, 8 pull requests', '2 runs, 1 pull request, 1 waits'])
     expect([costWords({ costUsd: 3.1, limitUsd: 20 }, say), costWords({ costUsd: 3.1, limitUsd: null }, say), costWords({ costUsd: 0, limitUsd: null }, say), costWords({ costUsd: 0, limitUsd: 20 }, say)]).toEqual(['$3.10 of $20', '$3.10', null, '$0 of $20'])
+  })
+
+  test("beside the heading of the runs: of how many the cost is not known, and never \"$0\" for a sum of them alone", () => {
+    expect(runsFact({ total: 2, costUsd: 0.12, costUnknown: 0 }, say)).toBe('2 runs, $0.12')
+    expect(runsFact({ total: 1, costUsd: 0, costUnknown: 1 }, say)).toBe('1 run, cost not known')
+    expect(runsFact({ total: 5, costUsd: 0.12, costUnknown: 2 }, say)).toBe('5 runs, $0.12 · Cost of 2 runs not known')
+    // failed before a model was asked, or none at all; and a server that does not say it yet
+    expect(runsFact({ total: 3, costUsd: 0, costUnknown: 0 }, say)).toBe('3 runs, $0')
+    expect(runsFact({ total: 0, costUsd: 0 }, say)).toBe('0 runs, $0')
   })
 
   test('the bars: a day with a run is seen, one without is none, and the numbers are there to read', () => {

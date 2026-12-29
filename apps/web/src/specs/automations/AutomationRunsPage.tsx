@@ -30,11 +30,11 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationRunsPath, automationsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { firedWords, runCostWords } from './model'
-import { dollars, monthsKept, runsFilterOf, RUNS_OF_KEYS, type RunsFilter } from './overview-model'
+import { monthsKept, runsFact, runsFilterOf, RUNS_OF_KEYS, type RunsFilter } from './overview-model'
 import { RunStatusBadge, TestRunBadge } from './parts'
 
 type Run = ProjectAutomationRuns['items'][number]
-type State = { status: 'loading' } | { status: 'ready'; items: Run[]; next: string | null; total: number; costUsd: number; month: string } | { status: 'error'; error: unknown }
+type State = { status: 'loading' } | { status: 'ready'; items: Run[]; next: string | null; total: number; costUsd: number; costUnknown?: number | undefined; month: string } | { status: 'error'; error: unknown }
 
 function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
@@ -65,7 +65,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
     setMore({ busy: false, error: null })
     try {
       const page = await read()
-      if (mine === asked.current) setState({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, costUsd: page.costUsd, month: page.month })
+      if (mine === asked.current) setState({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown, month: page.month })
     } catch (error) {
       if (mine === asked.current) setState({ status: 'error', error })
     }
@@ -82,7 +82,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
     try {
       const page = await read(state.next)
       if (mine !== asked.current) return
-      setState((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((n) => !now.items.some((o) => o.run.id === n.run.id))], next: page.nextCursor, total: page.total, costUsd: page.costUsd } : now))
+      setState((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((n) => !now.items.some((o) => o.run.id === n.run.id))], next: page.nextCursor, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown } : now))
       setMore({ busy: false, error: null })
     } catch (error) {
       if (mine === asked.current) setMore({ busy: false, error })
@@ -130,7 +130,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
         <PageBar
           title={t('specs.automations.runsPage.title')}
           headingRef={heading}
-          fact={state.status === 'ready' ? t('specs.automations.runsPage.fact', { count: state.total, cost: dollars(state.costUsd) }) : null}
+          fact={state.status === 'ready' ? runsFact(state, (key, values) => t(key, values)) : null}
           actions={[
             { id: 'automations', label: t('specs.automations.runsPage.back'), icon: Zap, href: automationsPath(org.slug, project.key) },
             { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },

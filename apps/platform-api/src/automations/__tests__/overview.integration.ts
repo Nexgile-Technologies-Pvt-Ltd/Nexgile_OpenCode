@@ -284,7 +284,7 @@ describe('the numbers of the month', () => {
     const none = await overview(p)
     expect(none.facts).toEqual([])
     expect(none.figures).toEqual({ runs: { now: 0, before: 0 }, endedWell: { now: 0, before: 0 }, waited: { now: 0, before: 0, open: 0 }, cost: { now: 0, before: 0, unknown: 0, limitUsd: null }, found: null })
-    expect((await runsOf(P.viewer, p, '')).body).toEqual({ items: [], nextCursor: null, month: monthsAgo(0), total: 0, costUsd: 0 })
+    expect((await runsOf(P.viewer, p, '')).body).toEqual({ items: [], nextCursor: null, month: monthsAgo(0), total: 0, costUsd: 0, costUnknown: 0 })
 
     const id = await automation(p)
     expect(await facts(p, id)).toMatchObject({ runs: 0, waiting: 0, costUsd: 0, limitUsd: null, days: Array(14).fill(0), failing: null, waitsUntil: null })
@@ -295,6 +295,11 @@ describe('the numbers of the month', () => {
     // a model that nobody entered a price for: the run ended well and counts as 0 dollars; one that failed before the model was asked cost nothing
     await seed([{ automationId: id, status: 'succeeded', cost: 0 }, { automationId: id, status: 'failed', cost: 0 }])
     expect((await overview(p)).figures).toMatchObject({ runs: { now: 4 }, cost: { now: 0, unknown: 2 } })
+    // the list behind the figure says it too
+    const said = async (query: string) => { const { total, costUsd, costUnknown } = (await runsOf(P.viewer, p, query)).body; return { total, costUsd, costUnknown } }
+    expect(await said('?of=runs')).toEqual({ total: 4, costUsd: 0, costUnknown: 2 })
+    expect(await said('?of=ended_well')).toEqual({ total: 1, costUsd: 0, costUnknown: 1 })
+    expect(await said('?of=cost')).toEqual({ total: 0, costUsd: 0, costUnknown: 0 })
   })
 
   test('a webhook has no cost that could be unknown, and needs no limit', async () => {
