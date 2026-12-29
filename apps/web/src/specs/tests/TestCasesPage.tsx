@@ -475,7 +475,7 @@ export function TestCasesView(props: TestCasesViewProps) {
           props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
         ] : [])
       ) : list.items.length === 0 ? (
-        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
+        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} isMine={filters.assignee === 'me'} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 empty:hidden">

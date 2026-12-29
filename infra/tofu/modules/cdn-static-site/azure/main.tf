@@ -102,9 +102,9 @@ locals {
 
   # web:serve's shell route, on the decoded path (no leading slash): no
   # segment starts with a dot (an empty one may come between), the last has
-  # no extension; a path under /assets/ never is one (a second condition,
+  # no extension (letters and digits behind its last dot); a path under /assets/ never is one (a second condition,
   # since Front Door's regular expressions are not documented to look ahead).
-  shell_regex = "^(([^/.][^/]*)?/)*[^/.]+/?$"
+  shell_regex = "^(([^/.][^/]*)?/)*([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$"
   shell = local.fallback_document == null ? [] : [
     { match = "path", operator = "RegEx", values = [local.shell_regex], transforms = ["UrlDecode"] },
     { match = "path", operator = "NotBeginsWith", values = ["assets/"], transforms = ["UrlDecode"] },

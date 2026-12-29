@@ -69,7 +69,7 @@ import { useAgentContext } from '../agent/chat/drawer-state'
 import { pasteMarkdown } from '../markdown-paste'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
+import { testBugPath, testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
 import { roleThatCounts } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { BugStatusBadge } from './bug-parts'
@@ -705,9 +705,10 @@ interface BugState {
 
 /** The page's work: finding the bug by its number, reads, saves with the version, promotion, the discussion. */
 /** What the page's bar has: the status, the way back, and **Delete** for those who look after the tests. */
-export function bugInBar(t: TFunction, { bug, mayDelete, backPath, saving, onDelete }: { bug: Pick<TestBug, 'status'> | null; mayDelete: boolean; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
+export function bugInBar(t: TFunction, { bug, mayDelete, path, backPath, saving, onDelete }: { bug: Pick<TestBug, 'status'> | null; mayDelete: boolean; path: string; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
   return {
     state: bug && { label: t(BUG_STATUS_KEYS[bug.status]), tone: BUG_STATUS_TONES[bug.status] },
+    link: bug && path,
     entries: [
       { id: 'back', label: t('specs.tests.bugs.back'), icon: ArrowLeft, href: backPath, data: { 'data-bug-back': '' } },
       mayDelete && { id: 'delete', label: t('specs.tests.bugs.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-bug-delete': '' }, onSelect: onDelete },
@@ -923,7 +924,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   ) : (
     key
   )
-  const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
+  const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, path: testBugPath(org.slug, project.key, number), backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>

@@ -589,6 +589,8 @@ interface RunInBar {
   scriptOn: boolean
   /** The action that runs. */
   busy: RunAction | null
+  /** The address of the run itself, for **Copy link**. */
+  path: string
   backPath: string
   onAction(action: RunAction): void
   onAgent(): void
@@ -597,7 +599,7 @@ interface RunInBar {
 }
 
 /** What the page's bar has: Start or End as the main button, and everything else that can be done to the run in its menu. */
-export function runInBar(t: TFunction, { run, actions, agentButton, mayChange, scriptOn, busy, backPath, onAction, onAgent, onScript, onBug }: RunInBar): OwnInBar {
+export function runInBar(t: TFunction, { run, actions, agentButton, mayChange, scriptOn, busy, path, backPath, onAction, onAgent, onScript, onBug }: RunInBar): OwnInBar {
   const press = (action: RunAction, icon: LucideIcon) =>
     actions.includes(action) && {
       id: action,
@@ -613,6 +615,7 @@ export function runInBar(t: TFunction, { run, actions, agentButton, mayChange, s
     state: run && { label: t(RUN_STATUS_KEYS[run.status]), tone: run.status === 'in_progress' ? 'accent' : run.status === 'completed' ? 'good' : 'neutral' },
     fact: tested && t('specs.tests.run.completion', { tested: tested.tested, total: tested.total, percent: tested.percent }),
     action: press('start', CirclePlay) || press('end', CircleCheck),
+    link: run && path,
     entries: [
       { id: 'back', label: t('specs.tests.run.back'), icon: ArrowLeft, href: backPath, data: { 'data-run-back': '' } },
       agentButton.show && {
@@ -964,6 +967,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     mayChange,
     scriptOn,
     busy,
+    path: testRunPath(org.slug, project.key, runId),
     backPath: testRunsPath(org.slug, project.key),
     onAction: (action) => void act(action),
     onAgent: openAgent,

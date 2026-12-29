@@ -323,12 +323,13 @@ describe('the case page', () => {
     const commenter = casePage({ allowed: ['tests.read', 'tests.comment'] })
     expect(commenter).toContain('data-case-comment-input=""')
     expect(commenter).not.toContain('data-case-field=')
-    const bar = (allowed: TestsAction[], tc: TestCase | null = testCase()) => caseInBar(i18n.t, { testCase: tc, rights: rightsOf(allowed), backPath: '/tests', saving: false, onDelete: noop })
+    const bar = (allowed: TestsAction[], tc: TestCase | null = testCase()) => caseInBar(i18n.t, { testCase: tc, rights: rightsOf(allowed), path: '/tests/1', backPath: '/tests', saving: false, onDelete: noop })
     expect(namesInBar(bar(ADMIN))).toEqual(['back', 'delete'])
     expect(bar(ADMIN).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.page.delete'), danger: true, data: { 'data-case-delete': '' } }))
     for (const allowed of [EDITOR, VIEWER, ['tests.read', 'tests.comment'] as TestsAction[]]) expect(namesInBar(bar(allowed))).toEqual(['back'])
-    // while the case is read there is nothing to delete, and no status
-    expect([namesInBar(bar(ADMIN, null)), bar(ADMIN, null).state]).toEqual([['back'], null])
+    // while the case is read there is nothing to delete, no status and no address to copy
+    expect([namesInBar(bar(ADMIN, null)), bar(ADMIN, null).state, bar(ADMIN, null).link]).toEqual([['back'], null, null])
+    expect(bar(VIEWER).link).toBe('/tests/1')
     expect(bar(EDITOR).state).toMatchObject({ label: en('specs.tests.status.active') })
   })
 

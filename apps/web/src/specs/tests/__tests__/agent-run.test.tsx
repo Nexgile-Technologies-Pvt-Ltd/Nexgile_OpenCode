@@ -240,7 +240,7 @@ describe('the button', () => {
 
   test("in the bar of the run's page: shown on, or off with its reason; hidden for a viewer", () => {
     const inBar = (agentButton: AgentButtonState) =>
-      runInBar(i18n.t, { run: run(), actions: [], agentButton, mayChange: false, scriptOn: false, busy: null, backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop }).entries!.find((entry) => entry && entry.id === 'agent')
+      runInBar(i18n.t, { run: run(), actions: [], agentButton, mayChange: false, scriptOn: false, busy: null, path: '/runs/1', backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop }).entries!.find((entry) => entry && entry.id === 'agent')
     const on = inBar({ show: true, disabledKey: null })
     expect(on).toMatchObject({ label: en('specs.tests.agent.open'), data: { 'data-run-agent': 'on', 'data-run-agent-why': '' } })
     expect(on).not.toHaveProperty('notNow')

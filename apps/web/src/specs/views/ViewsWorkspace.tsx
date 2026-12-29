@@ -259,6 +259,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // The address of a saved view with its filters or groups says nothing of its columns: those come from the view
   const [isLayoutMissing, setLayoutMissing] = useState(!first.pending && first.state.view !== null && !isBuiltIn(first.state.view))
   const [refused, setRefused] = useState<string[]>(first.refused)
+  /** The link leads to a view that this person does not see, or that could not be read: what they get instead is another list, so it says so. */
+  const [lostView, setLostView] = useState<'gone' | 'unread' | null>(null)
   const [columns, setColumns] = useState<ColumnChoice[]>(() => plainColumns(columnsOf(first.state.look)))
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(kind === 'board' ? BOARD_FOLDED[boardField(first.state.group)] : []))
   // WI-4: the project's statuses as choices (the built-in ones until read, and on "My work")
@@ -278,6 +280,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const setState = useCallback((next: ViewState) => {
     setStateRaw(next)
     setRefused([])
+    setLostView(null)
   }, [])
 
   const sheet = useSheet()
@@ -316,6 +319,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setPending(next.pending)
       setLayoutMissing(!next.pending && next.state.view !== null && !isBuiltIn(next.state.view))
       setRefused(next.refused)
+      setLostView(null)
       setColumns(plainColumns(columnsOf(next.state.look)))
       setCollapsed(new Set(kind === 'board' ? BOARD_FOLDED[boardField(next.state.group)] : []))
       setOutdatedId(null)
@@ -336,11 +340,13 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const [views, setViews] = useState<SavedView[] | null>(null)
   const [viewBusy, setViewBusy] = useState(false)
   const [viewProblem, setViewProblem] = useState<SpecsProblem | null>(null)
+  const wereRead = useRef(false)
   const loadViews = useCallback(async (): Promise<SavedView[] | null> => {
     try {
       const out = project
         ? await client.call('specs.views.list', { params: { orgId: org.orgId, projectId: project.id } })
         : await client.call('specs.views.myWorkList', { params: { orgId: org.orgId } })
+      wereRead.current = true
       setViews(out.items)
       return out.items
     } catch {
@@ -371,7 +377,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (pending) {
       const found = views.find((v) => v.id === pending)
       if (found) openView(found)
-      else setStateRaw({ ...base(null), view: null })
+      else {
+        setStateRaw({ ...base(null), view: null })
+        setLostView(wereRead.current ? 'gone' : 'unread')
+      }
       setPending(null)
       return
     }
@@ -384,7 +393,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         if (opened.state.group === state.group) setCollapsed(new Set(opened.collapsed))
       }
     }
-    if (state.view && !isBuiltIn(state.view) && !found) setStateRaw((s) => ({ ...s, view: null }))
+    if (state.view && !isBuiltIn(state.view) && !found) {
+      setStateRaw((s) => ({ ...s, view: null }))
+      // the filters that stand in the link beside it hold all the same
+      setLostView(wereRead.current ? 'gone' : null)
+    }
   }, [views, pending, isLayoutMissing, base, openView, columnsOf, kind, state.view, state.look, state.group])
 
   const open = views?.find((v) => v.id === state.view) ?? null
@@ -851,6 +864,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         />
       )}
       {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}
+      {lostView && <div data-lost-view={lostView}><Notice tone="info">{lostView === 'unread' ? t('specs.views.errors.viewUnread') : `${t('specs.views.errors.viewGone')}${myWork ? '' : ` ${t('specs.views.errors.viewGoneShare')}`}`}</Notice></div>}
       {!isBare && <FiltersBar
         state={state}
         onChange={(next) => setState(next)}
@@ -926,7 +940,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {isBare && props.whenEmpty}
       <FoundSaid isFiltered={filtered} words={snap.status !== 'ready' || waiting ? null : findsNothing || left === null ? '' : isNothing ? t('specs.workItems.list.noMatch') : t('specs.views.total', { count: left })} />
-      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} onClear={() => setState({ ...state, filters: {} })} />}
+      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} isMine={state.filters.assignee?.includes('me') === true} onClear={() => setState({ ...state, filters: {} })} />}
       {isNothing && !isBare && !findsNothing && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
           <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />

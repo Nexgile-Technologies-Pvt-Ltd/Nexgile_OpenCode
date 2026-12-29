@@ -238,6 +238,7 @@ describe("the run's page", () => {
         mayChange: rightsOf(allowed).write,
         scriptOn: false,
         busy: null,
+        path: '/runs/1',
         backPath: '/runs',
         onAction: (action) => pressed.push(action),
         onAgent: noop,
@@ -261,6 +262,7 @@ describe("the run's page", () => {
     if (end) end.onSelect?.(null)
     expect(pressed).toEqual(['end'])
     expect(bar('in_progress', EDITOR, true)).toMatchObject({ state: { label: en('specs.tests.runStatus.inProgress') }, fact: en('specs.tests.run.completion', { tested: 4, total: 5, percent: 80 }) })
+    expect([bar('completed', VIEWER, false).link, bar('draft', EDITOR, true).link]).toEqual(['/runs/1', '/runs/1'])
     expect(textOf(runPage())).toContain('staging, build 2.4.1')
   })
 

@@ -6,6 +6,8 @@
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
 import './no-eval'
+// Before any module reads the address
+import './shell/mend-address'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'

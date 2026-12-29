@@ -144,7 +144,7 @@ locals {
     # A shell route (web:serve: no extension in its last segment, no dot
     # segment) gets the fallback document and its headers.
     local.fallback_document == null ? {} : { "50000" = {
-      full = null, prefix = null, regex = "^(/[^/.][^/]*)*/[^/.]+/?$", service = local.class_key["exact:/${local.fallback_document}"], rewrite = "/${local.fallback_document}"
+      full = null, prefix = null, regex = "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$", service = local.class_key["exact:/${local.fallback_document}"], rewrite = "/${local.fallback_document}"
     } },
     { for i, c in local.prefixes : format("6%04d", i) => { full = null, prefix = c, regex = null, service = local.class_key["prefix:${c}"], rewrite = null } if !startswith(c, "/assets/") },
   )

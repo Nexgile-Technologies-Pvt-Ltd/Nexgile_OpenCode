@@ -21,7 +21,7 @@
  * CDN) are never served. Nothing here sets a cookie: only platform-api does, through the proxy.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { extname, join, resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import type { Server, ServerWebSocket } from 'bun'
 import { isPlatformPath } from '../build/dev-proxy'
 import { headersForPath, webCommonHeaders, type HeadersTable } from '../build/security-headers'
@@ -82,6 +82,12 @@ function isFile(path: string): boolean {
   }
 }
 
+/**
+ * Whether the last part of a path names a file: letters and digits behind its last full stop. A link in a chat often takes the full stop of
+ * the sentence along (`/o/acme/specs/SHOP.`): that is a page of the app, which finds the address that was meant (`src/shell/sent-link.ts`).
+ */
+export const namesFile = (pathname: string): boolean => /[^/]\.[A-Za-z0-9]+\/*$/.test(pathname)
+
 /** The answer of the static part of a site to a GET or HEAD (or any other method). */
 export function answerStatic(site: StaticSite, request: Request): Response {
   const url = new URL(request.url)
@@ -99,7 +105,7 @@ export function answerStatic(site: StaticSite, request: Request): Response {
   let served: { file: string; headersPath: string } | null = file && isFile(file) ? { file, headersPath: url.pathname } : null
   if (!served) {
     // A shell route: no file extension, not under /assets/
-    const route = site.spaFallback && !extname(pathname) && !pathname.startsWith('/assets/') && !pathname.split('/').some(segment => segment.startsWith('.'))
+    const route = site.spaFallback && !namesFile(pathname) && !pathname.startsWith('/assets/') && !pathname.split('/').some(segment => segment.startsWith('.'))
     if (!route) return plain(404, 'Not found', site, url.pathname)
     served = { file: join(site.dir, 'index.html'), headersPath: url.pathname }
   }

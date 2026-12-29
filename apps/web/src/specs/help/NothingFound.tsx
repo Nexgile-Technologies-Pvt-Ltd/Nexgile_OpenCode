@@ -11,12 +11,14 @@ export interface NothingFoundProps {
   words?: string
   /** The filters that are on, as the page names them. */
   filters?: readonly string[]
+  /** One of them is "assigned to me", which is somebody else for each person who opens the same link. */
+  isMine?: boolean
   onClear(): void
   /** Another way on, below the button. */
   children?: ReactNode
 }
 
-export function NothingFound({ words = '', filters = [], onClear, children }: NothingFoundProps) {
+export function NothingFound({ words = '', filters = [], isMine = false, onClear, children }: NothingFoundProps) {
   const { t, i18n } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const query = words.replace(/\s+/g, ' ').trim()
@@ -26,6 +28,7 @@ export function NothingFound({ words = '', filters = [], onClear, children }: No
     <div ref={box} className="flex min-w-0 flex-col items-center gap-3 px-4 py-8 text-center wrap-anywhere" data-nothing-found="">
       <SearchX aria-hidden="true" className="size-6 text-secondary" />
       <p role="status" className="max-w-xl text-label text-pretty">{said}</p>
+      {isMine && <p className="max-w-xl text-label-sm text-pretty text-secondary" data-nothing-mine="">{t('specs.help.nothing.mine')}</p>}
       <SecondaryButton
         className="min-h-9 max-sm:min-h-11 pointer-coarse:min-h-11"
         onClick={() => {

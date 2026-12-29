@@ -246,7 +246,7 @@ describe('what it is connected with', () => {
       ['work_item', 'SHOP-2', 'In progress'],
       ['design', 'Checkout service', 'Agreed'],
     ])
-    expect(rows.map((r) => r.href)).toEqual(['/o/acme/specs/SHOP/s/saved-basket/requirements', '/o/acme/specs/SHOP/items/SHOP-2', '/o/acme/specs/SHOP/s/saved-basket/design'])
+    expect(rows.map((r) => r.href)).toEqual(['/o/acme/specs/SHOP/s/saved-basket/requirements#001', '/o/acme/specs/SHOP/items/SHOP-2', '/o/acme/specs/SHOP/s/saved-basket/design'])
     expect(rows.every((r) => !('document' in r) && !('spec' in r))).toBe(true)
   })
 

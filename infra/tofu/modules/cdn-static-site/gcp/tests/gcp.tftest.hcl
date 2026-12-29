@@ -117,8 +117,8 @@ run "the_url_map_follows_web_serve" {
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
-      one(r.match_rules).regex_match == "^(/[^/.][^/]*)*/[^/.]+/?$" &&
-      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/[^/.][^/]*)*/[^/.]+/?$" &&
+      one(r.match_rules).regex_match == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
+      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
       one(one(one(r.route_action).url_rewrite).regex_rewrite).path_substitution == "/index.html" &&
       one(one(r.route_action).url_rewrite).path_prefix_rewrite == null
     ) if r.priority == 50000])

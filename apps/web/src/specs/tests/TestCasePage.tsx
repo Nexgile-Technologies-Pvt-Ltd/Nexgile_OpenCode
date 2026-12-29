@@ -76,7 +76,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { useProjectMembers } from '../project-people'
-import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
+import { askPath, specPath, testBugPath, testCasePath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
@@ -820,9 +820,10 @@ interface CaseState {
 
 /** The page's work: finding the case by its number, reads, saves with the version, the conflict's "apply again". */
 /** What the page's bar has: the way back, and **Delete** for those who look after the tests. */
-export function caseInBar(t: TFunction, { testCase, rights, backPath, saving, onDelete }: { testCase: Pick<TestCase, 'status'> | null; rights: TestsRights; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
+export function caseInBar(t: TFunction, { testCase, rights, path, backPath, saving, onDelete }: { testCase: Pick<TestCase, 'status'> | null; rights: TestsRights; path: string; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
   return {
     state: testCase && { label: t(STATUS_KEYS[testCase.status]), tone: testCase.status === 'active' ? 'accent' : 'neutral' },
+    link: testCase && path,
     entries: [
       { id: 'back', label: t('specs.tests.page.back'), icon: ArrowLeft, href: backPath, data: { 'data-case-back': '' } },
       testCase !== null && rights.manage && { id: 'delete', label: t('specs.tests.page.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-case-delete': '' }, onSelect: onDelete },
@@ -962,7 +963,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     key
   )
 
-  const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
+  const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), path: testCasePath(org.slug, project.key, number), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={own}>

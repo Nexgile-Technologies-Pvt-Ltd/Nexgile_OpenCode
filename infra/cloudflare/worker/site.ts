@@ -81,11 +81,12 @@ export function isApiPath(pathname: string): boolean {
   return pathname.startsWith('/.well-known/') && !DOT_PATHS_SERVED.includes(pathname)
 }
 
-// path.extname: the last segment's extension, none for a leading dot alone.
+// web:serve's namesFile: letters and digits behind the last dot of the last segment, none for a leading dot alone. A link in a
+// chat takes the full stop of its sentence along, and that is a page of the app.
 function hasExtension(pathname: string): boolean {
   const segments = pathname.split('/').filter((s) => s !== '')
   const base = segments[segments.length - 1] ?? ''
-  return base.lastIndexOf('.') > 0
+  return base.lastIndexOf('.') > 0 && /\.[A-Za-z0-9]+$/.test(base)
 }
 
 /**

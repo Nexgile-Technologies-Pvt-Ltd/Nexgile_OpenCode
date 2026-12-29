@@ -569,7 +569,8 @@ test('FDB-2: a Viewer reads and decides nothing; for a guest of a part of the pr
   await expect(viewer.locator('[data-desk-answers], [data-desk-again], [data-desk-ask], [data-desk-choose], [data-desk-choose-several], [data-desk-new-menu], [data-desk-grip]')).toHaveCount(0)
   await expect(viewer.locator('[data-desk-new]')).toHaveCount(1)
   await viewer.locator(`[data-desk-theme-menu="${theme.key}"]`).click()
-  await expect(viewer.locator('[data-desk-action]')).toHaveCount(2)
+  await expect(viewer.locator('[data-desk-action]')).toHaveCount(3)
+  await expect(action(viewer, 'copy-link')).toBeVisible()
   await action(viewer, 'fields').click()
   await expect(viewer.locator('[data-theme-details]')).toBeVisible()
   await expect(viewer.locator('[data-desk-more] select, [data-desk-more] input, [data-desk-more] textarea')).toHaveCount(0)
@@ -650,7 +651,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await editor.locator('[data-desk-more-toggle]').click()
   // … the menu of the theme …
   await editor.locator('[data-desk-theme-menu="THM-1"]').click()
-  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'mark-live', 'work-item', 'spec'])
+  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'copy-link', 'look', 'mark-live', 'work-item', 'spec'])
   await action(editor, 'fields').click()
   // … and More: the state, the fields, the brief, the business case and the links
   const parts = editor.locator('[data-desk-more="open"]')

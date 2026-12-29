@@ -25,6 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatDay, formatNumber } from '../../../format'
 import { codeOf, reasonOf } from '../../../shell/errors'
+import { partHash } from '../../contents/spec-tree'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../../items/model'
 import { trackerOfKey } from '../../trackers/words'
 import { isDocumentKind, ownDocPath, releasePath, specPath, workItemPath } from '../../paths'
@@ -319,8 +320,7 @@ export function connectedRows(theme: Pick<ThemeDetail, 'look' | 'links'>, connec
   for (const ref of theme.look.verdict?.restsOn ?? []) {
     if (ref.kind === 'requirement') {
       const href = documentHref(ref.documentKind, ref.specSlug, ref.name)
-      // a page opens at a heading (`#payment-rules`); a number such as 1.2 is not one
-      const heading = ref.specSlug === null && /^#[^~]+$/.test(ref.anchor ?? '') ? `#${encodeURIComponent(ref.anchor!.slice(1))}` : ''
+      const heading = ref.anchor ? partHash(ref.anchor) : ''
       add({ id: `doc:${ref.documentId}${ref.anchor ? `/${ref.anchor}` : ''}`, kind: ref.documentKind === 'design' || ref.documentKind === 'system_design' ? 'design' : 'requirement', name: ref.label, title: ref.text && ref.text !== ref.label ? ref.text : null, href: href && `${href}${heading}`, state: { key: DOCUMENT_STATES[ref.approved ? 'approved' : 'open']! }, document: ref.documentId, spec: ref.specSlug })
     } else if (ref.kind === 'work_item') add({ id: `item:${ref.label}`, kind: 'work_item', name: ref.label, title: ref.text, href: itemHref(ref.label), state: itemState(ref.status) })
     else add({ id: `release:${ref.id}`, kind: 'release', name: ref.label, title: null, href: releasePath(orgSlug, projectKey, ref.id), state: { text: formatDate(ref.date) } })

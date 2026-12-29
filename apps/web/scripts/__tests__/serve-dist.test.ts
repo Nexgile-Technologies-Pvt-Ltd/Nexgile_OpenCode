@@ -109,7 +109,7 @@ const get = (path: string, init?: RequestInit) => fetch(`${served.url}${path}`, 
 
 describe('the app files', () => {
   test('index.html and every shell route: the document headers and the shell', async () => {
-    for (const path of ['/', '/index.html', '/sign-in?returnTo=%2Fx', '/o/acme/agents/w/123', '/apix', '/mcpx']) {
+    for (const path of ['/', '/index.html', '/sign-in?returnTo=%2Fx', '/o/acme/agents/w/123', '/o/acme/specs/SHOP.', '/o/acme/specs/SHOP.).', '/o/acme/specs/a.b)', '/apix', '/mcpx']) {
       const response = await get(path)
       expect(response.status, path).toBe(200)
       expect(await response.text(), path).toContain('<title>app</title>')

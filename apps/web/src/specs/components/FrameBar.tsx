@@ -16,6 +16,7 @@ import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { canManageKnowledge } from '../knowledge/model'
 import { knowledgePath, startChangePath } from '../paths'
 import { seesLess } from '../permissions'
+import { useCopyLinkEntry } from './copy-link'
 import { PageBar, type PageBarAction, type PageBarGroup, type PageBarState } from './PageBar'
 import { useSearchAndAgent } from './useSearchAndAgent'
 
@@ -27,6 +28,8 @@ export interface OwnInBar {
   fact?: string | null
   /** The main button, for whoever may press it. */
   action?: PageBarAction | false
+  /** The path of the thing on the page, for **Copy link**; a list has none. */
+  link?: string | null
   /** Everything else that can be done to the whole page. */
   entries?: PageBarGroup['entries']
 }
@@ -52,6 +55,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
   const { session } = useSession()
   const [search, agent] = useSearchAndAgent(org, project)
   const connected = useConnectionsAction(connections)
+  const copyLink = useCopyLinkEntry()
   const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: Sparkles, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
   const adds = newChange && !seesLess(project) && canManageKnowledge({ projectRole: project.myRole })
   const knowledge = adds && { id: 'addKnowledge', label: t('specs.project.home.addKnowledge'), icon: BookPlus, href: knowledgePath(org.slug, project.key) }
@@ -64,7 +68,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
       state={own?.state ?? null}
       fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : (own?.fact ?? null)}
       actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
-      menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, isSearchInMenu && search] }]}
+      menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, own?.link ? copyLink(own.link) : false, isSearchInMenu && search] }]}
     />
   )
 }

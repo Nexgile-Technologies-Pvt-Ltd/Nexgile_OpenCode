@@ -89,6 +89,8 @@ press away; **Board** and **Roadmap** beside it open the same items as a [board]
 (`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
+`assignee=me` is whoever opens the link; when nothing is assigned to them, the list says so. Choose a person by name for a link that shows the
+same rows to everyone.
 **Work** in the menu shows all items again, and Back brings the filters back. A filter that you choose while an item is open beside the list
 stays when you close the item.
 
@@ -183,7 +185,8 @@ columns of a view you may edit, **Save changes** keeps them; **Delete view** rem
 holding filters of its own shows those filters with the view still named, so you can save them into it.
 
 - **Personal views** are yours alone: nobody else sees them in the list, and a link to one opens the project's
-  built-in view instead (it never shows the view's name or filters).
+  built-in view instead and says so (it never shows the view's name or filters). Share the view first, or send the filters
+  without it.
 - **Shared views** are seen by everyone who can see the project. Sharing a view needs a role that can edit items
   (Editor, Admin or Owner); Viewers and Commenters save views for themselves. A shared view is changed or deleted by the
   person who made it and by the project's Admins and Owners.

@@ -27,6 +27,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
+import { useCopyLinkEntry } from '../components/copy-link'
 import type { PageBarGroup } from '../components/PageBar'
 import { SpecsProblemNotice } from '../components/parts'
 import { ButtonCannotSend } from '../feedback/connect/CannotSend'
@@ -119,6 +120,7 @@ export function withRow(item: WorkItemDetail, row: WorkItemListItem | null | und
 /** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
 export function WorkItemContent({ org, project, itemKey, client, lookups, memory, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
   const { t, i18n } = useTranslation()
+  const copyLink = useCopyLinkEntry()
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
   const { turns } = memory
@@ -553,6 +555,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: t(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
         agentChatOn && { id: 'chat', label: t('specs.workItems.page.startAgentChat'), icon: Bot, data: { 'data-item-start-chat': '' }, onSelect: (from) => startAgentChat({ from }) },
         { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
+        copyLink(workItemPath(org.slug, project.key, item.key)),
       ],
     },
     {

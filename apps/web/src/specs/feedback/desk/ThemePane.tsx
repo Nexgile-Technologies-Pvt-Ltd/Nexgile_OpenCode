@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
+import { ChevronDown, FileText, History, Link, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
 import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
@@ -15,6 +15,7 @@ import { navigateShell } from '../../../shell/router'
 import { isBusyElsewhere } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
 import { useNow } from '../../../shell/use-now'
+import { useCopyLink } from '../../components/copy-link'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_SECTION } from '../../components/specs-styles'
@@ -22,7 +23,7 @@ import { offerLinking } from '../../connections/pressed-place'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { runWords } from '../../items/model'
 import { RunInCloudDialog } from '../../items/RunInCloudDialog'
-import { specPath, workItemPath } from '../../paths'
+import { specPath, themePath, workItemPath } from '../../paths'
 import { Submitter } from '../../submission'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackLinksView } from '../FeedbackLinks'
@@ -121,6 +122,7 @@ type Dialog = { kind: 'loading'; key: string } | { kind: 'run'; item: WorkItemDe
 
 export function ThemePane({ org, project, client, themeKey, canTriage, moves, chosen, onChoose, onMove, onChanged, onTitle, takesFocus }: ThemePaneProps) {
   const { t } = useTranslation()
+  const copyLink = useCopyLink()
   const { load, read, change, view } = useThemeWork({ org, project, themeKey, client, withLists: false })
   const theme = view?.theme ?? null
   const themeId = theme?.id ?? null
@@ -317,6 +319,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
         ]
       : [{ id: 'fields', label: t('specs.feedback.desk.menu.fieldsRead'), icon: ListChecks, run: () => showMore('[data-theme-details]') }]),
     { id: 'history', label: t('specs.feedback.desk.menu.history'), icon: History, run: () => setShowsHistory(true) },
+    { id: 'copy-link', label: t('specs.pageBar.settings.copyLink'), icon: Link, run: () => void copyLink(themePath(org.slug, project.key, theme.key)) },
     ...(canTriage
       ? [
           ...(theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),

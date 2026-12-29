@@ -254,11 +254,12 @@ describe('the bug page', () => {
   })
 
   test('an admin may delete; a writer who may not write work items only links one', () => {
-    const bar = (mayDelete: boolean, one: TestBug | null = bug()) => bugInBar(i18n.t, { bug: one, mayDelete, backPath: '/bugs', saving: false, onDelete: noop })
+    const bar = (mayDelete: boolean, one: TestBug | null = bug()) => bugInBar(i18n.t, { bug: one, mayDelete, path: '/bugs/1', backPath: '/bugs', saving: false, onDelete: noop })
     expect(namesInBar(bar(true))).toEqual(['back', 'delete'])
     expect(bar(true).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.bugs.delete'), danger: true, data: { 'data-bug-delete': '' } }))
     expect(namesInBar(bar(false))).toEqual(['back'])
-    // while the bug is read there is no status
+    // while the bug is read there is no status, and no address to copy
+    expect([bar(false).link, bar(false, null).link]).toEqual(['/bugs/1', null])
     expect([bar(false).state, bar(false, null).state]).toEqual([expect.objectContaining({ label: en('specs.tests.bugs.status.unresolved') }), null])
     const html = bugPage({ mayCreateWorkItem: false })
     expect(html).not.toContain('data-bug-create-item=""')
@@ -479,7 +480,7 @@ describe('Log bug and the execution\'s bugs', () => {
 describe("the run page's bugs", () => {
   test('+ Bug for a writer only; Executions and Bugs; the Bugs view in place of the executions', () => {
     const writer = runPage(EDITOR)
-    const bar = (mayChange: boolean) => runInBar(i18n.t, { run: run(), actions: [], agentButton: { show: false, disabledKey: null }, mayChange, scriptOn: false, busy: null, backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop })
+    const bar = (mayChange: boolean) => runInBar(i18n.t, { run: run(), actions: [], agentButton: { show: false, disabledKey: null }, mayChange, scriptOn: false, busy: null, path: '/runs/1', backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop })
     expect(namesInBar(bar(true))).toEqual(['back', 'bug'])
     expect(bar(true).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.bugs.new.inBar'), data: { 'data-run-new-bug': '' } }))
     expect(namesInBar(bar(false))).toEqual(['back'])

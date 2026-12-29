@@ -18,6 +18,7 @@ import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
+import { useCopyLinkEntry } from '../components/copy-link'
 import { PageBar, type PageBarAction, type PageBarEntry, type PageBarGroup, type PageBarProps } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
@@ -28,7 +29,7 @@ import { useRecordOpened } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { FileDecisions } from '../old-specs/FileDecisions'
-import { knowledgePath, type KnowledgePlace } from '../paths'
+import { knowledgeFilePath, knowledgePath, type KnowledgePlace } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { AttachedFiles } from './AttachedFiles'
 import { changedAt, fileFact, fileState, kindWords, readingLine } from './file-facts'
@@ -120,9 +121,10 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy, mayAskAgent }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
+function useFileBar({ detail, orgSlug, projectKey, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy, mayAskAgent }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
+  const copyLink = useCopyLinkEntry()
   const { file, versions } = detail
   const { orgId, canManage, locale } = actions
   const canDownload = versions.find((v) => v.version === file.currentVersion)?.downloadable === true
@@ -157,6 +159,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
           data: { 'data-meeting-open': '' },
         },
         { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('connections') },
+        copyLink(knowledgeFilePath(orgSlug, projectKey, file.id)),
         !file.private && onPrivateCopy && { id: 'private-copy', label: t('specs.knowledge.private.copy'), icon: Lock, busy, onSelect: onPrivateCopy, data: { 'data-knowledge-private-copy': '' } },
       ],
     },

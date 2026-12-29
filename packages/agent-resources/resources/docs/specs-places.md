@@ -100,7 +100,7 @@ Every document (a spec, a feature, a design, a product document, a skill, a page
 |---|---|
 | The bar over the text | The name, the state, who else has it open, **Connection map**, **Share** (Owners and Admins of the project), and the three dots, **More actions** |
 | The line below it | The steps of a spec: **Requirements**, **Design**, **Tasks** and **Build**, with a tick at what is approved |
-| **More actions** | Everything else, in groups: **Work on it** (approve, ask for a review, send back, reopen; **Editing**, **Suggesting**, **Viewing**; **Name this version**; **Approval settings**), **Add to the text**, **Agent**, **See** (**History**, **Compare with the last version**, **Outline**, **Impact**, **Scope**), **Take it with you** (Word, PDF, Markdown, **Copy link**), **Place** (**Rename**, folder), and deleting at the end |
+| **More actions** | Everything else, in groups: **Work on it** (approve, ask for a review, send back, reopen; **Editing**, **Suggesting**, **Viewing**; **Name this version**; **Approval settings**), **Add to the text**, **Agent**, **See** (**History**, **Compare with the last version**, **Outline**, **Impact**, **Scope**), **Take it with you** (Word, PDF, Markdown, **Copy link**, **Copy link to this place**), **Place** (**Rename**, folder), and deleting at the end |
 | Selected words | A small bar: **Comment**, **Ask agent**, bold, a link, and **More** |
 | `/` in the text | What can be added at this place |
 
