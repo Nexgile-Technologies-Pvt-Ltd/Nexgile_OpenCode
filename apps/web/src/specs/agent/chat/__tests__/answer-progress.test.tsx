@@ -1,6 +1,6 @@
 /** LIV-2: what stands over an answer: its to-do list, the line that sums up its steps, and both folded once it stands. */
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { AgentChatMessage } from '@nexgile/platform-client'
+import type { AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
 import { render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView } from '../AskAgentPanel'
 import { AnswerProgress, type AnswerProgressProps, type ChatProgress } from '../AnswerProgress'
@@ -120,6 +120,20 @@ describe('once the answer stands', () => {
   test('one step; a list without steps', () => {
     expect(words(shown(answer({ status: 'done', finishedAt: at(12), stepCount: 1 }))).trim()).toBe('1 step , 12 s')
     expect(words(shown(answer({ status: 'done', finishedAt: at(12), todo: SIX }))).trim()).toBe('4 of 6 done , 12 s')
+  })
+
+  test('QAL-1: steps that did not work are said on the line itself, before anybody opened it', () => {
+    const line = (stepCount: number, failedSteps?: number, items: AgentChatStep[] = []) =>
+      words(shown(answer({ status: 'done', finishedAt: at(17), stepCount, ...(failedSteps ? { failedSteps } : {}) }), items, { hasText: true })).trim()
+    expect(line(7)).toBe('7 steps , 17 s')
+    expect(line(7, 1)).toBe('7 steps, 1 of them did not work , 17 s')
+    expect(line(7, 3)).toBe('7 steps, 3 of them did not work , 17 s')
+    expect(line(7, 7)).toBe('7 steps, and none of them worked , 17 s')
+    expect(line(1, 1)).toBe('1 step, and it did not work , 17 s')
+    // the steps came while the answer was written, and the server did not say it yet
+    expect(line(2, undefined, [step(1, { state: 'failed' }), step(2)])).toBe('2 steps, 1 of them did not work , 17 s')
+    // one that was stopped did not fail
+    expect(line(2, undefined, [step(1), step(2, { state: 'stopped' })])).toBe('2 steps , 17 s')
   })
 
   test('steps that are missing here are read when it is opened, and say so when they cannot be', () => {

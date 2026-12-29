@@ -80,6 +80,8 @@ export type SharedDocument = z.infer<typeof SharedDocument>
 export const SharedDocumentDetail = SharedDocument.extend({
   /** What the caller may do on this document: their project role's actions there, if any, and the share's. */
   allowed: z.array(SpecsActionSchema),
+  /** PGE-7: it is a one-page summary: the links behind its statements are its sources. Absent for every other document. */
+  onePage: z.literal(true).optional(),
 })
 export type SharedDocumentDetail = z.infer<typeof SharedDocumentDetail>
 

@@ -25,6 +25,7 @@ import { connectModel } from './support/connect-model.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { BASKET, EDDIE, madeSummary, onePage, pagesOfPdf, PAYMENT, SHOP_TEAM, statementsOf, summaryPath, summaryShop, VIC, type Statement, type SummaryShop } from './support/one-page-summary.ts'
 import { SIDE_PANEL, showTab } from './support/side-panel.ts'
+import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { caretAtEndOf, editorContent, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, test, userIdOf } from './support/specs-fixtures.ts'
 import { askedChat } from './support/turn-tools.ts'
@@ -34,6 +35,8 @@ const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const ANSWERS = '**/one-page-summary'
 const DRAFT = en('specs.frame.state.draft')
 const RIGHT = en('specs.summary.state.right')
+
+test.afterEach(closeGuests)
 
 /** An entry of the menu: make, open, update, copy or draft. */
 const choose = async (page: Page, entry: string) => (await inDocumentMenu(page, `[data-one-page-${entry}]`)).click()
@@ -236,6 +239,40 @@ test('PGE-7: from a folder and from a spec; a Viewer reads and downloads; a sour
   // and back to a draft
   await choose(page, 'draft')
   await expect(onePage(page).state).toHaveText(DRAFT, { timeout: 20_000 })
+})
+
+test('QAL-1: a guest reads the summary on a phone as the project does: its sources are chips, and nothing of files or front matter; a colleague whom it is shared with too', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const MARTA = 'marta@acme.test'
+  const team = await specsTeam(browser, [...SHOP_TEAM, { email: MARTA, orgRole: 'editor' }])
+  const s = await summaryShop(team)
+  const { id } = await madeSummary(s)
+  await clientOf(team).call('specs.shares.put', { params: { orgId: team.orgId, documentId: id, userId: userIdOf(team, MARTA) }, body: { role: 'viewer' } })
+
+  const reads = async (page: Page) => {
+    const text = editorContent(page)
+    await expect(text.locator('.one-page-source')).not.toHaveCount(0)
+    // every name of a source is a chip, and none says that it leads somewhere this reader may not go
+    expect(await text.locator('.one-page-source').allTextContents()).toEqual(expect.arrayContaining(['Product overview, What it is', 'Saved basket']))
+    await expect(text.locator('[data-one-page-place]')).toHaveCount(0)
+    await expect(text.locator('.one-page-undecided')).not.toHaveCount(0)
+    await expect(text.locator('.spec-front-matter')).toBeHidden()
+    expect(await sideways(page)).toEqual([])
+    await expectNoSeriousViolations(page)
+  }
+  const guest = await letIn(browser, team.owner.page, team.org, s.project.id, id, { role: 'commenter', width: 390 })
+  await reads(guest.page)
+  await expect(guest.page.locator('main')).not.toContainText('.md')
+  await expect(guest.page.locator('[data-guest-access="commenter"]')).toHaveText(new RegExp(`^${en('web.guest.may.commenter')}`))
+  expect(guest.refused).toEqual([])
+  await guest.page.goto(sharedPath(team.orgSlug))
+  await expect(guest.page.locator(`[data-guest-row="${id}"]`)).toBeVisible()
+  await expect(guest.page.locator('main')).not.toContainText('.md')
+
+  const { page } = team.people[MARTA]!
+  await page.setViewportSize({ width: 390, height: 800 })
+  await openShown(page, team, `/o/${team.orgSlug}/specs/shared/${id}`, ready(page))
+  await reads(page)
 })
 
 test('PGE-7, when something fails: slow answers and a double press, an error, two tabs, no AI connection, the limit used up, turned off, nonsense of the model', async ({ browser, specsTeam }) => {

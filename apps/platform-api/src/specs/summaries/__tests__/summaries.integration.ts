@@ -10,10 +10,10 @@
  * Run by `bun run test:platform summaries`. The tool of the agent has tests of its own (test/mcp-summary.integration.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ONE_PAGE_LIMITS, ONE_PAGE_PARTS, PageAlerts, ProjectWaitList } from '@nexgile/platform-client'
+import { GuestDocumentDetail, ONE_PAGE_LIMITS, ONE_PAGE_PARTS, PageAlerts, ProjectWaitList, SharedDocumentDetail } from '@nexgile/platform-client'
 import { SUMMARY_LIMITS, SUMMARY_PARTS } from '@nexgile/spec-model/one-page-summary'
 import { guestRows } from '../../../../test/helpers/guests.ts'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { deleteProjectDoc } from '../../project-docs.ts'
 import { deleteSpec } from '../../store.ts'
 import { A, aPage, aProject, aShop, aSummary, BASKET, by, closeSummaryWorld, ctx, flag, inA, later, list, listPath, look, openSummaryWorld, OVERVIEW, P, pathOf, PAYMENT, say, textOf, w, write, type Shop } from './world.ts'
@@ -233,6 +233,23 @@ describe('who sees it, and who may what', () => {
     const [theirView, ourView] = [await look(id, P.guest), await look(id)]
     expect([theirView.sources.some((x) => x.state === 'gone'), ourView.sources.filter((x) => x.state === 'gone').map((x) => x.id)]).toEqual([false, [s.phase]])
     expect(theirView.hidden).toBeGreaterThan(0)
+  })
+
+  // #1954: a guest who was asked to read a summary saw the names of its sources as words of its sentences
+  test('whom only the page was given to, a guest or a colleague, is told that it is a summary, and nothing of what it was made from', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const guest = await w.signIn(uniqueEmail('reader', 'client.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: s.id, by: P.owner.userId, userId: guest.userId, email: guest.email, documentId: id, role: 'viewer', now: w.clock.now })
+    const given = await w.call(guest, 'GET', `/api/v1/orgs/${A}/guest/documents/${id}`)
+    expect([given.status, GuestDocumentDetail.parse(given.body).onePage]).toEqual([200, true])
+    expect(given.text).not.toContain('Saved basket')
+    expect((await w.call(guest, 'GET', pathOf(id))).status).toBe(404)
+
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/documents/${id}/shares/${P.stranger.userId}`, { role: 'viewer' })).status).toBe(200)
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/documents/${s.overview}/shares/${P.stranger.userId}`, { role: 'viewer' })).status).toBe(200)
+    const shared = async (documentId: string) => SharedDocumentDetail.parse((await w.call(P.stranger, 'GET', `/api/v1/orgs/${A}/shared-documents/${documentId}`)).body)
+    expect([(await shared(id)).onePage, 'onePage' in (await shared(s.overview))]).toEqual([true, false])
   })
 
   test('a page that is no summary, one that is deleted, and one that is not there: not found', async () => {

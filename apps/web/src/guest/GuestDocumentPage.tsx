@@ -37,6 +37,7 @@ import { GUEST_RECHECK_MS } from './recheck'
 import { setGuestWelcome, useGuestWelcome } from './welcome'
 // the one panel a guest has (registered with `guest: true`)
 import '../specs/comments'
+import '../specs/summaries/shared-look'
 
 /** A burst of changed rights is one read. */
 const SETTLE_MS = 300
@@ -133,9 +134,9 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
       {ready && session && (
         <div className="flex flex-col gap-4">
           <p className="text-label-sm text-foreground/80" data-guest-access={ready.role}>
-            {ready.specTitle && <><span className="font-medium" {...nameProps(ready.specTitle, 80)} /> · </>}
-            <span className="font-mono">{sharedFileName(ready)}</span>
-            {'. '}
+            {ready.specTitle && <><span className="font-medium" {...nameProps(ready.specTitle, 80)} />{'. '}</>}
+            {/* a contract is known by its file; of a text the file says nothing that its title does not */}
+            {ready.kind === 'contract' && <><span className="font-mono">{sharedFileName(ready)}</span>{'. '}</>}
             {t(GUEST_MAY_KEYS[ready.role])} {t('web.guest.until', { date: lastDay(ready.endsOn, i18n.language || 'en') })}
           </p>
           <Beside ready={ready} org={org} />
@@ -161,6 +162,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             onRightsChanged={reload}
             shared
             guest
+            onePage={ready.onePage === true}
             guestPathOf={guestPathOf}
           />
           <Below ready={ready} org={org} />

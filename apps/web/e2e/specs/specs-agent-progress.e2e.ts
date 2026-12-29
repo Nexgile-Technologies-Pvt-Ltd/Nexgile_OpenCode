@@ -274,6 +274,31 @@ test('LIV-2: an answer that breaks off says where, and Go on from here asks once
   await expect(chat(ana).locator('[data-answer-progress="folded"]')).toHaveCount(1)
 })
 
+test('QAL-1: a finished answer says on its line that steps did not work, at once and after a reload, before anybody opens it', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const target = await setUp(team, scriptedModel, consoleGuard, 'LVF')
+  const ana = team.people[ANA]!.page
+  await openShown(ana, team, askPage(team, target), box(ana))
+  const line = fold(ana, 'answer')
+  const answered = async (question: string, states: ReadonlyArray<'done' | 'failed'>, says: RegExp) => {
+    const { player } = await ask(ana, team, target.project.id, question)
+    await player.play({ steps: states.flatMap((state, i) => [searches(`s${i}`), ends(`s${i}`, state)]), text: 'That is all. ', end: { status: 'done' } })
+    await player.close()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')
+    await expect(line).toHaveText(says)
+    await reloadShown(ana, team, line)
+    await expect(line).toHaveText(says)
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+  }
+  await answered('Which prices differ?', ['failed', 'failed', 'failed'], /^3 steps, and none of them worked, /)
+  await line.click()
+  await expect(answer(ana).locator('[data-step-state="failed"]')).toHaveCount(3)
+  await answered('And now?', ['done', 'failed', 'done'], /^3 steps, 1 of them did not work, /)
+  await answered('And the taxes?', ['done', 'done'], /^2 steps, \d/)
+  await expectNoSeriousViolations(ana)
+})
+
 test('LIV-2: one, seven, eight and thirty lines and a line of 200 characters at every width, light and dark, with less motion; with the switch off as before', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])

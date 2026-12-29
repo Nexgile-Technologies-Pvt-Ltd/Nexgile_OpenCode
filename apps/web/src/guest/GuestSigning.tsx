@@ -23,12 +23,11 @@ import { EARLIER_WORDS } from '../specs/approvals/SendBackDialog'
 import { commentStoreFor } from '../specs/comments/store'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
-import { sharedFileName } from '../specs/shares/model'
 import { leaveToSignIn, signingBody } from '../specs/signatures/model'
 import { MeaningField, meaningFor } from '../specs/signatures/SignatureFields'
 import { SignReturn } from '../specs/signatures/SignReturn'
 import { GuestName } from './GuestName'
-import { blockedKey, guestApprovalProblem, waitsForMe, type GuestProblem, type GuestSigningView } from './model'
+import { blockedKey, guestApprovalProblem, nameOfDocument, waitsForMe, type GuestProblem, type GuestSigningView } from './model'
 import { guestDocumentPath } from './paths'
 
 const STATE_KEYS: Record<GuestSigningView['state'], string> = {
@@ -65,7 +64,7 @@ export function GuestSigning(props: GuestSigningProps) {
       </section>
     )
   }
-  const file = sharedFileName(doc)
+  const file = nameOfDocument(doc)
   const blocked = blockedKey(signing.blockedBy)
   const mine = waitsForMe(signing.state)
   // sent back, it waits for the people who write it: "waits for your approval" beside that would say the opposite

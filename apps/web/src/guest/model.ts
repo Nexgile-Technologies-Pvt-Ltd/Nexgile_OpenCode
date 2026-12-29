@@ -4,8 +4,10 @@
  */
 import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestGrantRole, GuestRole } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../format'
+import { shortName } from '../shell/display'
 import { codeOf, detailString, reasonOf } from '../shell/errors'
 import { approvalProblem, type ApprovalProblem } from '../specs/approvals/model'
+import { sharedFileName } from '../specs/shares/model'
 
 export type GuestSigningView = NonNullable<GuestDocumentDetail['signing']>
 
@@ -14,6 +16,12 @@ export const GUEST_ROLE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   commenter: 'specs.guests.role.commenter',
   viewer: 'specs.guests.role.viewer',
   editor: 'specs.guests.role.editor',
+}
+
+/** A document in a question about it, as the guest's list names it. A contract is known by its file. */
+export function nameOfDocument(doc: Pick<GuestDocument, 'kind' | 'name' | 'title' | 'specTitle'>): string {
+  if (doc.kind === 'contract') return sharedFileName(doc)
+  return shortName(doc.specTitle ? `${doc.specTitle}: ${doc.title}` : doc.title, 80)
 }
 
 /** What a guest may do, in words of their own (the list and the document's page). */

@@ -149,6 +149,7 @@ describe('suggestionJson', () => {
     beforeText: '',
     afterText: 'more',
     afterSha256: null,
+    acceptedText: null,
     truncated: false,
     note: null,
     decisionNote: null,
@@ -187,6 +188,9 @@ describe('suggestionJson', () => {
     )
     expect(answeredNote({ kind: 'delete', beforeText: 'Retry-After:\n  60', afterText: '' })).toBe('Resolved: the suggestion that answers this comment was accepted (delete “Retry-After: 60”).')
     expect(answeredNote({ kind: 'insert', beforeText: '', afterText: 'Logged as JSON 📝' })).toBe('Resolved: the suggestion that answers this comment was accepted (insert “Logged as JSON 📝”).')
+    // what somebody made of it before they accepted it, not what was proposed
+    expect(answeredNote({ kind: 'insert', beforeText: '', afterText: 'the newer number', acceptedText: 'the higher number' })).toContain('(insert “the higher number”)')
+    expect(answeredNote({ kind: 'insert', beforeText: '', afterText: 'the newer number', acceptedText: null })).toContain('(insert “the newer number”)')
     const long = answeredNote({ kind: 'insert', beforeText: '', afterText: 'x'.repeat(5000) })
     expect(long).toContain(`“${'x'.repeat(119)}…”`)
     expect(long.length).toBeLessThan(200)

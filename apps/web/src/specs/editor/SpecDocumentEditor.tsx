@@ -164,6 +164,8 @@ export interface SpecDocumentEditorProps {
   guest?: boolean
   /** The guest's page of the document that a link of this text leads to (`guest-links.ts`). */
   guestPathOf?: (href: string) => string | null
+  /** PGE-7: with `shared`, it is a one-page summary (`SpecDocumentContext`). */
+  onePage?: boolean
   /** SGN-7: the person has a role on a part of the project only (`SpecDocumentContext`). */
   part?: boolean
   /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
@@ -351,6 +353,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
+    ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
     ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),

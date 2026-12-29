@@ -378,6 +378,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
   /** The links in its text, as they are written there, that lead to another document of the guest's. */
   links: z.array(z.strictObject({ href: z.string().max(2048), documentId: Id })).max(GUEST_LIMITS.linksListed),
   lock: SpecDocumentLockSchema,
+  /** PGE-7: it is a one-page summary: the links behind its statements are its sources. Absent for every other document. */
+  onePage: z.literal(true).optional(),
   /** What the guest may do here: `document.read`, and `document.comment` for a Commenter or an Approver. */
   allowed: z.array(SpecsActionSchema),
   /** For an Approver of a phase's text. */

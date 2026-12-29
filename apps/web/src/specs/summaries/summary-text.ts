@@ -41,7 +41,8 @@ const undecidedTo = (text: string): number => {
   return end === -1 ? text.length : end + 1
 }
 
-export function summaryDecorations(doc: ProseMirrorNode): DecorationSet {
+/** `withPlaces`: a source that is a page of the app is marked as a place to go to, which it is not for somebody who may not open the project. */
+export function summaryDecorations(doc: ProseMirrorNode, withPlaces = true): DecorationSet {
   const found: Decoration[] = []
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true
@@ -51,7 +52,7 @@ export function summaryDecorations(doc: ProseMirrorNode): DecorationSet {
     if (saysNotDecided(text)) found.push(Decoration.inline(start, start + undecidedTo(text), { class: 'one-page-undecided' }))
     for (const [from, to] of sourcesIn(node)) {
       const href = String(doc.nodeAt(start + from)?.marks.find(({ type }) => type.name === 'link')?.attrs.href ?? '')
-      const isPlace = pathOfSource(href, null, globalThis.location?.origin ?? '') !== null
+      const isPlace = withPlaces && pathOfSource(href, null, globalThis.location?.origin ?? '') !== null
       found.push(Decoration.inline(start + from, start + to, { class: 'one-page-source', ...(isPlace ? { 'data-one-page-place': '' } : {}) }))
     }
     return false
@@ -82,21 +83,21 @@ function openSource(event: MouseEvent): boolean {
   return true
 }
 
-export const summaryLookPlugin = (): Plugin<DecorationSet> =>
+export const summaryLookPlugin = (withPlaces = true): Plugin<DecorationSet> =>
   new Plugin({
     key: summaryLookKey,
-    state: { init: (_config, state) => summaryDecorations(state.doc), apply: (tr, before) => (tr.docChanged ? summaryDecorations(tr.doc) : before) },
-    props: { decorations: (state) => summaryLookKey.getState(state), handleDOMEvents: { click: (_view, event) => openSource(event) } },
+    state: { init: (_config, state) => summaryDecorations(state.doc, withPlaces), apply: (tr, before) => (tr.docChanged ? summaryDecorations(tr.doc, withPlaces) : before) },
+    props: { decorations: (state) => summaryLookKey.getState(state), handleDOMEvents: { click: (_view, event) => withPlaces && openSource(event) } },
   })
 
-export function useSummaryLook(editor: Editor | null): void {
+export function useSummaryLook(editor: Editor | null, withPlaces = true): void {
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    editor.registerPlugin(summaryLookPlugin())
+    editor.registerPlugin(summaryLookPlugin(withPlaces))
     return () => {
       if (!editor.isDestroyed) editor.unregisterPlugin(summaryLookKey)
     }
-  }, [editor])
+  }, [editor, withPlaces])
 }
 
 /** The page for an email or a message: plain text, without what is only suggested and without the links. */
