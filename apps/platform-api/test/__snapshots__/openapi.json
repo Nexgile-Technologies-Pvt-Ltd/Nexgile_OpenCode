@@ -31805,6 +31805,17 @@
                                 "path": {
                                   "type": "string",
                                   "maxLength": 1024
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [

@@ -11,10 +11,11 @@ import { DESIGN_MAP_LIMITS, DESIGN_REGISTRY_LIMITS } from '@nexgile/platform-cli
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
 import { decisionFieldsOf } from '@nexgile/spec-model/project-docs'
 import { waitsSql } from '../../drift/differences/store.ts'
+import { repositoryUrlSql } from '../code-imports/address.ts'
 import { documentRepositorySql, linkFilePathSql, linkFileRepositorySql } from '../design-docs/link-repository.ts'
 import { specsTakenIn } from '../feature-designs/store.ts'
 import { placesAround, warnedOf } from '../open-points/warned.ts'
-import { HIDDEN_REPOSITORY, type MapBlock, type MapDocument, type MapInput, type MapLink, type MapPoint, type PointPlace } from './build.ts'
+import { HIDDEN_REPOSITORY, type CodeHost, type MapBlock, type MapDocument, type MapInput, type MapLink, type MapPoint, type PointPlace } from './build.ts'
 import { designFactsOf, type DesignFacts } from './facts.ts'
 
 /** Characters of a document's text that are read: the parts and links stand further up. */
@@ -91,6 +92,17 @@ const linksOf = (tx: OrgTx, documents: readonly string[]) =>
     where l.org_id = ${tx.orgId} and l.document_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...documents] }}::jsonb) -> 'v') as v))
       and (l.kind = 'document' or (l.kind = 'code' and l.target_path is not null and d.design_scope in ('service', 'module')) or l.href like '%/design/components/%')
     order by l.document_id, l.position`
+
+/** Where the code of the project's repositories is opened, by their names in small letters. A guest reads no repository, so there is none for them. */
+async function hostsOf(tx: OrgTx, projectId: string): Promise<Map<string, CodeHost>> {
+  const rows = await tx.named('specs.design_map.hosts')<CodeHost & { name: string }>`
+    select lower(r.full_name) as name, r.provider, ${repositoryUrlSql(tx)} as "htmlUrl", r.default_branch as branch
+    from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.id`
+  // two hosts can have a repository of one name: nobody can say then which of them a text means
+  const names = Map.groupBy(rows, (r) => r.name)
+  return new Map([...names].flatMap(([name, all]) => (all.length === 1 ? [[name, { provider: all[0]!.provider, htmlUrl: all[0]!.htmlUrl, branch: all[0]!.branch }] as const] : [])))
+}
 
 /**
  * What the paths of a design and those of an oddity are compared by: a repository's name now, also after its host gave it another one. By
@@ -184,6 +196,7 @@ export async function readMap(tx: OrgTx, projectId: string, options: MapOptions)
       }
     }),
     points: options.oddities ? await pointsOf(tx, projectId, options.oddities) : [],
+    hosts: await hostsOf(tx, projectId),
   }
 }
 

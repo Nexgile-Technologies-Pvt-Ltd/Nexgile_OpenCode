@@ -149,6 +149,8 @@ depends_on:
   that its module document links or is linked from, whose folder holds its code, or that is the only one to use it. A
   piece that several parts use belongs to none, and is shown once.
 - **`code`** is a folder or a file, or a list of them; in another repository of the project `owner/name//path`.
+  Each is opened with one press in the box's tab **Code**: on its Git host, on the default branch (`url`), but for one that the
+  last look did not find.
 - **An arrow** is an entry of `depends_on`, which may say in a word or two what for (`PaymentGateway: takes the money`, at
   most 80 characters), or a link in the document's own section Depends on or Used by.
 
@@ -205,21 +207,26 @@ model is asked: it goes by rules, and the same code gives the same parts.
 - **It reads the newest commit** of the default branch at the moment of the press: a push of a second ago counts.
 - **It reads** compose files, Kubernetes manifests (a Helm template is none yet), Procfiles, the manifests of packages
   and modules, the projects of Delphi, Lazarus and Visual Basic 6 (`.dpr`, `.lpr`, `.vbp`), and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
-  nearest its root first, of at most 256 KB each. Never an environment file with real values. Of the code itself it reads only
+  nearest its root first, of at most 256 KB each, and at most 40 README files that stand beside them. Never an environment file with real values. Of the code itself it reads only
   the jobs and programs of a mainframe: at most 200 files of JCL and 300 of COBOL and PL/I more.
 - **A part** is what starts: a service of a compose file or a manifest, or a folder with a framework for pages or a server.
   Stores and systems of others come from images, libraries and the names of settings. A package that two parts or more
   use is a piece. Tests, examples, migrations and tools for watching are left out: rather one part too few than one that is
   wrong.
 - **On a mainframe** each job of JCL is a part, with the programs that its steps run and what only these call. Programs that
-  put screens on a terminal are an application, and a main program that no job in the repository runs is a job that says so.
+  put screens on a terminal are an application, and a main program that no job in the repository runs is a job whose line says
+  that nothing in the repository starts it.
   A program that two parts call is a piece. Db2, IMS, IBM MQ, and a file that two parts name are stores. More than 15 jobs,
   or more than 15 programs without one, are one box for each area, which is the folder they stand in.
+- **What a part is for** is said in words that somebody wrote: the description in the build file, else the first sentence of the
+  README beside it. On a mainframe it is what the comment at the head of the job or the program says: `FUNCTION:`,
+  `PURPOSE:`, the paragraph `REMARKS`, or the words after its own name; a job without any says what the programs that it
+  runs are for. Who wrote it and when, a list of changes and code in a comment are left out. What says nothing of itself gets no line.
 - **Java or Kotlin without its build file** is a part when a class that answers requests, or the folder of a web
   application, says that it runs.
 - **Each part is a suggestion of its own**, in the overview's section for its kind, so that somebody takes one and leaves
-  another. Its note names the files that show it. A part that is described already gets the arrows, the folder and the
-  kind that its block or document does not say, and what people wrote in the block stays as it is. Nothing is on the map
+  another. Its note names the files that show it. A part that is described already gets the arrows, the folder, the
+  kind and the line that its block or document does not say, and what people wrote in the block stays as it is. Nothing is on the map
   before somebody accepts it, and nothing is removed.
 - **What was answered stays answered.** A suggestion that waits is not made twice, and a part that somebody rejected does
   not come back.

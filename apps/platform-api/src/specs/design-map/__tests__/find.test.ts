@@ -134,6 +134,25 @@ describe('what must not disturb it', () => {
     expect(filesToRead(['a/b/package.json', 'package.json', 'node_modules/x/package.json', 'examples/x/package.json', 'src/__tests__/package.json', 'docs/compose.yaml', 'compose.yaml', 'docker-compose.test.yml', 'src/x.ts', 'k8s/api.yaml', 'k8s/values.yaml', '.env.example', '.env', 'api/.env.sample'])).toEqual(['.env.example', 'compose.yaml', 'package.json', 'api/.env.sample', 'k8s/api.yaml', 'a/b/package.json'])
     expect(filesToRead(Array.from({ length: 900 }, (_, i) => `p${i}/package.json`))).toHaveLength(300)
   })
+  test('what the build file does not say, the first sentence of the text beside it may', () => {
+    const service = (readme: string, description = '') => find({ 'orders/package.json': `{"name":"orders"${description},"scripts":{"start":"node a.js"},"dependencies":{"express":"5","pg":"8"}}`, 'orders/README.md': readme })
+    const line = (readme: string, description?: string) => service(readme, description).find((p) => p.name === 'Orders')!.line
+    expect(line('# Orders\n\n[![Build](https://ci.acme.test/b.svg)](https://ci.acme.test)\n\nMakes an **order** of a [basket](../basket), once.\nIt never makes two.')).toBe('Makes an order of a basket, once')
+    expect(line('---\ntitle: x\n---\nOrders\n======\n\n<!-- nothing yet -->\n```sh\nbun install the orders\n```\nSends the order to the warehouse')).toBe('Sends the order to the warehouse')
+    expect(line('# Orders\r\n\r\nTakes the orders of the shop.\r\n')).toBe('Takes the orders of the shop')
+    // the build file goes first
+    expect(line('Makes an order of a basket.', ',"description":"Orders of the shop"')).toBe('Orders of the shop')
+    for (const nothing of ['', '# Orders', '# Orders\n\n- one\n- two of them now', '## Setup\n\nRun this command:', 'This project was bootstrapped with Create React App.', 'Orders service.', '| a | b |\n| - | - |', '```\nnever closed, but long enough to be words'.repeat(3), `${'<!-- '.repeat(1000)}`]) {
+      expect([nothing.slice(0, 30), line(nothing)]).toEqual([nothing.slice(0, 30), null])
+    }
+    expect(line(`${'Every word of it counts '.repeat(40)}.`)!.length).toBeLessThanOrEqual(160)
+    // a name that somebody may not know says what it is
+    expect(service('').find((p) => p.name === 'PostgreSQL')!.line).toBe('Database')
+  })
+  test('the texts that are read stand beside a build file, and are few', () => {
+    expect(filesToRead(['README.md', 'docs/README.md', 'a/README.md', 'a/package.json', 'b/readme.txt', 'b/Dockerfile', 'c/README.md'])).toEqual(['a/package.json', 'a/README.md', 'b/readme.txt'])
+    expect(filesToRead(Array.from({ length: 90 }, (_, i) => [`p${i}/package.json`, `p${i}/README.md`]).flat())).toHaveLength(130)
+  })
   test('a build file written to keep the reader busy does not', () => {
     const full = (piece: string) => piece.repeat(Math.ceil(FILE_BYTES / piece.length)).slice(0, FILE_BYTES)
     const pieces = ['<dependency>', '<parent>', '<artifactId> ', '</dependency>', '<PackageReference ', '<ProjectReference Include="', '<Project ', '\n', ' ', 'a.a/', 'gem ', 'implementation("', '[', '{', '- ', 'a: ', 'a:\n', '&a ', '"', '${', 'http://a', '(', '# ', 'x = 1\n', '[a]\n', 'A=']

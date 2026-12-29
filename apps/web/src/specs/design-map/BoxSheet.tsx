@@ -75,7 +75,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
             {state && <span data-state={state.is} className="map-row-state">{state.words}</span>}
             {box.checkedAt && <span>{t('specs.designMap.box.checked', { date: formatDate(box.checkedAt) })}</span>}
           </p>
-          {box.line && <p dir="auto" className="wrap-anywhere" data-box-line="">{box.line}</p>}
+          {box.line ? <p dir="auto" className="wrap-anywhere" data-box-line="">{box.line}</p> : <p className="text-muted-foreground" data-box-no-line="">{t('specs.designMap.box.noLine')}</p>}
           {differences.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label={t('specs.designMap.facts.differences')} data-print-hide="">
               {differences.map((d) => <li key={d.number}><ShellLink href={differencePath(at.orgSlug, at.projectKey, d.number)} className="connections-action" data-box-difference={d.number}>{t('specs.designMap.facts.differenceNowhere', { number: d.number })}: {t(d.state === 'decided' ? 'specs.designMap.state.decided' : d.isMine ? 'specs.designMap.facts.waitsForYou' : 'specs.designMap.facts.waits')}</ShellLink></li>)}
@@ -83,7 +83,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
           )}
           {(onChangeWords || onNewArrow) && (
             <div className="flex flex-wrap gap-2 pointer-coarse:[&>button]:min-h-11" data-print-hide="">
-              {onChangeWords && box.changes.length > 0 && <SecondaryButton onClick={() => onChangeWords(box)} data-box-change-words=""><Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />{t(box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}</SecondaryButton>}
+              {onChangeWords && box.changes.length > 0 && <SecondaryButton onClick={() => onChangeWords(box)} data-box-change-words=""><Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />{t(!box.line ? 'specs.designMap.box.sayLine' : box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}</SecondaryButton>}
               {onNewArrow && <SecondaryButton onClick={() => onNewArrow(box)} data-box-new-arrow=""><ArrowRight aria-hidden="true" className="me-1.5 inline size-3.5 rtl:rotate-180" />{t('specs.designMap.box.newArrow')}</SecondaryButton>}
             </div>
           )}
@@ -149,9 +149,11 @@ function Code({ org, project, client, box }: { org: CurrentOrg; project: SpecPro
       {box.code.map((place) => {
         const known = hrefs.get(place.path)
         const words = placeText(place)
+        // the look at the links of its text knows the commit; a place that only a block names is opened on the default branch
+        const url = known?.url ?? (known?.isMissing ? null : place.url)
         return (
           <li key={`${place.repository} ${place.path}`} className="flex min-w-0 flex-col" data-box-place={place.path}>
-            {known?.url ? <a href={known.url} target="_blank" rel="noopener noreferrer nofollow" dir="ltr" className="self-start font-mono underline underline-offset-2 wrap-anywhere pointer-coarse:py-3" data-box-place-open="">{words}</a> : <code dir="ltr" className="self-start font-mono wrap-anywhere">{words}</code>}
+            {url ? <a href={url} target="_blank" rel="noopener noreferrer nofollow" dir="ltr" className="self-start font-mono underline underline-offset-2 wrap-anywhere pointer-coarse:py-3" data-box-place-open="">{words}</a> : <code dir="ltr" className="self-start font-mono wrap-anywhere">{words}</code>}
             {place.repository && <span className="text-muted-foreground wrap-anywhere">{place.repository}</span>}
             {known?.isMissing && <span className="map-row-state" data-state="differs">{t('specs.designMap.box.notThere')}</span>}
             {!known?.isMissing && place.path !== '' && <MarkButton place={{ path: fileToName(place.path), ...(place.repository ? { repository: place.repository } : {}) }} named />}

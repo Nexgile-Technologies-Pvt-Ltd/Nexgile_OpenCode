@@ -26,6 +26,16 @@ const proposals = (parts: FoundPart[], docs: readonly ShopDocument[]) => {
   return { known, proposals: proposals.map((p) => [p.part.name, p.box?.name ?? null, p.kind, p.code.map((c) => c.path), p.uses.map((u) => u.name)]) }
 }
 
+const nodeOf = (markdown: string) => specSchema('system_design').nodeFromJSON(parseSpecMarkdown(markdown, 'system_design').doc)
+const written = (parts: FoundPart[], docs: readonly ShopDocument[], at: number, isOwn = false) => {
+  const input = inputOf(docs, { repository: HERE })
+  const [p] = proposalsOf(parts, buildMap(input)).proposals
+  const d = docs[at]!
+  const live = nodeOf(`# ${d.title}\n\n${d.text}\n`)
+  const place = placeOfProposal(p!, { title: d.title, repository: HERE, isOwn })(live, 'system_design')
+  return place && { ...place, before: place.from === 0 ? null : live.resolve(place.from).nodeBefore?.textContent, after: live.resolve(place.to).nodeAfter?.textContent ?? null }
+}
+
 describe('which part is which box', () => {
   test('by the name, however it is written, or the name of its block', () => {
     expect(pairs([part('checkout-service', 'service', 'x'), part('Baskets And Orders', 'store', null), part('WebShop', 'application', 'y')], SHOP)).toEqual([
@@ -52,7 +62,7 @@ describe('which part is which box', () => {
   })
 
   test('a store by its product, when it is the only one of its kind', () => {
-    expect(pairs([part('db', 'store', null, [], 'PostgreSQL')], SHOP)).toEqual([['db', 'Baskets and orders']])
+    expect(pairs([{ ...part('db', 'store', null, [], 'PostgreSQL'), product: 'PostgreSQL' }], SHOP)).toEqual([['db', 'Baskets and orders']])
     const two = [doc('System', 'overview', block('name: Orders', 'kind: store', 'responsibility: PostgreSQL'), block('name: Prices', 'kind: store', 'responsibility: PostgreSQL'))]
     expect(pairs([part('db', 'store', null, [], 'PostgreSQL')], two)).toEqual([['db', null]])
   })
@@ -97,18 +107,18 @@ describe('what is suggested', () => {
     expect(proposals([part('Letters', 'job', 'letters'), part('Batch', 'job', 'batch')], docs)).toEqual({ known: 1, proposals: [['Letters', 'Letters', 'job', [], []]] })
     expect(proposals([part('Letters', 'piece', 'letters')], docs).known).toBe(1)
   })
+
+  test('what it is for, only where the map says nothing of it, and never for a page of its own', () => {
+    const docs = [doc('System', 'overview', block('name: NIGHT', 'kind: job', 'code: jcl/NIGHT.jcl'), block('name: MONTH', 'kind: job', 'responsibility: Pays the agents.', 'code: jcl/MONTH.jcl')), doc('Letters', 'service', '')]
+    const { proposals: found, known } = proposalsOf([part('NIGHT', 'job', 'jcl/NIGHT.jcl', [], 'Closes the day.'), part('MONTH', 'job', 'jcl/MONTH.jcl', [], 'Closes the month.'), part('Letters', 'service', null, [], 'Sends letters.')], mapOf(docs))
+    expect([known, found.map((p) => [p.part.name, p.line, p.kind, p.code, p.uses])]).toEqual([2, [['NIGHT', 'Closes the day.', null, [], []]]])
+    // that page's first sentence is what the map shows, and people write it
+    expect(written([part('Letters', 'service', 'letters', [], 'Sends letters.')], docs, 1, true)!.markdown).not.toContain('responsibility')
+    expect(written([part('NIGHT', 'job', 'jcl/NIGHT.jcl', [], 'Closes the day: all of it')], docs, 0)!.markdown).toBe('```component\nname: NIGHT\nkind: job\nresponsibility: "Closes the day: all of it"\ncode: jcl/NIGHT.jcl\n```')
+  })
 })
 
 describe('where it goes in the text', () => {
-  const nodeOf = (markdown: string) => specSchema('system_design').nodeFromJSON(parseSpecMarkdown(markdown, 'system_design').doc)
-  const written = (parts: FoundPart[], docs: readonly ShopDocument[], at: number, isOwn = false) => {
-    const input = inputOf(docs, { repository: HERE })
-    const [p] = proposalsOf(parts, buildMap(input)).proposals
-    const d = docs[at]!
-    const live = nodeOf(`# ${d.title}\n\n${d.text}\n`)
-    const place = placeOfProposal(p!, { title: d.title, repository: HERE, isOwn })(live, 'system_design')
-    return place && { ...place, before: place.from === 0 ? null : live.resolve(place.from).nodeBefore?.textContent, after: live.resolve(place.to).nodeAfter?.textContent ?? null }
-  }
   test('at the end of the section for its kind, in each language of the templates; a piece and a service under Services', () => {
     for (const language of ['en', 'de', 'fr'] as const) {
       const headings = designTemplateSections('overview', language)

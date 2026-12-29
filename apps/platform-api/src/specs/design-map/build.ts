@@ -23,7 +23,9 @@
  */
 import type { ComponentPartKind, DesignBlockDetails, DesignMap, DesignMapArrow, DesignMapBox, DesignMapDocument, DesignMapKind, DesignMapState, DesignMark, DesignMarkQuestion, DesignScopeName } from '@nexgile/platform-client'
 import { DESIGN_MAP_LIMITS } from '@nexgile/platform-client'
+import { filePage, type HostedRepository } from '../repo-sync/host-pages.ts'
 import { shortened, type DesignFacts } from './facts.ts'
+import { isMainframeSource } from './from-code/mainframe-files.ts'
 import { knownOf, type KnownOfMap } from './known.ts'
 import { placesOf } from './places.ts'
 
@@ -95,6 +97,13 @@ export interface MapInput {
   blocks: readonly MapBlock[]
   links: readonly MapLink[]
   points: readonly MapPoint[]
+  /** Where the code of the project's repositories is opened, by their names in small letters. */
+  hosts?: ReadonlyMap<string, CodeHost>
+}
+
+export interface CodeHost extends HostedRepository {
+  /** The default branch. */
+  branch: string | null
 }
 
 export interface Place {
@@ -166,6 +175,16 @@ const placeKey = (p: Place): string => `${p.repository?.toLowerCase() ?? ''}//${
 export const eachOnce = (places: readonly Place[]): Place[] => [...new Map(places.map((p) => [placeKey(p), p] as const).toReversed()).values()].toReversed()
 /** Whether `path` is the place itself or lies below it. */
 const lies = (p: Place, below: Place): boolean => (p.repository?.toLowerCase() ?? null) === (below.repository?.toLowerCase() ?? null) && (below.path === '' || p.path === below.path || p.path.startsWith(`${below.path}/`))
+
+/** A path whose last word has an ending, or that is a member of a library on a mainframe; else it is a folder. */
+const isFile = (path: string): boolean => /[^/]\.[^./]+$/.test(path) || isMainframeSource(path)
+/** Where a place is opened on its host, on the default branch; an import shows files, and its folders are opened at its list. */
+function placeUrl(hosts: MapInput['hosts'], at: Place): string | null {
+  const host = at.repository === null ? undefined : hosts?.get(at.repository.toLowerCase())
+  if (!host) return null
+  if (at.path === '' || (host.provider === 'import' && !isFile(at.path))) return host.htmlUrl !== null && /^https?:\/\//.test(host.htmlUrl) ? host.htmlUrl : null
+  return filePage(host, { path: at.path, commit: null, branch: host.branch })
+}
 
 /** A place as a block writes it: `services/checkout`, or `owner/name//services/checkout`. */
 export function placeOfText(text: string, repository: string | null): Place {
@@ -468,6 +487,7 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
   for (const b of map.boxes) if (b.parent !== null) pieceCount.set(b.parent, (pieceCount.get(b.parent) ?? 0) + 1)
   const boxJson = (b: MapBox): DesignMapBox => {
     const { work, checkedAt, ...facts } = known.of(b)
+    const gone = new Set(b.missing.map(placeKey))
     return {
       id: b.id,
       kind: b.kind,
@@ -483,7 +503,7 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
       usedBy: b.usedBy,
       documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
       component: b.component,
-      code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository) })),
+      code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository), url: gone.has(placeKey(at)) ? null : placeUrl(input.hosts, at) })),
       changes: changesOf(b),
       place: places.get(b.id)!,
     }
