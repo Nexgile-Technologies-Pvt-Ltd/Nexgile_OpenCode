@@ -61,7 +61,13 @@ export async function createWorkspace(page: Page, org: TestOrg, hex: string): Pr
   // WEB-07's Git page says it once, then takes `?installed=1` out of the address
   await expect(page.locator('[data-git-installed]')).toContainText(en('cloud.github.installed.title'))
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
-  await page.getByRole('button', { name: en('cloud.github.createWorkspace') }).click()
+  // A chat was begun, so the page leads back to it, and its box knows the repository now
+  await page.locator('[data-git-installed]').getByRole('button', { name: en('specs.start.wayBack') }).click()
+  await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+  await page.locator('[data-direct-chat]').getByRole('button', { name: new RegExp(`^${en('cloud.cowork.repository')}`) }).click()
+  await expect(page.locator(`[data-code-choice="${repo}"]`)).toBeVisible({ timeout: 20_000 })
+  // This journey is about a workspace of its own
+  await page.goto(`/o/${org.slug}/agents/new`)
   await page.getByRole('checkbox', { name: repo }).check({ timeout: 20_000 })
   await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
   await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
