@@ -158,6 +158,14 @@ describe('the step Check', () => {
     expect(textOf(html)).toEndWith('Decide about 1 rule Decide about 1,200 rules')
     expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
   })
+  test('leads to the list of the rules where no run shows it here', () => {
+    const at = (over: Parameters<typeof checked>[0], shownRun: string | null, list = { href: '/old-system?step=write&rules=all', onOpen: () => {} }) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} list={list} />)
+    expect(at({}, null)).toContain('href="/old-system?step=write&amp;rules=all"')
+    expect(textOf(at({}, null))).toEndWith('Read the rules beside their code')
+    expect(at({}, uid(71))).not.toContain('data-old-check-list')
+    // nothing was read beside its code yet
+    expect(at({ agree: 0, again: 0, left: 8_420 }, null)).not.toContain('data-old-check-list')
+  })
   test('has the second look below, with a heading only when the rules stand above it', () => {
     const numbers = (over: object) => ({ ...(step('check').numbers as object), ...over }) as never
     const under = render(<SecondLooks numbers={numbers({})} featuresHref="/features" under />)

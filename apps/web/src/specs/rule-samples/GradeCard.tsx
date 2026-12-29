@@ -56,9 +56,14 @@ function CalledBy({ client, place, code }: { client: SpecsClient; place: UsesPla
   )
   if (!isOn || state.status === 'loading') return null
   const answer = state.status === 'ready' && state.data?.state === 'answered' && state.data.target !== null ? state.data : null
-  if (!answer) return <UsesPanel place={place} client={client} name={uses!.name} repository={uses!.repository} file={uses!.file} heading="h4" />
+  const panel = <UsesPanel place={place} client={client} name={uses!.name} repository={uses!.repository} file={uses!.file} heading="h4" />
+  if (!answer) return panel
   const names = [...new Set(answer.uses.filter((u) => u.how === 'calls' || u.how === 'runs').map((u) => u.name))]
-  if (names.length === 0) return <p className="text-foreground/70" data-grade-called="0">{t('specs.ruleSamples.card.calledByNone')}</p>
+  if (names.length === 0) {
+    // a file has no callers, and a constant is read: neither is code that nothing uses
+    if (answer.total > 0 || answer.target?.what === 'file') return panel
+    return <p className="text-foreground/70" data-grade-called="0">{t('specs.ruleSamples.card.calledByNone')}</p>
+  }
   const more = names.length - NAMED
   const shown = more > 0 ? [...names.slice(0, NAMED), t('specs.ruleSamples.card.calledByMore', { count: more, number: formatNumber(more, { locale }) })] : names
   return <p className="min-w-0 text-foreground/70 wrap-anywhere" data-grade-called={names.length}>{t('specs.ruleSamples.card.calledBy', { names: formatList(shown, { locale }) })}</p>

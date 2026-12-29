@@ -82,7 +82,7 @@ describe('what was found in the code', () => {
   test('is said in sentences', () => {
     expect(say({ suggested: [suggested, suggested], waiting: 1, rejected: 3, more: true })).toEqual(['2 parts of the code are suggested for the map. They are there when somebody accepts them.', '1 earlier suggestion waits for an answer.', '3 parts were rejected earlier, and are not suggested again.', 'There is more. Answer these suggestions first, then update again.'])
     expect(say({ known: 4 })).toEqual(['The map has all 4 parts that were found in the code.'])
-    expect(say({})).toEqual(['No part that runs was found in the code.'])
+    expect(say({})).toEqual([expect.stringMatching(/^Nothing in the code says how a part starts, .* Draft a design from a requirement instead/)])
   })
   test('what waits or was rejected was found, so nothing says that there is none, or that the map has all of it', () => {
     expect(say({ waiting: 20 })).toEqual(['20 earlier suggestions wait for an answer.'])

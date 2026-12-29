@@ -19,6 +19,7 @@ import { forOldSystem, knowledgePath, oldSpecsPlanPath } from '../paths'
 import { Fact, Facts } from './Facts'
 import { giveFolder, readLooseFiles, type LooseFile } from './loose-files'
 import { stepOf } from './model'
+import { NewHandbook } from './NewHandbook'
 import { RESTING_REFRESH_MS, WORKING_REFRESH_MS, type ProjectParams } from './useOldSystem'
 
 /** A comparison of the project in the list, beside the folders and sources with old documents. */
@@ -44,6 +45,8 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const { orgId, projectId } = params
   const [there, setThere] = useState<OldSpecPlans | null>(null)
   const [loose, setLoose] = useState<LooseFile[]>([])
+  /** Those that were added here: they are in the list also when a hundred others come before them. */
+  const [added, setAdded] = useState<LooseFile[]>([])
   const [unread, setUnread] = useState<OldSpecsProblem | null>(null)
   const read = useCallback(
     () =>
@@ -67,7 +70,8 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const [touched, setTouched] = useState(false)
   const others = handbooks.filter((h) => h.id !== now)
   const places = there?.mayRun ? there.places : []
-  const values = [...others.map((h) => `${PLAN}${h.id}`), ...places.map(placeValue), ...loose.map((f) => `${FILE}${f.id}`), ...(now ? [PLAN] : [])]
+  const files = [...loose, ...added.filter((a) => !loose.some((f) => f.id === a.id))]
+  const values = [...others.map((h) => `${PLAN}${h.id}`), ...places.map(placeValue), ...files.map((f) => `${FILE}${f.id}`), ...(now ? [PLAN] : [])]
   const value = values.includes(chosen) ? chosen : ''
   const fault = touched && value === '' ? t('specs.oldSpecs.place.missing') : null
   const save = () => {
@@ -76,10 +80,13 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
     void send(async () => {
       let handbookId: string | null = value.startsWith(PLAN) ? value.slice(PLAN.length) || null : ''
       if (handbookId === '') {
-        const file = loose.find((f) => value === `${FILE}${f.id}`)
+        const file = files.find((f) => value === `${FILE}${f.id}`)
         const place = file ? { kind: 'folder' as const, id: await giveFolder(client, params, file) } : places.find((p) => placeValue(p) === value)!
         // it is a folder like any other from now on, whatever comes after
-        if (file) await read().then(() => setChosen(placeValue(place)))
+        if (file) {
+          setAdded((all) => all.filter((f) => f.id !== file.id))
+          await read().then(() => setChosen(placeValue(place)))
+        }
         try {
           handbookId = (await client.call('specs.oldSpecs.create', { params, body: { place: { kind: place.kind, id: place.id } } }, { idempotencyKey: createIdempotencyKey() })).id
         } catch (error) {
@@ -93,44 +100,60 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
     })
   }
   if (!there) return unread ? <SpecsProblemNotice problem={unread} onRetry={() => void read()} /> : <SkeletonRows rows={2} label={t('specs.oldSpecs.loading')} />
-  if (values.length === 0) {
-    return (
-      <div className="flex min-w-0 flex-col items-start gap-1 text-label-sm" data-old-handbook-none="">
-        <p>{t(there.enabled ? 'specs.oldSpecs.place.none' : 'specs.oldSpecs.off')}</p>
-        {there.enabled && <p className="text-foreground/70">{t('specs.oldSpecs.place.noneHow')}</p>}
-        {there.enabled && <ShellLink href={knowledgePath(orgSlug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.compare.addFirst')}</ShellLink>}
-      </div>
-    )
-  }
-  return (
-    <form
-      noValidate
-      className="flex min-w-0 max-w-xl flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        save()
+  const isEmpty = values.length === 0
+  const adding = there.enabled && there.mayRun && (
+    <NewHandbook
+      client={client}
+      params={params}
+      more={!isEmpty}
+      onRead={(file) => {
+        setAdded((all) => [...all.filter((f) => f.id !== file.id), file])
+        setChosen(`${FILE}${file.id}`)
       }}
-      data-old-handbook-form=""
-    >
-      <Field id={id} label={t('specs.oldSystem.compare.which')} hint={t(value.startsWith(FILE) ? 'specs.oldSystem.compare.looseHint' : 'specs.oldSystem.compare.hint')} fault={fault}>
-        <select id={id} className={`${SPECS_FIELD} truncate`} value={value} disabled={busy} onChange={(event) => setChosen(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, true, fault !== null)}>
-          <option value="">{t('specs.oldSpecs.place.choose')}</option>
-          {others.length > 0 && <optgroup label={t('specs.oldSystem.compare.there')}>{others.map((h) => <option key={h.id} value={`${PLAN}${h.id}`}>{h.name}</option>)}</optgroup>}
-          {placeGroups(places).map((g) => (
-            <optgroup key={g.key} label={t(g.key)}>
-              {g.places.map((p) => <option key={placeValue(p)} value={placeValue(p)}>{t('specs.oldSpecs.place.option', { name: placeName(p), count: p.files, number: formatNumber(p.files) })}</option>)}
-            </optgroup>
-          ))}
-          {loose.length > 0 && <optgroup label={t('specs.oldSystem.compare.loose')}>{loose.map((f) => <option key={f.id} value={`${FILE}${f.id}`}>{f.name}</option>)}</optgroup>}
-          {now && <option value={PLAN}>{t('specs.oldSystem.compare.without')}</option>}
-        </select>
-      </Field>
-      <SpecsProblemNotice problem={problem} />
-      <div className="flex flex-wrap gap-2">
-        <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-old-handbook-save="">{t(busy ? 'specs.oldSystem.edit.busy' : now ? 'specs.oldSystem.edit.save' : 'specs.oldSystem.compare.add')}</PrimaryButton>
-        {onClose && <SecondaryButton disabled={busy} onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>}
-      </div>
-    </form>
+    />
+  )
+  return (
+    <div className="flex min-w-0 max-w-xl flex-col gap-4" data-old-handbook-none={isEmpty ? '' : undefined}>
+      {isEmpty ? (
+        <p className="text-label-sm">{t(there.enabled ? 'specs.oldSystem.compare.none' : 'specs.oldSpecs.off')}</p>
+      ) : (
+        <form
+          noValidate
+          className="flex min-w-0 flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save()
+          }}
+          data-old-handbook-form=""
+        >
+          <Field id={id} label={t('specs.oldSystem.compare.which')} hint={t(value.startsWith(FILE) ? 'specs.oldSystem.compare.looseHint' : 'specs.oldSystem.compare.hint')} fault={fault}>
+            <select id={id} className={`${SPECS_FIELD} truncate`} value={value} disabled={busy} onChange={(event) => setChosen(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, true, fault !== null)}>
+              <option value="">{t('specs.oldSpecs.place.choose')}</option>
+              {others.length > 0 && <optgroup label={t('specs.oldSystem.compare.there')}>{others.map((h) => <option key={h.id} value={`${PLAN}${h.id}`}>{h.name}</option>)}</optgroup>}
+              {placeGroups(places).map((g) => (
+                <optgroup key={g.key} label={t(g.key)}>
+                  {g.places.map((p) => <option key={placeValue(p)} value={placeValue(p)}>{t('specs.oldSpecs.place.option', { name: placeName(p), count: p.files, number: formatNumber(p.files) })}</option>)}
+                </optgroup>
+              ))}
+              {files.length > 0 && <optgroup label={t('specs.oldSystem.compare.loose')}>{files.map((f) => <option key={f.id} value={`${FILE}${f.id}`}>{f.name}</option>)}</optgroup>}
+              {now && <option value={PLAN}>{t('specs.oldSystem.compare.without')}</option>}
+            </select>
+          </Field>
+          <SpecsProblemNotice problem={problem} />
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-old-handbook-save="">{t(busy ? 'specs.oldSystem.edit.busy' : now ? 'specs.oldSystem.edit.save' : 'specs.oldSystem.compare.add')}</PrimaryButton>
+            {onClose && <SecondaryButton disabled={busy} onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>}
+          </div>
+        </form>
+      )}
+      {adding}
+      {isEmpty && there.enabled && (
+        <div className="flex min-w-0 flex-col items-start gap-1 text-label-sm">
+          <p className="text-foreground/70">{t('specs.oldSystem.compare.noneHow')}</p>
+          <ShellLink href={knowledgePath(orgSlug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.compare.addFirst')}</ShellLink>
+        </div>
+      )}
+    </div>
   )
 }
 

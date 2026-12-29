@@ -25,9 +25,17 @@ import { panelsOfTab, placeOfPanel } from './side-panel-places'
 const SETTLES_MS = 5_000
 const OWN_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
-/** Brings the section to the top of its tab, and keeps it there while what stands above grows, until the person does something themselves. Returns what stops it. */
+/**
+ * Brings the section to the top of its tab, and keeps it there while what stands above grows, until the person does something themselves. A place
+ * of a long section that has the focus, such as the sources of the rule whose mark was pressed, is what was asked for: it is shown instead when
+ * the top of the section would hide it. Returns what stops it.
+ */
 function keepAtTop(section: HTMLElement, tab: HTMLElement): () => void {
-  const show = () => section.scrollIntoView({ block: 'start' })
+  const show = () => {
+    section.scrollIntoView({ block: 'start' })
+    const place = document.activeElement
+    if (place && section.contains(place) && place.getBoundingClientRect().bottom > tab.getBoundingClientRect().bottom) place.scrollIntoView({ block: 'start' })
+  }
   show()
   if (typeof ResizeObserver === 'undefined') return () => {}
   const observer = new ResizeObserver(show)

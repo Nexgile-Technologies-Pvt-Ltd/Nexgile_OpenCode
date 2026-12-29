@@ -1378,8 +1378,17 @@ test('TST-2.2: Draft from requirements in a project with no spec to draft from s
   await editor.goto(testsUrl(team, project.key))
   if (HAS_NEW_SCREENS) {
     // there the page itself says what comes first, and offers no drafting
-    await expect(editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })).toBeVisible()
+    const first = editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })
+    await expect(first).toBeVisible()
     expect(await hasTool(editor, DRAFT)).toBe(false)
+    // a feature is a requirement too, and what an agent wrote of an old system has nothing else: the page says so without a reload
+    await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'leases', title: 'Leases' } })
+    await expect(first).toHaveCount(0)
+    await expect(editor.locator('[data-place-empty] [data-new-case-open]')).toBeVisible()
+    await expect(editor.locator('[data-place-empty] [data-draft-cases-open]')).toHaveCount(0)
+    await editor.goto(`${specsPaths.project(team.orgSlug, project.key)}/design`)
+    await expect(editor.locator('[data-map-start="draft"]')).toHaveText(en('specs.help.empty.designs.draft'))
+    await expect(editor.locator('[data-requirement-first]')).toHaveCount(0)
     return
   }
   await pressTool(editor, DRAFT)
