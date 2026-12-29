@@ -263,4 +263,6 @@ docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-browser.test.ts
 ```
 
+With `NEXGILE_BOX_CLUSTER=agents` they run in pods of the cluster too.
+
 About half of the attacks on the box for programs run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.

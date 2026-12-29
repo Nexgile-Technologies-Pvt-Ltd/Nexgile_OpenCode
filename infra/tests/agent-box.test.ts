@@ -21,13 +21,14 @@ import { join } from 'node:path'
 import { readPackage } from '../../packages/agent-spec/src/files/index.ts'
 import type { JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
-import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
+import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import { BILLS, QUESTIONS, TABLE, tableOf } from '../../packages/agent-runtime/src/calculations/__tests__/thirty/questions.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
 import { startFakeWeb } from '../dev/fake-web.ts'
 import { ROOT } from '../image-rules.ts'
 import { parseThirdPartyList, readPolicy } from '../../scripts/licenses/collect.ts'
 import { evaluateLicence } from '../../scripts/licenses/spdx.ts'
+import { type ClusterBoxes, clusterBoxes } from './box-cluster.ts'
 
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-box')
@@ -90,39 +91,6 @@ describe('infra/agent-runtime/box', () => {
 type Way = 'container' | 'gvisor' | 'cluster'
 const dockerBoxes = (way: Way): BoxMaker => new DockerBoxes({ address: SOCKET, gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `attacks-${way}-${process.pid}`, limits: ATTACK_LIMITS, processors: 1 })
 
-/** Pods in a cluster of kind, with the rules, the rights and the name space that the chart makes, and nothing else of it. */
-function clusterBoxes(): { maker: BoxMaker; left(): string; end(): void } {
-  const release = `box-attacks-${process.pid}`
-  const kubectl = (args: string[], input?: string): string => {
-    const { status, stdout, stderr } = run('kubectl', ['--context', `kind-${CLUSTER}`, ...args], input)
-    if (status !== 0) throw new Error(`kubectl ${args.join(' ')}\n${stderr}`)
-    return stdout
-  }
-  const values = { image: { repository: 'x', tag: 'x' }, settings: 'boxes: {}', migration: { enabled: false }, network: { enabled: false }, boxes: { enabled: true, image: { repository: 'x', tag: 'x' }, keySecret: { name: 'x' } } }
-  const made = run('helm', ['template', release, join(ROOT, 'infra/agent-runtime/chart'), '--namespace', release, '--values', '-'], JSON.stringify(values))
-  if (made.status !== 0) throw new Error(made.stderr)
-  const boxes = `${release}-boxes`
-  const parts = made.stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as { kind: string; metadata: { namespace?: string } } | null)
-  const rules = parts.filter((one) => one && (one.kind === 'Namespace' || one.metadata.namespace === boxes))
-  expect(rules.map((one) => one!.kind).sort()).toEqual(['Namespace', 'NetworkPolicy', 'Role', 'RoleBinding'])
-  const own = [{ apiVersion: 'v1', kind: 'Namespace', metadata: { name: release } }, { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: boxes, namespace: release } }]
-  kubectl(['apply', '-f', '-'], [...own, ...rules].map((one) => JSON.stringify(one)).join('\n---\n'))
-  // one image for one processor: "kind load" takes no other
-  const image = 'registry.acme.test/nexgile/agent-box:attacks'
-  for (const [command, args, input] of [['docker', ['build', '--quiet', '--provenance=false', '--tag', image, '-'], `FROM ${IMAGE}\n`], ['kind', ['load', 'docker-image', '--name', CLUSTER, image]]] as const) {
-    const { status, stderr } = run(command, [...args], input)
-    if (status !== 0) throw new Error(stderr)
-  }
-  const { cluster } = JSON.parse(kubectl(['config', 'view', '--minify', '--raw', '--output', 'json'])).clusters[0]
-  const token = kubectl(['--namespace', release, 'create', 'token', boxes, '--duration', '1h']).trim()
-  const api = { address: cluster.server as string, token: async () => token, ca: Buffer.from(cluster['certificate-authority-data'], 'base64').toString() }
-  return {
-    maker: new KubernetesBoxes({ image, installation: release, limits: ATTACK_LIMITS, processors: 1, namespace: boxes, runtimeClass: 'gvisor', requests: { memory: 64 * 1024 * 1024, processors: 0.1 }, api }),
-    left: () => kubectl(['--namespace', boxes, 'get', 'pods', '--output', 'name']).trim(),
-    end: () => void kubectl(['delete', 'namespace', release, boxes, '--wait=false']),
-  }
-}
-
 for (const way of ['container', 'gvisor', 'cluster'] as const) {
   if (way === 'gvisor' && ENABLED && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') console.log('No gVisor here: Docker has no runtime "runsc". Its part of the attacks does not run.')
   describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') || (way === 'cluster' && CLUSTER === ''))(`the walls of a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
@@ -132,7 +100,7 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
     let datagrams: Awaited<ReturnType<typeof ear>>
     let keeper: BoxKeeper
     let maker: BoxMaker
-    let cluster: ReturnType<typeof clusterBoxes> | null = null
+    let cluster: ClusterBoxes | null = null
     let list: Attack[] = []
     const answers = new Map<string, Promise<BoxEnd>>()
     const call = (program: string, more: Partial<BoxCall> = {}): BoxCall => ({ language: 'python', program, files: [], sites: [], writtenBy: way === 'container' ? 'people' : 'agent', ...more, limits: { ...ATTACK_LIMITS, ...more.limits } })
@@ -145,7 +113,7 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       datagrams = await ear()
       const address = Object.values(networkInterfaces()).flat().find((one) => one && !one.internal && one.family === 'IPv4')?.address ?? '172.17.0.1'
       list = attacks({ port: (tcp.address() as { port: number }).port, abstract, address, datagrams: datagrams.port })
-      cluster = way === 'cluster' ? clusterBoxes() : null
+      cluster = way === 'cluster' ? clusterBoxes({ cluster: CLUSTER, release: `box-attacks-${process.pid}`, image: IMAGE, as: 'registry.acme.test/nexgile/agent-box:attacks', limits: ATTACK_LIMITS, processors: 1 }) : null
       maker = cluster?.maker ?? dockerBoxes(way)
       const log = { info: () => {}, warn: (event: string, details: object) => console.warn(way, event, details) }
       keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: ATTACK_LIMITS, most: 4, warm: 2, waitMs: 120_000, log, againMs: 500 })

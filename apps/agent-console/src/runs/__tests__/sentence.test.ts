@@ -378,6 +378,18 @@ test('a search in a knowledge base has the way to what it found, for whoever may
   for (const id of ['constructor', 'toString']) expect(links(done!, { ...NAMES, searches: { [id]: () => '/never' } })).toEqual([])
 })
 
+test('a page of the web that was read has the way to it, once, and a document of a knowledge base the way to the one of then', () => {
+  const document = (title: string, address: string) => ({ page: title, title, address, version: 'unknown', changedAt: null, why: null, approval: null })
+  const base = 'http://127.0.0.1:4150/areas/finance/knowledge-bases/rules/document?name=returns&version=2'
+  const [found] = views([{ type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: 'x', allowedBy: [], saw: null, notes: [], documents: [
+    document('Opening hours', 'https://customs.example.test/hours'), document('Opening hours', 'https://customs.example.test/hours'), document('Returns', base),
+    document('A trick', 'javascript:alert(1)'), document('No place', ''),
+  ] }])
+  const facts = sentenceOf(found!, other, wordsFor('en', events)).facts
+  expect(facts.flatMap(({ outside = [] }) => outside.map(({ name, url }) => [name, url.href]))).toEqual([['Opening hours', 'https://customs.example.test/hours']])
+  expect(facts.flatMap(({ pages = [] }) => pages)).toEqual([{ name: 'Returns', to: 'areas/finance/knowledge-bases/rules/document?name=returns&version=2' }])
+})
+
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {
   const words = wordsFor('en', events, NO_NAMES)
   const said = events.map((view) => sentenceOf(view, other, words).text)

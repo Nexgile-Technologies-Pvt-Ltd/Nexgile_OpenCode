@@ -247,6 +247,35 @@ describe('a browser', () => {
     expect(browsed).toHaveLength(1)
   })
 
+  test('a form is filled in on the sites that an administrator named for it, and without any name on none', async () => {
+    settings = { search: 'brave', sites: [...SITES, 'post.example.test'], browser: true }
+    await open()
+    settings = { ...settings, forms: ['post.example.test'] }
+    await open()
+    expect(browsed.map(({ forms }) => forms)).toEqual([[], ['post.example.test']])
+  })
+
+  test('without the switch of the connection no browser is started, and the agent hears that a page can still be read', async () => {
+    settings = { search: 'brave', sites: SITES }
+    const answer = await open([{ do: 'click', on: 'Go' }])
+    expect(codeOf(answer)).toBe('failed no_browser')
+    expect(JSON.stringify(answer)).toContain('An administrator of the area has not switched on the browser for this connection. A page can still be read by its address.')
+    expect(browsed).toEqual([])
+  })
+
+  test('the record names the page that is behind the answer, where the browser stopped, and the hosts it did not ask', async () => {
+    seen = { stopped: 'Step 1 ("click") was not done. The page has no "Go".', refused: ['ads.example.test', 'ads.example.test'] }
+    expect(await open([{ do: 'click', on: 'Go' }])).toMatchObject({ kind: 'done', output: { stopped: 'Step 1 ("click") was not done. The page has no "Go".' } })
+    const event = (await w.events(scope.runId)).at(-1)
+    // a page says no version of itself, and the page of the run shows none
+    expect(JSON.stringify(event)).toContain('"version":"unknown"')
+    expect(JSON.stringify(event)).toContain('The browser stopped: Step 1 (\\"click\\") was not done.')
+    expect(JSON.stringify(event)).toContain('The page asked for something on \\"ads.example.test\\"')
+    seen = {}
+    await open()
+    expect(JSON.stringify((await w.events(scope.runId)).at(-1))).not.toContain('The browser stopped')
+  })
+
   test('its pictures are files of the run, the same ones when it is asked again, and without files in the area the record says that they are missing', async () => {
     seen = { pictures: [{ step: 0, bytes: Buffer.from('one') }, { step: 1, bytes: Buffer.from('two') }] }
     const names: string[][] = []
