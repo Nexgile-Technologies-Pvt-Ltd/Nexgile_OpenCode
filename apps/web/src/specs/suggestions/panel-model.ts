@@ -5,7 +5,7 @@
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import { fromWord, isFromPage } from '@nexgile/shared/specs/comment-author'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */

@@ -8,7 +8,7 @@
  *   run at once: a step that ended is not taken back by a page that was read before.
  */
 import { AGENT_CHAT_STEP_LIMITS, feedbackKey, themeKey, type AgentChatMessage, type AgentChatStep, type AgentChatStepTarget, type AgentChatTodo, type AgentChatTodoLine } from '@nexgile/platform-client'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import { formatList, startSentence } from '../../../format'
 import { feedbackItemPath, knowledgeFilePath, ownDocPath, skillPath, specPartPath, testCasePath, themePath, workItemPath } from '../../paths'
 import { durationWords, elapsedSeconds } from '../model'

@@ -5,7 +5,6 @@
  * A button calls `openFileDialog`; the area's `DocumentFileDialogHost` opens it. A request carries a number that grows,
  * so asking twice opens it again after it was closed.
  */
-import { useSyncExternalStore } from 'react'
 import {
   DOCUMENT_FILE_LIMITS,
   DOCUMENT_FILE_PARTS,
@@ -40,12 +39,6 @@ export type FileTarget =
   | { of: 'parity'; projectId: string; planId: string }
   /** A plan for a switch-over, or one run of it (RPL-5). */
   | { of: 'cutover'; projectId: string; planId: string; runId?: string }
-
-export interface FileDialogRequest {
-  orgId: string
-  target: FileTarget
-  seq: number
-}
 
 const SPEC_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
 const REQUIREMENT_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix'])
@@ -137,23 +130,4 @@ const LETTER_CLOCKS = /^(?:America|Canada|US|Chile|Mexico)\/|^(?:Pacific\/Honolu
 export function usualPaper(language: string = typeof navigator === 'undefined' ? '' : navigator.language, clock: string = browserTimeZone() ?? 'UTC'): OnePagePaper {
   const [, region] = /-([A-Z]{2})(?:-|$)/.exec(language) ?? []
   return LETTER_CLOCKS.test(clock) && (region ? LETTER.has(region) : LETTER_LANGUAGES.has(language)) ? 'letter' : 'a4'
-}
-
-let request: FileDialogRequest | null = null
-const listeners = new Set<() => void>()
-
-export function openFileDialog(orgId: string, target: FileTarget): void {
-  request = { orgId, target, seq: (request?.seq ?? 0) + 1 }
-  for (const listener of [...listeners]) listener()
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-const current = (): FileDialogRequest | null => request
-
-export function useFileDialogRequest(): FileDialogRequest | null {
-  return useSyncExternalStore(subscribe, current, current)
 }

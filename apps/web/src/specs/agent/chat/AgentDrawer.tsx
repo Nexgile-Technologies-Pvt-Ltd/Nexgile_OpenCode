@@ -19,11 +19,13 @@
  * - AGT-5: above the list, the chats opened in the drawer as tabs (at most 8, kept per person and project in this
  *   browser), each with its mark; × closes the tab only, and the tab beside it opens. A tab whose chat was deleted or
  *   archived goes once the whole list is known.
+ * - SHL-6: the chat itself (`AskAgent`) is code of its own, which comes a moment after the page (`on-demand.tsx`). The drawer stands and has
+ *   its width from the start, so nothing moves when the chat arrives.
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { useNewScreens } from '../../hooks/useNewScreens'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Focus, X } from 'lucide-react'
 import './agent-drawer.css'
@@ -33,8 +35,8 @@ import { shownText } from '../../editor/shown-text'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { OnItsWay, partCode, useFetchedAhead, useOnDemand } from '../../components/on-demand'
 import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
-import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
 import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
@@ -62,6 +64,9 @@ import { offersStarters } from './SpecStarters'
 import { chatStoreFor, type ChatClient, type ChatStore } from './store'
 import { contextSkillCategories } from './skill-menu'
 import type { SkillCategoryName } from '@nexgile/platform-client'
+
+/** The chat, fetched a moment after the page, or when the drawer opens. */
+export const askAgentCode = partCode(() => import('./AskAgentPanel'))
 
 /** The drawer's element id (the Agent button's `aria-controls`). */
 export const AGENT_DRAWER_ID = 'spec-agent-drawer'
@@ -108,6 +113,7 @@ export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) 
   const s = useAgentDrawer()
   useAgentShortcut()
   useLeavesWithPage()
+  useFetchedAhead(askAgentCode, s.project !== null)
   if (!s.project || !s.open) return null
   return (
     <>
@@ -310,6 +316,13 @@ function StandingHeader({ titleId, width }: { titleId: string; width: number }) 
   )
 }
 
+type AskAgentProps = ComponentProps<(typeof import('./AskAgentPanel'))['AskAgent']>
+
+function Chat(props: AskAgentProps) {
+  const part = useOnDemand(askAgentCode)
+  return part.code ? <part.code.AskAgent {...props} /> : <OnItsWay part={part} rows={5} />
+}
+
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
   const isNew = useNewScreens()
@@ -344,11 +357,17 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   )
   const aside = useRef<HTMLElement>(null)
   const question = useRef<HTMLTextAreaElement | null>(null)
+  /** Somebody opened the drawer to write, and the question box was still on its way: it takes the focus from the title when it comes. */
+  const isAwaited = useRef(false)
   // the setup card can take the question box's place while it has the focus (the agent's readiness arrives after the
   // drawer opened): the focus goes to the drawer's title, never to the page's body
   const questionRef = useCallback((node: HTMLTextAreaElement | null) => {
     const was = question.current
     question.current = node
+    if (node && isAwaited.current) {
+      isAwaited.current = false
+      if (document.activeElement?.matches('[data-agent-drawer-title]') || isFocusLost()) node.focus()
+    }
     if (node || !was || typeof document === 'undefined' || document.activeElement !== was) return
     queueMicrotask(() => {
       if (aside.current?.isConnected && isFocusLost()) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
@@ -366,6 +385,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     if (isHidden || s.focusRequest === handledFocus) return
     handledFocus = s.focusRequest
     const box = question.current
+    isAwaited.current = !box
     if (box) box.focus()
     else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
   }, [s.focusRequest, isHidden])
@@ -438,7 +458,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
-        <AskAgent
+        <Chat
           store={store}
           place={place}
           readiness={readiness}

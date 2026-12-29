@@ -24,7 +24,7 @@ import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
 import SpecsHomePage from './pages/SpecsHomePage'
-import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
+import { DocumentFileDialogHost } from './doc-files/DocumentFileDialogHost'
 
 // Each page loads when it is first opened, so that no page waits for the code of all the others. Only the area's home
 // comes with this file.

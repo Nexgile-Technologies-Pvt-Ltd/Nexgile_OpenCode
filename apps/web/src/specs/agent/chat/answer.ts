@@ -14,7 +14,7 @@
  *   one with `..`.
  * - The live region reads whole sentences, not every piece of text (`sentencesOf`).
  */
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'

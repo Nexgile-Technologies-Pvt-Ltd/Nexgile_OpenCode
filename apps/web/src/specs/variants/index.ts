@@ -5,9 +5,9 @@
 import { Split } from 'lucide-react'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction } from '../editor/registries'
+import { hasVariantTexts } from './kinds'
 import { openRuleVariants, ruleVariantsVisible } from './open-state'
 import { projectVariantsFor } from './project-variants'
-import { hasVariantTexts } from './VariantReading'
 
 if (typeof window !== 'undefined') {
   const remove = registerSpecDocumentAction({

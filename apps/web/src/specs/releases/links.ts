@@ -10,7 +10,7 @@
  * - A link to another site opens there, as in the live document.
  */
 import { parseItemMention, headingOfHref } from '@nexgile/spec-editor/mentions'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { ReleaseDocument } from '@nexgile/platform-client'
 import { matchSpecsRoute, releaseDocumentPath, releasePath } from '../paths'
 
