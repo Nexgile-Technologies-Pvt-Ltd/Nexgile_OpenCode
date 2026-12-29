@@ -468,8 +468,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
       return [
-        // the note on how tasks are written shows until the plan has one (`start-note.ts`)
-        ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t), startNotePlugin()] : []),
+        // an empty plan says so in plain words, with a button for its first task (`start-note.ts`)
+        ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t), startNotePlugin(setup.t)] : []),
         // a comment reads as a note, without its marks, until the caret is in it (`comment-marks.ts`)
         commentMarksPlugin(),
         // SPC-08: the checks' underlines (empty until the checks run) and Insert EARS criterion's `/`. They are the

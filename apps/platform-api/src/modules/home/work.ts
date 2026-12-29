@@ -28,7 +28,9 @@ export async function runningFor(tx: OrgTx, person: HomePerson): Promise<OrgHome
   const rows = await tx.named('home.running')<Running>`
     select r.id as "runId", left(coalesce(r.story_title, w.title, r.task_title, ''), 300) as title, w.number, p.key as "projectKey", left(p.name, 200) as "projectName",
       left(u.display_name, 200) as "startedBy", r.requested_by is not distinct from ${person.userId}::uuid as mine, r.status, coalesce(r.started_at, r.created_at) as "startedAt",
-      coalesce(r.spent_usd, 0)::float8 as "spentUsd", r.budget_usd::float8 as "limitUsd", a.user_id is not null as "mayOpen",
+      coalesce(r.spent_usd, 0)::float8 as "spentUsd", r.budget_usd::float8 as "limitUsd",
+      -- what a step costs is counted with it, so a run with a price has some as soon as something is built (the page of the run says it alike)
+      coalesce(r.spent_usd, 0) = 0 and exists (select 1 from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id and s.step = 'build' and s.state = 'done') as "withoutPrice", a.user_id is not null as "mayOpen",
       r.workspace_id as "workspaceId", r.runner_project_id as "runnerProjectId", r.thread_id as "threadId"
     from work_item_runs r
     join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null

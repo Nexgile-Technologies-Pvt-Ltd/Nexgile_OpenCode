@@ -19,7 +19,7 @@ import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
-import { newBudget, threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { approvedBudget, newBudget, threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -39,6 +39,8 @@ class FakeSessions {
   readonly turnNotes = new Map<string, Array<string | undefined>>()
   readonly cancelled: string[] = []
   readonly cost = new Map<string, number>()
+  /** What a chat's model read and wrote; without a price that costs nothing. */
+  readonly tokens = new Map<string, number>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   /** Tells the runner that a chat did something */
   readonly activity = new Map<string, () => void>()
@@ -63,6 +65,7 @@ class FakeSessions {
     cancelProcessing: async (sessionId: string) => { this.cancelled.push(sessionId) },
     isWaitingForPerson: () => false,
     getSessionSnapshot: (sessionId: string) => ({ tokenUsage: { costUsd: this.cost.get(sessionId) ?? 0 } }) as never,
+    modelsUsedBy: (id: string) => [{ id, model: 'own-model', usd: this.cost.get(id) ?? 0, tokens: this.tokens.get(id) ?? 0 }],
   } as unknown as ThreadRunnerSessions
   end(sessionId: string, finalText = 'Done.', reason: SessionCompletionEvent['reason'] = 'complete') {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
@@ -401,6 +404,34 @@ describe('a thread\'s budget', () => {
     expect(await step(0.02)).toBe(1)
     expect(await step(0.024)).toBe(0)
     expect(await step(0.031)).toBe(1)
+  })
+
+  it('a model without a price: what it costs is not known, said once and also after an Approve, until somebody enters the price', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Refactor', { budget: newBudget(5) })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    const budget = () => get(project.slug, th.id).budget!
+    const works = async (until: () => boolean) => {
+      const before = changes
+      sessions.activity.get(sessionId)!()
+      for (let i = 0; i < 100 && !until(); i++) await Bun.sleep(20)
+      expect(until()).toBe(true)
+      return changes - before
+    }
+    // nothing was done yet: it spent nothing, and that is known
+    expect(budget()).toEqual({ usd: 5, base: 5, spentUsd: 0 })
+    sessions.tokens.set(sessionId, 1200)
+    expect(await works(() => budget().withoutPrice === true)).toBe(1)
+    expect(approvedBudget(budget())).toEqual({ usd: 10, base: 5, spentUsd: 0, withoutPrice: true })
+    sessions.cost.set(sessionId, 0.5)
+    await works(() => budget().spentUsd === 0.5)
+    expect(budget().withoutPrice).toBeUndefined()
+    // a turn that ends says it too
+    sessions.cost.set(sessionId, 0)
+    await sessions.finish(sessionId)
+    for (let i = 0; i < 100 && !budget().withoutPrice; i++) await Bun.sleep(20)
+    expect(budget()).toMatchObject({ spentUsd: 0, withoutPrice: true })
   })
 
   it('a thread that reports within its budget finishes as usual', async () => {

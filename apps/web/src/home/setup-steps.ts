@@ -86,7 +86,10 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
     },
     {
       id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved,
-      state: { key: limits.policySaved ? 'web.home.setup.limits.saved' : 'web.home.setup.limits.defaults', values: { task: usd(limits.taskLimitUsd), day: usd(limits.dayLimitUsd) } },
+      // a limit in dollars counts what a model costs: without a price it stops nothing, and saying "up to $5" would be wrong
+      state: limits.withoutPrice
+        ? { key: 'web.home.setup.limits.noPrice' }
+        : { key: limits.policySaved ? 'web.home.setup.limits.saved' : 'web.home.setup.limits.defaults', values: { task: usd(limits.taskLimitUsd), day: usd(limits.dayLimitUsd) } },
       action: limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
     },
   ]

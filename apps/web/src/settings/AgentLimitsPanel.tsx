@@ -9,7 +9,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isAgentLimitInUsd, type AgentLimitName, type AgentLimits } from '@nexgile/platform-client'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatList } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -116,6 +116,11 @@ function LimitsForm({ stored }: { stored: AgentLimits }) {
           <span>{t('web.settings.ai.changedElsewhere')}</span>
           <div><SecondaryButton onClick={() => void reload()} disabled={busy}>{t('web.settings.ai.reload')}</SecondaryButton></div>
         </div>
+      )}
+      {base.withoutPrice.length > 0 && (
+        <Notice tone="info">
+          <span data-agent-limits-no-price="">{t('web.settings.ai.limits.withoutPrice', { count: base.withoutPrice.length, models: formatList(base.withoutPrice, { locale }) })}</span>
+        </Notice>
       )}
       {base.today.runsHeld > 0 && <Notice tone="info">{t('web.settings.ai.limits.runsHeld', { count: base.today.runsHeld })}</Notice>}
 

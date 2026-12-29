@@ -71,6 +71,8 @@ export const OrgHomeRun = z.strictObject({
   startedAt: Timestamp,
   spentUsd: z.number().min(0),
   limitUsd: z.number().min(0),
+  /** The agents built something and it cost nothing: nobody entered a price for the model, so the cost is not known and the limit stops nothing. */
+  withoutPrice: z.boolean(),
   /** Whether the person can open the agent's conversation. */
   mayOpen: z.boolean(),
   ...ChatFields,
@@ -125,6 +127,8 @@ export const OrgHomeResponse = z.strictObject({
     repositories: z.number().int().min(0),
     /** What an agent may spend on a task when nobody says otherwise. */
     taskLimitUsd: z.number().positive(),
+    /** Nobody entered a price for the model that a task uses unless somebody chooses another one: no limit in dollars stops it. */
+    withoutPrice: z.boolean(),
     /** An owner or administrator who can help; null when the person is the only one. */
     helper: Name.nullable(),
   }),
@@ -142,6 +146,8 @@ export const OrgSetupResponse = z.strictObject({
     policySaved: z.boolean(),
     taskLimitUsd: z.number().positive(),
     dayLimitUsd: z.number().positive(),
+    /** As in `facts`: neither of the two limits stops the usual model. */
+    withoutPrice: z.boolean(),
   }),
   /** The steps that colleagues have now, or have the link to, and those that ended or were finished in the last days (`SETUP_HANDOVER_KEPT_DAYS`). */
   handovers: z.array(SetupHandover).max(SETUP_HANDOVERS_SHOWN),

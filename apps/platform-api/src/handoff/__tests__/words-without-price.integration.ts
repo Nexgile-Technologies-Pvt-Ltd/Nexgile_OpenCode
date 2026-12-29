@@ -1,11 +1,12 @@
 /**
  * QAL-1 on PostgreSQL: what the options of a cloud run say of its limit before it starts. A model on a server of the organisation's own
- * that nobody entered a price for counts as 0 US dollars, so no limit stops the run; the dialog and the card of the stories say so. Never
- * by the connections of another organisation.
+ * that nobody entered a price for counts as 0 US dollars, so no limit stops the run; the dialog and the card of the stories say so, and
+ * whatever else names a limit does not say that it holds: the first page, the setup and the page of the limits. Never by the connections
+ * of another organisation.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { CloudRunOptions, StoryRunOptions, type AiModelDetails, type ModelsBehindWords } from '@nexgile/platform-client'
+import { AgentLimits, CloudRunOptions, OrgHomeResponse, OrgSetupResponse, StoryRunOptions, type AiModelDetails, type ModelsBehindWords } from '@nexgile/platform-client'
 import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 
@@ -51,14 +52,20 @@ async function share({ slug, preset = 'custom', baseUrl = 'https://models.shop.t
 }
 const behind = (words: ModelsBehindWords) => w.t.admin`update org_ai_policies set model_words = ${words}::jsonb, model_words_version = 1, model_words_at = now() where org_id = ${c.orgA.id}`
 
-/** The words without a price, as the dialog of an item is told them; the card of the stories is told the same. */
+/** The words without a price, as the dialog of an item is told them; the card of the stories is told the same, and the first page and the setup go by the usual word. */
 async function told(): Promise<string[] | null> {
   const [one, stories] = [await call('GET', `/work-items/${item}/cloud-run-options`), await call('GET', `/specs/${specId}/cloud-run-options`)]
   expect([one.status, stories.status]).toEqual([200, 200])
   const words = CloudRunOptions.parse(one.body).withoutPrice
   expect(StoryRunOptions.parse(stories.body).withoutPrice).toEqual(words!)
+  const [home, setup] = [await call('GET', '/home'), await call('GET', '/setup')]
+  const usual = words?.includes('recommended') ?? false
+  expect([OrgHomeResponse.parse(home.body).facts.withoutPrice, OrgSetupResponse.parse(setup.body).limits.withoutPrice]).toEqual([usual, usual])
   return words ?? null
 }
+
+/** The models that the page of the limits names. */
+const named = async (): Promise<string[]> => AgentLimits.parse((await call('GET', '/agent-limits')).body.agentLimits).withoutPrice
 
 describe('the words whose run no limit stops', () => {
   test('nothing is said while nothing is shared, and of a model whose price is known by its name', async () => {
@@ -75,13 +82,14 @@ describe('the words whose run no limit stops', () => {
     expect(await told()).toEqual(['recommended', 'strong', 'quick'])
     for (const price of [{ inputPrice: 3, outputPrice: 15 }, { outputPrice: 2 }, { inputPrice: 0, outputPrice: 0 }]) {
       await w.t.admin`update org_ai_connections set model_details = ${{ 'house-1': price }}::jsonb where org_id = ${c.orgA.id}`
-      expect({ price, told: await told() }).toEqual({ price, told: null })
+      expect({ price, told: await told(), named: await named() }).toEqual({ price, told: null, named: [] })
     }
   })
 
   test("another organisation's server says nothing here", async () => {
     await share({ slug: 'theirs', models: ['theirs-1'], orgId: c.orgB.id }, true)
     expect(await told()).toBeNull()
+    expect(await named()).toEqual([])
   })
 
   test('each word by the model that writes the code; with the words off, by the default model', async () => {
@@ -91,6 +99,7 @@ describe('the words whose run no limit stops', () => {
     // Recommended writes the code with the strong model
     await behind({ strong: known, recommended: open, quick: open })
     expect(await told()).toEqual(['quick'])
+    expect(await named()).toEqual(['house-1'])
     await behind({ strong: open, recommended: known, quick: priced })
     expect(await told()).toEqual(['recommended', 'strong'])
 

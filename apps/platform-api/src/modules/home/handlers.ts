@@ -56,7 +56,7 @@ export function homeHandlers(deps: AppDeps): { 'orgs.home.get': HandlerDef<Route
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return setupOf(orgScope(ctx).tx, deps, new Date(deps.now()))
+        return setupOf(orgScope(ctx).tx, deps, userOf(ctx), new Date(deps.now()))
       },
     },
   }

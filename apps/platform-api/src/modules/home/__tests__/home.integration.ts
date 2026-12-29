@@ -211,7 +211,15 @@ describe('the work', () => {
     const mine = await run(open.id, 'Mine', { status: 'running', by: P.mia, workspaceId: await workspace(P.mia), back: 5 * HOUR })
     const seen = (await home(P.mia)).running
     expect(seen.map(({ runId, mine: own, mayOpen }) => [runId, own, mayOpen])).toEqual([[mine.id, true, true], [theirs.id, false, false], [shared.id, false, false]])
-    expect(seen[1]).toMatchObject({ title: 'In a private project', itemKey: theirs.key, status: 'running', spentUsd: 1.4, limitUsd: 5 })
+    expect(seen[1]).toMatchObject({ title: 'In a private project', itemKey: theirs.key, status: 'running', spentUsd: 1.4, limitUsd: 5, withoutPrice: false })
+    // built, and it cost nothing: the model has no price, and "$0.00 of $5.00" would say that the limit holds
+    const built = (id: string, state: string) => w.t.admin`
+      insert into work_item_run_steps (org_id, run_id, round, step, state) values (${A}, ${id}, 1, 'build', ${state}) on conflict (org_id, run_id, round, step) do update set state = excluded.state`
+    const unknown = async () => (await home(P.mia)).running.filter((one) => one.withoutPrice).map((one) => one.runId)
+    for (const id of [mine.id, theirs.id]) await built(id, 'running')
+    expect(await unknown()).toEqual([])
+    for (const id of [mine.id, theirs.id]) await built(id, 'done')
+    expect(await unknown()).toEqual([mine.id])
     expect((await home(P.viewer)).running.map(({ runId }) => runId).sort()).toEqual([shared.id, mine.id].sort())
     await w.t.admin`update work_item_runs set status = 'finished', finished_at = now() where org_id = ${A} and status in ('queued', 'running')`
     expect((await home(P.mia)).running).toEqual([])

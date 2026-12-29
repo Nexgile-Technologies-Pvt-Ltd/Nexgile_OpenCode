@@ -29,6 +29,8 @@ export const THEME_LIVE_LIMITS = {
   peopleAtOnce: 1_000,
   /** Tickets a page lists. */
   tickets: 50,
+  /** People a page names before the message goes out. */
+  people: 50,
   /** Where the project allows it, the message goes out by itself this many minutes after the theme became live. */
   byItselfMinutes: 10,
 } as const
@@ -86,10 +88,25 @@ export type ThemeTold = z.infer<typeof ThemeTold>
 export const ThemeTicket = z.strictObject({ item: z.strictObject({ id: Id, key: z.string().max(24) }), url: z.string().max(2048), title: z.string().max(1000).nullable() })
 export type ThemeTicket = z.infer<typeof ThemeTicket>
 
+/** Somebody who is told, for whoever sends the message: they read the reports, and so who wrote them. */
+export const ThemeTellPerson = z.strictObject({
+  via: z.enum(['email', 'app']),
+  /** Null: whoever wrote gave none. */
+  name: z.string().max(200).nullable(),
+  /** The address that the email goes to; null for a member, who is told in Nexgile. */
+  email: z.string().max(320).nullable(),
+  /** The newest of their reports that the message answers: the email names its day. */
+  wroteAt: Timestamp,
+  item: z.strictObject({ id: Id, key: z.string().max(24) }),
+})
+export type ThemeTellPerson = z.infer<typeof ThemeTellPerson>
+
 /** Who can be told now, for somebody who may send it. */
 export const ThemeTell = z.strictObject({
   emails: Count,
   members: Count,
+  /** Those that the next press tells, by email first: the first `THEME_LIVE_LIMITS.people` of them. */
+  people: z.array(ThemeTellPerson).max(L.people),
   /** People beyond `THEME_LIVE_LIMITS.peopleAtOnce`: the next press tells them. */
   more: Count,
   /** People who wrote and are not told: they left no address, or did not say that the team may write back. */

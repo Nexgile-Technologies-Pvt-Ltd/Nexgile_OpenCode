@@ -53,9 +53,9 @@ export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread:
   }
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="flex items-center gap-1 text-label-sm text-tertiary" data-testid="thread-budget" data-budget-usd={budget.usd} data-spent-usd={budget.spentUsd ?? 0}>
+      <span className="flex items-center gap-1 text-label-sm text-tertiary" data-testid="thread-budget" data-budget-usd={budget.usd} data-spent-usd={budget.withoutPrice ? '' : budget.spentUsd ?? 0}>
         <Wallet className="size-3 shrink-0" aria-hidden="true" />
-        {t('threads.budget.line', { spent: usd(budget.spentUsd ?? 0), budget: usd(budget.usd) })}
+        {budget.withoutPrice ? t('threads.budget.withoutPrice', { budget: usd(budget.usd) }) : t('threads.budget.line', { spent: usd(budget.spentUsd ?? 0), budget: usd(budget.usd) })}
       </span>
       {budget.ask && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-budget-ask">

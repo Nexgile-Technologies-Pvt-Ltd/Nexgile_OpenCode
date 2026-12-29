@@ -355,8 +355,9 @@ paste is too large…" and nothing changes. Pasted and dropped images are upload
 other than `http`, `https` or `mailto` (`javascript:` for one) are removed; relative links stay. Markdown the editor cannot show as formatted text (raw HTML, unusual
 blocks) is kept exactly as written, in a monospace box.
 
-A comment (`<!-- … -->`) shows as "A note for whoever writes this. It is not part of the text." The note of an empty plan, on how its
-tasks are written, shows until the plan has a task.
+A comment (`<!-- … -->`) shows as "A note for whoever writes this. It is not part of the text." An empty plan has such a
+comment on how its tasks are written, for whatever writes the file. The page says in its place **There is no task yet**, with **Write the
+first task**; the comment itself shows only while it is selected (Ctrl+A), and nothing of it once a task is there.
 
 ### The status line
 

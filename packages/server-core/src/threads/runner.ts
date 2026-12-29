@@ -1477,9 +1477,11 @@ export class ThreadRunner {
   private noteSpend(project: LoadedProject, thread: ThreadRecord): ThreadRecord {
     if (!thread.budget || !thread.sessionId) return thread
     const spent = this.spentOf(thread)
-    if (spent === undefined || spent === (thread.budget.spentUsd ?? 0)) return thread
+    if (spent === undefined) return thread
+    const withoutPrice = spent === 0 && this.modelsUsed(thread).some(({ tokens }) => tokens > 0)
+    if (spent === (thread.budget.spentUsd ?? 0) && withoutPrice === !!thread.budget.withoutPrice) return thread
     return this.patch(project, thread.id, th => {
-      if (th.budget) th.budget = { ...th.budget, spentUsd: Math.round(spent * 10_000) / 10_000 }
+      if (th.budget) th.budget = { ...th.budget, spentUsd: Math.round(spent * 10_000) / 10_000, withoutPrice: withoutPrice || undefined }
     }) ?? thread
   }
 
@@ -3287,6 +3289,7 @@ export class ThreadRunner {
     let thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
     // THR-10: at its budget its turn stops; its end asks the person.
     if (thread?.budget && thread.running && !live.budgetStop && !live.stopping) {
+      const wasUnknown = !!thread.budget.withoutPrice
       thread = this.noteSpend(project, thread)
       if (thread.budget && budgetReached(thread.budget)) {
         live.budgetStop = true
@@ -3294,7 +3297,7 @@ export class ThreadRunner {
         return
       }
       const spent = thread.budget?.spentUsd ?? 0
-      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD) {
+      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!thread.budget?.withoutPrice !== wasUnknown) {
         live.spendSaid = spent
         this.host.changed(live.workspaceId, config.id)
       }

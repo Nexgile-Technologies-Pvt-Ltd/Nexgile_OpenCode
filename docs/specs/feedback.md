@@ -280,7 +280,9 @@ At the top then stands **Live since 12 January, with 4.12**, in the place of the
 Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.
 
 **Read it, change it, send it.** The draft says what people wrote about, in quotation marks because a theme is mostly named after what was wrong, and since when it is there. The button says how many people
-get it: **Send to 6 people**.
+get it: **Send to 6 people**. Above the message stands who they are, by email or in Nexgile, each with the message they wrote (with more than
+five behind **Show who gets it**), and below it what the email adds to your words: why it came, when their address is deleted, and the link
+to hear no more.
 
 - **Everybody hears it once**, however often they wrote, also when the theme is live a second time, when two of you press at the same
   moment, or when a message moves to another theme. Only an email that the mail server refused to the end can be sent once more.

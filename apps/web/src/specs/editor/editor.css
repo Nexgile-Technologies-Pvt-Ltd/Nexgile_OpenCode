@@ -129,8 +129,18 @@
 .spec-editor .spec-editor-content .spec-text-block[data-comment="true"] code { font-family: inherit; }
 /* `<!--` and `-->`, while the caret is elsewhere (comment-marks.ts) */
 .spec-editor .spec-editor-content .spec-comment-mark { display: none; }
-/* The note of an empty plan has done its work once a task is there (start-note.ts) */
-.spec-editor .spec-editor-content .spec-text-block.spec-start-note-done { display: none; }
+/* An empty plan says so in plain words; the comment that it holds for whoever writes the file is not shown (start-note.ts) */
+.spec-editor .spec-editor-content .spec-text-block.spec-start-note-hidden { display: none; }
+.spec-editor .spec-start-note { margin: 0.75rem 0; padding: 0.875rem 1rem; border: 1px dashed var(--border-strong); border-radius: 0.75rem; user-select: none; }
+.spec-editor .spec-start-note p { margin: 0; }
+.spec-editor .spec-start-note-none { font-weight: 600; }
+.spec-editor .spec-start-note-how { color: var(--text-secondary); font-size: 0.875rem; }
+.spec-editor .spec-start-note button { min-height: 2.25rem; margin-top: 0.75rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border-strong); border-radius: 0.5rem; background: var(--surface-raised); color: var(--foreground); font-size: 0.875rem; font-weight: 500; }
+.spec-editor .spec-start-note button:hover { background: var(--surface-sunken); }
+.spec-editor .spec-start-note button:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+@media (pointer: coarse) { .spec-editor .spec-start-note button { min-height: 2.75rem; } }
+/* whoever cannot write there reads only that no task is there */
+.spec-editor .spec-editor-content[contenteditable="false"] .spec-start-note > :not(.spec-start-note-none) { display: none; }
 
 /* Duplicate task ids */
 .spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }

@@ -19,6 +19,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { offerOf } from '../modules/ai-settings/model-words.ts'
 import { cut } from '../modules/identity/store.ts'
 import { activeRunningJobs, agentSpendToday, utcDay } from '../specs/agent-jobs/limits.ts'
 import { recoverySpendToday } from '../specs/recovery/work-store.ts'
@@ -48,6 +49,7 @@ async function answerOf(tx: OrgTx, deps: Pick<AppDeps, 'config' | 'now'>, stored
         runsHeld: await heldCount(tx),
         resetsAt: utcDay(now).end.toISOString(),
       },
+      withoutPrice: [...new Set((await offerOf(tx)).models.filter((m) => m.hasNoPrice).map((m) => m.model))].sort().slice(0, 20),
       version: stored.version,
       updatedAt: stored.updatedAt?.toISOString() ?? null,
     },

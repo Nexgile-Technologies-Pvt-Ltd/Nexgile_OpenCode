@@ -56,11 +56,14 @@ interface ReportRow {
 
 interface Report {
   id: string
+  number: number
   whole: boolean
 }
 
 interface EmailTo {
   address: string
+  /** As they gave it with their newest report that has one. */
+  name: string | null
   reports: Report[]
   /** When they wrote last: the email says so. */
   wroteAt: Date
@@ -71,6 +74,7 @@ interface EmailTo {
 interface MemberTo {
   userId: string
   reports: Report[]
+  wroteAt: Date
 }
 
 export interface Audience {
@@ -112,11 +116,12 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
   for (const r of rows) {
     if (r.answered) reached.add(r.person)
     if (r.answered || !isCovered(life, r)) continue
-    const report = { id: r.id, whole: r.whole }
+    const report = { id: r.id, number: r.number, whole: r.whole }
     const s = r.submitter
     if (s.kind === 'external' && s.email && s.agreedAt && isEmailAddress(s.email.trim())) {
       const address = s.email.trim().toLowerCase()
-      const to = emails.get(address) ?? { address, reports: [], wroteAt: r.createdAt, failed: [] }
+      const to = emails.get(address) ?? { address, name: null, reports: [], wroteAt: r.createdAt, failed: [] }
+      to.name = s.name?.trim() || to.name
       to.reports.push(report)
       to.wroteAt = r.createdAt
       if (r.failedId && !to.failed.includes(r.failedId)) to.failed.push(r.failedId)
@@ -131,8 +136,9 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
       }
       if (!maySee.has(s.userId)) maySee.set(s.userId, await mayOnFeedback(tx, s.userId, theme.projectId, 'feedback.read'))
       if (maySee.get(s.userId)) {
-        const to = members.get(s.userId) ?? { userId: s.userId, reports: [] }
+        const to = members.get(s.userId) ?? { userId: s.userId, reports: [], wroteAt: r.createdAt }
         to.reports.push(report)
+        to.wroteAt = r.createdAt
         members.set(s.userId, to)
         reached.add(r.person)
         continue
@@ -148,7 +154,9 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
     for (const u of own) {
       const outside = emails.get(u.address)
       if (!outside) continue
-      members.get(u.id)!.reports.push(...outside.reports)
+      const to = members.get(u.id)!
+      to.reports.push(...outside.reports)
+      if (outside.wroteAt > to.wroteAt) to.wroteAt = outside.wroteAt
       emails.delete(u.address)
     }
   }
@@ -160,6 +168,22 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
     silent: new Set(left.map((r) => r.person).filter((p) => !reached.has(p))).size,
     tickets: tickets.slice(0, L.tickets).map((r) => ({ item: { id: r.id, key: feedbackKey(r.number) }, url: r.ticketUrl!, title: r.ticketTitle })),
   }
+}
+
+/** Who the next press tells, for the page of whoever presses. The newest report stands for all of a person's: the email names its day. */
+async function peopleOf(tx: OrgTx, a: Audience): Promise<ThemeTell['people']> {
+  const emails = a.emails.slice(0, L.people)
+  const members = a.members.slice(0, L.people - emails.length)
+  const names = members.length === 0 ? [] : await tx.named('feedback.tell_names')<{ id: string; name: string }>`select id, left(display_name, 200) as name from users where id = any(${uuidArray(members.map((m) => m.userId))}::uuid[])`
+  const nameOf = new Map(names.map((u) => [u.id, u.name]))
+  const person = (to: { reports: Report[]; wroteAt: Date }, who: Pick<ThemeTell['people'][number], 'via' | 'name' | 'email'>) => {
+    const { id, number } = to.reports.reduce((newest, r) => (r.number > newest.number ? r : newest))
+    return { ...who, wroteAt: new Date(to.wroteAt).toISOString(), item: { id, key: feedbackKey(number) } }
+  }
+  return [
+    ...emails.map((e) => person(e, { via: 'email', name: e.name ? [...e.name].slice(0, 100).join('') : null, email: e.address })),
+    ...members.map((m) => person(m, { via: 'app', name: nameOf.get(m.userId) || null, email: null })),
+  ]
 }
 
 const countOf = (a: Audience): number => a.emails.length + a.members.length
@@ -196,6 +220,7 @@ export async function tellState(tx: OrgTx, theme: ThemeRow, life: LifeRow, viewe
   return {
     emails: first.emails.length,
     members: first.members.length,
+    people: await peopleOf(tx, first),
     more: countOf(to) - countOf(first),
     silent: to.silent,
     tickets: to.tickets,

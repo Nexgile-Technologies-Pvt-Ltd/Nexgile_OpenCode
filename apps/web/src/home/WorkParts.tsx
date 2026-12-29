@@ -42,8 +42,8 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
                 <small>{run.mine || !run.startedBy ? t('web.home.work.mine', { place: run.projectName, when: formatRelative(run.startedAt, now) }) : t('web.home.work.by', { place: run.projectName, person: run.startedBy, when: formatRelative(run.startedAt, now) })}</small>
               </div>
               <div className="home-spent">
-                <p><span>{t(RUN_STATUS[run.status])}</span><span>{t('web.home.work.spent', { spent: usd(run.spentUsd), limit: usd(run.limitUsd) })}</span></p>
-                <div aria-hidden="true"><span style={{ width: `${spent}%` }} /></div>
+                <p><span>{t(RUN_STATUS[run.status])}</span><span>{run.withoutPrice ? t('web.home.work.noPrice') : t('web.home.work.spent', { spent: usd(run.spentUsd), limit: usd(run.limitUsd) })}</span></p>
+                {!run.withoutPrice && <div aria-hidden="true"><span style={{ width: `${spent}%` }} /></div>}
               </div>
               {href && <ShellLink href={href} className="home-act" aria-label={t('web.home.work.openOf', { what: t(open), title: run.title })}>{t(open)}</ShellLink>}
             </li>
@@ -144,7 +144,7 @@ export function Facts({ facts, children }: { facts: OrgHome['facts']; children?:
     <ul className="home-facts" aria-label={t('web.home.facts.label')} data-home-facts="">
       <li><Sparkles aria-hidden="true" className="size-4" />{facts.aiModel === 'none' ? t('web.home.facts.noModel') : t('web.home.facts.model')}</li>
       <li><GitBranch aria-hidden="true" className="size-4" />{t('web.home.facts.repositories', { count: facts.repositories, shown: formatNumber(facts.repositories) })}</li>
-      <li><Coins aria-hidden="true" className="size-4" />{t('web.home.facts.limit', { amount: usd(facts.taskLimitUsd) })}</li>
+      <li><Coins aria-hidden="true" className="size-4" />{facts.withoutPrice ? t('web.home.facts.noPrice') : t('web.home.facts.limit', { amount: usd(facts.taskLimitUsd) })}</li>
       {facts.helper && <li><UserRound aria-hidden="true" className="size-4" />{t('web.home.facts.helper', { name: facts.helper })}</li>}
       {children}
     </ul>

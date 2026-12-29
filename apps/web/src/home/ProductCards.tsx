@@ -11,7 +11,7 @@ import { startProduct } from './start-product'
 import { PRODUCTS, startPath } from './products'
 import type { HomeProduct } from './suggest-product'
 
-/** Made-up work, for the eyes only: the card's name and its line say the same in words. */
+/** Made-up work, for the eyes only: the card's name and its line say the same in words. "Example" stands above it: it looks like the team's own. */
 function CoworkPicture() {
   const { t } = useTranslation()
   return (
@@ -102,7 +102,12 @@ export function ProductCards({ orgSlug, products, fits, draft, pictures }: { org
                 </div>
                 <ArrowRight aria-hidden="true" className="home-product-arrow rtl:rotate-180" size={18} />
               </div>
-              {pictures && <div className="home-picture" aria-hidden="true"><Picture /></div>}
+              {pictures && (
+                <div className="home-picture" aria-hidden="true">
+                  <p className="home-picture-example" data-home-example="">{t('web.home.picture.example')}</p>
+                  <Picture />
+                </div>
+              )}
             </li>
           )
         })}
