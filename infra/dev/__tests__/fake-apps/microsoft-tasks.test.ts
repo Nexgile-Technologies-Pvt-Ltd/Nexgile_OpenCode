@@ -108,6 +108,13 @@ describe('To Do', () => {
     expect((await patch(path, { status: 'completed' })).body).toMatchObject({ status: 'completed', completedDateTime: { timeZone: 'UTC' } })
     expect((await patch(path, { status: 'notStarted' })).body.completedDateTime).toBeUndefined()
     expect((await get(`/me/todo/lists/${id}/tasks?$filter=status ne 'completed'`)).body.value).toHaveLength(1)
+    // What a task leads to is asked for beside the task
+    const linked = await post(`/me/todo/lists/${id}/tasks`, { title: 'Look at it', linkedResources: [{ applicationName: 'Agents', displayName: 'A run', externalId: 'run-1' }] })
+    expect([linked.status, 'linkedResources' in linked.body]).toEqual([201, false])
+    expect((await get(`/me/todo/lists/${id}/tasks/${linked.body.id}/linkedResources`)).body.value).toMatchObject([{ applicationName: 'Agents', externalId: 'run-1' }])
+    expect((await get(`/me/todo/lists/${id}/tasks/${made.body.id}/linkedResources`)).body.value).toEqual([])
+    expect(await refusal(post(`/me/todo/lists/${id}/tasks`, { title: 'x', linkedResources: [{ colour: 'red' }] }))).toEqual([400, 'invalidRequest'])
+    expect((await call(mia, 'DELETE', `/me/todo/lists/${id}/tasks/${linked.body.id}`)).status).toBe(204)
     expect((await call(mia, 'DELETE', path)).status).toBe(204)
     expect(await refusal(get(path))).toEqual([404, 'ErrorItemNotFound'])
     const own = await post('/me/todo/lists', { displayName: 'Travel' })

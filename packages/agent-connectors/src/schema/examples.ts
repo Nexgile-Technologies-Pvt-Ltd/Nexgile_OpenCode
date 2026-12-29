@@ -101,7 +101,7 @@ export const ExamplesSchema = z.strictObject({
       asks: z.array(AskedSchema).min(1),
       gives: z.array(z.record(z.string(), wire)).min(1),
       /** What the reader says of the kind itself: which field is its number, which its name, and what its page is called. */
-      names: z.strictObject({ number: line, called: line, page: line }).partial().optional(),
+      names: z.strictObject({ number: line, called: line, page: line, at: line }).partial().optional(),
       /** The same questions for other kinds, for the actions that write or read their fields. */
       others: z.array(AskedSchema).optional(),
     })
