@@ -45,13 +45,13 @@ export interface WayStepWords {
   title: string
   /** Each a line of its own. */
   more: string[]
-  /** `yours`: now it is the person's turn. */
+  /** `yours`: now it is the person's turn. Whoever may not open the trial has none, and the last step is `done` for them. */
   how: 'done' | 'now' | 'next' | 'failed' | 'yours'
 }
 
 const WAITS_FOR: Readonly<Partial<Record<StudioTrialState, string>>> = { making: 'studio.trial.way.sent.making', sleeping: 'studio.trial.way.sent.waking', waking: 'studio.trial.way.sent.waking' }
 
-export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTrialState): WayStepWords[] {
+export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTrialState, mayUse: boolean): WayStepWords[] {
   const { version, forTests, approvedBy, isTakenBack, state, problem, activeAt, plan, answered } = release
   const { madeUp, madeUpNames, leftOut, leftOutNames } = systemsOf(plan)
   const said = problemWords(t, release)
@@ -60,6 +60,7 @@ export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTr
   const areThere = isActive && silent.length === 0
   const ways = waysOf(release)
   const [talks, begins] = [ways.some(({ kind }) => kind === 'chat'), ways.some(({ kind }) => kind === 'start')]
+  const next = talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none'
   return [
     {
       step: 'signed', how: 'done', title: t('studio.trial.way.signed', { version }),
@@ -74,7 +75,7 @@ export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTr
       more: [...(isActive && !areThere ? [said, t('studio.trial.way.systems.silent', { names: titles(silent) })] : [madeUpNames]), leftOut.length > 0 && t('studio.trial.way.systems.leftOut', { names: leftOutNames })].filter((line): line is string => Boolean(line)),
     },
     // nothing new starts with one that was taken back
-    { step: 'ready', how: areThere && !isTakenBack ? 'yours' : 'next', title: t('studio.trial.way.ready'), more: [t(talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none')] },
+    { step: 'ready', how: !areThere || isTakenBack ? 'next' : mayUse ? 'yours' : 'done', title: t('studio.trial.way.ready'), more: [t(mayUse ? next : 'studio.trial.whoOpens')] },
   ]
 }
 

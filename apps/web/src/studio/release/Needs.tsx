@@ -39,6 +39,8 @@ export interface NeedsProps {
   warnings?: ReactNode
   /** The areas in which a release can work for real. Left out: it is not a question here, as for a release that is only for tests. */
   places?: readonly StudioTestPlace[] | undefined
+  /** Nexgile runs a Runtime for a first try (HST-1): without a place of one's own a signed release still finds one. */
+  offersTrial?: boolean
 }
 
 /** Where something is done, and what stands there besides the sentence. */
@@ -100,7 +102,7 @@ export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<Nee
   )
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, warnings, places }: NeedsProps) {
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, warnings, places, offersTrial = false }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -164,6 +166,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="font-semibold wrap-anywhere">{t('studio.releases.need.place.title')}</p>
             <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{places.length === 0 ? t('studio.releases.need.place.none') : formatList(places.slice(0, 3).map(({ name, area }) => t('studio.releases.need.place.one', { area, runtime: name })))}</p>
+            {places.length === 0 && offersTrial && <p className="text-label-sm text-secondary wrap-anywhere" data-place-trial="">{t('studio.releases.need.place.trial')}</p>}
             {places.length === 0 && <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} mt-auto w-fit pt-1`}>{t('studio.releases.need.place.link')}</ShellLink>}
           </div>
         </li>

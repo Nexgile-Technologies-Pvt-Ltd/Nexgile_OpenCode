@@ -119,6 +119,16 @@ describe('beside the trial', () => {
     expect(markup).toContain(`href="/o/acme-dev/studio/projects/${IDS.created}/releases?release=${IDS.user}"`)
   })
 
+  test('for a Viewer it is ready too, and not their turn', () => {
+    const markup = card(SENT, { use: false })
+    expect(hows(markup)).toEqual({ signed: 'done', sent: 'done', systems: 'done', ready: 'done' })
+    expect(textOf(markup)).toMatch(/Ready to try \(done\).*Owners, Admins and Editors can open it\./)
+    expect(textOf(markup)).toContain('The release is ready to try.')
+    expect(textOf(markup)).not.toMatch(/your turn|with an example/)
+    expect(has(markup, 'data-way', 'data-way-more')).toEqual([])
+    expect(hows(card({ ...SENT, isTakenBack: true }, { use: false }))).toMatchObject({ ready: 'next' })
+  })
+
   test('released for tests, or by somebody who is gone', () => {
     expect(textOf(card({ ...SENT, forTests: true, approvedBy: null }))).toContain('Released only for tests, which needs no second person')
     expect(textOf(card({ ...SENT, approvedBy: null }))).toContain('Approved by somebody who is not here any more')

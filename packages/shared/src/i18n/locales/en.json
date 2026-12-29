@@ -45450,6 +45450,7 @@
   "studio.releases.need.place.none": "No Runtime is connected yet, so a release would wait. An Owner or Admin can connect one.",
   "studio.releases.need.place.one": "{{area}} in {{runtime}}",
   "studio.releases.need.place.title": "A place to run",
+  "studio.releases.need.place.trial": "You can also try a signed release without one, hosted by Nexgile.",
   "studio.releases.need.tests.missing": "There is no test report for these files yet. Run the tests and add the report below.",
   "studio.releases.need.tests.not": "The report for these files isn’t enough:",
   "studio.releases.need.tests.ok": "The test report for exactly these files passes all rules.",

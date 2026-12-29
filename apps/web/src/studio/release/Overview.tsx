@@ -9,6 +9,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, MoreButton, Problem } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
 import { contentOf } from '../content-of'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
@@ -117,6 +118,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
   const { t } = useTranslation()
   const id = useId()
   useEffect(onArrived, [onArrived])
+  const offersTrial = useGap('hst', params.orgId)
   const { needs, needsForTests, package: named, open, report, may, before, version } = page
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
   const missingForTests = needsForTests.filter(({ ok, code }) => !ok && code !== 'key')
@@ -147,7 +149,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
           <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-release-part="next">
             <h3 id={id} className="text-title font-semibold">{t('studio.releases.next.heading')}</h3>
             <p className="text-secondary wrap-anywhere">{named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} {before && t('studio.releases.next.before', { version: before.version, number: before.projectVersion })}</p>
-            <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
+            <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} offersTrial={offersTrial} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
           </section>
         </div>
         <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onChanged={onChanged} />
