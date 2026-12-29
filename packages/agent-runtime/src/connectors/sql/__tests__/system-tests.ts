@@ -101,7 +101,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
   }, 240_000)
   afterAll(() => started?.stop(), 30_000)
 
-  const isOverHttp = systemOf({ system } as SqlSettings).inCloud?.addressOf !== undefined
+  const isOverHttp = systemOf({ system } as SqlSettings).addressOf !== undefined
 
   describe(`the tests of every connector, with a proxy before ${system}`, () => {
     connectorTests(async () => {

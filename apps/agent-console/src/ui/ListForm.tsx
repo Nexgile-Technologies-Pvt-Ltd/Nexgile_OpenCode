@@ -36,7 +36,9 @@ export function ListForm({ values, from, found, send, onSend, className = '', ch
   useLayoutEffect(() => {
     for (const [name, value] of Object.entries(values)) {
       const field = form.current?.elements.namedItem(name)
-      if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value
+      // a box that is ticked sends its own value, and one that is not sends nothing
+      if (field instanceof HTMLInputElement && field.type === 'checkbox') field.checked = value !== ''
+      else if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value
     }
   }, [JSON.stringify(values)])
   const submit = (event: FormEvent<HTMLFormElement>): void => {

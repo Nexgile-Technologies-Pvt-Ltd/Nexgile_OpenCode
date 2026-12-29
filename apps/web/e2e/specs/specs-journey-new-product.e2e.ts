@@ -23,6 +23,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, pressStep, runDocumentAction, runSelectionAction } from './support/document-actions.ts'
 import { DESIGN, freeAddress, newShop, NOT_PAID, OPEN_QUESTION, openTheShop, RIGHT, TALK, TITLE, WRONG } from './support/new-shop.ts'
 import { onePage } from './support/one-page-summary.ts'
+import { openPanel } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -230,6 +231,12 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await expect(dock(rosa)).toContainText('2 of 3 changes')
       await dock(rosa).locator('[data-dock-accept-all]').click()
       await expect(dock(rosa)).toContainText('All decided', { timeout: 20_000 })
+      // what was decided has her word, not the agent's
+      await openPanel(rosa, 'suggestions')
+      const hers = rosa.locator('[data-suggestions-decided] > li').filter({ hasText: 'with changed words' })
+      await expect(hers).toHaveCount(1)
+      await expect(hers.locator('[data-suggestion-after]')).toContainText('higher')
+      await expect(hers).not.toContainText('newer')
       await runDocumentAction(rosa, 'agent.chat')
       await ask(rosa, 'Help me to write the requirements. What did we forget?')
       await expect(rosa.locator('[data-chat-message]').first()).toBeVisible({ timeout: 30_000 })

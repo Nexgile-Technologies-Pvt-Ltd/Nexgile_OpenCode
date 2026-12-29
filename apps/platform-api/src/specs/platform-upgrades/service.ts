@@ -27,6 +27,7 @@ import { apiVersionState, comparableIn, SALESFORCE_API_VERSIONS, verdictOf, wayO
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../../knowledge/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { refuseChangedSince } from '../changed-since.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { mayReadKnowledge, type SourceReader } from '../requirement-sources.ts'
@@ -113,8 +114,13 @@ export async function readAgain(tx: OrgTx, env: UpgradesEnv, actor: SpecsChangeA
 export async function changeRisk(tx: OrgTx, env: UpgradesEnv, actor: SpecsChangeActor, projectId: string, body: SetPlatformRiskBody): Promise<void> {
   const way = wayOf(body.platform, body.way)
   if (!way) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.way', message: 'is not a way of this platform' }] })
+  if (body.expectedUpdatedAt !== undefined) {
+    await store.lockProject(tx, projectId)
+    const now = (await store.risksOf(tx, projectId)).find((r) => r.platform === body.platform && r.way === body.way)
+    refuseChangedSince(body.expectedUpdatedAt, now?.at)
+  }
   // the usual risk again is no change: then the reason of before goes too
-  await store.setRisk(tx, projectId, { ...body, by: actor.userId, at: new Date(env.specs.now()) })
+  await store.setRisk(tx, projectId, { platform: body.platform, way: body.way, change: body.change, by: actor.userId, at: new Date(env.specs.now()) })
   await record(tx, env.specs, actor, projectId, { verb: 'specs.platform_risk.changed', objectType: 'spec_project', objectId: projectId, data: { platform: body.platform, way: body.way, risk: body.change?.risk ?? 'usual' } })
 }
 

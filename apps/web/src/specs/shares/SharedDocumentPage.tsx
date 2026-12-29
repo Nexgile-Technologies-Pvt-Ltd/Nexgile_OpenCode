@@ -147,6 +147,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
             user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
             onRightsChanged={() => void load(true)}
             shared
+            onePage={ready.onePage === true}
           />
         </div>
       )}

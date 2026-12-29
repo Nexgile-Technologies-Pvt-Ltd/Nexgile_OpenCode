@@ -4,7 +4,8 @@
  * write such tests before the spec changes anything. Under it the rules that are held: by which item, with which tests, and
  * whether those tests have to change with the spec or have to stay as they are.
  *
- * Rules that are known to have no test are chosen at first; one of which nobody knows it is listed and left to the person.
+ * Rules that are known to have no test are chosen at first; one of which nobody knows it is listed and left to the person,
+ * and then the heading does not say that there is none.
  * A rule of another project is held there. With **By hand** a rule gets a draft test case that a person carries out.
  */
 import { SPECS_LIST } from '../components/specs-styles'
@@ -60,6 +61,7 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
   }, [made])
   if (open.length === 0 && held.length === 0) return null
 
+  const unknown = open.filter((e) => e.tested === null).length
   const may = onHold ? open.filter(mayBeHeld) : []
   const wanted = may.filter((e) => chosen.has(e.key))
   const change = (of: ReadonlySet<string>, set: (next: ReadonlySet<string>) => void) => (key: string, on: boolean) => {
@@ -89,8 +91,8 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
     <div className="flex min-w-0 flex-col gap-5" data-impact-holds="">
       {open.length > 0 && (
         <section aria-labelledby={`${id}-open`} className="flex min-w-0 flex-col gap-2" data-impact-without-test={open.length} aria-busy={busy}>
-          <h2 id={`${id}-open`} className="text-label font-semibold">{t('specs.impact.hold.title')} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(open.length)})</span></h2>
-          <p className="max-w-3xl text-label-sm text-foreground/70">{t(onHold ? 'specs.impact.hold.intro' : 'specs.impact.hold.introReader')}</p>
+          <h2 id={`${id}-open`} className="text-label font-semibold">{t(unknown > 0 ? 'specs.impact.hold.titleUnknown' : 'specs.impact.hold.title')} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(open.length)})</span></h2>
+          <p className="max-w-3xl text-label-sm text-foreground/70">{t(unknown === 0 ? 'specs.impact.hold.intro' : unknown < open.length ? 'specs.impact.hold.introSome' : 'specs.impact.hold.introUnknown')}{onHold && ` ${t('specs.impact.hold.how')}`}</p>
           <ul className={SPECS_LIST}>
             {open.slice(0, limit).map((entry) => {
               const values = valuesOfRule(entry, t)

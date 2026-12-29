@@ -54,6 +54,8 @@ export const RULE_CHECK_LIMITS = {
   answersShown: 10,
   /** People proposed for a feature. */
   proposed: 3,
+  /** Samples that are named beside a person's queue. */
+  samplesNamed: 20,
   /** Working days after which a person is reminded, once each. */
   remindAfterDays: [5, 10],
 } as const
@@ -124,8 +126,11 @@ export const MyRuleChecksQuery = z.strictObject({
   /** For `waiting`: the check a person is reading comes first while it waits, wherever it is in the queue. When it is not in the answer, it waits no more. */
   first: Id.optional(),
 })
+/** OLD-5: rules of a sample wait for the person on the page of this old system: they are graded there, and are not in `counts`. */
+export const RuleSampleWaiting = z.strictObject({ sampleId: Id, systemId: Id, systemName: z.string().max(200), waiting: z.number().int().min(1) })
+export type RuleSampleWaiting = z.infer<typeof RuleSampleWaiting>
 /** `waiting`: the first ones in the order of the Features page; `answered`: the newest first. */
-export const MyRuleChecks = z.strictObject({ items: z.array(RuleCheck).max(L.page), nextCursor: z.string().max(200).nullable(), counts: QueueCounts })
+export const MyRuleChecks = z.strictObject({ items: z.array(RuleCheck).max(L.page), nextCursor: z.string().max(200).nullable(), counts: QueueCounts, samples: z.array(RuleSampleWaiting).max(L.samplesNamed).default([]) })
 export type MyRuleChecks = z.infer<typeof MyRuleChecks>
 
 const OneLine = z

@@ -3,7 +3,7 @@
  * it: the name of a model stands only in a tooltip, and in the settings, where an admin says once what stands behind each word
  * (`settings/ModelWordsPanel`). `model-words.test.ts` checks it.
  */
-import type { ModelKind, ModelWord, ProjectModelWords } from '@nexgile/platform-client'
+import { MODEL_WORDS, type CloudRunOptions, type ModelKind, type ModelWord, type ProjectModelWords } from '@nexgile/platform-client'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -18,6 +18,10 @@ export const MODEL_KIND_NAMES: Readonly<Record<ModelKind, string>> = { strong: M
 
 /** There is something to choose. While it is not known, and where all words mean the same model, no choice is shown. */
 export const mayChooseModel = (words: ProjectModelWords | null): words is ProjectModelWords => words?.canChoose === true
+
+/** No budget stops a run by this word: nobody entered a price for its model. `null`: each piece of work has its own word, so it is said when all of them are like that. */
+export const isWithoutPrice = ({ withoutPrice = [] }: Pick<CloudRunOptions, 'withoutPrice'>, word: ModelWord | null): boolean =>
+  word === null ? withoutPrice.length === MODEL_WORDS.length : withoutPrice.includes(word)
 
 /** What a word does, in one sentence. */
 export function modelWordHint(word: ModelWord, words: Pick<ProjectModelWords, 'isSet'> | null): string {

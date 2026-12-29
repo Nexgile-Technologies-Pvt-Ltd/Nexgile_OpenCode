@@ -6,7 +6,7 @@ import { BasePage } from '../knowledge/pages/BasePage.tsx'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace } from '../state/console.tsx'
-import type { ConsolePageProps } from './index.ts'
+import { type ConsolePageProps, isHere } from './index.ts'
 
 const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inside', 'sending', 'starts.form')).BaseDocumentPage }
 
@@ -21,7 +21,7 @@ export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps)
   const [base, tab = '', ...more] = rest
   if (base === undefined) return <BaseList area={area} me={me} />
   if (more.length > 1 || (more[0] !== undefined && !PARTS[tab]?.test(more[0]))) return <NoSuchPage />
-  if (tab === 'index' && more.length === 0) return <OpenPage page={INDEX} key={base} area={area} me={me} base={base} />
+  if (tab === 'index' && more.length === 0 && isHere({ feature: 'outside_index' }, area)) return <OpenPage page={INDEX} key={base} area={area} me={me} base={base} />
   if (tab !== 'document') return <BasePage key={base} area={area} me={me} id={base} tab={tab} part={more[0] ?? ''} />
   const asked = documentOf(address.query())
   return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from}`} area={area} me={me} base={base} {...asked} />

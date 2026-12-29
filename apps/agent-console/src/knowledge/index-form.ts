@@ -52,7 +52,8 @@ export function waysOfStore(form: Form): string[] {
 
 /** `read`: search in what is there. `write`: an index of our own. */
 export type Use = 'read' | 'write'
-export const beginning = (form: Form, use: Use): Draft => ({ way: waysOfStore(form)[0]!, values: {}, pairs: {}, test: false, more: { use } })
+/** `signsAs`: the name that nobody has to look up in the documents of AWS. Whoever has another one writes it over this. */
+export const beginning = (form: Form, use: Use, signsAs: string | null = null): Draft => ({ way: waysOfStore(form)[0]!, values: signsAs === null ? {} : { 'aws.service': signsAs }, pairs: {}, test: false, more: { use } })
 
 /** What the settings of an index say that is no field of the store. */
 export interface AboutIndex {
@@ -147,6 +148,7 @@ const WAYS: Readonly<Record<string, Words>> = {
 const FIELDS: Readonly<Record<string, Words>> = {
   url: words('bases.index.field.url'), host: words('bases.index.field.host'), port: words('bases.index.field.port'), database: words('bases.index.field.database'),
   user: words('bases.index.field.user'), identity: words('bases.index.field.identity', 'bases.index.field.identity.hint'), 'machine.audience': words('bases.index.field.audience', 'bases.index.field.audience.hint'),
+  'aws.service': words('bases.index.field.service', 'bases.index.field.service.hint'),
   at_once: words('bases.index.field.at_once'), per_second: words('bases.index.field.per_second'),
   index: words('bases.index.field.index'), use: words('bases.index.use'), 'model.known_as': words('bases.index.model.knownAs'), rights: words('bases.index.field.rights'), everybody: words('bases.index.field.everybody'), open_to_all: words('bases.index.field.open_to_all'),
   'model.connection': words('bases.index.model.connection'), 'model.model': words('bases.index.model.name'), 'model.dimensions': words('bases.index.model.numbers'),

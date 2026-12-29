@@ -6,6 +6,7 @@ import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
+import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { AreaTx, FileGiver, Store, TriggerKind } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
@@ -191,6 +192,8 @@ export interface StartsOptions {
   }
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** What a workflow calls of other packages. Left out: a form does not say what these need of the person who fills it in. */
+  others?: Pick<StoredOthers, 'personNeed'>
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void
   /** A start waits in line. */

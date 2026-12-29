@@ -14,7 +14,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, OpenedAt, Timestamp } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** The roles somebody can have on a part of a project, highest first. */
@@ -66,6 +66,8 @@ export const PutSpecAreaMemberBody = z.strictObject({
     .min(1)
     .max(SPECS_AREA_LIMITS.areasPerMember)
     .refine((ids) => new Set(ids).size === ids.length, 'names a feature twice'),
+  /** The `updatedAt` of the part as the form was opened with it: what another Admin gave or took since is not undone unseen. */
+  expectedUpdatedAt: OpenedAt,
 })
 export type PutSpecAreaMemberBody = z.infer<typeof PutSpecAreaMemberBody>
 

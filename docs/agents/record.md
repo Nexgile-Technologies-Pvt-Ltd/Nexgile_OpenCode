@@ -71,6 +71,15 @@ bun run apps/agent-runtime/src/main.ts record export --area finance --out financ
 
 It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file, and with it what was said in a [conversation](conversations.md): a line `message` for each message and each answer, and a line `summary` for each summary that was made in that run. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
+**A month, for an audit:** `--from` and `--to` take the runs that began on these days, both included, in the time zone of the area.
+
+```sh
+bun run apps/agent-runtime/src/main.ts record check --area finance
+bun run apps/agent-runtime/src/main.ts record export --area finance --from 2026-12-01 --to 2026-12-31 --out finance-2026-12.jsonl
+```
+
+The first line of the file says which days it has (`kind: days`). Each run is there with all its events, also those of a later month, and beside the runs stands what happened in the area on these days. Every signed list of these days and every later one with one of these runs is in it. That is the proof that the file is whole: the check says that nothing in the area was changed, added or taken away, and a list names each run with the number and the digest of its last event, the same that stand in the line of the run. A run that is missing in the file is still on its list.
+
 A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
 ## How long it stays
@@ -81,6 +90,8 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - At its start the Runtime writes a changed `recordDays` into the record of the area (`records.days_set`). **A shorter time holds one week later**, and so does the first one of an area; a longer one, or none, holds at once. So you have a week to see a mistake in the settings.
 - A run whose time is not quite over waits for the next hour, and the others go. The lists are copied before anything is deleted.
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
+- **Files can go sooner** than the record, after the [`fileDays`](files.md#how-long-files-stay) of the area or by hand. The record then says `file.deleted`. They never stay for longer than it.
+- A case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) keeps its records until somebody ends the hold, also after their time.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
 
 ## When a person asks for their data
@@ -130,7 +141,7 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193â
 
 `--case` can stand there several times. Each case is deleted by itself: one that cannot go holds up no other, is named, and the command ends with 1.
 
-It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
+It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). So is a case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case): the command says since when, why, and which files stay with it. A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
 A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
 

@@ -492,7 +492,7 @@ export function ListView(props: ListViewProps) {
           {dragged && (
             <div className="flex w-fit max-w-80 cursor-grabbing items-center gap-2.5 rounded-md border border-accent bg-background px-3 py-2 text-label-sm shadow-elev-2" data-drag-overlay="">
               <span className="text-secondary tabular-nums">{dragged.item.key}</span>
-              <span className="truncate font-medium">{dragged.item.title}</span>
+              <span className="truncate font-medium" dir="auto">{dragged.item.title}</span>
             </div>
           )}
         </DragOverlay>

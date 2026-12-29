@@ -7,7 +7,7 @@ A [knowledge base](knowledge-bases.md) is usually searched in the database of th
 | `read` | The company has an index already, with parts and vectors that another program made | The Runtime searches in it. It never writes there |
 | `write` | The knowledge base has documents of its own, and their vectors are to lie in a store of the company | The Runtime makes an index for itself there, keeps it up to date, and takes it away again |
 
-It needs the part `knowledge` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page.
+It needs the parts `knowledge` and `outside_index` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page. Without `outside_index` every base is searched in the database of the Runtime, also one that was connected before: an agent then finds nothing in a base that only read an index. What was connected is there again with the part.
 
 ## What can be connected
 
@@ -50,6 +50,8 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+
 The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
 ## Read an index that is there already
@@ -59,7 +61,7 @@ A knowledge base that reads an index has no documents of its own. Make a new one
 ```yaml
 areas:
   finance:
-    features: [knowledge]
+    features: [knowledge, outside_index]
     connections:
       help-desk-index:
         kind: index
@@ -81,13 +83,15 @@ areas:
 | `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
 | `user` | The account whose password is the secret |
 | `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
-| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label |
 | `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |
 | `open_to_all` | Only without a field for the rights. See [below](#who-may-see-a-part) |
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
+
+**A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -190,17 +194,22 @@ With `use: read` the Runtime sends no request that could change something, and r
 
 ## Try it against the programs
 
-The list of tests that every store passes runs against the programs, too. Start those that you want to try as containers, and name them:
+The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:
 
 ```sh
-docker run -d -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE__API_KEY=local-key qdrant/qdrant
-docker run -d -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=local pgvector/pgvector:pg18
+bun run test:indexes                    # all eight, one after the other
+bun run test:indexes qdrant pgvector    # some of them
+```
+
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search and Neptune exist only in the cloud, so for them there is only the made-up service.
+
+A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
+
+```sh
 cd packages/agent-runtime
 NEXGILE_INDEX_PROGRAMS="qdrant=http://127.0.0.1:16333 pgvector=postgres://postgres:local@127.0.0.1:15432/postgres" \
   bun test ./src/connectors/company-index/__tests__/programs.integration.ts
 ```
-
-`src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each program. Without the variable, only the made-up services are asked.
 
 ## For whoever adds a store
 

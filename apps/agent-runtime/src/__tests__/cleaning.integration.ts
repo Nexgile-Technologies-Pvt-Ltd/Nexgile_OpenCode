@@ -1,7 +1,7 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
-import { addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { addEventArrival, addEventMessage, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
@@ -117,3 +117,30 @@ test('a database that is away for a moment: it tries again after an hour', async
   await clock.jump(new Date(clock.now().getTime() + HOUR))
   await until('it has cleaned', () => cleaned().length > before)
 })
+
+test('the message of an event goes after 14 days or after those of its address, its line after 30, and a secret when it holds no longer', async () => {
+  const { store } = program.runtime
+  const at = clock.now()
+  const plain = new Uint8Array(1)
+  await store.inArea('finance', async (tx) => {
+    for (const id of ['usual', 'short']) {
+      await putTrigger(tx, { id, package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+      await addEventMessage(tx, id, { id: `of-${id}`, at, size: 1, body: plain, ciphertext: plain, keyId: 'k' })
+      await addEventArrival(tx, id, { id: `of-${id}`, at, messageId: `of-${id}`, part: 1, event: 'x', eventId: null, outcome: 'not_wanted', why: null, place: null, field: null, status: 202, times: 1, secret: null, runId: null, againOf: null, by: null, isExample: false })
+    }
+    for (const number of [1, 2]) await putEventSecret(tx, 'usual', { number, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: plain, keyId: 'k' }, { oldUntil: new Date(at.getTime() + 2 * DAY) })
+  })
+  await t.owner`update triggers set by_area = ${{ keepDays: 3 }}::jsonb where id = 'short'`
+  const left = async () => {
+    const all = await t.owner`select 'message ' || id as what from event_messages union all select 'line ' || id from event_arrivals union all select 'secret ' || number from event_secrets order by 1`
+    return all.map(({ what }: { what: string }) => what)
+  }
+  await pass(1)
+  expect(await left()).toEqual(['line of-short', 'line of-usual', 'message of-short', 'message of-usual', 'secret 1', 'secret 2'])
+  await pass(3)
+  expect(await left()).toEqual(['line of-short', 'line of-usual', 'message of-usual', 'secret 2'])
+  await pass(11)
+  expect(await left()).toEqual(['line of-short', 'line of-usual', 'secret 2'])
+  await pass(16)
+  expect(await left()).toEqual(['secret 2'])
+}, 60_000)

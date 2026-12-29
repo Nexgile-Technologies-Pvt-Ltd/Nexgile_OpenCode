@@ -2,10 +2,12 @@
  * A guest's pages as data (SGN-2): the words for where an approval stands, the order of the list, how a guest's
  * approval reads, and the sentences of the refusals a guest can meet. No React here.
  */
-import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestGrantRole, GuestRole } from '@nexgile/platform-client'
+import { isSpecPhase, type GuestApprovalState, type GuestDocument, type GuestDocumentDetail, type GuestGrantRole, type GuestRole } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../format'
+import { shortName } from '../shell/display'
 import { codeOf, detailString, reasonOf } from '../shell/errors'
 import { approvalProblem, type ApprovalProblem } from '../specs/approvals/model'
+import { sharedFileName } from '../specs/shares/model'
 
 export type GuestSigningView = NonNullable<GuestDocumentDetail['signing']>
 
@@ -16,6 +18,12 @@ export const GUEST_ROLE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   editor: 'specs.guests.role.editor',
 }
 
+/** A document in a question about it, as the guest's list names it. A contract is known by its file. */
+export function nameOfDocument(doc: Pick<GuestDocument, 'kind' | 'name' | 'title' | 'specTitle'>): string {
+  if (doc.kind === 'contract') return sharedFileName(doc)
+  return shortName(doc.specTitle ? `${doc.specTitle}: ${doc.title}` : doc.title, 80)
+}
+
 /** What a guest may do, in words of their own (the list and the document's page). */
 export const GUEST_MAY_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'web.guest.may.approver',
@@ -23,6 +31,9 @@ export const GUEST_MAY_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   viewer: 'web.guest.may.viewer',
   editor: 'web.guest.may.editor',
 }
+
+/** What the guest may do with this document: only the text of a phase is approved, so an Approver of another page reads it and comments on it. */
+export const mayDo = (doc: Pick<GuestDocument, 'role' | 'kind'>): GuestRole => (doc.role === 'approver' && !isSpecPhase(doc.kind) ? 'commenter' : doc.role)
 
 /** What the invitation's page is headed: one document or several, a part of a project (SGN-7), or a whole one (SGN-10); none is known before it was looked up. */
 export function guestInviteTitleKey(invitation: { wholeProject?: true | undefined; withArea?: true | undefined; titles?: readonly string[] } | null): string {

@@ -40,4 +40,14 @@ test('the files whose numbers stand in what its tools have said, each once and o
   await judgeRun({ ...pkg, judges } as never, one, new Map(), { evidence: async () => ({ ...evidence, files: opened }), reveal: async (_run, value) => value }, 'run-1', facts, judge, AbortSignal.timeout(5_000))
   expect(JSON.stringify(got[0]!.read)).toContain('We have moved.')
   expect(JSON.stringify(got[0]!.read)).not.toContain(LETTER)
+
+  // one that asks about each sentence reads the text of a file that is the answer, and its name is no sentence
+  const bySentence = { letter: { id: 'letter', title: 'Each sentence', ready: 'rests-on-sources', version: 2, of: '${output.refundId}' }, all: { id: 'all', title: 'All of it', ready: 'rests-on-sources', version: 2 } }
+  const inCase = new Map([[LETTER, { name: 'our-letter.pdf', text: 'You have moved.' }]])
+  const written = { shown: { input: { came: LETTER }, output: { refundId: LETTER, reason: 'moved' } }, output: { refundId: LETTER, reason: 'moved' } }
+  got.length = 0
+  for (const judge_ of ['letter', 'all']) await judgeRun({ ...pkg, judges: bySentence } as never, { ...one, expect: { judges: [{ judge: judge_ }] } } as never, inCase, { evidence: async () => evidence, reveal: async (_run, value) => value }, 'run-1', written, judge, AbortSignal.timeout(5_000))
+  expect(got.map(({ answer, input }) => [answer, input])).toEqual([
+    ['You have moved.', { came: { file: 'our-letter.pdf', text: 'You have moved.' } }], [{ refundId: 'You have moved.', reason: 'moved' }, { came: { file: 'our-letter.pdf', text: 'You have moved.' } }],
+  ])
 })

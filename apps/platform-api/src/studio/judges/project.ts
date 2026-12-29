@@ -138,7 +138,9 @@ export async function useJudge(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
   }
   // of a ready judge a project may say from which result on an answer is good, and which model judges
   const theirs = ready ? ({ ...(here?.ready === name && !replace ? here : ready.file), version: ready.version } as Fields) : (readJudge(name, (await db.findVersion(tx, row!.id, newest.version))!.file) as Fields)
-  const saved = await save(writeJudge(name, withProject(theirs, here ?? {}, on)), row ? await db.writersOf(tx, row.id, newest.version, from?.version ?? 0) : [])
+  // of a ready judge only the version is another one, so the comments of the project stay too
+  const before = ready && here?.ready === name && !replace ? mine : undefined
+  const saved = await save(writeJudge(name, withProject(theirs, here ?? {}, on), before), row ? await db.writersOf(tx, row.id, newest.version, from?.version ?? 0) : [])
   await record(env, tx, by, 'studio.judge.taken', ready ? name : row!.id, { projectId, from: from?.version ?? null, number: newest.version, version: saved.version.version, on })
   return saved
 }

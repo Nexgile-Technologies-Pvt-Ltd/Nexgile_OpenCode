@@ -87,6 +87,7 @@ import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
 import { STUDIO_TOUR_ROUTES } from './schemas/studio-tours.ts'
 import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
+import { STUDIO_TRY_PLACE_ROUTES } from './schemas/studio-try-place.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -459,6 +460,7 @@ export const ROUTES = {
   ...STUDIO_TRY_FILE_ROUTES,
   ...STUDIO_TOUR_ROUTES,
   ...STUDIO_TRY_PIN_ROUTES,
+  ...STUDIO_TRY_PLACE_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

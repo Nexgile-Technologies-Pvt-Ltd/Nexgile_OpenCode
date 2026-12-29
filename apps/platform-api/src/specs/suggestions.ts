@@ -215,6 +215,8 @@ export interface SuggestionRow {
   beforeText: string
   afterText: string
   afterSha256: string | null
+  /** The words as they were accepted, when somebody had changed what a program proposed; null otherwise. */
+  acceptedText: string | null
   truncated: boolean
   note: string | null
   decisionNote: string | null
@@ -238,7 +240,7 @@ export interface SuggestionRow {
 const ROW_COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.project_id as "projectId", s.document_id as "documentId", s.author_user_id as "authorUserId", ua.display_name as "authorName",
   s.source, s.source_ref as "sourceRef", s.source_key as "sourceKey", s.kind, s.anchor, s.before_text as "beforeText", s.after_text as "afterText",
-  s.after_sha256 as "afterSha256", s.truncated, s.note, s.decision_note as "decisionNote", s.status, s.marks_seen_at as "marksSeenAt",
+  s.after_sha256 as "afterSha256", s.accepted_text as "acceptedText", s.truncated, s.note, s.decision_note as "decisionNote", s.status, s.marks_seen_at as "marksSeenAt",
   s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.answers_thread_id as "answersThreadId", s.settles_thread_ids as "settlesThreadIds",
   exists (select 1 from spec_comment_threads t where t.org_id = s.org_id and t.id = s.answers_thread_id and t.document_id = s.document_id) as "answersHere",
   s.undo is not null as "canUndo", s.created_at as "createdAt", s.updated_at as "updatedAt"`
@@ -268,6 +270,7 @@ export function suggestionJson(r: SuggestionRow) {
     quote: { exact: String(quote.exact ?? ''), prefix: String(quote.prefix ?? ''), suffix: String(quote.suffix ?? '') },
     beforeText: r.beforeText,
     afterText: r.afterText,
+    ...(r.acceptedText !== null ? { acceptedText: r.acceptedText } : {}),
     truncated: r.truncated,
     note: r.note,
     status: r.status,
@@ -1291,17 +1294,17 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       let undo: Undos = new Map()
       let places: KeptPlace[] | null = null
       const sourced = decision === 'accept' && (await sourcesWaitWith(tx, [id]))
-      const texts = { before: '', after: '', changed: false }
+      const texts = { before: '', after: '' }
+      let accepted: AcceptedText | null = null
       let copied = true
       try {
         ;({ copied } = await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
           // a writer's record decided before the next revision filled it takes its texts from the marks now
-          const inDoc = row.source === 'person' || sourced ? suggestionsIn(adapter.read(doc, kind)).get(id) : undefined
+          const read = adapter.read(doc, kind)
+          const inDoc = row.source === 'person' || decision === 'accept' ? suggestionsIn(read).get(id) : undefined
           fill = inDoc ? textFill(row, inDoc) : null
-          if (sourced) {
-            texts.before = adapter.toMarkdown(doc, kind)
-            texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc, adapter.read(doc, kind)))
-          }
+          accepted = inDoc && decision === 'accept' ? acceptedText(row, inDoc, read) : null
+          if (sourced) texts.before = adapter.toMarkdown(doc, kind)
           ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { undoOf: undoableOf([row], sourced), ...options }))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
@@ -1321,6 +1324,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       await tx.named('specs.suggestions.decide')`
         update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, decision_note = ${note ?? null}, updated_at = ${now}
         where id = ${id} and org_id = ${tx.orgId}`
+      if (accepted) await writeAccepted(tx, [accepted])
       await writeUndo(tx, undo)
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
@@ -1328,7 +1332,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       await notifyDecided(env, tx, actor, row.documentId, [decided], decision, Bun.randomUUIDv7())
       await suggestionsDecided(tx, row.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, [decided])
-      if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: texts.changed }], before: texts.before, after: texts.after, stored: copied }, now)
+      if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: accepted !== null }], before: texts.before, after: texts.after, stored: copied }, now)
       else if (decision === 'reject') await dropSourcesInTx(tx, [id], { rejected: true })
       await keepDecided(tx, actor, row.projectId, { documentId: row.documentId, decision, suggestionIds: [id], takenIds: overtaken, places, sources, decidedAt: now })
       return { row: decided, hidden }
@@ -1402,7 +1406,8 @@ async function tellHidden(env: SuggestionsEnv, actor: SuggestionActor, orgId: st
  * The note a decided suggestion leaves in the thread it answers: what it changes, in a few quoted words. For a thread of
  * another document (`threadDocumentId`) it says none of them: not everybody who reads the thread may open that document.
  */
-export function answeredNote(r: Pick<SuggestionRow, 'kind' | 'beforeText' | 'afterText'> & Partial<Pick<SuggestionRow, 'status' | 'documentId'>>, threadDocumentId?: string): string {
+export function answeredNote(r: Pick<SuggestionRow, 'kind' | 'beforeText' | 'afterText'> & Partial<Pick<SuggestionRow, 'status' | 'documentId' | 'acceptedText'>>, threadDocumentId?: string): string {
+  const after = r.acceptedText ?? r.afterText
   const words = (text: string) => {
     const one = text.replace(/\s+/g, ' ').trim()
     return `“${one.length > ANSWERED_QUOTE_CHARS ? `${one.slice(0, ANSWERED_QUOTE_CHARS - 1).trimEnd()}…` : one}”`
@@ -1411,10 +1416,10 @@ export function answeredNote(r: Pick<SuggestionRow, 'kind' | 'beforeText' | 'aft
   const what = isElsewhere
     ? 'a change of the other document'
     : r.kind === 'replace'
-      ? `replace ${words(r.beforeText)} with ${words(r.afterText)}`
+      ? `replace ${words(r.beforeText)} with ${words(after)}`
       : r.kind === 'delete'
         ? `delete ${words(r.beforeText)}`
-        : `insert ${words(r.afterText)}`
+        : `insert ${words(after)}`
   return r.status === 'rejected' ? `Still open: the suggestion that answers this comment was rejected (${what}).` : `Resolved: the suggestion that answers this comment was accepted (${what}).`
 }
 
@@ -1629,6 +1634,20 @@ function textFill(row: Pick<SuggestionRow, 'id' | 'source' | 'kind' | 'beforeTex
   return { id: row.id, kind: inDoc.kind, before, after, sha: sha256Hex(inDoc.inserted) }
 }
 
+interface AcceptedText {
+  id: string
+  text: string
+}
+
+/** The words of a program's suggestion as they are accepted, when somebody changed them after it proposed them; else null. */
+function acceptedText(row: Pick<SuggestionRow, 'id' | 'source' | 'afterSha256'>, inDoc: SuggestionInDoc, doc: ReturnType<CollabDocAdapter['read']>): AcceptedText | null {
+  return changedAfterProposal(row, inDoc, doc) ? { id: row.id, text: cutUtf8(ownInsertedText(doc, inDoc), SUGGESTION_LIMITS.displayBytes).text } : null
+}
+
+async function writeAccepted(tx: OrgTx, accepted: readonly AcceptedText[]): Promise<void> {
+  for (const a of accepted) await tx.named('specs.suggestions.accepted_text')`update spec_suggestions set accepted_text = ${a.text} where id = ${a.id} and org_id = ${tx.orgId}`
+}
+
 async function writeFills(tx: OrgTx, fills: readonly TextFill[], at: Date): Promise<void> {
   for (const f of fills) {
     await tx.named('specs.suggestions.fill')`
@@ -1668,7 +1687,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let places: KeptPlace[] | null = null
       const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
       const texts = { before: '', after: '' }
-      const edited = new Set<string>()
+      const edited = new Map<string, AcceptedText>()
       let copied = true
       if (pending.length > 0) {
         try {
@@ -1693,7 +1712,8 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
               else if (competing.has(r.id)) rivals.push(r.id)
               else if (input.decision === 'accept' && !mine.own && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
               else {
-                if (mine.own && changedAfterProposal(r, inDoc, read)) edited.add(r.id)
+                const words = mine.own ? acceptedText(r, inDoc, read) : null
+                if (words) edited.set(r.id, words)
                 chosen.push(r)
                 const fill = textFill(r, inDoc)
                 if (fill) fills.push(fill)
@@ -1723,6 +1743,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       await tx.named('specs.suggestions.bulk_decide')`
         update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now}
         where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and status = 'pending'`
+      await writeAccepted(tx, [...edited.values()])
       await writeUndo(tx, undo)
       const decided = await tx.named('specs.suggestions.bulk_read')<SuggestionRow>`
         select ${ROW_COLUMNS(tx)}
@@ -1966,7 +1987,7 @@ export async function undoDecisions(env: SuggestionsEnv, actor: SuggestionActor,
       const now = new Date(env.now())
       await writeNested(tx, nested, now)
       await tx.named('specs.suggestions.reopen')`
-        update spec_suggestions set status = 'pending', undo = null, decided_by = null, decided_at = null, decision_note = null, updated_at = ${now}
+        update spec_suggestions set status = 'pending', undo = null, accepted_text = null, decided_by = null, decided_at = null, decision_note = null, updated_at = ${now}
         where org_id = ${tx.orgId} and id = any(${uuidArray([...back])}::uuid[])`
       const undone = await tx.named('specs.suggestions.bulk_read')<SuggestionRow>`
         select ${ROW_COLUMNS(tx)}

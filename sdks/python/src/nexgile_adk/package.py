@@ -44,6 +44,7 @@ def agent_package(
     owner: Owner,
     parts: Iterable[Part],
     content_rules: ContentRules | None = None,
+    keep_files: str | None = None,
 ) -> AgentPackage:
     """A package of agents.
 
@@ -58,6 +59,9 @@ def agent_package(
     what nothing else names: the workflows, the policies and the tests. A part that is named by its id is not found this way.
 
     ``content_rules``: what the content checks do more for the runs of this package, see `nexgile_adk.content`.
+
+    ``keep_files``: for how long after the end of a case its files are kept, in whole days: ``"30d"``. An area can keep them for less, and a
+    package never for more than the area.
     """
     head = written(
         format=FORMAT,
@@ -67,6 +71,7 @@ def agent_package(
         description=description,
         owner=owner,
         content_rules=content_rules and content_rules.value,
+        keep_files=keep_files,
     )
     return AgentPackage(head, tuple(parts), place_of_caller())
 

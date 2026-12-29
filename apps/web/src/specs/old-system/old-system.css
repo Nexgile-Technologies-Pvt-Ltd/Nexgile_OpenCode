@@ -53,7 +53,7 @@
 
   & svg { width: .6875rem; height: .6875rem; stroke-width: 3; }
 
-  [data-state=needs_you] > & { background: var(--foreground); color: var(--background); }
+  [data-state=needs_you] > & { background: var(--foreground); color: var(--background); forced-color-adjust: none; }
   [data-state=unavailable] > & { background: var(--info-tint); color: var(--info-text); }
   @media (forced-colors: active) { border: 1px solid; }
 }

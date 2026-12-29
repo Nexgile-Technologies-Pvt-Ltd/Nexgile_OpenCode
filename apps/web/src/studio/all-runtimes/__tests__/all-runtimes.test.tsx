@@ -38,10 +38,16 @@ const page = (lines: StudioAreaLine[], more: object = {}, sums: object = {}) => 
   ...more,
 })
 const view = (more: Partial<ComponentProps<typeof AllRuntimesView>> = {}) => whole(
-  <AllRuntimesView client={client} orgId={IDS.acme} orgSlug="acme" asked={{ days: 7, search: '' }} onAsked={() => {}} page={page([line('Berlin', 'finance')])} isOther={false} error={null} reading={false} now={NOW} onRetry={() => {}} {...more} />,
+  <AllRuntimesView client={client} orgId={IDS.acme} orgSlug="acme" seesAll asked={{ days: 7, search: '' }} onAsked={() => {}} page={page([line('Berlin', 'finance')])} isOther={false} error={null} reading={false} now={NOW} onRetry={() => {}} {...more} />,
 )
 
 describe('the page', () => {
+  test('whoever does not see everything reads that something can be missing, and the same words where nothing is', () => {
+    const none = { nobody: [], moreNobody: 0, behind: [], moreBehind: 0, rulesBehind: null }
+    const [all, some] = [true, false].map((seesAll) => view({ seesAll, page: { ...page([line('Berlin', 'finance')]), ...none } })) as [string, string]
+    for (const words of ['Somebody answers for every agent that works.', 'Every place has the newest release.']) (expect(all).toContain(words), expect(some).not.toContain(words))
+    for (const words of ['Only what belongs to projects that you see counts here.', 'Somebody answers for every agent that you see here.', 'Every place has the newest release of the projects that you see.']) (expect(some).toContain(words), expect(all).not.toContain(words))
+  })
   test('says each number, how it went against before, and what is marked with words', () => {
     const shown = view({ page: page([line('Berlin', 'finance'), line('Kiel', 'service', { failed: is(6), quality: { ...is('2.9'), judged: 1 }, waiting: is({ runs: 38, since: '2027-01-04T08:00:00.000Z' }) })]) })
     for (const words of ['+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest since', 'All of them are heard']) {

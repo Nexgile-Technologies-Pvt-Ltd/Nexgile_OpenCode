@@ -394,6 +394,23 @@ test('a base with documents gets an index of its own there: it fills while peopl
   await expect(main(page).locator('[data-part]').first()).toContainText('An order that comes late')
 })
 
+test('a store of AWS begins with the name of its service, and one that nobody has tried with an account says so', async ({ context, bench }) => {
+  const base = await madeBase(bench, { area: INDEX_AREA, title: 'Help desk' })
+  const page = await open(bench, context, `knowledge-bases/${base}/index?store=opensearch`, { area: INDEX_AREA })
+  const sentence = main(page).getByText('So far this was tried with a made-up service')
+  await expect(main(page).getByLabel('Service', { exact: true })).toHaveValue('es')
+  await expect(main(page)).toContainText('For OpenSearch Serverless it is aoss.')
+  await expect(sentence).toHaveCount(0)
+  for (const [store, service] of [['neptune', 'neptune-db'], ['neptune-analytics', 'neptune-graph']] as const) {
+    await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=${store}`)
+    await expect(main(page).getByLabel('Service', { exact: true })).toHaveValue(service)
+    await expect(sentence).toBeVisible()
+  }
+  await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=azure-ai-search`)
+  await expect(sentence).toBeVisible()
+  await expectAccessible(page)
+})
+
 test('a base with documents and a system into which the Runtime cannot write: the page says so and offers no form', async ({ context, bench }) => {
   const base = await madeBase(bench, { area: OWN_INDEX_AREA, title: 'Help desk', changes: [[rule('late')]] })
   const page = await open(bench, context, `knowledge-bases/${base}/index?store=neptune`, { area: OWN_INDEX_AREA })
@@ -618,4 +635,16 @@ test('dark, in German, on a phone and at the largest zoom: nothing is cut, for e
     if (width < 500) expect(await main(page).locator('button, select, input:not([type=checkbox]):not([type=radio])').evaluateAll((all) => all.filter((one) => one.getClientRects().length > 0 && one.getBoundingClientRect().height < 44).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
     await context.close()
   }
+})
+
+test('in an area without the part, no page and no route says anything of an index of the company', async ({ context, bench }) => {
+  const area = 'parchment'
+  const base = await madeBase(bench, { area, title: 'Help desk' })
+  const page = await open(bench, context, `knowledge-bases/${base}/sources`, { area })
+  await expect(link(page, 'Add a website')).toBeVisible()
+  await expect(main(page).getByText('Where the index is kept')).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/${area}/knowledge-bases/${base}/index?store=qdrant`)
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')
+  await expect(button(page, 'Test it')).toHaveCount(0)
+  expect((await page.request.get(`${bench.address}/api/v1/areas/${area}/knowledge-bases/${base}/index`)).status()).toBe(404)
 })

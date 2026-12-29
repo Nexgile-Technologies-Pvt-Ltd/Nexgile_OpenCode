@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GUEST_LIMITS, type FeatureTreeNode, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
+import { GUEST_LIMITS, isSpecPhase, type FeatureTreeNode, type GuestGrantRole, type InviteGuestResult, type Spec, type SpecDocument } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { useErrorSummary } from '../../pages/error-summary'
@@ -41,7 +41,7 @@ const ROLE_HELP_KEYS: Readonly<Record<GuestGrantRole, string>> = {
 }
 
 /** Where the invitation was started: at a document (`specId` null for one of the project itself), or for the project. */
-export type InviteFrom = { documentId: string; title: string; specId: string | null; /** SGN-7: a feature is also given with everything under it. */ feature?: boolean } | 'project'
+export type InviteFrom = { documentId: string; title: string; specId: string | null; /** A feature is also given with everything under it (SGN-7), and only the text of a phase is approved. */ kind: SpecDocument['kind'] } | 'project'
 
 export interface InviteGuestDialogProps {
   orgId: string
@@ -62,11 +62,11 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   const [now] = useState(serverNow)
   const days = useMemo(() => endDays(now), [now])
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<GuestGrantRole>('approver')
-  const [scope, setScope] = useState<Scope | null>(from === 'project' ? null : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
+  const [wantedRole, setRole] = useState<GuestGrantRole>('approver')
+  const [scope, setScope] = useState<Scope | null>(from === 'project' ? null : oneDocument(from))
   // SGN-7: a feature with everything under it, to read or to comment
   const areasOn = useFlag(AREAS_FLAG, orgId)
-  const mayBeArea = areasOn && from !== 'project' && from.feature === true
+  const mayBeArea = areasOn && from !== 'project' && from.kind === 'feature'
   const [area, setArea] = useState(false)
   // SGN-10: a role on the project itself
   const projectGuestsOn = useFlag(PROJECT_GUESTS_FLAG, orgId)
@@ -77,6 +77,9 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   const wholeProject = gives === 'project'
   const withArea = (mayBeArea && area) || gives === 'part'
   const roles = rolesOf({ wholeProject, withArea: gives === 'part' })
+  // nobody approves a page of the product or an API contract by itself: an Approver of it would look for a button that is not there
+  const nothingToApprove = scope !== null && 'ids' in scope && !scope.isApproved && roles.includes('approver')
+  const role = nothingToApprove && wantedRole === 'approver' ? 'commenter' : wantedRole
   const choose = (next: Gives) => {
     setChosen(next)
     setScope(next === 'project' ? { project: true, what: { kind: 'project' } } : null)
@@ -229,10 +232,11 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
         <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.role')}</legend>
         {roles.map(item => (
           <label key={item} className="flex items-start gap-2 text-label-sm">
-            <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (withArea && item === 'approver')} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
+            <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (item === 'approver' && (withArea || nothingToApprove))} aria-describedby={item === 'approver' && nothingToApprove ? `${id}-nothing-to-approve` : undefined} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
             <span className="min-w-0"><span className="font-medium">{t(GUEST_ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(ROLE_HELP_KEYS[item])}</span></span>
           </label>
         ))}
+        {nothingToApprove && <p id={`${id}-nothing-to-approve`} className="text-label-sm text-foreground/70" data-guest-nothing-to-approve="">{t('specs.guests.invite.nothingToApprove')}</p>}
       </fieldset>
       <div id={`${id}-scope`} tabIndex={-1} className="flex flex-col gap-1.5 outline-none">
         {gifts.length > 1 && (
@@ -251,7 +255,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
         ) : from === 'project' ? (
           <ProjectScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
         ) : from.specId !== null ? (
-          <DocumentScope orgId={orgId} from={{ documentId: from.documentId, title: from.title, specId: from.specId }} client={client} disabled={busy} onChange={setScope} />
+          <DocumentScope orgId={orgId} from={from} specId={from.specId} client={client} disabled={busy} onChange={setScope} />
         ) : mayBeArea ? (
           <div className="flex flex-col gap-1">
             <label className="flex items-start gap-2 text-label-sm">
@@ -263,7 +267,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
                 onChange={(event) => {
                   setArea(event.target.checked)
                   if (event.target.checked && role === 'approver') setRole('commenter')
-                  setScope({ ids: [from.documentId], what: { kind: event.target.checked ? 'feature' : 'document', title: from.title } })
+                  setScope(event.target.checked ? { ids: [from.documentId], isApproved: false, what: { kind: 'feature', title: from.title } } : oneDocument(from))
                 }}
                 className="mt-0.5 shrink-0"
                 data-guest-with-area=""
@@ -346,17 +350,20 @@ type Gives = 'spec' | 'part' | 'project'
 const GIVES_KEYS: Readonly<Record<Gives, string>> = { spec: 'specs.guests.invite.givesSpec', part: 'specs.guests.invite.givesPart', project: 'specs.guests.invite.givesProject' }
 const GIVES_HINT_KEYS: Readonly<Partial<Record<Gives, string>>> = { part: 'specs.guests.invite.givesPartHint', project: 'specs.guests.invite.givesProjectHint' }
 
-type Scope = { specId: string; what: InviteWhat } | { ids: string[]; what: InviteWhat } | { project: true; what: InviteWhat }
+/** `isApproved`: one of these documents is the text of a phase, so there is something that an Approver approves. */
+type Scope = { specId: string; what: InviteWhat } | { ids: string[]; isApproved: boolean; what: InviteWhat } | { project: true; what: InviteWhat }
+
+const oneDocument = (from: Exclude<InviteFrom, 'project'>): Scope => ({ ids: [from.documentId], isApproved: from.specId !== null && isSpecPhase(from.kind), what: { kind: 'document', title: from.title } })
 
 /** This document alone, or the specification it belongs to. */
-function DocumentScope({ orgId, from, client, disabled, onChange }: { orgId: string; from: { documentId: string; title: string; specId: string }; client: SpecsClient; disabled: boolean; onChange(scope: Scope): void }) {
+function DocumentScope({ orgId, from, specId, client, disabled, onChange }: { orgId: string; from: Exclude<InviteFrom, 'project'>; specId: string; client: SpecsClient; disabled: boolean; onChange(scope: Scope): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [whole, setWhole] = useState(false)
   const [specTitle, setSpecTitle] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    client.call('specs.specs.get', { params: { orgId, specId: from.specId } }).then(
+    client.call('specs.specs.get', { params: { orgId, specId } }).then(
       spec => live && setSpecTitle(spec.title),
       // without its title the choice is not offered: the sentence could not say what the person will see
       () => undefined,
@@ -364,11 +371,11 @@ function DocumentScope({ orgId, from, client, disabled, onChange }: { orgId: str
     return () => {
       live = false
     }
-  }, [client, orgId, from.specId])
+  }, [client, orgId, specId])
   if (specTitle === null) return null
   const choose = (all: boolean) => {
     setWhole(all)
-    onChange(all ? { specId: from.specId, what: { kind: 'spec', title: specTitle } } : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
+    onChange(all ? { specId, what: { kind: 'spec', title: specTitle } } : oneDocument(from))
   }
   return (
     <fieldset className="flex flex-col gap-1.5" data-guest-scope={whole ? 'spec' : 'document'}>
@@ -411,7 +418,7 @@ function PartScope({ orgId, projectId, client, disabled, onChange }: { orgId: st
       onChange={ids => {
         setSelected(ids)
         const only = ids.length === 1 ? tree.nodes.find(node => node.id === ids[0]) : undefined
-        onChange(ids.length === 0 ? null : { ids, what: only ? { kind: 'feature', title: only.title } : { kind: 'features', count: ids.length } })
+        onChange(ids.length === 0 ? null : { ids, isApproved: false, what: only ? { kind: 'feature', title: only.title } : { kind: 'features', count: ids.length } })
       }}
     />
   )
@@ -442,7 +449,7 @@ function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId:
     if (all) return onChange({ specId: next.id, what: { kind: 'spec', title: next.title } })
     const documents = next.documents.filter(d => ids.includes(d.id))
     if (documents.length === 0) return onChange(null)
-    onChange({ ids: documents.map(d => d.id), what: documents.length === 1 ? { kind: 'document', title: `${next.title}: ${documents[0]!.title}` } : { kind: 'documents', count: documents.length, specTitle: next.title } })
+    onChange({ ids: documents.map(d => d.id), isApproved: documents.some(d => isSpecPhase(d.kind)), what: documents.length === 1 ? { kind: 'document', title: `${next.title}: ${documents[0]!.title}` } : { kind: 'documents', count: documents.length, specTitle: next.title } })
   }
   if (specs.status === 'loading') return <SkeletonRows rows={2} label={t('specs.guests.invite.specsLoading')} />
   if (specs.status === 'error') return <SpecsProblemNotice problem={specsProblem(specs.error)} onRetry={() => { setSpecs({ status: 'loading' }); void load.current() }} />

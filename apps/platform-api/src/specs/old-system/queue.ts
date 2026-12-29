@@ -20,6 +20,13 @@ export async function suggestionsDecided(tx: OrgTx, projectId: string): Promise<
   if ((await systemsOnTheirOwn(tx, projectId)).length > 0 && !(await hasTextToAccept(tx, projectId))) await queueGoOn(tx, projectId, new Date(Date.now() + AFTER_DOCUMENT_MS))
 }
 
+/** Somebody just changed something of the project, and it is looked at in a moment: nobody else looks before. */
+export async function isGoOnQueued(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.old_system.go_on_queued')`
+    select 1 from jobs where org_id = ${tx.orgId} and kind = ${OLD_SYSTEM_GO_ON_JOB} and status = 'queued' and payload ->> 'projectId' = ${projectId} limit 1`
+  return rows.length > 0
+}
+
 /** Nothing when no system of the project goes on by itself. */
 export async function queueGoOn(tx: OrgTx, projectId: string, runAt?: Date): Promise<void> {
   if ((await systemsOnTheirOwn(tx, projectId)).length > 0) await IN_TX.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, payload: { projectId }, maxAttempts: 5, ...(runAt ? { runAt } : {}) }, tx)

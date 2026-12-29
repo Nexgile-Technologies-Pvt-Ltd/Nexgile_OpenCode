@@ -55,6 +55,8 @@ export type TalkRefusal =
   | 'busy'
   /** A budget of the area has nothing free, and it says that new runs are refused then. */
   | 'budget_over'
+  /** It has to stay for a legal case, so nobody deletes it. */
+  | 'held'
 
 export interface TalkRefused {
   kind: 'refused'

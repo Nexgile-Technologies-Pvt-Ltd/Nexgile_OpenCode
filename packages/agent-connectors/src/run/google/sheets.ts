@@ -1,8 +1,7 @@
 /**
  * Google Sheets: https://developers.google.com/workspace/sheets/api/reference/rest
  *
- * A cell holds a text, a number or true and false. A date is a number of days with a format, so both are read and written together. A text that
- * begins with "=" stays a text here: what an agent writes never calculates and never fetches anything.
+ * A text that begins with "=" stays a text here: what an agent writes never calculates and never fetches anything.
  *
  * Sheets knows no key against repeats, but it makes no second mark with the same number. So new rows come together with such a mark, and either
  * both are there or none (https://developers.google.com/workspace/sheets/api/guides/metadata).
@@ -10,8 +9,10 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
-import { DAY, dateOf, dayAt, dayOf, minuteAt, momentAt, written } from './clock.ts'
-import { type Asks, got, isText, sent, timeIn } from './common.ts'
+import { columnFinder, columnName, columnsIn, FIRST_DAY, givenIn, type Kind, numberOf, numberShown, type ShownAs } from '../cells.ts'
+import { DAY, dateOf, momentAt, written } from '../clock.ts'
+import { type Asks, got, sent } from '../asking.ts'
+import { isText } from '../common.ts'
 
 interface Format { type?: string; pattern?: string }
 interface Value { numberValue?: number; stringValue?: string; boolValue?: boolean; formulaValue?: string; errorValue?: { type?: string } }
@@ -22,12 +23,6 @@ interface Book { properties?: { title?: string; timeZone?: string }; spreadsheet
 const TABS = 'properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount)))'
 const MARK = 'nexgile_call'
 
-/** `B` is 1. Null: this is no name of a column. */
-export function columnNumber(name: string): number | null {
-  if (!/^[A-Z]{1,3}$/i.test(name)) return null
-  return [...name.toUpperCase()].reduce((sum, sign) => sum * 26 + sign.charCodeAt(0) - 64, 0) - 1
-}
-export const columnName = (column: number): string => (column >= 26 ? columnName(Math.floor(column / 26) - 1) : '') + String.fromCharCode(65 + (column % 26))
 /** The name of a tab can hold every sign. */
 const inTab = (tab: Tab, area: string): string => `'${tab.properties.title.replaceAll("'", "''")}'!${area}`
 
@@ -42,27 +37,12 @@ function tabIn(book: Book, name: Json | undefined): Tab {
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Days since 1899-12-30, and the time as a part of the day: https://developers.google.com/workspace/sheets/api/guides/formats#about_date_time_values */
-const FIRST_DAY = 25_569
-const two = (value: number): string => String(value).padStart(2, '0')
-const clockOf = (seconds: number): string => `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
-/** A sheet shows fifteen digits. The rest comes only from counting with halves. */
-const numberOf = (value: number): string => {
-  const plain = Number(value.toPrecision(MOST_DIGITS))
-  return Math.abs(plain) >= 1e21 || (plain !== 0 && Math.abs(plain) < 1e-6) ? plain.toLocaleString('en', { useGrouping: false, maximumFractionDigits: 20 }) : String(plain)
-}
-
 /** The same text in every language of the sheet: `1234.5`, `2027-03-30`, `true`. */
 export function textOf({ effectiveValue: value = {}, effectiveFormat, formattedValue }: Cell): string {
   if (value.numberValue === undefined) return value.stringValue ?? (value.boolValue === undefined ? (value.errorValue ? (formattedValue ?? '#ERROR!') : '') : String(value.boolValue))
-  const { type } = effectiveFormat?.numberFormat ?? {}
-  const seconds = Math.round((value.numberValue - Math.floor(value.numberValue)) * 86_400)
-  const day = Math.floor(value.numberValue) + (seconds === 86_400 ? 1 : 0)
-  if (type === 'DATE') return dateOf(day - FIRST_DAY)
-  if (type === 'DATE_TIME') return `${dateOf(day - FIRST_DAY)}T${clockOf(seconds % 86_400)}`
-  if (type === 'TIME') return clockOf(Math.round(value.numberValue * 86_400))
-  return numberOf(value.numberValue)
+  return numberShown(value.numberValue, SHOWN_AS[effectiveFormat?.numberFormat?.type ?? ''] ?? 'number')
 }
+const SHOWN_AS: Readonly<Record<string, ShownAs>> = { DATE: 'date', DATE_TIME: 'moment', TIME: 'time' }
 
 const listTabs: AppFunction = async (parts) => {
   const book = await bookOf(parts, parts.input.file, { fields: TABS })
@@ -96,50 +76,17 @@ const readRows: AppFunction = async (parts) => {
   if (next <= rowCount && rows.length <= limit) parts.note(`Up to row ${next - 1} this was looked through. Read on with "fromRow": ${next}.`)
   return { rows }
 }
-function columnsIn(value: Json | undefined, count: number): [number, number] {
-  if (!isText(value)) return [0, count - 1]
-  const [, one = '', other = one] = /^\s*([A-Za-z]{1,3})\s*(?::\s*([A-Za-z]{1,3})\s*)?$/.exec(value) ?? []
-  const [first, last] = [columnNumber(one), columnNumber(other)]
-  if (first === null || last === null || last < first) throw new BadInput('"columns" is such as "A:F".')
-  if (first >= count) throw new BadInput(`This tab ends with column ${columnName(count - 1)}.`)
-  return [first, Math.min(last, count - 1)]
-}
 
 // ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type Kind = 'text' | 'number' | 'date' | 'moment' | 'yesNo'
-const KINDS: readonly Kind[] = ['text', 'number', 'date', 'moment', 'yesNo']
 const IS_DATE = ['DATE', 'DATE_TIME', 'TIME']
 /** https://developers.google.com/workspace/sheets/api/limits and https://support.google.com/drive/answer/37603 */
 const MOST_SIGNS = 50_000
-/** What it counts with holds no more, and an amount that loses its cents is worse than none. */
-const MOST_DIGITS = 15
-
+/** The value as Sheets takes it. A day and a moment are numbers there. */
 function valueIn(cell: JsonObject, where: string, zone: string): { kind: Kind | null; value: Value } {
-  const given = KINDS.filter((kind) => cell[kind] !== undefined && cell[kind] !== null)
-  if (given.length > 1) throw new BadInput(`${where} has more than one value: ${given.join(' and ')}.`)
-  const [kind = null] = given
-  switch (kind) {
-    case null: return { kind, value: {} }
-    case 'text': {
-      const text = String(cell.text)
-      if (text.length > MOST_SIGNS) throw new BadInput(`${where} has ${text.length} signs, and a cell takes ${MOST_SIGNS}.`)
-      return { kind, value: { stringValue: text } }
-    }
-    case 'number': {
-      const text = String(cell.number).trim()
-      if (!/^-?\d+(\.\d+)?$/.test(text)) throw new BadInput(`${where} has no number. Write it with a point and nothing else, such as "1234.5".`)
-      if (text.replace(/^-?0*\.?0*|\./g, '').length > MOST_DIGITS) throw new BadInput(`${where} has more than ${MOST_DIGITS} digits, and a spreadsheet keeps no more. Write it as "text".`)
-      return { kind, value: { numberValue: Number(text) } }
-    }
-    case 'yesNo': return { kind, value: { boolValue: cell.yesNo === true } }
-    case 'date': return { kind, value: { numberValue: dayOf(String(cell.date)) + FIRST_DAY } }
-    case 'moment': {
-      // a cell knows no place, so it is what the clock of the spreadsheet shows then
-      const at = timeIn(cell.moment, where)
-      return { kind, value: { numberValue: dayAt(at, zone) + FIRST_DAY + minuteAt(at, zone) / (24 * 60) } }
-    }
-  }
+  const { kind, value } = givenIn(cell, where, zone, MOST_SIGNS)
+  if (kind === null) return { kind, value: {} }
+  return { kind, value: kind === 'text' ? { stringValue: value } : kind === 'yesNo' ? { boolValue: value } : { numberValue: value } }
 }
 /** A date without a format would be shown as a number, and a number with the format of a date as a day. Everything else stays as somebody has set it. */
 function formatFor(kind: Kind | null, before: Format | undefined): Format | undefined {
@@ -158,15 +105,7 @@ async function tableIn(parts: Asks, input: JsonObject): Promise<Table> {
   const head = Math.min(Math.max(1, Number(input.headRow ?? 1)), rowCount)
   const { sheets: [seen] = [] } = await bookOf(parts, input.file, { ranges: [inTab(tab, `A${head}:${columnName(width - 1)}${Math.min(head + 1, rowCount)}`)], fields: 'sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))' })
   const [names = {}, below = {}] = seen?.data?.[0]?.rowData ?? []
-  const titles = (names.values ?? []).map((cell) => textOf(cell).trim().toLowerCase())
-  const columnOf = (name: string): number => {
-    const wanted = name.trim().toLowerCase()
-    const found = titles.flatMap((title, at) => (title === wanted && wanted !== '' ? [at] : []))
-    if (found.length > 1) throw new BadInput(`Several columns have the name "${name}": ${found.map(columnName).join(', ')}. Write the letter of the one that is meant.`)
-    const column = found[0] ?? columnNumber(name.trim())
-    if (column === null || column >= width) throw new BadInput(`The tab "${tab.properties.title}" has no column "${name.slice(0, 100)}". Row ${head} has the names ${(names.values ?? []).map((cell) => `"${textOf(cell)}"`).filter((one) => one !== '""').slice(0, 40).join(', ') || 'of no column'}.`)
-    return column
-  }
+  const columnOf = columnFinder((names.values ?? []).map(textOf), { width, what: `The tab "${tab.properties.title}"`, where: `Row ${head}` })
   return { book, tab, zone: book.properties?.timeZone ?? 'UTC', columnOf, formats: (below.values ?? []).map((cell) => cell.userEnteredFormat?.numberFormat), width }
 }
 

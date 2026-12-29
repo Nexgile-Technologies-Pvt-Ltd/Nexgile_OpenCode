@@ -31,6 +31,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
   question_set: { ...every('question_set'), kind: 'question_set', action: 'answer', title: 'Before we build the basket', dueOn: '2026-12-24', setId: ID(9), waiting: 4 },
   rule_check: { ...every('rule_check'), kind: 'rule_check', action: 'answer', waiting: 3 },
+  rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38 },
   expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
@@ -57,6 +58,7 @@ describe('the words of a line', () => {
     automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
     rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
+    rule_sample: ['Rules', '38 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
@@ -90,6 +92,12 @@ describe('the words of a line', () => {
   test('what is wrong with a passage is the chip of its comment; of two documents that differ the chip does not speak of code', () => {
     expect(chipOf({ ...WAITS.comment, finding: 'unclear' })).toEqual({ finding: 'unclear' })
     expect(chipOf({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }, { kind: 'design', value: null }] })).toEqual({ key: CHIP_KEYS.difference, tone: 'differs' })
+  })
+
+  test('an open point of which nobody assumed anything yet is called a question', () => {
+    const point = WAITS.open_point as Extract<ProjectWait, { kind: 'open_point' }>
+    expect(said({ ...point, pointKind: 'assumption' })).toStartWith('Assumption · ')
+    expect(said({ ...point, pointKind: 'assumption', isQuestion: true })).toStartWith('Question · ')
   })
 
   test('names that are gone, a passage without a quote, a comment without words, and a difference that says nothing', () => {
@@ -151,6 +159,7 @@ describe('where a button leads', () => {
     automation_call: `/o/acme/specs/NEX/automations/runs/${ID(9)}`,
     question_set: `/answer/acme/${ID(9)}`,
     rule_check: '/o/acme/specs/NEX/checks?first=rules',
+    rule_sample: `/o/acme/specs/NEX/old-system?system=${ID(9)}&step=experts`,
     expert_question: '/o/acme/specs/NEX/checks',
     restricted_text: '/o/acme/specs/NEX/waiting-texts',
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,

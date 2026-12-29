@@ -49,6 +49,11 @@ interface Common<Value> {
   isNoSecret?(path: SettingProblem['path']): boolean
   /** Whether the area has this kind at all: a part that is switched off has none. Without it, every area has it. */
   isThere?(areaId: string): boolean
+  /**
+   * What the program works with has more in it than what somebody wrote: something that another kind of the area says, such as the price of a model that
+   * holds for every role. `ownOf` and the pages for a change never have it, or a change would take it into this value.
+   */
+  readonly filled?: { from: string; with(value: any, from: any): any }
   /** What only a question outside can tell, such as where a name leads, or what a release has. Asked when somebody changes it or agrees, and not later. */
   look?(areaId: string, value: Value, key: string | null): Promise<SettingProblem[]>
 }

@@ -568,6 +568,12 @@ describe('the chat', () => {
     const empty = { chats: [], chatId: null, messages: [] }
     expect(textOf(view(empty))).toContain(en('specs.agent.drawer.empty'))
     expect(textOf(view(empty, { layout: 'split' }))).toContain(en('specs.agent.chat.noChats'))
+    // beside an open chat the list never says that there is none (an archived chat, or a colleague's)
+    for (const layout of [undefined, 'split'] as const) {
+      const beside = textOf(view({ chats: [] }, layout ? { layout } : {}))
+      expect(beside).toContain(en('specs.agent.chat.noOthers'))
+      expect(beside).not.toContain(en('specs.agent.drawer.empty'))
+    }
     // a list that could not be read is not an empty one
     expect(textOf(view({ ...empty, chatsFailed: true }, { layout: 'split' }))).toContain(en('specs.agent.chat.chatsFailed'))
     expect(textOf(view({ ...empty, chatsFailed: true }, { layout: 'split' }))).not.toContain(en('specs.agent.chat.noChats'))

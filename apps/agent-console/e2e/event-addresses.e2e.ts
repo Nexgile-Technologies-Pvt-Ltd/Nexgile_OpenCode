@@ -130,6 +130,8 @@ test('an address for GitHub: made, given a secret that is shown once, three valu
   expect(secret).toMatch(/^[\w-]{43}$/)
   await expectAccessible(page)
   await mine.getByRole('button', { name: 'I have entered it' }).click()
+  // the button that was pressed is gone, and whoever works with the keyboard stands beside it
+  await expect(mine.getByRole('button', { name: 'Renew' })).toBeFocused()
   await expect(page.getByText(secret)).toHaveCount(0)
   await page.reload()
   await expect(mine).toContainText(/made on \d+ \w+ \d{4} at \d\d:\d\d by Adam Admin/)

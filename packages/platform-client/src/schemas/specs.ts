@@ -514,12 +514,30 @@ export const SpecActivityEntry = z.strictObject({
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   /** The spec it is about; absent for what is of the project, such as its product documents and skills. */
   specId: Id.optional(),
+  /** The document it is about; absent where it is about none. */
+  documentId: Id.optional(),
   /** Ids, codes and counts (the event's details); never names or document text. */
   data: z.record(z.string().max(100), z.unknown()),
   at: Timestamp,
 })
 
 export const SpecActivityPage = Page(SpecActivityEntry)
+
+/** Which programs the feed of a project can be narrowed to. */
+export const SPEC_ACTIVITY_PROGRAMS = ['agent', 'automation'] as const satisfies ReadonlyArray<(typeof SPEC_ACTIVITY_SOURCES)[number]>
+
+/** The feed of a project, newest first, narrowed by these filters. */
+export const SpecActivityQuery = z.strictObject({
+  ...PageQuery.shape,
+  /** What this person did themselves, not what an agent or an automation did for them. */
+  userId: Id.optional(),
+  /** What an agent, or an automation, did. */
+  source: z.enum(SPEC_ACTIVITY_PROGRAMS).optional(),
+  /** From this moment on. */
+  since: Timestamp.optional(),
+  /** Before this moment. */
+  until: Timestamp.optional(),
+})
 
 export type SpecProject = z.infer<typeof SpecProject>
 export type SpecProjectListItem = z.infer<typeof SpecProjectListItem>
@@ -531,6 +549,7 @@ export type Spec = z.infer<typeof Spec>
 export type SpecDocumentSummary = z.infer<typeof SpecDocumentSummary>
 export type SpecDocument = z.infer<typeof SpecDocument>
 export type SpecActivityEntry = z.infer<typeof SpecActivityEntry>
+export type SpecActivityQuery = z.input<typeof SpecActivityQuery>
 export type CreateSpecProjectRequest = z.input<typeof CreateSpecProjectBody>
 export type CreateSpecRequest = z.input<typeof CreateSpecBody>
 
@@ -824,7 +843,7 @@ export const SPECS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/activity',
     params: ProjectParams,
-    query: PageQuery,
+    query: SpecActivityQuery,
     response: SpecActivityPage,
     auth: 'session',
     scope: 'org',

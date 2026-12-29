@@ -89,6 +89,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.document_facts',
       'specs.figma_due',
       'specs.new_code',
+      'specs.old_systems',
       'specs.open_points.due',
       'specs.pr_sync.reconcile',
       'specs.project_requests',

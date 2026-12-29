@@ -1,7 +1,11 @@
-/** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case and on the release of its parent. */
+/** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case of its parent, on the same release or on that of another package. */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
+import { callsFrom } from '@nexgile/agent-spec/others'
+import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import type { Clock, DurableEngine, Json } from '../contracts/index.ts'
-import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type Repeats, type RunStart, startedBefore, trialInside } from '../interpreter/index.ts'
-import { addRun, type AreaTx, FINAL_RUN_STATES, getRun, holdRun, listOpenInnerRuns, listSameWork, listStartsOfRuns, type RunState, sha256, type Store } from '../store/index.ts'
+import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, NoRoomNow, PROGRAM, type Releases, type Repeats, type RunStart, startedBefore, StepProblem, trialInside } from '../interpreter/index.ts'
+import type { StoredOthers } from '../others/index.ts'
+import { addRun, type AreaTx, FINAL_RUN_STATES, getRun, getRunsAbove, holdRelease, holdRun, listAskedRuns, listOpenInnerRuns, listSameWork, listStartsOfRuns, type RunState, type RunSummary, sha256, type Store } from '../store/index.ts'
 import { RunIsOver, type StoredJournal } from './journal.ts'
 
 export interface InnerRunsOptions {
@@ -11,6 +15,9 @@ export interface InnerRunsOptions {
   releases: Releases
   engine: Pick<DurableEngine, 'start' | 'signal' | 'cancel' | 'status'>
   approvals: InterpreterServices['approvals']
+  /** The budgets of the area, which a call of another package has to ask. */
+  budgets?: Pick<BudgetDesk, 'ready' | 'call' | 'noteRefused'>
+  others?: Pick<StoredOthers, 'opened'>
 }
 
 const isOver = (state: RunState): boolean => (FINAL_RUN_STATES as readonly RunState[]).includes(state)
@@ -24,7 +31,7 @@ export function innerRunId(parentRunId: string, key: string): string {
 export class StoredInnerRuns implements InnerRuns {
   constructor(private readonly options: InnerRunsOptions) {}
 
-  async start({ parent, key, workflow, input, rests, subject }: Parameters<InnerRuns['start']>[0]): Promise<string> {
+  async start({ parent, key, workflow, input, rests, subject, other, askedBy = [], content = null }: Parameters<InnerRuns['start']>[0]): Promise<string> {
     const { store, clock, engine } = this.options
     const { scope } = parent
     const { areaId } = scope
@@ -32,33 +39,63 @@ export class StoredInnerRuns implements InnerRuns {
     const runId = innerRunId(parentRunId, key)
     const at = clock.now()
     const { trial, repeats: _, begunAt: __, ...above } = parent
-    const known = parent.repeats && (await store.inArea(areaId, tx => this.before(tx, parent, key), 'runs.repeated-inner'))
+    const known = askedBy.length > 0 ? await store.inArea(areaId, tx => askedBefore(tx, parent, key), 'runs.asked-before') : parent.repeats && (await store.inArea(areaId, tx => this.before(tx, parent, key), 'runs.repeated-inner'))
     const { repeats } = known ?? {}
     const start: RunStart = {
-      ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: (known?.startedAt ?? at).toISOString(), level: parent.level + 1, parentRunId, ...(repeats && { repeats }),
+      ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...scope, runId, ...(other && { releaseDigest: other.digest }) }, workflow, input, rests, content,
+      startedBy: { kind: 'workflow', id: parent.workflow, ...(other && { package: other.calledBy }), ...(askedBy[0] !== undefined && { agent: askedBy[0] }) }, startedAt: (known?.startedAt ?? at).toISOString(), level: parent.level + 1, parentRunId, ...(repeats && { repeats }),
     }
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     const deadlineMs = await this.deadlineOf(start)
+    const asks = other && (await this.asksBudgets(areaId, start, other.digest))
     const startedAt = await store.inArea(areaId, async tx => {
+      // a release before the runs, as everywhere. It stays as it is until this is written: who revokes its key afterwards finds this run, and stops it
+      const theirs = other && (await holdRelease(tx, other.id))
       const held = await holdRun(tx, parentRunId)
       if (!held || isOver(held.state)) throw new RunIsOver('The run that starts another one is over')
       const there = await getRun(tx, runId)
       if (there) return there.createdAt
-      const { releaseId, package: name, isTest, caseKey } = (await getRun(tx, parentRunId))!
+      const above = (await getRun(tx, parentRunId))!
+      const { isTest, caseKey } = above
+      if (other && theirs?.state !== 'installed' && theirs?.state !== 'retired') throw new StepProblem('other_missing', `Nobody trusts the key any more that signed ${other.package} ${other.version}.`)
       await addRun(tx, {
-        id: runId, caseId: scope.caseId, releaseId, package: name, workflow, parentRunId, state: 'queued', startedBy: { kind: 'workflow', id: parent.workflow }, isTest, input: kept, at,
+        id: runId, caseId: scope.caseId, releaseId: other?.id ?? above.releaseId, package: other?.package ?? above.package, workflow, parentRunId, state: 'queued', startedBy: { kind: 'workflow', id: parent.workflow }, isTest, input: kept, at,
         ...(subject !== null && subject !== caseKey && { subject }),
+        parentStep: key, ...(askedBy.length > 0 && { askedBy }),
         ...(deadlineMs !== null && { deadlineAt: new Date(at.getTime() + deadlineMs) }),
         ...(known && { repeats: { runId: known.repeats.runId, from: known.repeats.from ? [...known.repeats.from] : null, origin: { runId: known.repeats.origin, at: known.startedAt } } }),
       })
+      // the last thing, as for every start: all starts of the area come through here one after the other
+      if (asks) {
+        const { callers, workflows, personId, accessKey } = await getRunsAbove(tx, parentRunId)
+        const may = await asks.budgets.call(tx, { runId, pkg: asks.pkg, workflow, other: asks.other, callers, personId, accessKey, at, until: deadlineMs === null ? null : new Date(at.getTime() + deadlineMs) }, { mayWait: !above.isTry && workflows.every(id => chatAgentOf(id) === null) })
+        if (may.kind !== 'begins') throw may.kind === 'waits' ? new OverBudget(may.stop!) : new Refused(may.stop)
+      }
       return at
-    }, 'runs.start-inner')
+    }, 'runs.start-inner').catch(error => (asks && error instanceof OverBudget ? this.overBudget(areaId, parentRunId, asks, error) : Promise.reject(error)))
     // begun twice, because the program was stopped in between: the first time counts
     await engine.start({ runId, program: PROGRAM, input: { ...start, ...(known ? { begunAt: startedAt.toISOString() } : { startedAt: startedAt.toISOString() }) } as unknown as Json })
     // The parent may have been canceled in between, and with it this run, before the engine knew it
     const row = await store.inArea(areaId, tx => getRun(tx, runId), 'runs.start-inner')
     if (row?.state === 'canceled') await engine.cancel(runId, 'The run that started it was canceled.')
     return runId
+  }
+
+  /** Undefined: the area has no budgets. */
+  private async asksBudgets(areaId: string, { workflow, uses = [] }: RunStart, digest: string) {
+    const { budgets, others, releases } = this.options
+    const there = await budgets?.ready(areaId)
+    if (!budgets || !there) return undefined
+    const pkg = await releases.open(areaId, digest)
+    return { budgets, timeZone: there.timeZone, pkg, other: callsFrom(pkg, { kind: 'workflow', id: workflow }).length > 0 ? await others?.opened(areaId, uses) : undefined }
+  }
+
+  /** Nothing of the run stays. The record of the area gets the first time of each window. */
+  private async overBudget(areaId: string, runId: string, { budgets, timeZone }: { budgets: Pick<BudgetDesk, 'noteRefused'>; timeZone: string }, error: OverBudget): Promise<never> {
+    await budgets.noteRefused(areaId, error.stop, { runId })
+    const isRefused = error instanceof Refused
+    const { message, until, isHeld } = toldOf(error.stop, { timeZone, does: isRefused ? 'refused' : 'waits' })
+    throw isRefused ? new StepProblem('budget_over', message) : new NoRoomNow(message, { until: new Date(until), isHeld })
   }
 
   resultOf(areaId: string, runId: string): ReturnType<InnerRuns['resultOf']> {
@@ -77,9 +114,7 @@ export class StoredInnerRuns implements InnerRuns {
     for (const runId of (await listSameWork(tx, scope.runId)).slice(1)) earlier.push({ runId, keys: await listStartsOfRuns(tx, runId) })
     const there = startedBefore(repeats!, key, earlier)
     const run = there && (await getRun(tx, innerRunId(there.runId, there.key)))
-    if (!run) return null
-    const origin = run.repeats?.origin ?? { runId: run.id, at: run.createdAt }
-    return { repeats: { runId: run.id, origin: origin.runId, askedIn: repeats!.askedIn, ...(there.from && { from: there.from }) }, startedAt: origin.at }
+    return run ? sameWorkAs(run, repeats!.askedIn, there.from) : null
   }
 
   /** For the pages. The run itself reads it from its release; one that cannot be read fails there and says why. */
@@ -92,3 +127,27 @@ export class StoredInnerRuns implements InnerRuns {
     }
   }
 }
+
+/** Its budget says that new runs are refused, and not that they wait. */
+class Refused extends OverBudget {}
+
+function sameWorkAs(run: RunSummary, askedIn: string, from?: readonly string[]): { repeats: Repeats; startedAt: Date } {
+  const origin = run.repeats?.origin ?? { runId: run.id, at: run.createdAt }
+  return { repeats: { runId: run.id, origin: origin.runId, askedIn, ...(from && { from }) }, startedAt: origin.at }
+}
+
+/**
+ * What an agent has asked the same agent of another package before, with the same call: in an earlier attempt of its step, or in a run that this one
+ * repeats. The other one works anew, and as the same work: an action whose key names the run is not done a second time.
+ */
+async function askedBefore(tx: AreaTx, { scope, repeats }: RunStart, key: string): Promise<{ repeats: Repeats; startedAt: Date } | null> {
+  for (const runId of repeats ? await listSameWork(tx, scope.runId) : [scope.runId]) {
+    const [last] = (await listAskedRuns(tx, runId, sameCall(key))).filter((one) => one.key !== key || runId !== scope.runId)
+    const run = last && (await getRun(tx, last.runId))
+    if (run) return sameWorkAs(run, repeats?.askedIn ?? scope.runId)
+  }
+  return null
+}
+
+/** A call of a helper without the attempts of the steps around it: `assess/attempt-2/clerk/1` is `assess/clerk/1` once more. */
+export const sameCall = (key: string): string => key.replace(/\/attempt-\d+(?=\/)/g, '')

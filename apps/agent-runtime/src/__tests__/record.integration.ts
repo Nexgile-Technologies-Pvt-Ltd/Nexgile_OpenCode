@@ -5,7 +5,7 @@ import { readdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Claim, Clock, RunScope } from '@nexgile/agent-runtime/contracts'
-import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
+import { dayOf, PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import { addQuestion, addQuestionFile, FolderObjects, getRun, listTroubles, moveRun, putPerson, sha256 } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { enginePart } from '../engine-part.ts'
@@ -18,6 +18,7 @@ import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const DAY_MS = 86_400_000
+const ZONE = 'Europe/Berlin'
 const ADA = 'Ada Example'
 const change = (text: string) => text.replace('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 30\n')
 
@@ -106,6 +107,11 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   expect(await readFile(file, 'utf8')).not.toMatch(/\bAda\b/)
   expect(statSync(file).mode & 0o777).toBe(0o600)
   expect(await command('export', '--area', 'finance', '--out', file)).toEqual({ code: 1, out: [], err: [`${file}: is there already`] })
+  await rm(file)
+  // the runs that began on some days, in the time zone of the area
+  const days = [10, 0].map((ago) => dayOf(new Date(Date.now() - ago * DAY_MS), ZONE)) as [string, string]
+  expect(await command('export', '--area', 'finance', '--from', days[0], '--to', days[1], '--out', file)).toMatchObject({ code: 0, out: [expect.stringContaining(`from ${days[0]} to ${days[1]} (${ZONE})`), expect.stringContaining('1 run with 2 events')], err: [] })
+  expect(JSON.parse((await readFile(file, 'utf8')).split('\n')[0]!)).toEqual({ kind: 'days', areaId: 'finance', from: days[0], to: days[1], timeZone: ZONE })
   await rm(file)
   expect(await command('export', '--area', 'finance', '--run', young.runId, '--with-personal-data', '--out', file)).toMatchObject({ code: 0 })
   const lines = (await readFile(file, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { kind: string; event?: { output: { customer: string } } })

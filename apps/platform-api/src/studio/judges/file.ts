@@ -1,7 +1,7 @@
 /** The file of a judge: what may stand in the library, and how it counts (QUA-1). */
 import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
-import { judgeOf, patternProblem, READY, type AnyJudge } from '@nexgile/agent-spec/judges'
-import { JudgeSchema, rangeOfScale, type PackageJudge } from '@nexgile/agent-spec/schema'
+import { judgeOf, patternProblem, READY, readyJudge, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { JudgeSchema, rangeOfScale, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
 import type { StudioJudgeCounts } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -31,6 +31,12 @@ export function countsOf(judge: AnyJudge): StudioJudgeCounts {
   if (judge.kind === 'program') return { kind: 'program', least: 0, most: 1, goodFrom: 1 }
   const { scale, goodFrom } = judge
   return { kind: typeof scale === 'string' ? scale : 'points' in scale ? 'points' : 'levels', ...rangeOfScale(scale), goodFrom }
+}
+
+/** How each version of a judge that comes with the program counts. An older one was perhaps measured, and nobody can ask it from here any more. */
+export function countsOfReady(id: string, version: number): StudioJudgeCounts | null {
+  const ready = readyJudge(id as ReadyJudgeId, version)
+  return ready && countsOf(judgeOf({ id: ready.id, title: ready.title, version, ready: ready.id })!)
 }
 
 /** The newest version of a judge that comes with the program, as a project takes it. */

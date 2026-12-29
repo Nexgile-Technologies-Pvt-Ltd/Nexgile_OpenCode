@@ -53,7 +53,10 @@ const NumberNow = {
   from: Count,
   /** How many of them were sent back, had a passed test, or were found before a release had them; null for the other numbers. */
   part: Count.nullable(),
-  /** `merged`: finished items without agreed requirements or a merged pull request; `cost`: work of agents whose cost is not known. */
+  /**
+   * `merged`: finished items without agreed requirements or a merged pull request; `cost`: work of agents whose cost is not known; `differences`, for
+   * one project only: what a comparison with old documents found and nobody has decided yet, today.
+   */
   leftOut: Count,
   /** `cost`: all of it in US dollars. */
   totalUsd: Value.nullable(),

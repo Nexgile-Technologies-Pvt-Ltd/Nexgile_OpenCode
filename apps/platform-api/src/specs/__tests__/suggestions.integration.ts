@@ -928,7 +928,15 @@ describe('bulk decisions', () => {
     // on its own it may be accepted, with the words typed into it
     const alone = await decide(P.owner, typedIn.id, 'accept')
     expect(alone.status).toBe(200)
+    // the record has what was accepted beside what the agent proposed; of the one that nobody changed it says nothing
+    expect(alone.body).toMatchObject({ status: 'accepted', afterText: ' and verify', acceptedText: ' and carefully verify' })
+    expect(res.body.decided[0]).not.toHaveProperty('acceptedText')
     expect(await markdownOf(doc.id)).toContain('Deploy and carefully verify the service. Rotate the vault-held secrets.')
+    // undone, it waits with the typed word in it, and is still known as changed; accepted once more, it says the same
+    expect((await w.call(P.owner, 'POST', `${listPath(doc.id)}/undo`, { ids: [typedIn.id] })).body.undone).toMatchObject([{ id: typedIn.id, status: 'pending' }])
+    expect((await w.t.admin`select accepted_text as words from spec_suggestions where id = ${typedIn.id}`)[0]).toEqual({ words: null })
+    expect((await bulk(P.editor, doc, { decision: 'accept', source: 'agent' })).body.skipped).toEqual([{ id: typedIn.id, reason: 'changed_after_proposal' }])
+    expect((await decide(P.owner, typedIn.id, 'accept')).body).toMatchObject({ acceptedText: ' and carefully verify' })
     // a bulk reject does not skip it (rejecting takes the typed word away with it)
     const again = await createSuggestion(agentEnv(), agentOf('run_typed'), A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Rotate' } }, text: ' now' })
     await until(() => marksIn(editor, doc.kind).has(again.id), 'marks seen')
@@ -967,7 +975,9 @@ describe('bulk decisions', () => {
       expect(res.body.skipped, others).toEqual(others === 'nobody' ? [] : [{ id: typedIn.id, reason: 'changed_after_proposal' }])
       expect(await statusOf(typedIn.id), others).toBe(others === 'nobody' ? 'accepted' : 'pending')
       expect(await statusOf(untouched.id), others).toBe('accepted')
-      if (others === 'nobody') expect(await markdownOf(doc.id)).toContain('Deploy and carefully verify the service. Rotate the vault-held secrets.')
+      if (others !== 'nobody') continue
+      expect(await markdownOf(doc.id)).toContain('Deploy and carefully verify the service. Rotate the vault-held secrets.')
+      expect(res.body.decided.map((s: { id: string; acceptedText?: string }) => [s.id, s.acceptedText ?? null])).toEqual([[typedIn.id, ' and carefully verify'], [untouched.id, null]])
     }
   })
 

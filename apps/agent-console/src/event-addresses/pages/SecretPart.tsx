@@ -51,7 +51,11 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
           value={address.form === 'salesforce' ? `${address.address}?key=${encodeURIComponent(made.secret)}` : made.secret}
           copy={t(address.form === 'salesforce' ? 'addresses.address.copy' : 'addresses.secret.copy')}
           kept={t('addresses.secret.kept')}
-          close={() => setMade(null)}
+          close={() => {
+            setMade(null)
+            // the button that was pressed goes away with the secret
+            focusOn(() => box.current?.querySelector('button'))
+          }}
         >
           <p className="text-label">{t(before.length > 0 ? 'addresses.secret.enterThere.old' : 'addresses.secret.enterThere')}</p>
         </ShownOnce>
@@ -84,6 +88,8 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
           {one.isUsed && <span className="font-medium text-foreground"> {t('addresses.secret.before.used')}</span>}
         </p>
       ))}
+      {/* nobody but the file ends it, so whoever renews because somebody else has it needs to know */}
+      {newest && inFile && <p className="text-secondary">{t('addresses.secret.inFile.too')}</p>}
       {(before.length > 0 || isEnding) && mayChange && (
         <EndOld
           area={area}
@@ -112,7 +118,7 @@ function NewSecret({ area, address, at, refresh, onMade }: Omit<SecretPartProps,
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const { madeBy, all } = address.secret
+  const { madeBy, all, inFile } = address.secret
   const isRenewed = all.length > 0
   const [isEntered, setEntered] = useState(false)
   const [value, setValue] = useState('')
@@ -199,6 +205,7 @@ function NewSecret({ area, address, at, refresh, onMade }: Omit<SecretPartProps,
             <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={endsOld} onChange={(event) => setEndsOld(event.target.checked)} />
             <span className="min-w-0">{t('addresses.secret.renew.endsOld')}</span>
           </label>
+          {inFile && <p className="text-label">{t('addresses.secret.inFile.too')}</p>}
         </>
       )}
     </ReasonDialog>
@@ -235,6 +242,7 @@ function EndOld({ area, address, at, refresh, onAsking, onEnded }: Omit<SecretPa
       }}
     >
       <p className="text-label">{t('addresses.secret.endOld.more')}</p>
+      {address.secret.inFile && <p className="text-label">{t('addresses.secret.inFile.too')}</p>}
     </ReasonDialog>
   )
 }

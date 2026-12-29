@@ -124,7 +124,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
                   <GivenFiles text={text} />
                   {pages.map(({ name, to, is }) => (
                     <Link key={to} to={to} className="ms-2 underline underline-offset-2">
-                      {is === 'search' ? name : t('runs.fact.asRead', { title: name })}
+                      {is !== undefined ? name : t('runs.fact.asRead', { title: name })}
                     </Link>
                   ))}
                   {outside.map(({ name, url }) => (

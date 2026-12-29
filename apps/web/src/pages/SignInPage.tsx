@@ -37,7 +37,8 @@ import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
-import { useSession } from '../shell/session'
+import { hasKeptTyping } from '../shell/kept-typing'
+import { useKnownSession, useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
@@ -167,6 +168,7 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
 export default function SignInPage() {
   const { t, i18n } = useTranslation()
   const { state, session } = useSession()
+  const { ended } = useKnownSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const errorKey = signInErrorKey(params.get('error'))
@@ -205,6 +207,7 @@ export default function SignInPage() {
       {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
+      {ended && !again && !isLater && !errorKey && <Notice tone="info">{t(hasKeptTyping() ? 'web.signIn.endedKept' : 'web.signIn.ended')}</Notice>}
       {invitedKey && !isLater && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
       {methods?.account && !methods.email && (

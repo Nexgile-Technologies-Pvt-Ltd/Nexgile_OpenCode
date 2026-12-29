@@ -170,7 +170,7 @@ areas:
 
 An operator can say, with a reason, that a memory has to stay for a legal case. From then on nothing deletes it: not a person by hand, not the night after its `keep`, and not the deletion of the personal data of a case. The database itself refuses it, so an older program beside this one cannot do it either. Agents read an entry no longer than before: when its time is over, it only stays for people.
 
-The page says who wanted it, when and why. Whoever the entries are about reads that they have to stay. An operator ends it with a reason. What is past its time goes in the next night.
+The page says who wanted it, when and why. Whoever the entries are about reads that they have to stay. An operator ends it with a reason. What is past its time goes in the next night. A whole case, with its files and its record, is held on the [page Files](files.md#hold-a-case-for-a-legal-case), which lists the holds of both kinds.
 
 ## A memory service of another company
 

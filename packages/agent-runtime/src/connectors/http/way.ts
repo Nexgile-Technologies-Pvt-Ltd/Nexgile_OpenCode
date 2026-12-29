@@ -119,7 +119,7 @@ interface Under {
   means: Means | undefined
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> & {
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs'> & {
   /** For a test: only this one of two secrets is tried. */
   uses?: Uses
 }
@@ -143,7 +143,7 @@ export class HttpWay<S extends WaySettings> {
 
   /** One call of the gateway, from its settings to its outcome. `work` may send several requests; the last one that writes decides whether something is open. */
   async run(way: 'read' | 'write', call: Asked, work: (system: OpenSystem<S>) => Promise<ToolOutcome>, outer?: AbortSignal): Promise<ToolOutcome> {
-    const deadline = new Deadline(call.timeoutMs, outer)
+    const deadline = new Deadline(call.timeoutMs, outer, call.heldMs)
     const { signal } = deadline
     const name = `the system "${call.connection}"`
     const secrets: string[] = []

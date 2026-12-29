@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { SPECS_AREA_LIMITS, type PutSpecAreaMemberBody, type SpecAreaMember } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { refuseChangedSince } from '../changed-since.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { countAreaMembers, deleteAreaMember, listAreaMembers, liveFeatures, readAreaMember, writeAreaMember } from './store.ts'
@@ -50,6 +51,7 @@ export async function putAreaMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   if (missing.length > 0) throw new ApiError('validation_failed', undefined, { details: missing })
 
   const before = await readAreaMember(tx, projectId, userId)
+  refuseChangedSince(input.expectedUpdatedAt, before?.updatedAt)
   if (before && before.role === input.role && sameSet(before.areas.map((a) => a.documentId), input.documentIds)) return before
   if (!before && (await countAreaMembers(tx, projectId)) >= SPECS_AREA_LIMITS.membersPerProject) throw limitReached(ctx, 'area_members_per_project', SPECS_AREA_LIMITS.membersPerProject)
   await writeAreaMember(tx, { projectId, userId, role: input.role, documentIds: input.documentIds, by: actor.userId, at: new Date(ctx.now()) })

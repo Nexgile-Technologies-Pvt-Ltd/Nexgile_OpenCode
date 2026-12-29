@@ -52,6 +52,7 @@ import {
   visibleBars,
   xOf,
   type RoadmapBarBox,
+  type RoadmapLane,
   type RoadmapWindow,
 } from './model/roadmap-layout'
 import { NONE, type Section } from './model/sections'
@@ -62,6 +63,8 @@ import { valueName } from './BoardView'
 import { statusLabel } from '../items/statuses'
 import { SetInJira } from '../items/ticket'
 import type { ProjectPerson } from '../project-people'
+import { usePrinting } from '../../printing'
+import { RoadmapOnPaper } from './RoadmapOnPaper'
 
 export const LABEL_PX = 168
 export const AXIS_PX = 44
@@ -173,6 +176,7 @@ export function RoadmapView(props: RoadmapViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { zoom, lanes, window: w, items, phases, editable } = props
+  const isPrinting = usePrinting()
   const px = DAY_PX[zoom]
   const label = useDateLabel()
   const layout = useMemo(() => layoutRoadmap(items, { lanes, zoom, window: w, phases, specs: props.specs }), [items, lanes, zoom, w, phases, props.specs])
@@ -433,26 +437,24 @@ export function RoadmapView(props: RoadmapViewProps) {
     [t, lanes, layout.width, ticks],
   )
   const notes = useMemo(() => new Map(phases.flatMap((p) => (p.note ? [[p.id, p.note.replaceAll('\n', '; ')] as const] : []))), [phases])
+  const datesOfLane = useCallback(({ band }: Pick<RoadmapLane, 'band'>): string | null => {
+    if (!band?.start && !band?.end) return null
+    const day = (date: string | null) => (date ? label(date, dayKind([band.start, band.end], props.today)) : '…')
+    return t('specs.views.roadmap.phaseDates', { from: day(band.start), to: day(band.end) })
+  }, [t, label, props.today])
   const laneColumn = useMemo(
     () => (
       <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
         {layout.lanes.map((lane) => (
           <div key={lane.id} className="absolute w-full border-b border-border px-3 py-1.5" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
             <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane, props.people)}</p>
-            {lane.band && (lane.band.start || lane.band.end) && (
-              <p className="truncate text-caption text-foreground/70" data-phase-dates="">
-                {t('specs.views.roadmap.phaseDates', {
-                  from: lane.band.start ? label(lane.band.start, dayKind([lane.band.start, lane.band.end], props.today)) : '…',
-                  to: lane.band.end ? label(lane.band.end, dayKind([lane.band.start, lane.band.end], props.today)) : '…',
-                })}
-              </p>
-            )}
+            {datesOfLane(lane) !== null && <p className="truncate text-caption text-foreground/70" data-phase-dates="">{datesOfLane(lane)}</p>}
             {lanes === 'phase' && notes.has(lane.id) && <p className="truncate text-caption text-foreground/70" data-phase-said="">{notes.get(lane.id)}</p>}
           </div>
         ))}
       </div>
     ),
-    [t, lanes, layout.lanes, layout.height, label, props.today, props.people, notes],
+    [t, lanes, layout.lanes, layout.height, datesOfLane, props.people, notes],
   )
   const backdrop = useMemo(
     () => (
@@ -553,10 +555,11 @@ export function RoadmapView(props: RoadmapViewProps) {
   const periodEmpty = !props.loading && layout.bars.length === 0
   const earlier = t('specs.views.roadmap.earlier')
   const later = t('specs.views.roadmap.later')
+  const range = t('specs.views.roadmap.range', { from: label(w.from, dayKind([w.from, w.to], props.today)), to: label(w.to, dayKind([w.from, w.to], props.today)) })
 
   return (
     <div className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="" data-print-hide="">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <div data-specs-segments="compact" className="flex flex-wrap items-center gap-0.5 border border-border bg-sunken" role="group" aria-label={t('specs.views.roadmap.period')}>
             <button type="button" className={`${PERIOD_CONTROL} size-8`} onClick={() => props.onShift(-1)} aria-label={earlier} title={earlier} data-roadmap-earlier="">
@@ -579,7 +582,7 @@ export function RoadmapView(props: RoadmapViewProps) {
           </div>
           <span className="inline-flex min-w-0 items-center gap-2 text-label-sm font-medium tabular-nums" aria-live="polite" data-roadmap-range={`${w.from}..${w.to}`}>
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {t('specs.views.roadmap.range', { from: label(w.from, dayKind([w.from, w.to], props.today)), to: label(w.to, dayKind([w.from, w.to], props.today)) })}
+            {range}
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
@@ -609,6 +612,17 @@ export function RoadmapView(props: RoadmapViewProps) {
             there it makes the browser paint the whole roadmap again for each tile that scrolls into view. The region
             keeps a background of its own: without one its layers are see-through, and each frame blends them all */}
         <div className="isolate min-w-0 flex-1">
+          {isPrinting && (
+            <RoadmapOnPaper
+              label={props.label}
+              range={range}
+              lanes={lanes}
+              layout={layout}
+              people={props.people}
+              dayOf={(date) => label(date, 'date')}
+              datesOf={(laneId) => { const lane = laneOfId(laneId); return lane && datesOfLane(lane) }}
+            />
+          )}
           <div
             ref={region}
             role="region"
@@ -621,6 +635,7 @@ export function RoadmapView(props: RoadmapViewProps) {
             className="relative min-w-0 overflow-auto bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             style={{ height, maxHeight: '70vh' }}
             data-roadmap-region=""
+            data-print-hide=""
           >
             <div className="relative" style={{ width: LABEL_PX + layout.width }}>
               {axisRow}

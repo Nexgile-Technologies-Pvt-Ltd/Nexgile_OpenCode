@@ -1314,7 +1314,7 @@ test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date di
   const make = async (name: string, startDate: string, targetDate: string) => client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name, startDate, targetDate } })
   const before = await make('Ends on the earlier day', plusDays(early, -5), early)
   const afterPhase = await make('Starts on the later day', late, plusDays(late, 5))
-  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Earlier day work', phaseId: before.id } })
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Earlier day work', phaseId: before.id, dueDate: early } })
   await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Later day work', phaseId: afterPhase.id } })
 
   const context = await browser.newContext({ timezoneId: timeZone })
@@ -1328,6 +1328,12 @@ test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date di
     expect(await shownKeys(viewer)).toEqual([local === late ? 'TZ-2' : 'TZ-1'])
     const inUtc = await client.call('specs.workItems.list', { params: { orgId: team.orgId, projectId: project.id }, query: { phase: ['current'], fields: ['title'] } })
     expect(inUtc.items.map((i: WorkItemListItem) => i.key)).toEqual([utc === late ? 'TZ-2' : 'TZ-1'])
+    // what is due on the earlier day is overdue for them only when that day is over where they are
+    const overdue = viewer.waitForResponse((r) => /\/spec-projects\/[^/]+\/work-items\?/.test(r.url()) && new URL(r.url()).searchParams.get('due') === 'overdue')
+    await viewer.goto(itemsPath(team, 'TZ', '?due=overdue'))
+    expect(new URL((await overdue).url()).searchParams.get('tz')).toBe(timeZone)
+    expect((await (await overdue).json()).items.map((i: WorkItemListItem) => i.key)).toEqual(local === late ? ['TZ-1'] : [])
+    await open(viewer, itemsPath(team, 'TZ', '?phase=current'), rows(viewer).first())
     // a viewer reads only: no Save changes, and the filter still works by keyboard
     await viewer.locator('[data-filters-toggle]').focus()
     await viewer.keyboard.press('Enter')

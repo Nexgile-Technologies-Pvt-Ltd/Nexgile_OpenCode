@@ -138,6 +138,11 @@ describe('the words', () => {
     expect(said('differences', none('no_release', { from: 1 }))).toEqual(['No release yet', null, 'same', '1 was found. The first frozen release shows whether that was in time'])
     expect(said('differences', none('none_found'))).toEqual(['None found', null, 'same', 'No place was found in this time where code and documents say different things'])
     expect(said('differences', none('none_found', { before }))[3]).toBe('No place was found in this time where code and documents say different things. Before: 3 of 9.')
+    // one of an old handbook is not of this time, but "None found" would read as if there were none at all
+    expect(said('differences', none('none_found', { leftOut: 96 }))).toEqual(['96 from old documents', null, 'same', 'No place was found in this time where code and documents say different things. 96 from old documents wait for a decision today, and do not count here.'])
+    expect(said('differences', none('none_found', { leftOut: 1, before }))).toEqual(['1 from old documents', null, 'same', 'No place was found in this time where code and documents say different things. Before: 3 of 9. 1 from old documents waits for a decision today, and does not count here.'])
+    expect(said('differences', none('no_release', { from: 2, leftOut: 3 }))).toEqual(['No release yet', null, 'same', '2 were found. The first frozen release shows whether that was in time. 3 from old documents wait for a decision today, and do not count here.'])
+    expect(said('differences', counted({ value: 1, from: 6, part: 6, leftOut: 3 }))).toEqual(['6 of 6', 'none found too late', 'good', 'Code and documents said different things. 3 from old documents wait for a decision today, and do not count here.'])
     expect(said('cost', none('few', { from: 3 }))).toEqual(['Not enough yet, from 5 finished items on', null, 'same', '3 items were finished in this time'])
     expect(said('cost', none('no_agent', { from: 6 }))[0]).toBe('No agent worked in this time')
     expect(said('cost', none('cost_unknown', { from: 6 }))[0]).toBe('Cost not known')

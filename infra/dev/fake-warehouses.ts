@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 /**
- * The made-up warehouses of the agent stack (DAT-2, #2004; ports 4160 to 4165): a Snowflake, a Databricks, a BigQuery and a Redshift with one small shop
- * in each. Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nobody.
+ * The made-up warehouses of the agent stack (DAT-2, #2004; ports 4160 to 4165 and 4171): a Snowflake, a Databricks, a BigQuery, a Redshift and, beside
+ * them, a DynamoDB (DAT-3, #2005), with one small shop in each. Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nobody.
  *
  *   4160  /_dev              what to type into the page "Add a database" for each of them, as a page; for a program the same as JSON
  *   4161  Snowflake          4162  Databricks    4163  BigQuery    4164  Redshift    4165  the services of AWS that give a password for Redshift
+ *   4171  DynamoDB           between them stand the made-up website and the made-up indexes of `agents:dev`
  *
  * A warehouse refuses what the real one refuses: the parts of `infra/dev/fake-warehouses/` name the documents of the vendors. Its rows are in a database
  * of a PostgreSQL, which it makes at each start and takes away at the end. A test or a developer orders a fault and looks at what was asked:
@@ -21,23 +22,21 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { escapeHtml, html } from './fake-apps/oauth.ts'
-import { FAULTS, type FaultOrder } from './fake-warehouses/core.ts'
+import { FAULTS, type FaultOrder, PORTS_AFTER_PAGE } from './fake-warehouses/core.ts'
 import { dropLeftStores } from './fake-warehouses/store.ts'
-import { type Kept, newKept, startWarehouses, SYSTEM_NAMES, type SystemName, type Warehouses } from './fake-warehouses/world.ts'
+import { type Kept, MADE_UP_NAMES, type MadeUpName, newKept, startWarehouses, type Warehouses } from './fake-warehouses/world.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export const FAKE_WAREHOUSES_PORT = 4160
-/** The page, the four warehouses and the services of AWS. */
-export const PORTS_IN_USE = 6
 const PORT_VARIABLE = 'NEXGILE_DEV_WAREHOUSES_PORT'
 const HOST = '127.0.0.1'
-const TITLES: Record<SystemName, string> = { snowflake: 'Snowflake', databricks: 'Databricks', bigquery: 'BigQuery', redshift: 'Redshift' }
+const TITLES: Record<MadeUpName, string> = { snowflake: 'Snowflake', databricks: 'Databricks', bigquery: 'BigQuery', redshift: 'Redshift', dynamodb: 'DynamoDB' }
 const MOST_BODY = 64 * 1024
 
 class Wrong extends Error {}
-const systemIn = (value: unknown): SystemName => {
-  if (!SYSTEM_NAMES.includes(value as SystemName)) throw new Wrong(`"system" is one of ${SYSTEM_NAMES.join(', ')}`)
-  return value as SystemName
+const systemIn = (value: unknown): MadeUpName => {
+  if (!MADE_UP_NAMES.includes(value as MadeUpName)) throw new Wrong(`"system" is one of ${MADE_UP_NAMES.join(', ')}`)
+  return value as MadeUpName
 }
 const numberIn = (value: unknown, name: string, most: number): number => {
   if (typeof value !== 'number' || !(value >= 0 && value <= most)) throw new Wrong(`"${name}" is a number up to ${most}`)
@@ -49,18 +48,18 @@ const orderIn = ({ fault, times = 1, path }: Record<string, unknown>): FaultOrde
   return { fault: fault as FaultOrder['fault'], times: numberIn(times, 'times', 1000), ...(path !== undefined && { path }) }
 }
 
-const loginsOf = (warehouses: Warehouses) => SYSTEM_NAMES.map((system) => ({ system, title: TITLES[system], reads: warehouses[system].reads, writes: warehouses[system].writes }))
+const loginsOf = (warehouses: Warehouses) => MADE_UP_NAMES.map((system) => ({ system, title: TITLES[system], reads: warehouses[system].reads, writes: warehouses[system].writes }))
 
 function pageOf(warehouses: Warehouses): string {
   const table = (rows: Array<[string, unknown]>): string => `<dl>${rows.map(([name, value]) => `<dt>${escapeHtml(name)}</dt><dd><pre>${escapeHtml(String(value))}</pre></dd>`).join('')}</dl>`
   return `<style>dl{display:grid;grid-template-columns:9rem 1fr;gap:.2rem 1rem}dd{margin:0;min-width:0}pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>Made-up warehouses</h1>
-<p>What to type into the page "Add a database" of the Console. Each has a shop with 120 orders of four customers in the tables <code>orders</code> and <code>customers</code> of the schema <code>shop</code>.</p>
+<p>What to type into the page "Add a database" of the Console. Each has a shop with 120 orders of four customers in the tables <code>orders</code> and <code>customers</code>, of the schema <code>shop</code> where there are schemas.</p>
 ${loginsOf(warehouses).map(({ title, reads, writes }) => `<h2>${title}</h2>${table([...Object.entries(reads.settings), ...Object.entries(reads.secret)])}<details><summary>An account that may write, which a connection must refuse</summary>${table([...Object.entries(writes.settings).filter(([name, value]) => reads.settings[name] !== value), ...Object.entries(writes.secret)])}</details>`).join('\n')}`
 }
 
 /** `{ url, warehouses, close }`: with `port` 0 each part takes a free one. */
 export async function startFakeWarehouses({ database, port = 0, kept }: { database: string; port?: number; kept?: Kept }): Promise<{ url: string; warehouses: Warehouses; close(): Promise<void> }> {
-  const warehouses = await startWarehouses({ url: database, ...(kept && { kept }), ...(port > 0 && { ports: [port + 1, port + 2, port + 3, port + 4, port + 5] as const }) })
+  const warehouses = await startWarehouses({ url: database, ...(kept && { kept }), ...(port > 0 && { ports: PORTS_AFTER_PAGE.map((after) => port + after) }) })
   const answer = async (method: string, url: URL, text: string): Promise<{ status: number; body: unknown }> => {
     const given = (): Record<string, unknown> => {
       const value: unknown = (() => { try { return JSON.parse(text) } catch { return null } })()
@@ -72,7 +71,7 @@ export async function startFakeWarehouses({ database, port = 0, kept }: { databa
       case 'GET /_dev': return { status: 200, body: { warehouses: loginsOf(warehouses) } }
       case 'GET /_dev/questions': {
         const asked = url.searchParams.get('system')
-        return { status: 200, body: { questions: (asked === null ? SYSTEM_NAMES : [systemIn(asked)]).flatMap((system) => warehouses[system].questions().slice(-500).map((question) => ({ system, ...question }))) } }
+        return { status: 200, body: { questions: (asked === null ? MADE_UP_NAMES : [systemIn(asked)]).flatMap((system) => warehouses[system].questions().slice(-500).map((question) => ({ system, ...question }))) } }
       }
       case 'POST /_dev/faults': {
         const { system, ...order } = given()
@@ -80,7 +79,7 @@ export async function startFakeWarehouses({ database, port = 0, kept }: { databa
         return { status: 200, body: { ordered: true } }
       }
       case 'DELETE /_dev/faults':
-        for (const system of SYSTEM_NAMES) warehouses[system].settle()
+        for (const system of MADE_UP_NAMES) warehouses[system].settle()
         return { status: 200, body: { ordered: false } }
       case 'POST /_dev/sleep': {
         const { system, seconds } = given()
@@ -147,7 +146,7 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
     else if (arg === '--keep') args.keep = String(argv[++i])
     else throw new Error(`unknown option ${String(arg).slice(0, 40)}: the options are --database, --port and --keep`)
   }
-  if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65_535 - PORTS_IN_USE) throw new Error(`--port ${args.port} is not a port number`)
+  if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65_535 - Math.max(...PORTS_AFTER_PAGE)) throw new Error(`--port ${args.port} is not a port number`)
   const host = URL.canParse(args.database) ? new URL(args.database).hostname : ''
   if (![HOST, '[::1]', 'localhost'].includes(host)) throw new Error('--database names a PostgreSQL of this machine: the made-up warehouses keep their rows there')
   return args

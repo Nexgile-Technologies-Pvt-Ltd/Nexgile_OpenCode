@@ -30,6 +30,8 @@ export interface Queue {
   sending: ReadonlyMap<string, RuleCheck>
   returned: ReadonlyMap<string, Returned>
   counts: MyRuleChecks['counts']
+  /** OLD-5: samples of rules that wait for the person somewhere else. */
+  samples: MyRuleChecks['samples']
   note: QueueNote | null
   /** When each answer was stored, as `clock` counts. */
   stored: ReadonlyMap<string, number>
@@ -38,7 +40,7 @@ export interface Queue {
   recount: boolean
 }
 
-export const emptyQueue: Queue = { items: [], sending: new Map(), returned: new Map(), counts: { waiting: 0, answered: 0 }, note: null, stored: new Map(), clock: 0, recount: false }
+export const emptyQueue: Queue = { items: [], sending: new Map(), returned: new Map(), counts: { waiting: 0, answered: 0 }, samples: [], note: null, stored: new Map(), clock: 0, recount: false }
 
 const without = <T>(map: ReadonlyMap<string, T>, id: string): Map<string, T> => {
   const next = new Map(map)
@@ -50,7 +52,7 @@ const without = <T>(map: ReadonlyMap<string, T>, id: string): Map<string, T> => 
  * The list as the server has it. `since` is the queue's `clock` when the read began, `first` the rule that was on the
  * screen then: the server has it on the page as long as it waits.
  */
-export function loaded(queue: Queue, page: Pick<MyRuleChecks, 'items' | 'counts'>, since: number, first: string | null): Queue {
+export function loaded(queue: Queue, page: Pick<MyRuleChecks, 'items' | 'counts' | 'samples'>, since: number, first: string | null): Queue {
   // an answer from another device can come while the server puts the list together: the rule is on it then with its answer, and waits no more
   const fresh = page.items.filter((c) => c.answer === null && !queue.sending.has(c.id) && (queue.stored.get(c.id) ?? -1) <= since)
   const byId = new Map(fresh.map((c) => [c.id, c]))
@@ -65,6 +67,7 @@ export function loaded(queue: Queue, page: Pick<MyRuleChecks, 'items' | 'counts'
     items: stays ? [stays, ...rest] : rest,
     counts: counted ? page.counts : queue.counts,
     recount: !counted,
+    samples: page.samples,
     note: shown && !stays ? { kind: 'gone', check: shown } : queue.note,
   }
 }

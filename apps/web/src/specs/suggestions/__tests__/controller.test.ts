@@ -76,6 +76,24 @@ describe('createSuggestModeController', () => {
     for (const key of Object.values(REFUSAL_KEYS)) expect(messages[key]).toBeString()
   })
 
+  test('a ticked box says where one is ticked: Editing for a writer, the work item in the tasks of a spec, a comment anywhere else', () => {
+    const ticked = (access: 'write' | 'read', kind: SpecDocumentKind) => {
+      const ydoc = yjsAdapter.fromMarkdown('# Plan\n\n- [ ] 1. Add the timer\n', kind)
+      const { editor, view } = fakeEditor(EditorState.create({ schema: specSchema(kind), doc: yjsAdapter.read(ydoc, kind), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] }))
+      const notes: string[] = []
+      createSuggestModeController({ client: client(), storage: null, target: null }).enable(editor as never, { ...ctx(access, notes, `01a2273d-97a2-7000-9e62-0000000000d${++docs}`), kind })
+      let box = -1
+      view.state.doc.descendants((node, p) => void (node.type.name === N.specTaskItem && (box = p)))
+      const doc = view.state.doc
+      view.dispatch(view.state.tr.setNodeMarkup(box, null, { ...doc.nodeAt(box)!.attrs, state: 'x' }))
+      expect(view.state.doc.eq(doc)).toBe(true)
+      return notes
+    }
+    expect(ticked('write', 'tasks')).toEqual([REFUSAL_KEYS.tick])
+    expect(ticked('read', 'tasks')).toEqual([REFUSAL_KEYS.tickTask])
+    expect(ticked('read', 'design')).toEqual([REFUSAL_KEYS.tickHere])
+  })
+
   test('a writer’s earlier pending insertion is theirs to remove', async () => {
     const c = client(['earlier'])
     const controller = createSuggestModeController({ client: c, storage: null, target: null })

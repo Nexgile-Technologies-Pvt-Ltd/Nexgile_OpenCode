@@ -86,6 +86,10 @@ describe('an event', () => {
     const found = await w.out('find-events', { from: '2027-03-22T00:00:00+01:00', until: '2027-05-01T00:00:00+02:00', words: 'Weekly' })
     expect(found.map((one: any) => one.from)).toEqual(['2027-03-22T09:00:00+01:00', '2027-03-29T09:00:00+02:00', '2027-04-05T09:00:00+02:00'])
     expect(found.every((one: any) => one.series === series.event && one.isRepeated)).toBeTrue()
+    // a whole series changes its hours, and never takes away the dates before another day
+    await w.out('change-event', { event: series.event, from: '2027-03-22T11:00:00+01:00' })
+    expect((await w.out('find-events', { from: '2027-03-22T00:00:00+01:00', until: '2027-05-01T00:00:00+02:00', words: 'Weekly' })).map((one: any) => one.from)).toEqual(['2027-03-22T11:00:00+01:00', '2027-03-29T11:00:00+02:00', '2027-04-05T11:00:00+02:00'])
+    expect(await w.ask('change-event', { event: series.event, from: '2027-03-29T12:00:00+02:00' })).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('it began on 2027-03-22') })
     expect(await w.ask('make-event', { ...meeting, lastDay: '2027-04-05' })).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('Say in "every" how often.') })
     expect((await w.out('make-event', { title: 'Work days', from: '2027-05-03T09:00:00+02:00', until: '2027-05-03T09:15:00+02:00', zone: 'Europe/Berlin', every: 'work-day' })).isRepeated).toBeTrue()
     expect((await w.out('find-events', { from: '2027-05-03T00:00:00+02:00', until: '2027-05-10T00:00:00+02:00' })).length).toBe(5)

@@ -13,7 +13,7 @@ import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { shortName } from '../../shell/display'
+import { apart, shortName } from '../../shell/display'
 import { documentFileName, type DocumentName } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
@@ -622,8 +622,9 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
-/** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cut` gives them). */
-export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cut: (name: string) => string = shortName): ActivityWords {
+/** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
+export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
+  const cut = (name: string) => apart(cutName(name))
   const someone = t('specs.project.activity.someone')
   const sourceKey = SOURCE_KEYS[entry.source]
   const own = cut((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)
@@ -663,6 +664,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutItem && !values.item) || (aboutDocument && !values.document) || (aboutPhase && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
+  // Whoever accepts an invitation to the project comes in by themselves: nobody "added" themselves
+  if (entry.verb === 'specs.member.added' && entry.source === 'person' && entry.actorUserId === entry.objectId) return { key: 'specs.project.activity.memberJoined', values }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
   // SGN-10: an extension reads as one, with its new last day
   if (entry.verb === 'specs.guest.access_changed' && typeof entry.data.ends_on === 'string' && typeof entry.data.ended_on_before === 'string' && entry.data.ends_on > entry.data.ended_on_before) return { key: 'specs.project.activity.guestAccessExtended', values }
@@ -694,12 +697,13 @@ const SAME_WORK_MS = 10 * 60_000
 /**
  * The rows of the list: entries that follow each other and say the same are one row with their number. So are entries that say the same with
  * others of the same person or agent between them, soon after each other: an agent writes a suggestion and its source, and again, and again.
+ * `placeOf` is what a row names beside its sentence: entries about two places are two rows then.
  */
-export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
+export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, placeOf: (entry: SpecActivityEntry) => string = () => ''): ActivityRow[] {
   const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
-    const sentence = t(words.key, words.values)
+    const sentence = `${t(words.key, words.values)}\n${placeOf(entry)}`
     const at = Date.parse(entry.at)
     let same = rows.length - 1
     while (same >= 0 && rows[same]!.sentence !== sentence) {

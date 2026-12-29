@@ -9,7 +9,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
+import { ownerName, visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { Answer } from '../../api/client.ts'
 import { Comparison } from './Comparison.tsx'
@@ -66,6 +66,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           )}
           <Head release={release} />
           <Missing release={release} />
+          <NotHereYet release={release} />
           <NoAccess area={area} release={release} />
           <NoAccount release={release} />
           <NotAsked area={area} release={release} />
@@ -99,15 +100,19 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
 }
 
 function Head({ release }: { release: OneRelease }) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
+  const list = new Intl.ListFormat(language)
   const { activated, tests } = release
   const moments = [release.signedAt, release.installedAt, activated?.at, tests?.testedAt].filter((at) => at != null).sort()
   const times = useTimes(moments[0], moments.at(-1))
   const rows: Array<[string, string]> = [
+    ...(release.releasedBy === null ? [] : [[t('agents.release.head.released'), visible(ownerName(release.releasedBy))] as [string, string]]),
     [t('agents.release.head.signed'), t('agents.release.by', { who: visible(release.signer), at: times.moment(release.signedAt) })],
     [t('agents.release.head.installed'), t('agents.release.by', { who: whoIn(release.installedBy), at: times.moment(release.installedAt) })],
     ...(activated ? [[t('agents.release.head.activated'), `${t('agents.release.by', { who: whoIn(activated.by), at: times.moment(activated.at) })}: ${visible(activated.reason)}`] as [string, string]] : []),
     [t('agents.release.head.runs'), t('agents.release.open', { count: release.openRuns })],
+    ...(release.uses.length > 0 ? [[t('agents.release.head.uses'), list.format(release.uses.map(({ package: other, range, version }) => (version === null ? t('agents.release.uses.none', { package: visible(other), range: visible(range) }) : `${visible(other)} ${version}`)))] as [string, string]] : []),
+    ...(release.usedBy.length > 0 ? [[t('agents.release.head.usedBy'), list.format(release.usedBy.map((one) => visible(one.package)))] as [string, string]] : []),
     [t('agents.release.head.tests'), tests === null ? t('agents.release.tests.notAsked') : tests.result === null ? t('agents.release.tests.none') : t(`agents.release.tests.${tests.result}`) + (tests.testedAt === null ? '' : ` · ${times.moment(tests.testedAt)}`)],
   ]
   return (
@@ -132,7 +137,7 @@ function Head({ release }: { release: OneRelease }) {
 function Missing({ release }: { release: OneRelease }) {
   const { t, language } = useTexts()
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
-  const { missingBases = [] } = release
+  const { missingBases = [], missingPackages = [] } = release
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
   const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
   const says = [
@@ -142,6 +147,7 @@ function Missing({ release }: { release: OneRelease }) {
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
     ...missingBases.flatMap(({ base, why }) => (why === 'not_approved' ? [] : [t(`agents.release.missing.base.${why}`, { base: visible(base) })])),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
+    ...missingPackages.flatMap(({ why, package: other, called, message }) => (isLater(why) ? [] : [`${t(`agents.release.missing.package.${why}`, { package: visible(other), name: visible(called?.id ?? '') })} ${visible(message)}`])),
     ...reasons.map(({ message }) => visible(message)),
   ]
   return (
@@ -166,6 +172,24 @@ function Missing({ release }: { release: OneRelease }) {
         </Notice>
       )}
     </>
+  )
+}
+
+const isLater = (why: string): why is 'not_active' | 'no_release' => why === 'not_active' || why === 'no_release'
+
+/** Packages that it uses and that nobody can use here yet. That stops nobody who knows it, and then the steps that need them fail. */
+function NotHereYet({ release: { isActive, missingPackages = [] } }: { release: OneRelease }) {
+  const { t } = useTexts()
+  const later = missingPackages.filter(({ why }) => isLater(why))
+  if (later.length === 0) return null
+  return (
+    <Notice kind={isActive ? 'bad' : 'info'} title={t('agents.release.others')}>
+      <ul className="ms-4 list-disc break-words">
+        {later.map(({ package: other, range, why }) => (
+          <li key={`${other} ${range}`}>{t(why === 'no_release' ? 'agents.release.others.no_release' : 'agents.release.others.not_active', { package: visible(other), range: visible(range) })}</li>
+        ))}
+      </ul>
+    </Notice>
   )
 }
 

@@ -160,6 +160,53 @@ describe('a list that cannot be read', () => {
   })
 })
 
+describe('a list that was asked for before something changed here', () => {
+  const later = () => {
+    let release!: (v: unknown) => void
+    const slow = new Promise((r) => (release = r))
+    return { slow, release: (items: AgentChat[]) => release({ items, nextCursor: null }) }
+  }
+
+  test('a chat that began meanwhile stays in the list: the page never says "No chats yet" beside an open chat', async () => {
+    const list = later()
+    const t = setup({
+      'specs.agentChats.list': () => list.slow,
+      'specs.agentChats.create': () => ({ chat: chat({ messageCount: 0 }) }),
+      'specs.agentChats.send': () => ({ messageId: A, question: answer({ id: OTHER, role: 'person', status: 'done', text: 'Why?' }), answer: answer() }),
+    })
+    const reading = t.store.load()
+    t.store.setDraft('Why?')
+    expect(await t.store.send()).toBe(true)
+    expect(t.store.snapshot().chats?.map((c) => c.id)).toEqual([CHAT])
+    list.release([chat({ id: '01a2273d-97a2-7000-9e62-0000000000a3', title: 'Before' })])
+    await reading
+    expect(t.store.snapshot().chats?.map((c) => c.title)).toEqual(['Sign-in', 'Before'])
+    expect(t.store.snapshot().chats?.[0]?.streaming).toBe(true)
+    t.store.stop()
+  })
+
+  test('a chat that was renamed or deleted meanwhile stays so', async () => {
+    let list: ReturnType<typeof later> | null = null
+    const t = setup({
+      'specs.agentChats.list': () => list?.slow ?? { items: [chat(), chat({ id: OTHER, title: 'Other' })], nextCursor: null },
+      'specs.agentChats.update': () => ({ chat: chat({ title: 'Renamed' }) }),
+      'specs.agentChats.delete': () => undefined,
+    })
+    await t.store.load()
+    list = later()
+    const reading = t.store.load()
+    await t.store.update(CHAT, { title: 'Renamed' })
+    await t.store.remove(OTHER)
+    list.release([chat(), chat({ id: OTHER, title: 'Other' })])
+    await reading
+    expect(t.store.snapshot().chats?.map((c) => c.title)).toEqual(['Renamed'])
+    // a list asked for afterwards says what the platform says
+    list = null
+    await t.store.load()
+    expect(t.store.snapshot().chats?.map((c) => c.title)).toEqual(['Sign-in', 'Other'])
+  })
+})
+
 describe('unread', () => {
   test('a chat opened unread is read while a view shows it; not while no view does', async () => {
     const t = setup({
@@ -271,6 +318,48 @@ describe('unread', () => {
     expect(t.store.snapshot().chats![0]!.unread).toBe(false)
     // a list asked for after the mark says what the platform says
     await t.store.load()
+    expect(t.store.snapshot().chats![0]!.unread).toBe(true)
+  })
+
+  test('a list asked for while the mark "read" is on its way does not say "Unread answer" on the chat that is open', async () => {
+    let marked!: (v: unknown) => void
+    const mark = new Promise((r) => (marked = r))
+    const t = setup({
+      'specs.agentChats.list': () => ({ items: [chat({ unread: true })], nextCursor: null }),
+      'specs.agentChats.read': () => mark,
+    })
+    await t.store.load()
+    const reading = t.store.markRead(CHAT)
+    await t.store.load()
+    expect(t.store.snapshot().chats![0]!.unread).toBe(false)
+    marked(undefined)
+    await reading
+    // the mark came: from here on the platform says what holds
+    await t.store.load()
+    expect(t.store.snapshot().chats![0]!.unread).toBe(true)
+  })
+
+  test('the open chat with an answer that this page did not see end (asked in another tab) is read again, and marked read', async () => {
+    let elsewhere = false
+    const t = setup({
+      'specs.agentChats.list': () => ({ items: [chat({ unread: elsewhere }), chat({ id: OTHER, unread: true })], nextCursor: null }),
+      'specs.agentChats.get': () => ({ chat: chat({ unread: elsewhere }), messages: elsewhere ? [answer({ status: 'done', text: 'Asked in the other tab', finishedAt: AT })] : [] }),
+      'specs.agentChats.read': () => undefined,
+    })
+    const release = t.store.attach()
+    await t.store.load()
+    await t.store.open(CHAT)
+    elsewhere = true
+    await t.store.load()
+    await settle()
+    const s = t.store.snapshot()
+    expect(s.messages.map((m) => m.text)).toEqual(['Asked in the other tab'])
+    expect([s.current?.unread, ...s.chats!.map((c) => c.unread)]).toEqual([false, false, true])
+    expect(t.calls.filter((c) => c.route === 'specs.agentChats.read').map((c) => c.input.params!.chatId)).toEqual([CHAT])
+    // without a view nobody read it: it stays unread
+    release()
+    await t.store.load()
+    await settle()
     expect(t.store.snapshot().chats![0]!.unread).toBe(true)
   })
 

@@ -367,7 +367,7 @@ describe('the steps of an answer, live', () => {
     for (const e of s.events) if (e.event !== 'done') expect(e.data.seq).toBe(seqOf(e))
 
     const m = await messageOf(P.editor, a)
-    expect(m).toMatchObject({ status: 'done', text: TEXT, stepCount: 5 })
+    expect(m).toMatchObject({ status: 'done', text: TEXT, stepCount: 5, failedSteps: 1 })
     expect(m.todo).toEqual(list('done', 'done', 'done').todo)
     expect(s.events.at(-1)!.data.message).toEqual(m)
     const { items, nextCursor } = await stepsOf(P.editor, a)
@@ -745,7 +745,7 @@ describe('corner cases', () => {
     a.turn.push({ kind: 'done', text: 'Done.', usage })
     await until(() => has(s, 'done'), Boolean, 'the end')
     expect(short(s.events)).toEqual(['1 running: Searching the specs', '1 done: Searched the specs', '2 running: Reading a work item', '2 failed: Reading a work item', 'list doing'])
-    expect(await messageOf(P.editor, a)).toMatchObject({ status: 'done', text: 'Done.', stepCount: 2 })
+    expect(await messageOf(P.editor, a)).toMatchObject({ status: 'done', text: 'Done.', stepCount: 2, failedSteps: 1 })
     await s.close()
   })
 

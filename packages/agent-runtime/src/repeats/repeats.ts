@@ -180,6 +180,7 @@ export class Repeats {
       if (!('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
     }
     const budgetsNow = await budgets?.ready(areaId)
+    const other = await budgets?.othersOf(areaId, pkg, outer.workflow)
     let waits = false
     const result = await store.inArea(areaId, async (tx): Promise<RepeatResult | null> => {
       const held = await holdRun(tx, outer.id)
@@ -206,7 +207,7 @@ export class Repeats {
       if (change && saysSomething(change.note)) await record.appendIn(tx, { scope, actor: { kind: 'workflow', id: outer.workflow }, ...noteEvent(look.from.at(-1)!, 'input', change.note) })
       // the last thing, as for every start: all starts of the area come through here one after the other
       if (budgetsNow) {
-        const may = await budgets!.enter(tx, { runId, pkg, workflow: outer.workflow, personId: start.forPerson ?? by, accessKey: null, at, until: deadlineAt }, { isInLine })
+        const may = await budgets!.enter(tx, { runId, pkg, other, workflow: outer.workflow, personId: start.forPerson ?? by, accessKey: null, at, until: deadlineAt }, { isInLine })
         if (may.kind === 'refused') throw new OverBudget(may.stop)
         waits = may.kind === 'waits'
         if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: true }) }
@@ -258,7 +259,8 @@ export class Repeats {
     if (isDeleted) return refused('data_deleted', DATA_DELETED)
 
     const levels: LevelBefore[] = []
-    let isEarlier = false
+    // a step of another package, or of an agent of it: the one that has called it is the first that can be done anew
+    let isEarlier = there.levels.at(-1)!.run.id !== runId
     for (const level of there.levels) {
       const checked = await this.workflow(areaId, release.digest, level.run.workflow)
       if (!checked) return refused('release_unusable', 'The release of this run cannot be read any more, so nobody can say what comes before this step.')

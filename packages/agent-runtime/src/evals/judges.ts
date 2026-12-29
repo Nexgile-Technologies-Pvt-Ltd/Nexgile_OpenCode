@@ -8,6 +8,7 @@ import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
 import { isNoText } from '@nexgile/agent-spec/files'
 import { type AgentPackage, isProgram, modelLabelsOf, type PackageTest, rangeOfScale, skillOfFile } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
+import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { CannotTest } from './check.ts'
@@ -93,11 +94,14 @@ class RunToJudge {
     if (how.needsKnown && known === null) return none('bad_test', 'It compares with the answer that is known to be right, and the test has none. Write it into "known".')
     const unread = look && this.fileWithoutText(look.shown)
     if (unread) return none('judge_cannot_read', `The answer is the file "${unread}", and nobody can read its text.`)
+    const agents = this.evidence.agents.map(({ agent }) => agent)
+    const shown = look!.value === undefined ? null : look!.shown
     const rated = await judge.rate(
       {
-        judge: { ...how, goodFrom }, answer: this.withTexts(look!.value === undefined ? null : look!.shown), input: this.withTexts(this.facts.shown.input),
-        told: how.sees.includes('instructions') ? toldTo(this.pkg, this.evidence.agents.map(({ agent }) => agent)) : null, read: how.sees.includes('sources') ? this.read() : null, known, writers: this.evidence.models,
-        labels: modelLabelsOf(Object.values(this.pkg.agents)),
+        judge: { ...how, goodFrom }, known, writers: this.evidence.models, labels: modelLabelsOf(Object.values(this.pkg.agents)),
+        ...(how.bySentences
+          ? { answer: this.withTexts(judgement.of === null && shown !== null ? (this.facts.shown.said ?? shown) : shown, 'alone'), input: this.withTexts(this.facts.shown.given ?? this.facts.shown.input), told: toldTo(this.pkg, agents), read: this.sources() }
+          : { answer: this.withTexts(shown), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
       },
       signal,
     )
@@ -132,12 +136,22 @@ class RunToJudge {
     return { value: (await this.room.reveal(this.runId, shown)) ?? null, shown, missing: '' }
   }
 
+  private said = (value: Json): string => shorten(textIn(this.withTexts(value))).text
+  private ofTools = (): Array<{ source: string; text: string }> => this.evidence.tools.map(({ agent, tool, input, output }) => ({ source: `what "${agent}" got from "${tool}" for ${short(JSON.stringify(input))}`, text: this.said(output) }))
+
   /** What they were given and what their tools have said, each as long as the agent has read it. */
   private read(): Array<{ source: string; text: string }> {
-    const said = (value: Json): string => shorten(textIn(this.withTexts(value))).text
+    return [...this.evidence.agents.map(({ agent, input }) => ({ source: `what "${agent}" was given`, text: this.said(input) })), ...this.ofTools()]
+  }
+
+  /** The same for a judge that holds each sentence against it, with what they know from the business map. What one agent writes to another one, and what an agent has said itself before, is no source. */
+  private sources(): Array<{ source: string; text: string }> {
+    const { agents, remembered = [] } = this.evidence
     return [
-      ...this.evidence.agents.map(({ agent, input }) => ({ source: `what "${agent}" was given`, text: said(input) })),
-      ...this.evidence.tools.map(({ agent, tool, input, output }) => ({ source: `what "${agent}" got from "${tool}" for ${short(JSON.stringify(input))}`, text: said(output) })),
+      ...agents.flatMap(({ agent, input, isHelper }) => (isHelper || input === this.facts.shown.input ? [] : [{ source: `what "${agent}" was given`, text: this.said(input) }])),
+      ...this.ofTools(),
+      ...knowledgeOfAgents(this.pkg, agents.map(({ agent }) => agent)).map(({ title, content }) => ({ source: `what the business map says: ${title}`, text: JSON.stringify(content) })),
+      ...remembered.map(({ agent, texts }) => ({ source: `what "${agent}" has in its memory`, text: texts.join('\n\n') })),
     ]
   }
 
@@ -147,15 +161,16 @@ class RunToJudge {
     return file && file.text === undefined ? file.name : null
   }
 
-  /** A file stands in a run as its number, and a judge reads its text. */
-  private withTexts(value: Json): Json {
+  /** A file stands in a run as its number, and a judge reads its text. `alone`: without its name, which is no sentence. */
+  private withTexts(value: Json, how?: 'alone'): Json {
     if (this.files.size === 0) return value
     if (typeof value === 'string') {
       const file = this.files.get(value)
-      return file ? { file: file.name, text: file.text ?? 'It has no text.' } : value
+      if (!file) return value
+      return how ? (file.text ?? '') : { file: file.name, text: file.text ?? 'It has no text.' }
     }
-    if (Array.isArray(value)) return value.map((item) => this.withTexts(item))
-    return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, this.withTexts(item as Json)])) : value
+    if (Array.isArray(value)) return value.map((item) => this.withTexts(item, how))
+    return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, this.withTexts(item as Json, how)])) : value
   }
 }
 

@@ -10,7 +10,9 @@
  *   `{ type: 'signed-out', ended: true }` on `BroadcastChannel('nexgile-session')` (a sign-out
  *   posts `{ type: 'signed-out' }`), and every tab that gets either clears its own. `ended` tells a
  *   session the platform ended from one the person signed out of: SPC-03 keeps the person's unsent
- *   spec edits for the first, to send once they sign in again. A signed-in route then goes to
+ *   spec edits for the first, to send once they sign in again, and `kept-typing.ts` what stands unsent
+ *   in the fields of the page. A tab that signs in says `{ type: 'signed-in' }`: the others, which wait
+ *   on the sign-in page, read the session and go back to where they were. A signed-in route then goes to
  *   `/sign-in?returnTo=<its path and query>` (`SignedInRoute.tsx`); a public page stays where it is.
  * - A 401 `reauth_required` keeps the session: the tab shows `web.signIn.reauthRequired`, then goes
  *   to the answer's sign-in address. A 403 `sso_required` (PLT-18) does the same with
@@ -33,6 +35,8 @@ import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { navigateShell } from './router'
 import { flagsStore, type FlagsStore } from './flags'
+import { keepTyping, returnComments } from './kept-typing'
+import { keepWords } from './new-build'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { rememberReauth } from './reauth-back'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
@@ -55,6 +59,8 @@ export interface SessionSnapshot {
   session?: ShellSession
   /** The failure of the first `me.get` (state `error`). */
   error?: unknown
+  /** Signed out because the session ended by itself, while somebody worked in this tab: the sign-in page says so. */
+  ended?: boolean
   /** Set while the tab waits to sign in again (`reauth_required`, or `sso_required` with `sso`). */
   reauth?: { signInUrl: string; sso?: boolean }
 }
@@ -64,6 +70,8 @@ export const SESSION_CHANNEL = 'nexgile-session'
 export const SIGNED_OUT_MESSAGE = { type: 'signed-out' } as const
 /** The same for a session the platform ended (a 401): every tab signs out alike (see the file comment). */
 export const SESSION_ENDED_MESSAGE = { type: 'signed-out', ended: true } as const
+/** A tab has a session: one that was signed out reads it, so that a person with five tabs signs in once. */
+export const SIGNED_IN_MESSAGE = { type: 'signed-in' } as const
 
 /** A refresh on `visibilitychange` happens when the last answer is older than this. */
 export const REFRESH_AFTER_MS = 5 * 60_000
@@ -96,6 +104,8 @@ export interface SessionStoreDeps {
   /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
   /** `signsOut`: the person signs out. Otherwise the session ended by itself, and what they did not save is kept for them. */
   clearBrowserData?: (signsOut: boolean) => Promise<unknown>
+  /** What somebody wrote and did not send (`kept-typing.ts`): kept when the session ends by itself or the page is left for a new sign-in, and given back to the same person. */
+  unsent?: { keep(userId: string): void; giveBack(userId: string): void }
   /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
   pagePath?: () => string
   /** Keeps the page the person comes back to after signing in again (default: this tab's `sessionStorage`). */
@@ -110,6 +120,8 @@ export class SessionStore {
   private first: Promise<void> | null = null
   /** Failures in a row that show the error screen. */
   private failures = 0
+  /** Whose session it was before this tab was signed out. */
+  private person: string | null = null
   /** The last clearing of browser data, which a sign-out waits for. */
   private clearing: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
@@ -122,7 +134,9 @@ export class SessionStore {
     this.assign = deps.assign ?? (url => leavePageOnPurpose(() => window.location.assign(url)))
     this.later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
     deps.channel?.addEventListener('message', event => {
-      if ((event.data as { type?: unknown } | null)?.type === SIGNED_OUT_MESSAGE.type) this.clear(false, false, (event.data as { ended?: unknown }).ended !== true)
+      const { type, ended } = (event.data ?? {}) as { type?: unknown; ended?: unknown }
+      if (type === SIGNED_OUT_MESSAGE.type) this.clear(false, false, ended !== true)
+      else if (type === SIGNED_IN_MESSAGE.type && this.snap.state === 'signed-out') void this.refresh()
     })
   }
 
@@ -155,10 +169,17 @@ export class SessionStore {
     try {
       const me = await this.deps.client.call('me.get', {})
       if (mine !== this.sequence) return
+      // Somebody else has signed in: nothing that the page still knows of the person before them may reach them
+      if (this.person !== null && this.person !== me.user.id) return this.assign(this.page())
+      this.person = me.user.id
       this.deps.client.setCsrfToken(me.csrfToken)
       this.deps.flags?.setSession(me)
       this.loadedAt = this.now()
       this.failures = 0
+      if (this.snap.state !== 'signed-in') {
+        this.deps.unsent?.giveBack(me.user.id)
+        this.post(SIGNED_IN_MESSAGE)
+      }
       this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId: me.currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
@@ -207,7 +228,8 @@ export class SessionStore {
     if (reauthUrl) {
       if (this.snap.reauth) return
       // Back to this page afterwards (WEB-15's API tokens tab): the server cannot tell which page asked
-      const target = reauthBackTo(reauthUrl, this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo())
+      const target = reauthBackTo(reauthUrl, this.page())
+      this.keepUnsent()
       // The action was refused: back on the page, the notice says that it is still to do (`reauth-back.ts`)
       ;(this.deps.rememberReauth ?? rememberReauth)(new URLSearchParams(target.split('?')[1]).get('returnTo') ?? '/')
       this.set({ ...this.snap, reauth: { signInUrl: target } })
@@ -229,7 +251,8 @@ export class SessionStore {
   /** A 403 `sso_required` (PLT-18): the notice, then a sign-in through the organisation's provider, back to this page. */
   readonly ssoRequired = (signInUrl: string): void => {
     if (this.snap.reauth) return
-    const target = ssoBackTo(signInUrl, this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo())
+    const target = ssoBackTo(signInUrl, this.page())
+    this.keepUnsent()
     this.set({ ...this.snap, reauth: { signInUrl: target, sso: true } })
     this.later(() => this.assign(target), REAUTH_NOTICE_MS)
   }
@@ -242,20 +265,38 @@ export class SessionStore {
   private clear(broadcast: boolean, browserData = false, signsOut = browserData): void {
     // A person on the acceptance screen is signed in
     const wasSignedIn = this.snap.state === 'signed-in' || this.snap.state === 'legal'
+    const ended = wasSignedIn && !signsOut
+    if (ended) this.keepUnsent()
     if (wasSignedIn || browserData) this.clearing = this.clearBrowserData(signsOut)
     this.sequence += 1
     this.deps.client.setCsrfToken(null)
     this.deps.flags?.setSession(null)
-    if (this.snap.state !== 'signed-out' || this.snap.session) this.set({ state: 'signed-out' })
+    if (this.snap.state !== 'signed-out' || this.snap.session) this.set({ state: 'signed-out', ...(ended ? { ended } : {}) })
     // The first load is over: a page that asks again sees signed-out without a request
     this.first = Promise.resolve()
-    if (broadcast && wasSignedIn) {
-      try {
-        // `browserData` is the person's own sign-out
-        this.deps.channel?.postMessage(browserData ? SIGNED_OUT_MESSAGE : SESSION_ENDED_MESSAGE)
-      } catch {
-        // A closed channel: the other tabs find out at their next request
-      }
+    // `browserData` is the person's own sign-out
+    if (broadcast && wasSignedIn) this.post(browserData ? SIGNED_OUT_MESSAGE : SESSION_ENDED_MESSAGE)
+  }
+
+  private page(): string {
+    return this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo()
+  }
+
+  private post(message: object): void {
+    try {
+      this.deps.channel?.postMessage(message)
+    } catch {
+      // A closed channel: the other tabs find out at their next request
+    }
+  }
+
+  private keepUnsent(): void {
+    const { session } = this.snap
+    if (!session) return
+    try {
+      this.deps.unsent?.keep(session.user.id)
+    } catch {
+      // The sign-in goes first: the words are lost with the page
     }
   }
 
@@ -325,6 +366,13 @@ export const sessionStore = new SessionStore({
   flags: flagsStore,
   channel: typeof window === 'undefined' ? null : openChannel(),
   warn: (message, error) => console.warn(message, error),
+  unsent: {
+    keep: (userId) => {
+      keepWords()
+      keepTyping(userId, currentReturnTo())
+    },
+    giveBack: returnComments,
+  },
   hidden: () => document.visibilityState === 'hidden',
 })
 setUnauthorizedHandler(sessionStore.unauthorized)

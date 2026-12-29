@@ -38,6 +38,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody sends a thousand letters, and each one costs you a run and its models (O6, D3) | Give every start a [limit](starts.md#limits-and-the-line) of runs at a time and in an hour. The budget of an agent holds for one step |
 | In an [area for tests](identities.md#where-nothing-is-real), every agent and every draft may use each connection of the area (R1) | Connect only test systems there |
 | An agent gives its work to a helper, and what it wrote fools the helper too (R2) | Give each helper its own limits, and only the tools that it needs |
+| Another team may use a flow or an agent of yours, and asks it often (R8) | Open it only to the packages that need it, give back only the fields that they need, and set a limit for each run and each day. See [flows and agents of other packages](other-packages.md) |
 | An agent answers somebody with data that this person may not see, because the agent may see it (R3) | Let the agent work [with the account of the person](person-access.md), or do not give it such data |
 | A value that is allowed does harm in the other system, such as a formula in the cell of a table (R5) | Protect the other system as you would against a person who types |
 | When you take your access back here, the business system may still have its own note that you agreed (R7) | End it on the page of that system too |

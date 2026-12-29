@@ -81,7 +81,7 @@ When two people work on the same test, the second one is told, and what they had
 | See the list and what each test says | yes | yes | no |
 | Make, change, agree, send back, take back | yes, signed in as a person | no | no |
 
-An access key can read and never makes one. When something in the case was [read with the access of another person](person-access.md), nobody else reads it, so nobody else makes a test of it either. An answer in a [conversation](conversations.md) makes no test: a test begins with a workflow.
+An access key can read and never makes one. When something in the case was [read with the access of another person](person-access.md), nobody else reads it, so nobody else makes a test of it either. An answer in a [conversation](conversations.md) makes no test: a test begins with a workflow. An answer that an agent of [another package](other-packages.md) asked for makes none either: make the test of the run that asked.
 
 ## What the record says
 

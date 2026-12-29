@@ -28,6 +28,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
   const agents: Array<Evidence['agents'][number] & { isDone: boolean }> = []
   const tools: Evidence['tools'][number][] = []
   const refused: Array<NonNullable<Evidence['refused']>[number]> = []
+  const remembered: Array<NonNullable<Evidence['remembered']>[number]> = []
   const models = new Set<string>()
   for (const { steps, events } of runs) {
     const at = new Map<string, (typeof agents)[number]>()
@@ -41,16 +42,33 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
       add(key, agent, input)
       Object.assign(at.get(key)!, { output, isDone })
     }
+    /** A helper that is asked in a second attempt has it in its name, and the agent of a step has not. */
+    const agentAt = (step: string) => at.get(step) ?? at.get(withoutAttempt(step))
     const asked = new Map<string, Evidence['tools'][number]>()
+    /** The helpers of other packages, by their steps. */
+    const fromOutside = new Map<string, Omit<Evidence['tools'][number], 'output'>>()
+    /** What an agent keeps in this run are its own words, also when it asks its memory for them. */
+    const own = new Set(events.flatMap((event) => (event.type === 'memory.used' && event.does === 'remember' ? [String(event.input.text).trim()] : [])))
     for (const event of events) {
       switch (event.type) {
         case 'helper.asked':
           // the step that asked can have begun anew, and then it asks the same once more
           if (!at.has(event.step)) add(event.step, event.helper, event.input)
+          at.get(event.step)!.isHelper = true
+          // one of another package is for the agent that asks what a system is: its answer is something that was read
+          if (event.helper.includes('/')) fromOutside.set(event.step, { agent: agentAt(event.step.replace(/\/[^/]+\/\d+$/, ''))?.agent ?? event.helper, tool: event.helper, input: event.input })
           break
+        case 'memory.used': {
+          const agent = agentAt(event.step)
+          const texts = Array.isArray(event.output.texts) ? event.output.texts.map(String).filter((text) => !own.has(text.trim())) : []
+          if (agent && texts.length > 0) remembered.push({ agent: agent.agent, texts })
+          break
+        }
         case 'step.finished': {
           const helper = steps.some(({ key }) => key === event.step) ? undefined : at.get(event.step)
           if (helper) Object.assign(helper, { output: event.output, isDone: event.result === 'done' })
+          const other = fromOutside.get(event.step)
+          if (other && event.result === 'done') tools.push({ ...other, output: event.output })
           break
         }
         case 'model.called': {
@@ -62,13 +80,13 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
           break
         }
         case 'rule.decided': {
-          const agent = at.get(withoutAttempt(event.step))
+          const agent = agentAt(event.step)
           // a step of the workflow asks a rule too, and then no agent did
           if (agent) tools.push({ agent: agent.agent, tool: event.rule, input: event.input, output: event.output })
           break
         }
         case 'action.asked': {
-          const agent = at.get(withoutAttempt(event.step))
+          const agent = agentAt(event.step)
           if (agent && !asked.has(event.requestKey)) {
             const one = { agent: agent.agent, tool: event.tool.id, input: event.input, output: null as Json }
             asked.set(event.requestKey, one)
@@ -105,6 +123,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
     steps: Object.fromEntries((first?.steps ?? []).filter(({ isDone }) => isDone).map(({ key, output }) => [key, output])),
     agents: agents.filter(({ isDone }) => isDone).map(({ isDone: _, ...one }) => one),
     tools,
+    ...(remembered.length > 0 && { remembered }),
     ...(refused.length > 0 && { refused }),
     models,
   }

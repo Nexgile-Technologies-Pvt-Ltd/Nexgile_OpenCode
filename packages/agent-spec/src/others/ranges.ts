@@ -29,6 +29,12 @@ export function isInRange(version: string, range: string): boolean {
   return compareNumbers(read.numbers, begin) >= 0 && compareNumbers(read.numbers, endOf(sign, begin, written.length)) < 0
 }
 
+/** The first release that a range takes: `3.2.0` for `^3.2`. */
+export function firstOf(range: string): string {
+  const [, sign, rest = ''] = /^([\^~]?)(.+)$/.exec(range) ?? []
+  return sign ? [...rest.split('.'), '0', '0'].slice(0, 3).join('.') : range
+}
+
 /** Below 0 when `a` is the older one. A draft comes before its release. */
 export function compareReleases(a: string, b: string): number {
   const [one, other] = [readVersion(a), readVersion(b)]

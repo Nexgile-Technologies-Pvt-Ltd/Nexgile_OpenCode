@@ -2,7 +2,7 @@
  * OLD-1: the rows of `old_systems` and `old_system_repositories`, and the counts of a system's steps that no other module
  * has a query for. Whoever changes a system, or starts one of its steps by itself, holds its row.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, Tx } from '@nexgile/db'
 import type { OldSystemAutoError, OldSystemNumbers, RecoveryRunKind } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -55,6 +55,20 @@ export async function systemsOnTheirOwn(tx: OrgTx, projectId: string): Promise<s
   const rows = await tx.named('specs.old_system.on_their_own')<{ id: string }>`
     select id from old_systems where org_id = ${tx.orgId} and project_id = ${projectId} and auto_budget_usd is not null order by id`
   return rows.map((r) => r.id)
+}
+
+/** The systems of all organisations whose steps start by themselves and could, by id; none of an archived project. System transactions only. */
+export async function allOnTheirOwn(tx: Tx, after: string | null, most: number): Promise<Array<{ orgId: string; id: string }>> {
+  return tx.named('specs.old_system.all_on_their_own')<{ orgId: string; id: string }>`
+    select s.org_id::text as "orgId", s.id::text as id from old_systems s join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
+    where s.auto_budget_usd is not null and s.auto_error is null and (${after}::uuid is null or s.id > ${after}::uuid) order by s.id limit ${most}`
+}
+
+/** Somebody writes in a feature of the project now, or did a moment ago: what it says is not said yet. */
+export async function isWriting(tx: OrgTx, projectId: string, since: Date): Promise<boolean> {
+  const rows = await tx.named('specs.old_system.is_writing')`
+    select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and text_changed_at > ${since} limit 1`
+  return rows.length > 0
 }
 
 /** One change of the systems of a project at a time: two people at once would make one more than a project has. */

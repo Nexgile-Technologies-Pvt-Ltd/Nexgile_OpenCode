@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { Check, Sparkles } from 'lucide-react'
 import type { SkillCategoryName } from '@nexgile/platform-client'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { SKILL_CATEGORY_KEYS } from '../../skills/skills-model'
 import { filterSkills, flatSkills, menuMove, slashQueryAt, suggestedSkills, withoutSlash, type ChatSkill, type SkillGroup, type SkillsState, type SlashQuery } from './skill-menu'
 
@@ -218,6 +219,7 @@ export interface QuestionBoxProps {
 export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, onPaste, onSubmit, questionRef, offer, isDocked = false, chosen = null, onChoose }: QuestionBoxProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLTextAreaElement | null>(null)
+  useFieldSizingFallback(box, value)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const listId = `${id}-skills`
   const state = offer?.state
@@ -343,6 +345,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
           ref={setBox}
           id={id}
           rows={isDocked ? 2 : 3}
+          data-keeps-itself=""
           value={value}
           onChange={(e) => {
             onDraft(e.target.value, e.target.selectionStart)
@@ -364,7 +367,8 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
           {...(offer ? { 'aria-autocomplete': 'list' as const } : {})}
           {...(open && flat.length > 0 ? { 'aria-controls': listId } : {})}
           {...(activeId ? { 'aria-activedescendant': activeId } : {})}
-          className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
+          // a request of several lines, as **Draft with agent** writes one, is seen whole
+          className={`field-sizing-content w-full rounded-md border bg-background px-2 py-1.5 ${isDocked ? 'max-h-40 min-h-16' : 'max-h-[40dvh] min-h-17'} text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
           data-chat-question=""
         />
         {open && state && (

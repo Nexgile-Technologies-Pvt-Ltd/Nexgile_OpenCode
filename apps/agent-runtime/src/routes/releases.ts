@@ -1,8 +1,9 @@
 /** Releases of an area: install, activate, step back, retire, delete (RTM-6). docs/agents/releases.md says what each of them means. */
 import { CHANGE_KINDS, RISKS } from '@nexgile/agent-spec/changes'
 import { explainReport } from '@nexgile/agent-spec/test-report'
+import { WHY_NOT } from '@nexgile/agent-runtime/others'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Missing as ReleaseMissing, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
-import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listReleases, listReleasesBefore, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
+import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { MAIL_KINDS } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
@@ -21,6 +22,8 @@ const Release = z.object({
   /** The names of the trusted keys that signed it. */
   signer: z.string(),
   signedAt: Time,
+  /** Who released it, as it stands in what was signed: `person:<address or id>`. In Studio this is the second person, who approved it. */
+  releasedBy: z.string().nullable(),
   /** `installed`: may be active. `retired`: takes no new runs. `revoked`: nobody trusts its key any more. */
   state: z.enum(['installed', 'retired', 'revoked']),
   stateReason: z.string().nullable(),
@@ -80,9 +83,15 @@ const Missing = {
    * it does not name this package. `not_approved`: it does not decide yet, because its owner has approved no version, or not for these days.
    */
   missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved']) })).optional(),
+  /**
+   * Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). `not_active`: the other package has no
+   * active release. `no_release`: none that is active or was fits the range. The others say what of the active one does not fit. Not there when
+   * it lacks none.
+   */
+  missingPackages: z.array(z.object({ package: z.string(), range: z.string(), called: z.object({ kind: z.enum(['workflow', 'agent']), id: z.string() }).optional(), why: z.enum(WHY_NOT), message: z.string() })).optional(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ labels, features, accounts, bases }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }) })
+const lacking = ({ labels, features, accounts, bases, others }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -101,6 +110,11 @@ export const Installed = z.object({ release: Release, ...Missing })
 
 const Path = z.object({ area: z.string(), release: Id })
 const Why = z.string().max(4000)
+/** The person has read what it does to other packages (`packages_later`, `used_by_others`) and wants it all the same. */
+const IsConfirmed = z.boolean().optional()
+
+const releasedBy = (statement: ReleaseRow['statement']): string | null =>
+  typeof statement === 'object' && statement !== null && 'released_by' in statement && typeof statement.released_by === 'string' ? statement.released_by : null
 
 /** Releases with the names of those who installed and activated them. */
 async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<Array<z.input<typeof Release>>> {
@@ -109,10 +123,10 @@ async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<A
   const names = await namesOfIds(tx, { people: ids, keys: ids })
   const previous = new Map(releases.some(({ id }) => active.has(id)) ? (await listReleasesBefore(tx)).map(({ package: name, ...one }) => [name, one]) : [])
   const whom = (id: string) => ({ id, name: names.people[id] ?? names.keys[id] ?? null })
-  return releases.map(({ id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy, archive }) => {
+  return releases.map(({ id, package: name, version, digest, signer, signedAt, statement, state, stateReason, installedAt, installedBy, archive }) => {
     const since = active.get(id)
     return {
-      id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy: whom(installedBy), bytes: archive.size,
+      id, package: name, version, digest, signer, signedAt, releasedBy: releasedBy(statement), state, stateReason, installedAt, installedBy: whom(installedBy), bytes: archive.size,
       isActive: since !== undefined, activated: since ? { at: since.activatedAt, by: whom(since.activatedBy), reason: since.reason } : null,
       before: (since && previous.get(name)) ?? null,
     }
@@ -140,6 +154,10 @@ const CODES: Record<Reason, HttpErrorCode> = {
   missing_labels: 'conflict',
   missing_features: 'conflict',
   missing_bases: 'conflict',
+  missing_packages: 'conflict',
+  packages_later: 'conflict',
+  breaks_others: 'conflict',
+  used_by_others: 'conflict',
   tests_not_passed: 'conflict',
   another_is_active: 'conflict',
   release_unusable: 'conflict',
@@ -149,8 +167,8 @@ const CODES: Record<Reason, HttpErrorCode> = {
 
 const placeOf = ({ file, line, column }: ReleaseProblem): string => [file, line, column].filter((part) => part !== undefined).join(':')
 
-function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'reasons'> & { reason: Reason }, problems: readonly ReleaseProblem[] = []): HttpError {
-  const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' })), ...reasons.map((one) => ({ field: `tests.${one.code}`, message: one.message }))]
+function refused({ reason, message, names = [], about = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'about' | 'reasons'> & { reason: Reason }, problems: readonly ReleaseProblem[] = []): HttpError {
+  const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' })), ...about.map((one) => ({ field: one.package, message: one.message })), ...reasons.map((one) => ({ field: `tests.${one.code}`, message: one.message }))]
   return new HttpError(CODES[reason], message, { reason, ...(fields.length > 0 ? { fields } : {}) })
 }
 
@@ -189,11 +207,17 @@ export const releaseRoutes = [
     who: { kind: 'roles', roles: ROLES },
     summary: 'One release, with what the area does not have for it now, and what its tests say here.',
     params: Path,
-    answer: Release.extend({ openRuns: z.int(), needsConnections: z.array(z.string()), ...Missing, /** False: its files are damaged or gone. */ canBeOpened: z.boolean(), /** Null: nobody asks for tests in this area, because it is one for tests, or the release cannot be opened. */ tests: Tests.nullable() }),
+    answer: Release.extend({ openRuns: z.int(), needsConnections: z.array(z.string()), ...Missing, /** Active packages that use this release now. */ usedBy: z.array(z.object({ package: z.string(), range: z.string() })), /** Of the active one: the other packages that it uses, and the release of each that a run takes now. Null: there is none that it takes. */ uses: z.array(z.object({ package: z.string(), range: z.string(), version: z.string().nullable() })), /** False: its files are damaged or gone. */ canBeOpened: z.boolean(), /** Null: nobody asks for tests in this area, because it is one for tests, or the release cannot be opened. */ tests: Tests.nullable() }),
     handle: async ({ runtime, area, params }) => {
       const found = await runtime.store.inArea(area, async (tx) => {
         const release = await getRelease(tx, params.release)
-        return release && { ...(await described(tx, [release]))[0]!, needsConnections: [...release.needsConnections], openRuns: await countOpenRuns(tx, release.id) }
+        if (!release) return null
+        const [one] = await described(tx, [release])
+        const uses = one!.isActive ? await listPackageUses(tx, { by: release.package }) : []
+        return {
+          ...one!, needsConnections: [...release.needsConnections], openRuns: await countOpenRuns(tx, release.id),
+          usedBy: (await listPackageUses(tx, { of: release.id })).map(({ package: name, range }) => ({ package: name, range })), uses: uses.map(({ used, range, version }) => ({ package: used, range, version })),
+        }
       }, 'releases.get')
       if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
       const missing = await runtime.releases.missing(area, found.digest)
@@ -283,15 +307,15 @@ export const releaseRoutes = [
     id: 'releases.activate',
     method: 'POST',
     path: '/api/v1/areas/:area/releases/:release/activate',
-    summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes.',
-    body: z.strictObject({ reason: Why, instead: Id.nullable().optional() }),
-    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, missingBases: Missing.missingBases, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
+    summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. One that does not give other active packages what they expect is refused with `breaks_others`.',
+    body: z.strictObject({ reason: Why, instead: Id.nullable().optional(), isConfirmed: IsConfirmed }),
+    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, missingBases: Missing.missingBases, missingPackages: Missing.missingPackages, /** Packages that use this one and stay with an older release of it, because they do not take the new one. */ stay: z.array(z.object({ package: z.string(), range: z.string(), version: z.string() })), /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.activate({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })
       if (result.kind === 'refused') throw refused(result)
       const { before, missing } = result
       const [release, previous] = await runtime.store.inArea(area, (tx) => described(tx, [result.release, ...(before ? [before] : [])]), 'releases.get')
-      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, missingAccess: missing.access, missingAsks: missing.asks, ...lacking({ ...missing, features: [] }), warnings: result.warnings }
+      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, missingAccess: missing.access, missingAsks: missing.asks, ...lacking({ ...missing, features: [] }), stay: result.stay.map(({ package: name, range, version }) => ({ package: name, range, version })), warnings: result.warnings }
     },
   }),
   route({
@@ -299,7 +323,8 @@ export const releaseRoutes = [
     id: 'releases.retire',
     method: 'POST',
     path: '/api/v1/areas/:area/releases/:release/retire',
-    summary: 'No new run takes this release. Its open runs go on to their end.',
+    summary: 'No new run takes this release. Its open runs go on to their end. When other active packages use it and would get none then, it is refused with `used_by_others` and their names, until `isConfirmed` says that it shall be so.',
+    body: z.strictObject({ reason: Why, isConfirmed: IsConfirmed }),
     answer: z.object({ release: Release, openRuns: z.int() }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.retire({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })

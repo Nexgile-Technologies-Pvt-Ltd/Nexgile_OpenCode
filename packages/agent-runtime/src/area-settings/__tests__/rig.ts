@@ -20,7 +20,11 @@ export interface Files {
   /** Doors stand beside those of a page. */
   doors?: Record<string, string>
   hasNoDoors?: boolean
+  known?: Record<string, string>
+  things?: Record<string, string>
 }
+const NOTHING: Record<string, string> = {}
+const withKnown = (things: Record<string, string>, known: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(things).map(([name, says]) => [name, says === '' ? (known[name] ?? '') : says]))
 export type DoorSeen = SettingApplied<string>
 /** What is around the doors: who goes through them, and what came along with those that a page has taken over from the file. */
 export interface AroundDoors {
@@ -50,6 +54,15 @@ export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = [], ar
       ...(would.wall !== undefined && would.wall === would.door ? [{ path: [], message: `${key} makes the wall and the door the same` }] : []),
       ...((now('rule') as number) < 3 && would.wall === undefined ? [{ path: [], message: 'a strict rule needs a wall' }] : []),
     ],
+  }),
+  // what is known of a thing, and the things: one without a word of its own takes what is known
+  known: keyedKind<string>({
+    key: /^[a-z]+$/, console: { how: 'free' }, second: 'never', forRuns: 'kept',
+    ofFile: (area) => files[area]?.known ?? NOTHING, read: (_area, value) => ({ ok: true, value: String(value) }), write: (value) => value,
+  }),
+  things: keyedKind<string>({
+    key: /^[a-z]+$/, console: { how: 'free' }, second: 'never', forRuns: 'kept', filled: { from: 'known', with: withKnown },
+    ofFile: (area) => files[area]?.things ?? NOTHING, read: (_area, value) => ({ ok: true, value: String(value) }), write: (value) => value,
   }),
   // where each leads: another way needs two people, also when somebody took it away in between
   doors: keyedKind<string>({

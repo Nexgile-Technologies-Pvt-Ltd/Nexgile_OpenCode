@@ -17,7 +17,7 @@ import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/c
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
-import { connectionsIn, labelProblems, labelsOfModels, modelSettings, type ModelSettings, partOfRole } from '@nexgile/agent-runtime/models'
+import { connectionsIn, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
@@ -76,6 +76,8 @@ export interface AreaSettings {
   recordDays: number | null
   /** For how many days the Runtime keeps what an agent has read, to compare it before something is changed. */
   observationDays: number
+  /** So many days after the end of its case a file goes. False: with the record of its run. */
+  fileDays: number | false
   /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** Which of the servers of `checks` are asked about its texts and its actions, where, and what follows while one is away. */
@@ -98,6 +100,8 @@ export interface AreaSettings {
   documentsFolder: string | null
   /** What has to hold for the connection of each of its models, such as `eu`. A model without it can have no role here. */
   modelLabels: string[]
+  /** What the area knows about a model that the list of the program does not say, or says wrongly. It holds where the feature `models` is on. */
+  modelFacts: FactsOfArea
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
   /** So many requests in a minute may one access key of an agent of another kit send through the open door. */
@@ -415,6 +419,7 @@ const MOST_CHECKS = 50
 /** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
+  fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
@@ -432,6 +437,9 @@ export const AREA_VALUES = {
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
+  }),
+  modelFacts: z.record(z.string().regex(FACTS_ID, 'is not a name: small letters, digits and "-", at most 64'), modelFacts).refine((all) => Object.keys(all).length <= MOST_FACTS, `has more than ${MOST_FACTS}`).superRefine((all, ctx) => {
+    for (const { key, other } of twiceInFacts(all)) ctx.addIssue({ code: 'custom', message: `is about the same model as "${other}"`, path: [key] })
   }),
   work: workSchema,
   checks: z
@@ -604,6 +612,7 @@ function schemas({ folder, env }: SettingsSource) {
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+    fileDays: AREA_VALUES.fileDays.nullish().transform((v) => v ?? false),
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
@@ -616,6 +625,7 @@ function schemas({ folder, env }: SettingsSource) {
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
+    modelFacts: AREA_VALUES.modelFacts.nullish().transform((v): FactsOfArea => v ?? {}),
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
@@ -893,8 +903,10 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
 /** What the roles of an area say about their models, and the area does not allow. */
 function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   if (!models) return
-  for (const { id, features, modelLabels } of areas) {
+  for (const { id, features, modelLabels, modelFacts: facts } of areas) {
     const connections = connectionsIn(models, id)
+    if (Object.keys(facts).length > 0 && !features.includes('models')) problem(['areas', id, 'modelFacts'], `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
+    for (const [name, { connection }] of Object.entries(facts)) if (!Object.hasOwn(connections, connection)) problem(['areas', id, 'modelFacts', name, 'connection'], `there is no connection "${connection}" in the settings file`)
     const [own] = Object.keys(models.areaConnections?.[id] ?? {})
     if (own !== undefined && !features.includes('models')) problem(['models', 'areaConnections', id, own], `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
     for (const [role, chosen] of Object.entries(models.areas[id] ?? {})) {

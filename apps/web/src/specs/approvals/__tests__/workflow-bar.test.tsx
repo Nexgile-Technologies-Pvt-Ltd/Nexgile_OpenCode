@@ -333,6 +333,12 @@ describe('the Approve dialog', () => {
     expect(proposing(2)).toContain('The agent proposed 2 open points about this spec.')
     expect(proposing(2)).not.toContain('0 open points')
     expect(proposing(0)).toContain('0 open points concern this spec')
+    // #1954: an assumption is an open point as well, so "0" beside it would say two different things
+    const assuming = (count: number, open = 0) => textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} points={{ count: open, items: [], at }} assumptions={{ count, items: [], at }} />))
+    expect(assuming(1)).toContain('This spec rests on 1 assumption nobody confirmed')
+    expect(assuming(1)).not.toContain('0 open points')
+    expect(assuming(1, 2)).toContain('2 open points concern this spec')
+    expect(assuming(0)).toContain('0 open points concern this spec')
     expect(proposing(2, 1)).toContain('1 open point concerns this spec')
     const many = html({ count: 40 })
     expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')

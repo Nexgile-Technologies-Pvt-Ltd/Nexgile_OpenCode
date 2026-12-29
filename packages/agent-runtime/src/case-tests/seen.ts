@@ -18,6 +18,8 @@ export interface SeenStep {
   state: StepState
   input: Json
   output: Json
+  /** Why it failed. */
+  problem?: { code: string; message: string } | null
   startedAt: Date
   endedAt: Date | null
 }
@@ -66,7 +68,7 @@ export interface SeenCase {
   key: string
   package: string
   releaseId: string
-  /** The run itself comes first. */
+  /** The run itself comes first. Not those of other packages: what they did stands in their own record, and here only what came back. */
   runs: [SeenRun, ...SeenRun[]]
   files: ReadonlyMap<string, SeenFile>
 }
@@ -90,7 +92,9 @@ export async function seeCase({ store, record, files, content }: SeenOptions, { 
     const read = await store.inArea(areaId, async (tx) => ({ steps: await listSteps(tx, row.id), asks: await asksOf(tx, row.id), kept: await listKeptChangesOfRun(tx, row.id), attempts: await listAttempts(tx, { list: 'run', runId: row.id }) }), 'case_tests.see')
     // a step that a person let go again has a row for each attempt, and the last one counts
     const last = [...new Map(read.steps.map((step) => [step.key, step])).values()]
-    const steps = await Promise.all(last.map(async ({ key, step, kind, state, input, output, startedAt, endedAt }): Promise<SeenStep> => ({ key, step, kind, state, input: await load(input), output: await load(output), startedAt, endedAt })))
+    const steps = await Promise.all(last.map(async ({ key, step, kind, state, input, output, error, startedAt, endedAt }): Promise<SeenStep> => ({
+      key, step, kind, state, input: await load(input), output: await load(output), problem: error && ((await content.reveal({ areaId, caseId, value: { code: error.code, message: error.message } })).value as SeenStep['problem']), startedAt, endedAt,
+    })))
     const events: SeenRun['events'] = []
     for await (const { event, at } of record.each({ areaId, runId: row.id })) if (event.type !== 'newer') events.push({ at: new Date(at), event: (await content.reveal({ areaId, caseId, value: event as unknown as Json })).value as unknown as RunEvent })
     const asks = await Promise.all(read.asks.map(async ({ row: ask, said, kind }): Promise<SeenAsk> => ({
@@ -102,7 +106,7 @@ export async function seeCase({ store, record, files, content }: SeenOptions, { 
     const inner: SeenRun[] = []
     for (const { key, kind } of last) {
       const started = kind === 'workflow' ? await store.inArea(areaId, (tx) => getRun(tx, innerRunId(row.id, key)), 'case_tests.inner') : null
-      if (started) inner.push(...(await seen(started, `${place}${key}>`)))
+      if (started?.package === row.package) inner.push(...(await seen(started, `${place}${key}>`)))
     }
     return [own, ...inner]
   }

@@ -77,8 +77,14 @@ export function SurePanel({ sample: s, samples, mayDraw, onSample, onDraw, onPeo
               <li key={i} className="flex min-w-0 flex-col gap-0.5 py-1.5" data-sure-layer={`${l.graded}/${l.size}/${l.rules}`}>
                 <span className="min-w-0 font-medium wrap-anywhere"><span dir="auto">{l.title ?? t('specs.ruleSamples.sure.small')}</span>{l.money && <span className="font-normal text-foreground/70"> · {t('specs.ruleSamples.sure.money')}</span>}</span>
                 <span className="min-w-0 text-foreground/80 wrap-anywhere">
-                  {own ? (isCertain(l.figure!) ? t('specs.ruleSamples.sure.areaCertain', { share: own.share }) : t('specs.ruleSamples.sure.areaRange', { ...own })) : t('specs.ruleSamples.sure.areaFew')}{' '}
-                  {t('specs.ruleSamples.sure.areaGraded', { graded: formatNumber(l.graded, { locale }), size: formatNumber(l.size, { locale }), rules: formatNumber(l.rules, { locale }) })}
+                  {l.size === 0 ? (
+                    t('specs.ruleSamples.sure.areaNone', n(l.rules))
+                  ) : (
+                    <>
+                      {own ? (isCertain(l.figure!) ? t('specs.ruleSamples.sure.areaCertain', { share: own.share }) : t('specs.ruleSamples.sure.areaRange', { ...own })) : t('specs.ruleSamples.sure.areaFew')}{' '}
+                      {t('specs.ruleSamples.sure.areaGraded', { ...n(l.rules), graded: formatNumber(l.graded, { locale }), size: formatNumber(l.size, { locale }) })}
+                    </>
+                  )}
                 </span>
               </li>
             )

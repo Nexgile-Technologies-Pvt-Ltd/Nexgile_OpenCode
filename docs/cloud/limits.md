@@ -139,6 +139,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.trials.list` (GET /api/v1/me/trials) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.trials.longer` (POST /api/v1/me/trials/:trialId/longer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.trials.stop` (POST /api/v1/me/trials/:trialId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `me.tryPlace.find` (GET /api/v1/me/studio/try-place) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MDL-4 |
 | `me.update` (PATCH /api/v1/me) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -2216,9 +2217,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.classes.add` | request | 8 MiB | — | 413 `payload_too_large` | FLW-6 |
 | A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.try` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.try` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.contentRules.tryFile` | request | 20 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.tryInRuntime` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.tryInRuntime` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |

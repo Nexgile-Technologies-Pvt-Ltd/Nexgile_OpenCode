@@ -30,7 +30,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { mayChooseModel } from '../model-words/model-words'
+import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { confirmIn, workspaceMaker } from '../new-workspace'
@@ -178,7 +178,7 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
       <TextField
         id={`${id}-budget`}
         label={t('specs.cloudRun.dialog.budget')}
-        hint={t('specs.cloudRun.dialog.budgetHint', { max: options.maxBudgetUsd })}
+        hint={isWithoutPrice(options, values.model ?? itemModel) ? t('specs.cloudRun.simple.limitWithoutPrice') : t('specs.cloudRun.dialog.budgetHint', { max: options.maxBudgetUsd })}
         error={budgetProblem ? t(budgetProblem.key, budgetProblem.values) : null}
         value={values.budget}
         inputMode="decimal"

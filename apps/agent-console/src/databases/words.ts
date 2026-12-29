@@ -110,6 +110,10 @@ const OF_SYSTEMS: Readonly<Record<string, OfSystem>> = {
     },
     ways: { certificate: words('database.way.certificate', 'database.way.certificate.account') },
   },
+  dynamodb: {
+    fields: { host: words('database.field.host', 'database.field.host.private') },
+    ways: { machine: words('database.way.role', 'database.way.role.signs'), access_key: words('database.way.access_key', 'database.way.access_key.signs') },
+  },
 }
 
 const inSystem = (system: string, kind: keyof OfSystem, name: string): Words | null => {
@@ -124,7 +128,7 @@ export const databasePart = (system: string, name: string): Words | null => inSy
 /** The limits of one question. They stand together in one place of the form, each with its unit behind it. */
 export const LIMITS: Readonly<Record<string, TextKey>> = { most_seconds: 'database.limit.seconds.unit', most_megabytes: 'database.limit.megabytes.unit', most_rows: 'database.limit.rows.unit' }
 /** What nobody has tried with a real account yet: all ways of a system, or some of them. The page says so. */
-const TRIED_WITH_MADE_UP: Readonly<Record<string, 'every way' | readonly string[]>> = { sqlserver: ['machine', 'oauth', 'certificate', 'kerberos'], snowflake: 'every way', databricks: 'every way', bigquery: 'every way', redshift: 'every way' }
+const TRIED_WITH_MADE_UP: Readonly<Record<string, 'every way' | readonly string[]>> = { sqlserver: ['machine', 'oauth', 'certificate', 'kerberos'], snowflake: 'every way', databricks: 'every way', bigquery: 'every way', redshift: 'every way', dynamodb: 'every way' }
 export function isTriedWithMadeUp(system: string, way: string): 'system' | 'way' | null {
   const ways = Object.hasOwn(TRIED_WITH_MADE_UP, system) ? TRIED_WITH_MADE_UP[system]! : []
   return ways === 'every way' ? 'system' : ways.includes(way) ? 'way' : null

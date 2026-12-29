@@ -158,7 +158,27 @@ const card = (more: Parameters<typeof step>[0], over: Partial<ComponentProps<typ
   return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} start={null} onMove={nothing} {...over} /></ul>))
 }
 
+/** What a Runtime says about the sentences of an answer (SAF-5). */
+const HELD = {
+  answer: 2, claims: 3, held: 2, percent: 67, least: '0.8', became: 'asks', without: null, more: 0,
+  lines: [
+    { field: 'letter', text: 'You can send it back within 30 days.', is: 'held', missing: [], says: '', by: [{ kind: 'read', title: 'Refund rules', tool: 'refund-rules', place: 'Page 3', quote: 'Within 30 days.' }, { kind: 'person', title: '', tool: null, place: '', quote: '' }] },
+    { field: 'letter', text: 'The money is there within two days.', is: 'none', missing: ['two days'], says: '', by: [] },
+    { field: 'reason', text: 'Your lamp is broken.', is: 'held', missing: [], says: '', by: [{ kind: 'input', title: 'x', tool: null, place: 'letter', quote: 'broken' }] },
+  ],
+} as const
+
 describe('a step', () => {
+  test('whose answer was held against what the agent has read shows each sentence with its source', () => {
+    const open = (more: object = {}, state: 'running' | 'done' = 'running') => card({ key: 'read-letter', kind: 'agent', state, sentences: { ...HELD, ...more } as never })
+    expect(words(open({}, 'done'))).toContain('2 of 3 sentences have a source.')
+    for (const part of ['Does every sentence have a source?', '2 of 3', 'Part of the answer: letter', 'Refund rules, page 3 · What the person wrote', 'No source says this', 'What the step was given, letter', '67% is under the limit of 80%: a person decides before the answer goes out.']) expect(words(open()), part).toContain(part)
+    for (const [became, part] of [['again', 'the agent answers once more.'], ['said', 'says which sentences have no source.'], ['let_go', 'A person let the answer go out as it is.'], ['taken_out', 'Now 67% have one.'], ['stopped', 'The answer does not go out.'], ['something_new', '67% is under the limit of 80%.']] as const) expect(words(open({ became })), became).toContain(part)
+    expect(words(open({ claims: 0, held: 0, percent: 100, became: 'enough', lines: [] }))).toContain('It claims nothing that needs a source.')
+    expect(words(open({ more: 1_200 }))).toContain('1,200 more sentences are not shown.')
+    expect(words(open({ more: 1 }))).toContain('1 more sentence is not shown.')
+    expect(words(open({ without: 'provider_down' }))).toContain('could not be asked about every sentence')
+  })
   const RULE = { rule: 'refund-allowed', by: 'table', row: 'paid', output: { value: { allowed: true, reason: 'The invoice is paid.' } } } as const
   const TOOL = { key: 't', kind: 'read', id: 'get-invoice', input: { value: { invoiceId: 'INV-7' } }, state: 'done', output: { value: { status: 'paid', amount: '1200.00' } }, problem: null } as const
   test('that is done is one line with what came of it, its time and its cost', () => {

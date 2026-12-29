@@ -1,7 +1,8 @@
 /** Google contacts: https://developers.google.com/people/api/rest */
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
-import { got, listed, refusalIn } from './common.ts'
+import { got, refusalIn } from '../asking.ts'
+import { listed } from './common.ts'
 
 interface Person {
   resourceName: string

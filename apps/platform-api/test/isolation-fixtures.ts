@@ -7700,6 +7700,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.trial.enter': studioTrialFixture(),
   'studio.trial.release': studioReleaseFixture({ ofRelease: true }),
   'studio.trial.send': studioReleaseFixture({ ofRelease: true, body: {} }),
+  'me.tryPlace.find': {
+    // the project of A has a package of this name, and the Runtime is one of A
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const runtime = Bun.randomUUIDv7()
+      const name = `a-secret-package-${++n}`
+      await ctx.world.t.admin`
+        insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtime}, ${A(ctx)}, 'Plant', ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      await ctx.world.t.admin`
+        insert into studio_files (org_id, project_id, path, content, sha256, size_bytes, from_version) values (${A(ctx)}, ${p.projectId}, 'agent-package.yaml', ${`name: ${name}\n`}, ${'a'.repeat(64)}, ${name.length + 7}, 1)`
+      return { input: { query: { runtime, package: name } }, ids: [...p.ids, p.projectId] }
+    },
+  },
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },

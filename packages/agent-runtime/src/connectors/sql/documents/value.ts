@@ -5,7 +5,7 @@
 import { withoutExponent } from '../../numbers.ts'
 import type { Scalar } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
-import { numberText, type ColumnKind, type SimpleKind, toJson } from '../values.ts'
+import { type ColumnKind, type SimpleKind, toJson } from '../values.ts'
 
 /** A value that JSON has no word for, or whose digits JavaScript would lose. */
 export class Exact {
@@ -135,11 +135,20 @@ export function daysThatBegin(text: string): { from: string; before: string } | 
 
 /** `0049` is a number of a street or of a post office: no database writes the number 49 so. */
 const AS_A_NUMBER_IS_WRITTEN = /^-?(0|[1-9]\d*)(\.\d+)?$/
+/** Every digit of the largest and of the smallest number that a database of documents has. */
+export const ALL_ZEROS = 6_300
+/** The number with all its digits, or null when it is none or has more of them than one there. Zeros before and behind them do not count. */
+function numberIn(value: string | number, digits: number): string | null {
+  const text = String(value)
+  // a person who writes 1e5 means a text, and an answer has an exponent only for a number that nobody could read without one
+  const plain = typeof value === 'number' || withoutExponent(text, MOST_ZEROS) === text ? withoutExponent(text, ALL_ZEROS) : text
+  return AS_A_NUMBER_IS_WRITTEN.test(plain) && plain.replace(/[-.]/g, '').replace(/^0+|0+$/g, '').length <= digits ? plain : null
+}
 export function meantBy(value: Scalar, digits: number): Meant {
-  const number = typeof value === 'boolean' ? null : numberText(value, digits)
+  const number = typeof value === 'boolean' ? null : numberIn(value, digits)
   return {
     text: number !== null && typeof value === 'number' ? number : String(value),
-    number: number !== null && AS_A_NUMBER_IS_WRITTEN.test(number) ? number : null,
+    number,
     flag: value === true || value === 'true' ? true : value === false || value === 'false' ? false : null,
   }
 }

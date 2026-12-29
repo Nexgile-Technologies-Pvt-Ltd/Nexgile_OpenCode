@@ -1,10 +1,13 @@
 /** The parts of the functions for Google Workspace that need no Google: hours by the clock of a zone, mails as bytes, and cells as words. */
 import { describe, expect, test } from 'bun:test'
 import { BadInput } from '../../../calls/fill.ts'
-import { DAY, dateOf, dayAt, dayOf, minuteAt, minuteIn, momentAt, weekday, written, zoneIn } from '../clock.ts'
-import { isAddress } from '../common.ts'
-import { describedMail, fromBase64, inBase64, inWords, mailOf, peopleIn, textFrom, textOfPage } from '../mime.ts'
-import { columnName, columnNumber, textOf } from '../sheets.ts'
+import { DAY, dateOf, dayAt, dayOf, minuteAt, minuteIn, momentAt, weekday, written, zoneIn } from '../../clock.ts'
+import { isAddress } from '../../asking.ts'
+import { describedMail, fromBase64, inBase64, inWords, mailOf, peopleIn } from '../mime.ts'
+import { textFrom } from '../../texts/mime.ts'
+import { textOfPage } from '../../texts/page.ts'
+import { columnName, columnNumber } from '../../cells.ts'
+import { textOf } from '../sheets.ts'
 
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 const refusal = (work: () => unknown): string => {

@@ -62,6 +62,7 @@ export async function openFile({ ctx, files, content, record, scope, actor, key,
       if (found === null) return told(`The file has only ${file.kind === 'text' ? file.parts.length : 0} parts, so nothing begins at part ${from}.`, true, file.name)
       const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { ...found }, ...forChecks }, signal)
       if (saysSomething(note)) await record.append({ scope, actor, ...noteEvent(key, 'from_outside', note) })
+      if (note.found.length > 0) await files.noteFound?.(scope, id, note.found.map(({ kind }) => kind))
       if (note.verdict === 'refuse') return told(whyFileHeld('this file', note), true, file.name)
       const { source, text } = value as unknown as SourceText
       return told(markAsData(source, text), false, file.name)

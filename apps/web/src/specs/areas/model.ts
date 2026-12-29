@@ -111,6 +111,8 @@ export function readerLabel(t: Translate, person: PartReader): string {
 export interface AreasProblem extends SpecsProblem {
   /** The feature list is out of date: read it again. */
   features?: boolean
+  /** Somebody else changed the same part since the form was opened. */
+  isChanged?: boolean
 }
 
 /** The sentence of a refused change of a part. */
@@ -121,6 +123,7 @@ export function areasProblem(error: unknown): AreasProblem {
   if (code === 'project_open') return { key: 'specs.areas.errors.projectOpen' }
   if (code === 'limit_reached') return { key: 'specs.areas.errors.tooMany' }
   if (code === 'validation_failed') return { key: 'specs.areas.errors.featureGone', features: true }
+  if (code === 'version_conflict') return { key: 'web.settings.changedMeanwhile', isChanged: true }
   return specsProblem(error)
 }
 

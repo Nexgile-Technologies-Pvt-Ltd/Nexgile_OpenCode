@@ -2870,7 +2870,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           project: projectOut(),
           ...coverage(),
           ...rulesOfFeatures(),
-          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design`,
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design?view=text`,
           ...(input.unused && options.unusedCode ? { unused: { url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/unused-code`, repositories: options.unusedCode } } : {}),
           // RPL-4: the day each folder was last changed (every file of a fixture has the same day, but those of `options.lastChanged`)
           ...(paths

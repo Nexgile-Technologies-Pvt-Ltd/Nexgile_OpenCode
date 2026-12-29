@@ -130,7 +130,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   head(() => {
     only(spec, 'A package', PACKAGE_FIELDS)
     needs(spec, 'name', 'version', 'title', 'description', 'owner', 'contents')
-    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner, ...(spec.contentRules !== undefined && { content_rules: contentRulesOf(spec.contentRules) }) })
+    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner, ...(spec.contentRules !== undefined && { content_rules: contentRulesOf(spec.contentRules) }), ...(spec.keepFiles !== undefined && { keep_files: spec.keepFiles }) })
   }, filePath('manifest'))
   head(() => {
     if (spec.connections === undefined) return

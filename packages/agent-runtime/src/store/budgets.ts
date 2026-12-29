@@ -60,6 +60,8 @@ export interface NewBudgetRun {
   package: string
   personId: string | null
   accessKey: string | null
+  /** The packages of the runs above, of a run with which another package was called. Nothing for one that somebody or something started. */
+  callers?: readonly string[]
   most: MostUse
   /** Each agent that the run can ask, by its id. */
   agents: Readonly<Record<string, MostUse>>
@@ -78,9 +80,9 @@ export interface WaitsFor {
 export async function addBudgetRun(tx: AreaTx, run: NewBudgetRun, waits: WaitsFor | null = null): Promise<void> {
   const agents = Object.fromEntries(Object.entries(run.agents).map(([id, { usd, tokens }]) => [id, { usd, tokens }]))
   await sqlOf(tx)`
-    insert into budget_runs (area_id, run_id, package, person_id, access_key, asked_at, until, most_usd, most_tokens, agents, waits_budget, waits_subject, waits)
+    insert into budget_runs (area_id, run_id, package, person_id, access_key, asked_at, until, most_usd, most_tokens, agents, callers, waits_budget, waits_subject, waits)
     values (${tx.area}, ${run.runId}, ${run.package}, ${run.personId}, ${run.accessKey}, ${run.at}, ${run.until}, ${run.most.usd}::numeric, ${run.most.tokens}, ${JSON.stringify(agents)}::text::jsonb,
-      ${waits?.budget ?? null}, ${waits?.subject ?? null}, ${waits ? JSON.stringify(waits.said) : null}::text::jsonb)
+      array(select jsonb_array_elements_text(${JSON.stringify(run.callers ?? [])}::text::jsonb)), ${waits?.budget ?? null}, ${waits?.subject ?? null}, ${waits ? JSON.stringify(waits.said) : null}::text::jsonb)
     on conflict (area_id, run_id) do nothing`
 }
 
@@ -147,6 +149,21 @@ const left = (tx: AreaTx): SqlFragment => partOf(tx)`case
   when b.what = 'money' then greatest(0, r.most_usd - r.used_usd)
   else greatest(0, r.most_tokens - r.used_tokens) end`
 
+/** Whether the budget `b` for packages is about this one. */
+const isOf = (tx: AreaTx, name: SqlFragment): SqlFragment => partOf(tx)`case when b.those is not null then b.those ? ${name} when b.without is not null then not b.without ? ${name} else b.subject = ${name} end`
+
+/**
+ * What packages have used because others called them, in a row of `called`. With a budget that is about the caller and not about the one that was
+ * called, it belongs to the caller as well. The run itself is none of its own; and when the budget is about both, the call is no second run.
+ */
+const calledToo = (tx: AreaTx): SqlFragment => partOf(tx)`
+  select case b.what when 'runs' then case when c.own then - c.runs else 0 end when 'money' then case when c.own then 0 else c.usd + c.guessed_usd end else case when c.own then 0 else c.tokens end end as used,
+    case when b.what = 'money' and not c.own then c.guessed_usd else 0 end as guessed
+  from (
+    select d.usd, d.guessed_usd, d.tokens, d.runs, ${isOf(tx, partOf(tx)`p.names[1]`)} as own, (select bool_or(${isOf(tx, partOf(tx)`one`)}) from unnest(p.names[2:]) one) as calls
+    from budget_days d cross join lateral (select string_to_array(d.subject, ' ') as names) p where b.kind = 'package' and d.area_id = ${tx.area} and d.kind = 'called' and d.day between b."from" and b."to"
+  ) c where c.calls`
+
 export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now: Date): Promise<BudgetNumbers[]> {
   if (asked.length === 0) return []
   return all(await sqlOf(tx)<BudgetNumbers>`
@@ -157,11 +174,13 @@ export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now
         select ${counted(tx)} from budget_days d where b.without is null and b.those is null and d.area_id = ${tx.area} and d.kind = b.kind and d.subject = b.subject and d.day between b."from" and b."to"
         union all select ${counted(tx)} from budget_days d where b.without is not null and d.area_id = ${tx.area} and d.kind = b.kind and not b.without ? d.subject and d.day between b."from" and b."to"
         union all select ${counted(tx)} from budget_days d where b.those is not null and d.area_id = ${tx.area} and d.kind = b.kind and b.those ? d.subject and d.day between b."from" and b."to"
+        union all ${calledToo(tx)}
       ) one) u
       cross join lateral (select coalesce(sum(${left(tx)}), 0) as held from budget_runs r where b.what <> 'runs' and r.area_id = ${tx.area} and r.working > 0 and (r.until is null or r.until > ${now})
-        and case b.kind when 'area' then true when 'person' then r.person_id = b.subject when 'key' then r.access_key = b.subject
+        and case b.kind when 'area' then r.callers = '{}' when 'person' then r.callers = '{}' and r.person_id = b.subject when 'key' then r.callers = '{}' and r.access_key = b.subject
           when 'agent' then r.package = split_part(b.subject, '/', 1) and r.agents ? split_part(b.subject, '/', 2)
-          else case when b.those is not null then b.those ? r.package when b.without is null then r.package = b.subject else not b.without ? r.package end end) h
+          -- what another package calls is a part of what it may use itself
+          else ${isOf(tx, partOf(tx)`r.package`)} and not exists (select 1 from unnest(r.callers) one where ${isOf(tx, partOf(tx)`one`)}) end) h
       cross join lateral (select coalesce(sum(e.amount), 0) as more from budget_extras e where e.area_id = ${tx.area} and e.budget = b.id and e."window" = b."window" and e.what = b.what and e.subject in ('', b.subject)) x
     order by b.place`)
 }

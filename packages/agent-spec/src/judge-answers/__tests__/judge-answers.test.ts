@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { heldByProgram } from '../../claims/index.ts'
 import { agreementOf, agreesWithPerson, percentOf, READY } from '../../judges/index.ts'
 import { goodFromOf, rangeOfScale, READY_JUDGES } from '../../schema/index.ts'
 import { LETTERS } from '../cases.ts'
@@ -22,6 +23,22 @@ describe('the answers that come with the ready judges', () => {
       expect([id, good >= 15 && good <= 85]).toEqual([id, true])
       const always = agreementOf(scale, goodFrom, marks.map((person) => ({ person, judge: rangeOfScale(scale).most })))
       expect([id, percentOf(always)! < 90]).toEqual([id, true])
+    }
+  })
+
+  test('have other marks where a version counts in another way, and a sentence that a program finds wrong is wrong there', () => {
+    expect(markedAnswers('tone')).toEqual(markedAnswers('tone', 1))
+    const [claims, sentences] = [1, 2].map((version) => markedAnswers('rests-on-sources', version))
+    expect(markedAnswers('rests-on-sources')).toEqual(sentences!)
+    // "You get 40 euros back on 14 March, and a voucher of 20 euros": two of three claims, and no whole sentence
+    expect([claims![1]!.mark, sentences![1]!.mark]).toEqual([67, 0])
+    for (const [index, { id, input, told, read, answer, mark }] of sentences!.entries()) {
+      const { claims: found } = heldByProgram([{ field: '', text: answer }], [input, told, read].map((text) => ({ title: 'read', parts: [{ place: '', text }] })))
+      const wrong = found.filter(({ is }) => is === 'none').length
+      const right = found.filter(({ is }) => is === 'unknown').length
+      expect([id, mark <= Math.round((100 * right) / Math.max(1, wrong + right))]).toEqual([id, true])
+      // nobody who counts whole sentences finds more in an answer than whoever counts what stands in them
+      expect([id, mark === 100 && claims![index]!.mark < 100]).toEqual([id, false])
     }
   })
 

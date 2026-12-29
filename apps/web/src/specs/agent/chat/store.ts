@@ -502,6 +502,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   /** What the list's last read failed with, as it is shown: the next read that works takes it away again. */
   let listProblem: AgentProblem | null = null
   const readAt = new Map<string, number>()
+  /** The chats whose mark "read" is on its way: a list the server wrote before it came still calls them unread. */
+  const beingRead = new Map<string, number>()
+  /** The chats that this page began, changed or deleted: a list that was asked for before that does not know it. */
+  const changedAt = new Map<string, number>()
+  const changedHere = (chatId: string) => void changedAt.set(chatId, ++readSeq)
   // GRN-7: the Plan first switch as set on this page, per chat; and the new chat's, until its first question starts it
   const planByChat = new Map<string, boolean>()
   let newChatPlan = false
@@ -549,11 +554,16 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   /** AGT-5: the person read the chat: marked here at once, and on the server (a failed mark comes back with the list). */
   const markRead = async (chatId: string) => {
     readAt.set(chatId, ++readSeq)
+    beingRead.set(chatId, (beingRead.get(chatId) ?? 0) + 1)
     touchChat({ id: chatId, unread: false })
     try {
       await o.client.call('specs.agentChats.read', { params: { orgId: o.orgId, chatId } })
     } catch {
       // the next list says it again
+    } finally {
+      const left = (beingRead.get(chatId) ?? 1) - 1
+      if (left > 0) beingRead.set(chatId, left)
+      else beingRead.delete(chatId)
     }
   }
 
@@ -974,6 +984,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
         planByChat.set(made.chat.id, newChatPlan)
         newChatPlan = false
+        changedHere(made.chat.id)
         set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, helperNotes: {}, memory: undefined, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
         return made.chat.id
       } finally {
@@ -990,6 +1001,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     const title = state.chats?.find((c) => c.id === chatId)?.title || titleIfNone
     // AGT-5: a question marks the chat read, and brings an archived one back to the list
     touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', needsInput: false, unread: false, archivedAt: null, messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
+    changedHere(chatId)
     if (state.chats && !state.chats.some((c) => c.id === chatId) && state.current?.id === chatId) set({ chats: [state.current, ...state.chats] })
     // an answer that ended at once (no runner) is read like one that ends while streaming (onEvent `done`)
     if (sent.answer.status !== 'streaming' && sent.answer.status !== 'canceled') {
@@ -1041,18 +1053,27 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const load = async () => {
     const gen = ++listGen
     const startedAt = readSeq
+    const notYetRead = new Set(beingRead.keys())
     try {
       // a list read again keeps as many chats as it showed (pages read with Show more), up to one page of the route
       const limit = Math.min(AGENT_CHAT_LIMITS.listMax, Math.max(LIST_PAGE, state.chats?.length ?? 0))
       const query = { limit, ...(o.documentId ? { documentId: o.documentId } : {}), ...(state.showArchived ? { archived: 'include' as const } : {}) }
       const page = await o.client.call('specs.agentChats.list', { params: scope, query })
       if (stopped || gen !== listGen) return
-      // a chat marked read while the list was on its way stays read
-      const items = page.items.map((c) => (c.unread && (readAt.get(c.id) ?? 0) > startedAt ? { ...c, unread: false } : c))
+      // what this page did while the list was on its way holds: a chat marked read stays read, one that began or was
+      // changed stays as it is here, and one that was deleted does not come back
+      const isNewer = (id: string) => (changedAt.get(id) ?? 0) > startedAt
+      const here = state.chats ?? []
+      const items = [
+        ...here.filter((c) => isNewer(c.id) && !page.items.some((x) => x.id === c.id)),
+        ...page.items.flatMap((c) => (isNewer(c.id) ? here.filter((x) => x.id === c.id) : c.unread && ((readAt.get(c.id) ?? 0) > startedAt || notYetRead.has(c.id)) ? [{ ...c, unread: false }] : [c])),
+      ]
       const current = state.current ? items.find((c) => c.id === state.current?.id) : undefined
       const over = listProblem !== null && state.problem === listProblem
       listProblem = null
       set({ chats: items, chatsFailed: false, nextCursor: page.nextCursor, ...(current ? { current } : {}), ...(over ? { problem: null } : {}) })
+      // the chat on the screen got an answer that this page did not see end (asked in another tab): read it, which marks it
+      if (current?.unread && current.id === state.chatId && viewing() && !state.busy && !state.opening && !streamingAnswer(state.messages)) void open(current.id)
     } catch (error) {
       if (stopped || gen !== listGen) return
       listProblem = problemOf(error)
@@ -1114,6 +1135,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (stopped) return { ok: false, problem: null }
       const chat = out.chat
       const chats = state.chats ?? []
+      changedHere(chat.id)
       // an archived chat leaves the list while it hides them; the open one stays open
       const hide = chat.archivedAt !== null && !state.showArchived
       const listed = chats.some((c) => c.id === chat.id)
@@ -1125,7 +1147,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     } catch (error) {
       if (stopped) return { ok: false, problem: null }
       // deleted meanwhile (another tab): it leaves the list
-      if (codeOf(error) === 'not_found' || statusOf(error) === 404) set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
+      if (codeOf(error) === 'not_found' || statusOf(error) === 404) {
+        changedHere(chatId)
+        set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
+      }
       return { ok: false, problem: problemOf(error, historyProblem) }
     }
   }
@@ -1344,6 +1369,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // its files went with it (the platform deleted them)
         for (const f of filesOf(chatId)) aborts.get(f.key)?.abort()
         setFiles(chatId, [])
+        changedHere(chatId)
         set({ busy: false, chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
         if (state.chatId === chatId) await open(null)
         return true
@@ -1545,6 +1571,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return false
         // the old chat links to the new one, and does not offer it any more
         memoryRead = null
+        changedHere(chat.id)
         set({ busy: false, goingOnFrom: null, chats: [chat, ...(state.chats ?? []).filter((c) => c.id !== chat.id)] })
         if (state.chatId === pressedIn) await open(chat.id)
         return true

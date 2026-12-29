@@ -1,9 +1,10 @@
 /** The form that connects a base with an index of the company (KBS-7, #2000): what it sends, when a test still holds, and what the page says about what was found. */
 import { describe, expect, test } from 'bun:test'
 import { draftOf, settingsOf } from '../../http-services/form.ts'
+import { hintIn } from '../../http-services/words.ts'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  aboutOf, beginning, type Found, formOfStore, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, resultText, showsOthers, shownOf, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound,
+  aboutOf, beginning, type Found, formOfStore, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, OF_INDEX, resultText, showsOthers, shownOf, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound,
 } from '../index-form.ts'
 import { type IndexNow, signInText, type Store } from '../index-names.ts'
 import { nameOfIndex } from '../name-of-index.ts'
@@ -13,9 +14,9 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const ENTRA: IndexNow['entra'] = { token_url: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token', signed: { as: 'private_key_jwt', algorithm: 'PS256', certificate_as: 'x5c' } }
 const text = (name: string, isRequired = false) => ({ name, type: 'text' as const, isRequired, longest: 200 })
 const wayIn = (way: Store['signIn'][number]['way'], fields: Store['signIn'][number]['fields'] = [], hasUser = false) => ({ way, hasUser, fields, parts: [] })
-const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', writes: true, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
-const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', writes: true, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
-const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', writes: true, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
+const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
+const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
+const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
 
 const form = formOfStore(QDRANT, ENTRA)
 const typed = (about: Parameters<typeof withAbout>[1] = {}, url = 'https://vectors.example.com') => withAbout({ ...beginning(form, 'read'), values: { url } }, { index: 'help-desk', ...about })
@@ -47,6 +48,16 @@ describe('the settings that the form writes', () => {
     expect(settingsOf(its, draft)).toEqual(written)
     // without anything inside, only the name of the way
     expect(settingsOf(its, { ...draft, values: { ...draft.values, 'machine.audience': '' } })).toEqual({ ...written, sign_in: 'machine' })
+  })
+  test('a store of AWS begins with the name with which nearly everybody signs, and another one can be written over it', () => {
+    const its = formOfStore({ ...QDRANT, store: 'opensearch', signsAs: 'es', signIn: [wayIn('aws', [text('service', true), text('region', true)]), wayIn('none')] }, ENTRA)
+    const begun = beginning(its, 'write', 'es')
+    const filled = { ...begun, values: { ...begun.values, url: 'https://search.example.com', 'aws.region': 'eu-central-1' } }
+    expect(settingsOf(its, filled)).toEqual({ store: 'opensearch', url: 'https://search.example.com', use: 'write', sign_in: { aws: { service: 'es', region: 'eu-central-1' } } })
+    expect(settingsOf(its, { ...filled, values: { ...filled.values, 'aws.service': 'aoss' } }).sign_in).toEqual({ aws: { service: 'aoss', region: 'eu-central-1' } })
+    // whoever chooses another way sends nothing of it
+    expect(settingsOf(its, { ...filled, way: 'none' }).sign_in).toBe('none')
+    expect([en, de].map((texts) => hintIn(texts.t, OF_INDEX.field('aws.service')))).toEqual([expect.stringContaining('aoss'), expect.stringContaining('aoss')])
   })
   test('an index of our own says nothing about fields, rights or a model: whatever somebody has chosen before', () => {
     const draft = withAbout(typed({ fields: { text: 'content' }, model: { connection: 'own', model: 'm', dimensions: '3' } }), { use: 'write' })

@@ -125,7 +125,7 @@ describe('resolvePhaseFilter', () => {
 
   test("relative values become ids for the viewer's today; ids and none beside them are kept", async () => {
     const { tx, asked } = fakeTx(SPRINTS)
-    expect(await resolvePhaseFilter(tx, scope({ localToday: '2027-03-15' }), { phase: ['current'], status: ['ready' as const] })).toEqual({ phase: ['b'], status: ['ready'] })
+    expect(await resolvePhaseFilter(tx, scope({ today: '2027-03-15' }), { phase: ['current'], status: ['ready' as const] })).toEqual({ phase: ['b'], status: ['ready'] })
     expect(await resolvePhaseFilter(tx, scope(), { phase: ['current'] })).toEqual({ phase: ['a'] })
     expect(await resolvePhaseFilter(tx, scope(), { phase: ['none', 'c', 'current', 'next'] })).toEqual({ phase: ['none', 'c', 'a', 'b'] })
     expect(asked.every((values) => values.includes(P1))).toBe(true)
@@ -133,7 +133,7 @@ describe('resolvePhaseFilter', () => {
 
   test('a relative value nothing matches keeps no items (an empty list, never no filter)', async () => {
     const { tx } = fakeTx(SPRINTS)
-    expect(await resolvePhaseFilter(tx, scope({ localToday: '2030-01-01' }), { phase: ['current'] })).toEqual({ phase: [] })
+    expect(await resolvePhaseFilter(tx, scope({ today: '2030-01-01' }), { phase: ['current'] })).toEqual({ phase: [] })
   })
 
   test('"My work" reads the phases of every project', async () => {

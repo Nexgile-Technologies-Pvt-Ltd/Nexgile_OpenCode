@@ -20,9 +20,11 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   content: 'setting.content',
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
   eventAddresses: 'setting.eventAddresses',
+  fileDays: 'setting.fileDays',
   improvesIn: 'setting.improvesIn',
   memoryServices: 'setting.memoryServices',
   modelConnections: 'setting.modelConnections',
+  modelFacts: 'setting.modelFacts',
   models: 'setting.models',
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
@@ -60,6 +62,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
     if (typeof model !== 'string' || typeof connection !== 'string') return null
     const others = Array.isArray(next) ? next.length : 0
     return [t('changes.value.model', { model: visible(model), connection: visible(connection) }), others > 0 && t('changes.value.models', { count: others })].filter(Boolean).join(', ')
+  }
+  if (name.startsWith('modelFacts.')) {
+    const { model, connection } = value as { model?: unknown; connection?: unknown }
+    if (typeof model === 'string' && typeof connection === 'string') return t('changes.value.model', { model: visible(model), connection: visible(connection) })
   }
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }

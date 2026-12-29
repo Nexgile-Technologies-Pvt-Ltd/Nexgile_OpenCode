@@ -256,7 +256,7 @@ export function listQuery(
 
 /**
  * WI-6: the CSV export's query: the view's filters and sort as the table reads them, the table's columns in their order,
- * and the viewer's time zone when a phase filter follows the calendar.
+ * and the viewer's time zone when a filter follows the calendar.
  */
 export function exportQuery(state: Pick<ViewState, 'filters' | 'sort'>, columns: readonly WorkItemTableColumn[], tz: string | null = viewerTimeZone()): WorkItemExportQueryInput {
   return withTimeZone({ ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns] } as WorkItemExportQueryInput & { phase?: string[] }, tz) as WorkItemExportQueryInput
@@ -278,11 +278,12 @@ export function viewerTimeZone(): string | null {
 }
 
 /**
- * WI-5: a query whose phase filter follows the calendar (`current`, `next`, …) carries the viewer's time zone, so
- * "today" is theirs and not UTC's; any other query is returned as it is (its rows and its cache key do not change).
+ * WI-5: a query with a filter that follows the calendar (a phase such as `current` or `next`, `due=overdue`,
+ * `due=this_week`) carries the viewer's time zone, so "today" is theirs and not UTC's; any other query is returned as it
+ * is (its rows and its cache key do not change).
  */
-export function withTimeZone<T extends { phase?: readonly string[] | undefined }>(query: T, tz: string | null = viewerTimeZone()): T & { tz?: string } {
-  const relative = (query.phase ?? []).some((v) => (WORK_ITEM_RELATIVE_PHASES as readonly string[]).includes(v))
+export function withTimeZone<T extends { phase?: readonly string[] | undefined; due?: string | undefined }>(query: T, tz: string | null = viewerTimeZone()): T & { tz?: string } {
+  const relative = query.due === 'overdue' || query.due === 'this_week' || (query.phase ?? []).some((v) => (WORK_ITEM_RELATIVE_PHASES as readonly string[]).includes(v))
   return relative && tz ? { ...query, tz } : query
 }
 

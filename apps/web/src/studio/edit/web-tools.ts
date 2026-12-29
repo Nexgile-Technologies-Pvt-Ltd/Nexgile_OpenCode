@@ -100,7 +100,6 @@ export function giveWeb(files: PackageFiles, agent: string, tool: WebTool, words
     const old = there.find(({ id }) => own.has(id)) ?? there[0]
     if (old) return old.id
     const id = idOf({ search: 'search-web', page: 'read-page', browse: 'use-browser' }[call], 'reads', taken)
-    taken.add(id)
     const { input, output } = WEB_READS[call]
     const limit = LIMIT[call]
     const value = {

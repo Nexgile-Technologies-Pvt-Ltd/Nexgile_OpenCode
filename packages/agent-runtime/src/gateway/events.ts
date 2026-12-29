@@ -11,6 +11,8 @@ import type { AttemptRow, Store } from '../store/index.ts'
 /** What the gateway leaves beside an attempt, for whoever goes on with it: another worker after a restart, or the sweep. */
 export type AttemptNote = {
   by: Actor
+  /** The agents above `by.calledBy`, when a team has several levels: a stop of each of them holds what is left to do. */
+  askedBy?: string[]
   forPerson: string | null
   allowedBy: string[]
   /** The version that the record must still have. */

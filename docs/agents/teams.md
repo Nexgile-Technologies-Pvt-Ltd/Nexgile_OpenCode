@@ -29,10 +29,10 @@ budget: { money: { amount: "2.00", currency: USD } }
   needs an `input`. What it gives back has the shape of its `output`.
 - **`tools` under `team`** are what only the helpers use. The supervisor has the right to them, and its model does not see them.
 - **`hands_over`** names the objects that this helper may change while it works.
-- **`at_once`** says how many helpers work side by side. Those that can change something work one after the other.
+- **`at_once`** says how many helpers work side by side, also those of the helpers: one limit for the whole team. Those that can change something work one after the other.
 - **A helper can have helpers too**, and so can a helper of [another package](other-packages.md). A team has at most three levels, with the
-  supervisor itself, and nobody asks over others for itself. The Runtime of today still runs one level: it refuses to install a package with
-  more.
+  supervisor itself, and nobody asks over others for itself. A team with more than one level needs the part `flows` in the area
+  (`features: [flows]`).
 
 The whole package is in `packages/agent-spec/fixtures/v1/credit`. In TypeScript, a team is written with the entries themselves:
 
@@ -50,7 +50,7 @@ export const lead = agent('lead', {
 | --- | --- |
 | Many read, one writes | In one case, only one agent at a time may change an object. A helper gets the right with `hands_over`, for the time of its call |
 | A handover has a form | What a helper gets has the shape of its `input`, and what it gives back the shape of its `output` |
-| One budget | The `budget` of the supervisor counts for itself and all its helpers. The `budget` of a workflow counts for all agents of a case |
+| One budget | The `budget` of the supervisor counts for itself, all its helpers and theirs. The `budget` of a workflow counts for all agents of a case |
 | No more rights than the caller | A helper can only use what the supervisor could use too: the same tools, the same policies, the same `mode` |
 | One record | Every event says which agent did it, and which one asked for it |
 | One language | All agents read the same approved entries of the business map, each only those that its own file names |

@@ -30,6 +30,7 @@ export function TextSave({ id, type = 'text', className, value, disabled = false
       className={className}
       value={field.draft}
       disabled={disabled}
+      data-is-stored={field.isStored ? '' : undefined}
       onChange={event => field.type(event.target.value)}
       onFocus={field.mayResend}
       onBlur={() => {

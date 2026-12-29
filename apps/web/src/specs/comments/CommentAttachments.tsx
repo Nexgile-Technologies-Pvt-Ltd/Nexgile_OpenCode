@@ -116,7 +116,7 @@ export function AttachPicker({ files, disabled, onChange }: { files: readonly Fi
         <ul className="flex flex-wrap gap-1" aria-label={t('specs.comments.attachments.picked')}>
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`} className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-label-sm" data-comment-attach-file="">
-              <span className="max-w-[12rem] truncate">{file.name}</span>
+              <span className="max-w-[12rem] truncate" dir="auto">{file.name}</span>
               <button
                 type="button"
                 className="rounded px-1 text-foreground/70 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"

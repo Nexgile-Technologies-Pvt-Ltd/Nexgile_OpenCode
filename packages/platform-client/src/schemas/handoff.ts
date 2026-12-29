@@ -33,7 +33,7 @@ import { CloudRunFilm, CloudRunPlace } from './cloud-run-film.ts'
 import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { LabelOfRun, LabelStart } from './label-starts.ts'
-import { ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './model-words.ts'
+import { MODEL_WORDS, ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './model-words.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
 
@@ -277,6 +277,8 @@ export const CloudRunOptions = z.strictObject({
   defaultRepositoryId: Id.nullable(),
   defaultBudgetUsd: z.number().positive(),
   maxBudgetUsd: z.number().positive(),
+  /** The words whose run is worked by a model of the organisation's own server that nobody entered a price for: what it spends counts as 0, so no budget stops it. Absent: none. */
+  withoutPrice: z.array(ModelWordChoice).min(1).max(MODEL_WORDS.length).optional(),
   openPullRequestDefault: z.boolean(),
   /** Items this one waits for that are not done (the dialog warns; a run needs `force` then). */
   waitsForOpen: z.array(z.strictObject({ key: z.string().max(20), title: z.string().max(500), status: z.string().max(20) })).max(1000),
@@ -305,7 +307,7 @@ export type CreateStoryRunsBody = z.input<typeof CreateStoryRunsBody>
 /** The runs that were made, in the order of the request. */
 export const StoryRunsAnswer = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.stories) })
 
-export const StoryRunOptions = CloudRunOptions.pick({ workspaces: true, defaultWorkspaceId: true, repositories: true, defaultRepositoryId: true, defaultBudgetUsd: true, maxBudgetUsd: true })
+export const StoryRunOptions = CloudRunOptions.pick({ workspaces: true, defaultWorkspaceId: true, repositories: true, defaultRepositoryId: true, defaultBudgetUsd: true, maxBudgetUsd: true, withoutPrice: true })
 export type StoryRunOptions = z.infer<typeof StoryRunOptions>
 
 const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })

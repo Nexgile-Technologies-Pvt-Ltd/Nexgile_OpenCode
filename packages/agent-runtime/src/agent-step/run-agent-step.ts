@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
-import { type ActionRequest, type Actor, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
 import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
@@ -48,6 +48,7 @@ import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, ty
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
+import { Places } from './places.ts'
 import { SameQuestions } from './same-questions.ts'
 import { askAboutSentences, isEnoughOf, type LookedAt, lookAtSentences, recordSentences, saysAsMuch, type SentencesOf, type StepSources, takeOut, tellAgent, withoutSource } from './sentences-step.ts'
 import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
@@ -164,6 +165,8 @@ class AgentStep {
   /** The budgets that this agent shares with others: that of the case, and its own one when it has helpers. */
   private readonly budgets: readonly SharedBudget[]
   private readonly sameQuestions: SameQuestions | null
+  /** Of the team in which it asks or is asked. */
+  private readonly places: Places | null
   private readonly output: Validator
   /** Not null for an agent that searches for a decision: its answer has to be what the approved sources say. */
   private readonly decision: Decision | null
@@ -230,6 +233,7 @@ class AgentStep {
   private readonly helped = new Map<string, number>()
   /** What helpers have answered that decide by documents. */
   private readonly decided: Decided[] = []
+  private readonly helpersDid: string[] = []
   /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
   private readonly known = new Set<string>()
   private readonly again = new Map<string, number>()
@@ -256,7 +260,8 @@ class AgentStep {
     this.seen = new Set(request.observationIds)
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
-    this.sameQuestions = team ? new SameQuestions(services.ctx, key) : (request.sameQuestions ?? null)
+    this.sameQuestions = request.sameQuestions ?? (team ? new SameQuestions(services.ctx, key) : null)
+    this.places = request.places ?? (team ? new Places(team.atOnce) : null)
     this.output = compileSchema(agent.outputSchema)
     this.collects = agent.sources !== undefined || request.tellsThings === true || team?.helpers.some(({ needsSources }) => needsSources) === true
     this.sources = chat ? new Sources(chat.sources) : null
@@ -323,6 +328,7 @@ class AgentStep {
       models: [...this.models],
       read: this.read,
       things: this.things,
+      helpersDid: this.helpersDid,
     }
   }
 
@@ -433,6 +439,7 @@ class AgentStep {
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
+          if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
           return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
         TOOL_OPTIONS,
@@ -687,14 +694,14 @@ class AgentStep {
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
   private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader } = this.request
+    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], reader } = this.request
     return callModel({
       ctx,
       models,
       stops,
       key,
       scope,
-      who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
+      who: { agentIds: [agent.id, ...callersOf(this.request)], workflowId },
       request,
       check: async (request, signal) => {
         const checked = await this.check(request, signal)
@@ -840,8 +847,8 @@ class AgentStep {
 
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned, reader } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
+    const { agent, scope, workflowId, forPerson, until, about, seenBy, pinned, reader } = this.request
+    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
@@ -873,13 +880,13 @@ class AgentStep {
 
   private calculateTool(name: string, of: StepCalculate): Omit<Offered, 'check'> {
     const { ctx, calculations, record } = this.services
-    const { key: step, scope, workflowId, agent, calledBy, until = null } = this.request
+    const { key: step, scope, workflowId, agent, until = null } = this.request
     return {
       ref: null, name, ...calculateTool(of), calculates: true, inOrder: true, gives: 'calculation', title: CALCULATED,
       call: (key, input) => this.told(key, CALCULATE, CALCULATED, async () => {
         if (!calculations) return { kind: 'told', text: NO_BOX, isError: true, receipt: null, ms: 0 }
         const leftMs = agent.limits.activeMs - this.use.activeMs
-        const { outcome, folder } = await calculate({ ctx, calculations, record, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, of, code: input.code as string, folder: this.folder, leftMs, until })
+        const { outcome, folder } = await calculate({ ctx, calculations, record, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, of, code: input.code as string, folder: this.folder, leftMs, until })
         this.folder = folder
         return outcome
       }),
@@ -908,13 +915,13 @@ class AgentStep {
 
   private writingTool(name: string, tool: Pick<Offered, 'description' | 'input'>, id: string, title: string, wantedOf: (input: JsonObject) => Wanted): Omit<Offered, 'check'> {
     const { ctx, writtenFiles, content, record, stops } = this.services
-    const { key: step, scope, workflowId, agent, calledBy, time: { timeZone }, isTrial = false, until = null } = this.request
+    const { key: step, scope, workflowId, agent, time: { timeZone }, isTrial = false, until = null } = this.request
     const { language } = agent.writes!
     return {
       ref: null, name, ...tool, inOrder: true,
       call: (key, input) => this.told(key, { kind: 'write', id }, title, async () => {
         const { outcome, files } = await writeFile({
-          ctx, writtenFiles, content, record, stops, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, wanted: wantedOf(input),
+          ctx, writtenFiles, content, record, stops, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, wanted: wantedOf(input),
           ...(language !== undefined && { language }), timeZone, isTrial, forChecks: { about: this.about, ...this.forModels }, until,
         })
         for (const { id } of files) this.ownFiles.add(id.toLowerCase())
@@ -958,10 +965,10 @@ class AgentStep {
 
   private programTool(name: string, input: JsonObject): Omit<Offered, 'check'> {
     const { ctx, code } = this.services
-    const { agent, scope, workflowId, calledBy, key: step, until = null } = this.request
+    const { agent, scope, workflowId, key: step, until = null } = this.request
     return {
       ref: null, name, description: PROGRAM_WORDS, input, gives: 'know_how',
-      call: (key, asked) => this.told(key, { kind: 'skill', id: String(asked.name) }, titleOf(asked.name, asked.program), () => runSkillProgram(code, agent.skills, asked, { ctx, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, until })),
+      call: (key, asked) => this.told(key, { kind: 'skill', id: String(asked.name) }, titleOf(asked.name, asked.program), () => runSkillProgram(code, agent.skills, asked, { ctx, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, until })),
     }
   }
 
@@ -1028,10 +1035,11 @@ class AgentStep {
     return outcome
   }
 
+  /** Of another package: `assess/credit-check.expert/1`, so that a helper is always one part of the key and its number the next. */
   private helperKey({ agentId }: StepHelper): string {
     const count = (this.helped.get(agentId) ?? 0) + 1
     this.helped.set(agentId, count)
-    return `${this.request.key}/${agentId}/${count}`
+    return `${this.request.key}/${agentId.replace('/', '.')}/${count}`
   }
 
   private async runBatch(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
@@ -1081,7 +1089,7 @@ class AgentStep {
       this.ending = {
         kind: 'failed',
         code: 'action_unknown',
-        message: 'An action was started and its result is not known. A person has to look before the work goes on.',
+        message: unknown.message ?? 'An action was started and its result is not known. A person has to look before the work goes on.',
         attemptId: unknown.attemptId,
       }
     }
@@ -1095,8 +1103,9 @@ class AgentStep {
     const { ctx } = this.services
     const observationIds = [...this.seen]
     const leftMs = Math.max(0, this.request.agent.limits.activeMs - this.use.activeMs)
-    const atOnce = this.request.agent.team!.atOnce
-    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, leftMs, things: [...this.things], collects: this.collects, run: runAgentStep }
+    const { atOnce } = this.request.agent.team!
+    const places = this.places!
+    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, places, leftMs, things: [...this.things], collects: this.collects, run: runAgentStep }
     const outcomes: ToolOutcome[] = []
     const answers: Array<HelperAnswer | undefined> = []
     const ask = async (index: number): Promise<HelperAnswer> => {
@@ -1104,11 +1113,11 @@ class AgentStep {
       const helper = tool.helper!
       let answer: HelperAnswer | undefined
       const outcome = await this.told(key, { kind: 'helper', id: helper.agentId }, helper.title ?? helper.name, async () => {
-        answer = await askHelper(asking, { helper, key, input, observationIds })
+        answer = await places.within(() => askHelper(asking, { helper, key, input, observationIds }))
         return answer.outcome
       })
       // the person has stopped the answer before the helper was asked
-      answer ??= { outcome, result: null, decided: null }
+      answer ??= { outcome, heard: null, decided: null }
       answers[index] = answer
       outcomes[index] = outcome
       return answer
@@ -1123,32 +1132,35 @@ class AgentStep {
         // the step ends with this one, so nothing more is changed
         if (isOver) outcomes[index] = { kind: 'told', text: 'The helper was not asked, because the step is over.', isError: true, receipt: null, ms: 0 }
         else {
-          const { outcome, result } = await ask(index)
-          isOver = outcome.kind === 'unknown' || (result?.kind === 'failed' && result.code === 'overdue')
+          const { outcome, heard } = await ask(index)
+          isOver = outcome.kind === 'unknown' || typeof heard?.overdue === 'string'
         }
       }
     }
-    await ctx.all(
+    const askAll = () => ctx.all(
       [
         () => ctx.all([...(writers.length > 0 ? [oneAfterTheOther] : []), ...readers.map((index) => async () => void (await ask(index)))], { atOnce }),
         () => ctx.all(own.branches, { atOnce: READS_AT_ONCE }),
       ],
       { atOnce: 2 },
     )
+    // a helper lets its own helpers have its place while it waits for them
+    await (this.request.places ? places.outside(askAll) : askAll())
     const timesOf = (indexes: number[]) => indexes.map((index) => outcomes[index]!.ms)
     this.use.activeMs += Math.max(atWork(timesOf(writers), 1), atWork(timesOf([...writers, ...readers]), atOnce), atWork(own.timesOf(), READS_AT_ONCE))
-    for (const { result, decided } of answers.filter((answer) => answer !== undefined)) {
-      if (!result) continue
+    for (const { heard, decided } of answers.filter((answer) => answer !== undefined)) {
+      if (!heard) continue
       if (decided) this.decided.push(decided)
-      this.use.cost += moneyToBillionths(result.costUsd)
-      this.use.tokens += result.use.tokens
-      this.use.unsaid += result.use.unsaid
-      for (const id of result.observationIds) this.seen.add(id)
-      this.receipts.push(...result.receipts)
+      this.use.cost += moneyToBillionths(heard.costUsd)
+      this.use.tokens += heard.use.tokens
+      this.use.unsaid += heard.use.unsaid
+      for (const id of heard.observationIds) this.seen.add(id)
+      this.receipts.push(...heard.receipts)
+      this.helpersDid.push(...heard.did)
       // those that it was given it knows already
-      if (this.collects) this.things.push(...result.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
-      for (const name of result.models) this.models.add(name)
-      if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }
+      if (this.collects) this.things.push(...heard.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
+      for (const name of heard.models) this.models.add(name)
+      if (heard.overdue !== null) this.ending = { kind: 'failed', code: 'overdue', message: heard.overdue, attemptId: null }
     }
     this.countWrong(batch, outcomes)
     this.lookForUnknown(outcomes)

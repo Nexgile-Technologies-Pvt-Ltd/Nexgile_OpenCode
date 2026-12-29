@@ -161,7 +161,7 @@ function ProposalRow({ proposal, p }: { proposal: WorkItemStatusProposal; p: Che
         <ShellLink href={workItemPath(p.orgSlug, p.projectKey, proposal.workItemKey)} className="font-mono underline-offset-2 hover:underline" data-proposal-item={proposal.workItemKey}>
           {proposal.workItemKey}
         </ShellLink>
-        <span className="min-w-0 flex-1 truncate text-label-sm">{proposal.workItemTitle}</span>
+        <span className="min-w-0 flex-1 truncate text-left text-label-sm" dir="auto">{proposal.workItemTitle}</span>
         <span className="rounded bg-foreground/[0.06] px-1.5 text-label-sm" data-proposal-verdict-label="">
           {t(VERDICT_KEYS[proposal.verdict])}
         </span>

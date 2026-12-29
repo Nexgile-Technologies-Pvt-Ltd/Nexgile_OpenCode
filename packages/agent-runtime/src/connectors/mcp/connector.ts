@@ -262,7 +262,7 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
   async function run(way: 'read' | 'write', call: ToolCall, outer?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(way, call.operation)
     const schema = outputSchemaOf(call.outputSchema)
-    const deadline = new Deadline(call.timeoutMs, outer)
+    const deadline = new Deadline(call.timeoutMs, outer, call.heldMs)
     const { signal } = deadline
     let server: Server | null = null
     /** Whether a call of the tool has left. A look at the list of tools is none. */

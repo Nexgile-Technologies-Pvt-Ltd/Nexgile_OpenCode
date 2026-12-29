@@ -9,6 +9,7 @@ import type { FindingKind, HomePageAlert, ProjectWait, ProjectWaitAction, Projec
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber, startSentence } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
+import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
 import { sawWords } from '../automations/proposals-model'
@@ -42,6 +43,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   automation_call: 'specs.project.waits.chip.automationCall',
   question_set: 'specs.project.waits.chip.questionSet',
   rule_check: 'specs.project.waits.chip.ruleCheck',
+  rule_sample: 'specs.project.waits.chip.ruleCheck',
   expert_question: 'specs.project.waits.chip.expertQuestion',
   restricted_text: 'specs.project.waits.chip.restrictedText',
   contract_clause: 'specs.project.waits.chip.contractClause',
@@ -76,6 +78,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   automation_call: 'specs.project.waits.kind.automationCall',
   question_set: 'specs.project.waits.kind.questionSet',
   rule_check: 'specs.project.waits.kind.ruleCheck',
+  rule_sample: 'specs.project.waits.kind.ruleSample',
   expert_question: 'specs.project.waits.kind.expertQuestion',
   restricted_text: 'specs.project.waits.kind.restrictedText',
   contract_clause: 'specs.project.waits.kind.contractClause',
@@ -124,6 +127,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return memberQuestionsPath(orgSlug, wait.setId)
     case 'rule_check':
       return rulesFirstPath(orgSlug, projectKey)
+    case 'rule_sample':
+      return oldSystemStepPath(orgSlug, projectKey, wait.systemId, 'experts')
     case 'expert_question':
       return ruleChecksPath(orgSlug, projectKey)
     case 'restricted_text':
@@ -171,18 +176,20 @@ export function reviewWalksFrom(waits: readonly ProjectWait[], place: HomePlace)
 export function waitTitle(wait: ProjectWait, t: Translate): string {
   switch (wait.kind) {
     case 'approval':
-      return t('specs.project.waits.title.approval', { document: t(PHASE_DOCUMENT_KEYS[wait.phase]), title: wait.title ?? wait.document.title })
+      return t('specs.project.waits.title.approval', { document: t(PHASE_DOCUMENT_KEYS[wait.phase]), title: apart(wait.title ?? wait.document.title) })
     case 'page_alert':
     case 'suggestion':
       return homeDocumentLabel(wait.document)
     case 'urgent_fix':
     case 'blocked_item':
     case 'status_proposal':
-      return [wait.key, wait.title].filter(Boolean).join(' ')
+      return [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ')
     case 'contract_clause':
-      return [wait.number, wait.title ?? wait.listName].filter(Boolean).join(' ')
+      return [wait.number, apart(wait.title ?? wait.listName ?? '')].filter(Boolean).join(' ')
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
+    case 'rule_sample':
+      return t('specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting) })
     case 'expert_question':
       return wait.waiting > 0 ? t('specs.project.attention.expertQuestionsWaiting', { count: wait.waiting }) : t('specs.project.attention.answersToRead', { count: wait.toRead })
     case 'restricted_text':
@@ -190,7 +197,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'comment':
       return wait.title ?? t('specs.project.waits.title.comment', { document: homeDocumentLabel(wait.document) })
     case 'skill_proposal':
-      return t(LEARNED_KEYS[wait.change], { name: wait.title ?? '' })
+      return t(LEARNED_KEYS[wait.change], { name: apart(wait.title ?? '') })
     case 'proposed_point':
       return wait.title ?? t('specs.project.waits.points', { count: wait.waiting })
     case 'open_point':
@@ -257,13 +264,15 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
     case 'rule_check':
       return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
+    case 'rule_sample':
+      return [...(name ? [asked] : []), ...(wait.title ? [{ text: t('specs.ruleSamples.waiting.of', { name: wait.title }) }] : [])]
     case 'expert_question':
       return [asked]
     case 'restricted_text':
       return [{ text: t('specs.project.waits.restricted', { when }) }]
     case 'open_point':
       return [
-        { text: t(POINT_KIND_KEYS[wait.pointKind]) },
+        { text: t(wait.isQuestion ? 'specs.openPoints.kind.question' : POINT_KIND_KEYS[wait.pointKind]) },
         ...(name ? [asked] : []),
         ...(wait.standsInFor ? [{ text: t('specs.deputies.home.why', { name: wait.standsInFor.name ?? t('specs.approvals.someone') }) }] : []),
         ...due,

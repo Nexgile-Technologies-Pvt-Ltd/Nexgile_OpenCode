@@ -36,7 +36,7 @@ const onMachine = {
   database: line(128),
   user: line(128).describe('An account that can only read, and only what agents may see.'),
   /** `verify`: the connection is encrypted and the certificate is checked. `off`: only for a database on the same machine. */
-  tls: z.enum(['verify', 'off']).optional(),
+  tls: TlsSchema.optional(),
   ...everywhere,
   ...mostRows,
 }
@@ -190,7 +190,25 @@ const MongoSettings = z.strictObject({
   ...mostRows,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings, MongoSettings] as const
+/** Where nothing else is said, a read goes through so much of a table at the most, in millions of bytes. That is about twenty questions to the database. */
+export const MOST_MEGABYTES_OF_KEYS = 20
+const DynamoSettings = z.strictObject({
+  system: z.literal('dynamodb'),
+  region: AwsSignInSchema.shape.region.describe('Where the tables are, such as eu-central-1.'),
+  /** `machine`: a role of AWS that the machine of the Runtime has, so nothing is stored. `access_key`: an access key of AWS. */
+  sign_in: z.enum(['machine', 'access_key']).optional(),
+  role: AwsSignInSchema.shape.role,
+  external_id: AwsSignInSchema.shape.external_id,
+  /** Only for private endpoints. Else the region says it. */
+  sts_url: AwsSignInSchema.shape.sts_url,
+  most_megabytes: z.int().min(1).max(10_000).meta({ usual: MOST_MEGABYTES_OF_KEYS }).optional(),
+  ...mostRows,
+  /** For a private address of the company. Else the region says it. */
+  host: machine.optional(),
+  ...overHttps,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings, MongoSettings, DynamoSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
 /** `asks.abc123.eu-central-1.redshift.amazonaws.com`, or with the number of the account for a workgroup. Behind an address of one's own network nobody sees it. */
@@ -204,6 +222,7 @@ export function placeInAws({ host, region, cluster, workgroup }: Pick<z.infer<ty
   return { region: region ?? inRegion?.toLowerCase(), ...said }
 }
 
+const ONLY_FOR_A_ROLE = 'This is only for a role. Write "role", or leave it out.'
 const OF_AWS = { region: false, cluster: false, workgroup: false, role: false, external_id: false, credentials_url: false, sts_url: false }
 const OF_ENTRA = { tenant: true, client_id: true, sign_in_url: false }
 /** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
@@ -233,18 +252,19 @@ export const SqlSettingsSchema = z
         const { region, cluster, workgroup } = placeInAws(settings)
         if ((cluster === undefined) === (workgroup === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "cluster" or, for Redshift Serverless, "workgroup": AWS gives the password for one of them, and this address does not say which.', path: ['cluster'] })
         else if (region === undefined) ctx.addIssue({ code: 'custom', message: 'Write "region", such as eu-central-1: this address does not say it.', path: ['region'] })
-        for (const name of ['external_id', 'sts_url'] as const) if (role === undefined && settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: 'This is only for a role. Write "role", or leave it out.', path: [name] })
+        for (const name of ['external_id', 'sts_url'] as const) if (role === undefined && settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: ONLY_FOR_A_ROLE, path: [name] })
       }
       if (settings.system === 'mongodb' && settings.srv) for (const name of ['port', 'replica_set'] as const) if (settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: 'The name of a cluster ("srv: true") says this itself. Leave it out.', path: [name] })
       if (settings.system !== 'mongodb') return
     }
+    if (settings.system === 'dynamodb') for (const name of ['external_id', 'sts_url'] as const) if (settings.role === undefined && settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: ONLY_FOR_A_ROLE, path: [name] })
     if (['certificate', 'wallet'].includes(wayOf(settings)) && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is only shown on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
   })
 export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']
 /** Those that keep documents, each with fields of its own. They are read by a table and conditions alone, and take no query (documents/). */
-export type DocumentSystem = 'mongodb'
-export const isOfDocuments = (settings: SqlSettings): settings is SettingsOf<DocumentSystem> => (settings.system as string) === 'mongodb'
+export type DocumentSystem = 'mongodb' | 'dynamodb'
+export const isOfDocuments = (settings: SqlSettings): settings is SettingsOf<DocumentSystem> => settings.system === 'mongodb' || settings.system === 'dynamodb'
 
 /** How the account signs in. */
 export const wayOf = (settings: { system: string; sign_in?: string | undefined }): string => settings.sign_in ?? usualWay(settings.system)

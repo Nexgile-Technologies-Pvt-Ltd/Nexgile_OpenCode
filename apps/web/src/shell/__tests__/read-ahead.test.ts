@@ -25,7 +25,8 @@ function harness(answers: Record<string, unknown> = ANSWERS) {
       return answers[id]
     },
   }
-  return { calls, clock, ahead: new ReadAhead(() => client as never, () => clock.now) }
+  const tickets: string[] = []
+  return { calls, clock, tickets, ahead: new ReadAhead(() => client as never, () => clock.now, (orgId, documentId) => void tickets.push(`${orgId} ${documentId}`)) }
 }
 const settled = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -71,6 +72,17 @@ describe('reading ahead', () => {
     expect(ahead.look('project', 'org-shop:SHOP')).toBeUndefined()
     expect(await ahead.take('project', 'org-shop:SHOP')).toBe(PROJECT as never)
     await started
+  })
+
+  test('the ticket of the live connection is asked for with the document, also when the document fails; never without one', async () => {
+    const { ahead, tickets } = harness({ ...ANSWERS, 'specs.document.get': new Error('500') })
+    await ahead.start(path, session())
+    await settled()
+    expect(tickets).toEqual(['org-shop d1'])
+    await ahead.start('/o/shop/specs/SHOP/s/keep-the-basket', session())
+    await ahead.start('/o/shop/specs/SHOP/s/keep-the-basket/tasks', session())
+    await ahead.start('/o/shop/specs/SHOP/items', session())
+    expect(tickets).toHaveLength(1)
   })
 
   test('without a document in the address only the spec is asked for: which one it opens on, the page decides', async () => {

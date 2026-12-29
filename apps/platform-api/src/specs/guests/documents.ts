@@ -11,7 +11,7 @@ import { guestDocuments, guestOrgIds, guestRoleProjects, type GuestDocument as G
 import { ApiError } from '../../http/errors.ts'
 import { readGuestSigning, type GuestSigning } from '../approvals.ts'
 import { actionsOfGuestRole, type SpecsActor } from '../authz.ts'
-import { aroundOf, linksToOwn, placesOf, type Placed } from './places.ts'
+import { aroundOf, isOnePage, linksToOwn, placesOf, type Placed } from './places.ts'
 import { lastDayOf } from './store.ts'
 
 /** The organisations somebody is a guest of now. */
@@ -130,6 +130,7 @@ export async function getGuestDocument(db: Db, orgId: string, actor: SpecsActor,
     links: await linksToOwn(db, orgId, documentId, near, origins),
     projectId: given.projectId,
     lock: text.lock,
+    ...(text.kind === 'product' && (await isOnePage(db, orgId, documentId)) ? { onePage: true as const } : {}),
     allowed: actionsOfGuestRole(given.role),
     signing: signing
       ? {

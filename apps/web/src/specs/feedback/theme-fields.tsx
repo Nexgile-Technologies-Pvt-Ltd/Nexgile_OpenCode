@@ -125,7 +125,7 @@ function ThemeLabelChips({ labels, onRemove, disabled }: { labels: Theme['labels
       {labels.map((l) => (
         <li key={l.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-theme-label={l.name}>
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: l.colour }} />
-          <span className="min-w-0 truncate">{l.name}</span>
+          <span className="min-w-0 truncate" dir="auto">{l.name}</span>
           {onRemove && (
             <button
               type="button"

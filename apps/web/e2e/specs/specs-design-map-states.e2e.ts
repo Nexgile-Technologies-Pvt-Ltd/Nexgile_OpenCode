@@ -376,7 +376,7 @@ test.describe('what differs, and what is being built, on the map', () => {
     })
   })
 
-  test('on paper the legend stands under the map, on the same page', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test('on paper the legend stands under the map, on the same page', async ({ page, browser, browserName, specsTeam, fakeGithub }) => {
     test.setTimeout(120_000)
     const team = await specsTeam(browser, [])
     const shop = await designShop(team, fakeGithub, 'PRT')
@@ -385,8 +385,8 @@ test.describe('what differs, and what is being built, on the map', () => {
     const sheetOf = page.locator('[data-print-sheet="design-map"]')
     await expect(sheetOf.locator('.map-meanings dt')).toHaveText([m('legend.difference'), MATCHES, m('legend.none.state')])
     await expect(page.locator('[data-map-legend]')).toBeHidden()
-    const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
-    expect(pdf.match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1)
+    // only Chromium writes a PDF for a test
+    if (browserName === 'chromium') expect((await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1)
     await page.emulateMedia({ media: 'screen' })
     await expect(page.locator('[data-map-legend]')).toBeVisible()
   })

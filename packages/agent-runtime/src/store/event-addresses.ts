@@ -80,6 +80,11 @@ export async function endOldEventSecret(tx: AreaTx, triggerId: string, now: Date
   return (await sqlOf(tx)`update event_secrets set good_until = ${now} where area_id = ${tx.area} and trigger_id = ${triggerId} and good_until > ${now} returning number`).length > 0
 }
 
+/** What holds no longer opens nothing, so nobody needs it. */
+export async function deleteEndedEventSecrets(tx: AreaTx, now: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from event_secrets where area_id = ${tx.area} and good_until <= ${now} returning number`).length
+}
+
 export async function deleteEventSecrets(tx: AreaTx, triggerId: string): Promise<void> {
   await sqlOf(tx)`delete from event_secrets where area_id = ${tx.area} and trigger_id = ${triggerId}`
 }

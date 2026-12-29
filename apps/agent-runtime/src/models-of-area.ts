@@ -114,7 +114,7 @@ type Release = { digest: string; pkg: AgentPackage }
 type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules' | 'wantedTests' | 'priceDates'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
-function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
+export function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
   const { address } = connection
   if (connection.kind === 'amazon-bedrock' && address === undefined) return connection.region
   if (connection.kind === 'google-vertex' && address === undefined) return connection.location
@@ -259,7 +259,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
       // each agent has a limit for its money, so a first one without a price does the work of nobody
       staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
-      notAllowed: notAllowed(allowed, model, promised(name, connection)),
+      notAllowed: notAllowed(allowed, one, promised(name, connection)),
       notFor: [...lacking, ...(index === 0 && test && toolsIn(test)?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
   })

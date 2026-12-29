@@ -8,6 +8,8 @@
  * - the same input gives the same report; each entry says how it was found and over how many steps;
  * - a sleeping machine is not woken, and what it could not answer is named beside the parts from Nexgile; a person who
  *   asks for it has it woken, and the job waits for its graph; each way a graph can be missing;
+ * - a repository without one test file: its rules have no test, also while the machine sleeps; with one, or when its host
+ *   does not answer, nobody knows it;
  * - rights over two projects on one repository, tests, code a person cannot open; roles, another organisation;
  * - what makes a report old: the design, the spec's rules, a push to a touched file, 51 commits, a rewritten branch;
  * - the agent's `get_spec_impact`: the same as the person reads, and nothing it could change;
@@ -41,12 +43,16 @@ import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { coverageEnv } from '../../design-docs/routes.ts'
+import { TreeCache } from '../../design-docs/tree-cache.ts'
 import { startFeatureRules } from '../../feature-rules.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { readDesignFiles } from '../../overlaps/files.ts'
+import { InMemoryGitHostClient } from '../../repo-sync/__tests__/memory-host.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { impactEnv, registerImpactJobs } from '../index.ts'
 import { IMPACT_JOB } from '../job.ts'
+import { repositoryHasNoTest } from '../no-tests.ts'
 import { compareReports, impactJobForPush, type ImpactPushEnv } from '../pushes.ts'
 
 setDefaultTimeout(60_000)
@@ -67,6 +73,9 @@ let stopRules: () => void
 let A = ''
 let dir = ''
 const registry = new JobRegistry()
+/** The Git host of every repository here: PL/SQL, whose tests have no names of their own. */
+const old = () => new InMemoryGitHostClient('main', { 'db/payroll_api.pkb': 'x' })
+let git = old()
 /** Ann writes and Vic reads in the pay office's project; Cora writes in HR's, on the same repository; Olga owns the organisation. */
 const P = {} as Record<'olga' | 'ann' | 'vic' | 'cora' | 'outsider', Person>
 let n = 0
@@ -105,7 +114,7 @@ beforeAll(async () => {
   api = w.app()
   collab = await startCollab({ db: w.t.db, config: collabConfig(api.config.specsCollab), logger: w.deps.logger, authenticator: api.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
   stopRules = startFeatureRules({ db: w.t.db, logger: w.deps.logger, now: () => w.clock.now, enabled: () => true })
-  registerImpactJobs(registry, () => impactEnv(w.deps))
+  registerImpactJobs(registry, () => ({ ...impactEnv(w.deps), hasNoTest: (at) => repositoryHasNoTest({ ...coverageEnv(w.deps), githubConfigured: true, trees: new TreeCache(), host: () => git }, at) }))
   queue = createJobQueue(w.t.db)
 }, 180_000)
 
@@ -496,6 +505,35 @@ describe('a machine or a graph that is not there', () => {
     expect(runner.calls).toEqual([])
     const [ws] = (await w.t.admin`select w.desired_state as desired from workspaces w join spec_projects p on p.agent_workspace_id = w.id where p.id = ${pay.id}`) as Array<{ desired: string }>
     expect(ws!.desired).toBe('stopped')
+  })
+
+  test('without one test file in the repository a rule has no test, and that needs no machine; else nobody knows it', async () => {
+    const shop = await payOffice()
+    const feature = await aFeature(shop, P.ann, 'Checkout')
+    await evidence(shop, feature, 'REQ-PAY-001', 'src/pay.ts', 1, 3)
+    // of a second place nobody knows the repository
+    await evidence(shop, feature, 'REQ-PAY-002', 'src/report.ts', 1)
+    await evidence(shop, feature, 'REQ-PAY-002', 'src/lost.ts', 1)
+    await w.t.admin`update requirement_source_code set repository_id = null, repository = 'acme/gone' where project_id = ${shop.id} and path = 'src/lost.ts'`
+    const cheaper = await aSpec(shop, P.ann, 'Pay in cents', { features: [feature] })
+    const tests = async () => {
+      const r = await report(P.ann, cheaper)
+      expect(r.missing.map((m) => m.reason)).toEqual(r.missing.length > 1 ? ['no_repository', 'asleep'] : ['asleep'])
+      return [r.groups.rules.entries.map((e) => [e.what, e.tested, e.testsInCode]).sort(), r.counts.rulesWithoutTest, r.counts.rulesTestUnknown]
+    }
+    const unknown = [[['REQ-PAY-001', null, null], ['REQ-PAY-002', null, null]], 0, 2]
+    try {
+      git = new InMemoryGitHostClient('main', { 'package.json': '{}', 'src/pay.ts': 'x', 'src/report.ts': 'x' })
+      expect(await tests()).toEqual([[['REQ-PAY-001', false, 0], ['REQ-PAY-002', null, null]], 1, 1])
+      // the host does not answer: the report is there without it
+      git.failNext('getBranchHead', new Error('down'))
+      expect(await tests()).toEqual(unknown)
+      git.push('main', { 'src/pay.test.ts': 'x' })
+      expect(await tests()).toEqual(unknown)
+    } finally {
+      git = old()
+    }
+    expect(runner.calls).toEqual([])
   })
 
   test('a person who asks for it has it woken, and the job waits for the graph', async () => {

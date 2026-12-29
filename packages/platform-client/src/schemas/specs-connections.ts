@@ -26,6 +26,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
 import { AcceptRestrictedQuery } from './specs-restricted.ts'
 import { REQUIREMENT_SOURCE_KINDS } from './specs-sources.ts'
 import { TimeZone } from './workspaces.ts'
@@ -197,28 +198,6 @@ export const EvidenceQuery = AcceptRestrictedQuery.extend({
   timeZone: TimeZone.optional(),
 })
 export type EvidenceQuery = z.infer<typeof EvidenceQuery>
-
-/** A file that was made here, as its bytes name it. */
-export const EvidenceMade = z.strictObject({
-  /** The number at the end of the file: `7F3A 91C2 …`. */
-  number: z.string().max(64),
-  madeAt: Timestamp,
-  /** Null once the person's account is gone. */
-  madeBy: z.string().max(200).nullable(),
-  /** How many requirements it is about. */
-  parts: z.number().int().min(0),
-})
-export type EvidenceMade = z.infer<typeof EvidenceMade>
-
-export const EvidenceCheckQuery = z.strictObject({
-  /** The SHA-256 of the file's bytes, in hex. The file itself is not sent. */
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
-})
-export const EvidenceCheck = z.strictObject({
-  /** Null: no file with these bytes was made in this project, or something in it was changed since. */
-  made: EvidenceMade.nullable(),
-})
-export type EvidenceCheck = z.infer<typeof EvidenceCheck>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 

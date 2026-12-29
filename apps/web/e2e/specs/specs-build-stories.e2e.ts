@@ -195,7 +195,19 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await expect(card(page).locator('[data-build-repository]')).toContainText(repo!.fullName)
     await box(page, '2').check()
     await card(page).locator('[data-build-limit="2"]').check()
+    // Nobody entered a price for this model, so no limit can stop a run: that is said, and no total is promised (QAL-1)
+    await expect(card(page).locator('[data-build-no-price]')).toHaveText(en('specs.cloudRun.simple.limitWithoutPrice'))
+    await expect(card(page).locator('[data-build-total]')).toHaveCount(0)
+    const { items: [house] } = await client.call('ai.connections.list', { params: { orgId: team.orgId } })
+    await client.call('ai.connections.update', {
+      params: { orgId: team.orgId, connectionId: house!.id },
+      body: { expectedVersion: house!.version, modelDetails: Object.fromEntries(house!.models.map((name) => [name, { inputPrice: 0.01, outputPrice: 0.01 }])) },
+    })
+    await page.reload()
+    await box(page, '2').check()
+    await card(page).locator('[data-build-limit="2"]').check()
     await expect(card(page).locator('[data-build-total]')).toHaveText(en('specs.plan.build.limitAll', { total: 4 }))
+    await expect(card(page).locator('[data-build-no-price]')).toHaveCount(0)
     await expect(card(page).locator('[data-build-new-workspace]')).toBeVisible()
     await expectNoSeriousViolations(page)
     await testInfo.attach('card.png', { body: await page.screenshot(), contentType: 'image/png' })

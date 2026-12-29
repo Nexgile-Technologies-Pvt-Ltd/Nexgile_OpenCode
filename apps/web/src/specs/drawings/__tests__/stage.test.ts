@@ -18,6 +18,15 @@ describe('how large a drawing is drawn (KNW-5)', () => {
     expect(scaleOf(DRAWING_SIZES.phone, room(288, 500), false, 'clickable')).toBeCloseTo(272 / 390, 5)
   })
 
+  test('where a little less than the width shows it whole, it is that: 1440 x 900 with the text of a page beside it', () => {
+    const phone = scaleOf(DRAWING_SIZES.phone, room(376, 900), false, 'clickable')
+    expect(phone).toBeCloseTo(692 / 780, 5)
+    // the bar at the side comes and goes with the height: the drawing stays as large as it is
+    expect(scaleOf(DRAWING_SIZES.phone, room(366, 900), false, 'clickable')).toBe(phone)
+    // more than a little: the width
+    expect(scaleOf(DRAWING_SIZES.phone, room(376, 850), false, 'clickable')).toBeCloseTo(360 / 390, 5)
+  })
+
   test('a tablet and a computer are as wide as there is room', () => {
     expect(scaleOf(DRAWING_SIZES.tablet, room(516, 900), false, 'clickable')).toBeCloseTo(500 / DRAWING_SIZES.tablet.width, 5)
     expect(scaleOf(DRAWING_SIZES.computer, room(516, 900), false, 'clickable')).toBeCloseTo(500 / DRAWING_SIZES.computer.width, 5)

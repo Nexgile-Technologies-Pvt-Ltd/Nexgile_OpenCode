@@ -125,6 +125,8 @@ describe('files', () => {
     expect((await put(`/me/drive/items/${id}/content`, 'y')).status).toBe(200)
     await file({ path: 'bad.exe', text: 'x', virus: true })
     expect(await refusal(get('/me/drive/root:/bad.exe:/content'))).toEqual([403, 'malwareDetected'])
+    const bad = (await get('/me/drive/root:/bad.exe')).body
+    expect([bad.malware, bad['@microsoft.graph.downloadUrl']]).toEqual([{ description: expect.any(String) }, undefined])
     await apps.do('microsoft', 'sharepoint', { full: 'mia' })
     expect(await refusal(put('/me/drive/root:/more.txt:/content', 'x'))).toEqual([507, 'quotaLimitReached'])
     expect(await refusal(post('/me/drive/root:/more.txt:/createUploadSession', {}))).toEqual([507, 'quotaLimitReached'])
@@ -212,6 +214,29 @@ describe('whose files', () => {
     expect(await refusal(post(`${root}:/big.bin:/createUploadSession`, {}, all))).toEqual([403, 'accessDenied'])
     expect(await refusal(get('/me/drive', all))).toEqual([400, 'BadRequest'])
     expect(await refusal(get('/users/invoices@fabrikam.test/drive', all))).toEqual([404, 'ResourceNotFound'])
+  })
+
+  it('a person with Sites.Selected reaches the sites that said yes and that this person may see', async () => {
+    await file({ in: 'Finance', path: 'budget.txt', text: 'x' })
+    const [selected, visitor, nora] = [await asPerson('mia', 'Sites.Selected'), await asPerson('victor', 'Sites.Selected'), await asPerson('nora', 'Sites.Selected')]
+    const root = '/sites/fabrikam.sharepoint.com:/sites/finance:/drive/root'
+    expect(await refusal(get(`${root}/children`, selected))).toEqual([403, 'accessDenied'])
+    expect(await refusal(get('/sites/fabrikam.sharepoint.com:/sites/finance', selected))).toEqual([403, 'accessDenied'])
+    await apps.do('microsoft', 'site', { site: 'Finance', app: 'write' })
+    expect(names(await get(`${root}/children`, selected))).toEqual(['budget.txt'])
+    expect((await get('/sites/fabrikam.sharepoint.com:/sites/finance', selected)).status).toBe(200)
+    expect((await put(`${root}:/new.txt:/content`, 'x', selected)).status).toBe(201)
+    // The smaller of both rights counts: Victor only reads there, and Nora is not in the site
+    expect((await get(`${root}/children`, visitor)).status).toBe(200)
+    expect(await refusal(put(`${root}:/more.txt:/content`, 'x', visitor))).toEqual([403, 'accessDenied'])
+    expect(await refusal(get(`${root}/children`, nora))).toEqual([403, 'accessDenied'])
+    // It opens neither the own OneDrive nor the search
+    expect(await refusal(get('/me/drive/root/children', selected))).toEqual([403, 'accessDenied'])
+    expect(await refusal(get(`${root}/search(q='budget')`, selected))).toEqual([403, 'accessDenied'])
+    expect(await refusal(get(`${root}/search(q='budget')`, await asPerson('mia', 'Files.Read', 'Sites.Selected')))).toEqual([403, 'accessDenied'])
+    expect(await refusal(get('/sites?search=finance', selected))).toEqual([403, 'accessDenied'])
+    await apps.do('microsoft', 'site', { site: 'Finance', app: 'read' })
+    expect(await refusal(put(`${root}:/more.txt:/content`, 'x', selected))).toEqual([403, 'accessDenied'])
   })
 })
 

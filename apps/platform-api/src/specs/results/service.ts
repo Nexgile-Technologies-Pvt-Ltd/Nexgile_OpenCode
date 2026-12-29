@@ -9,6 +9,7 @@ import { resultPeriodAt, resultPeriodFrom, resultPeriodStep, resultPoints, type 
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { allowedSpecsActions, findLiveProject, wholeProjectCondition, type SpecsActor } from '../authz.ts'
+import { openDifferences } from '../old-specs/open-count.ts'
 import { countResults, type CountedNumbers, type CountOptions } from './counts.ts'
 import { catchUpReleaseCriteria } from './release-criteria.ts'
 
@@ -22,6 +23,8 @@ export interface ResultsEnv {
   db: Pick<Db, 'withOrg'>
   now(): number
   logger: Pick<Logger, 'warn'>
+  /** The comparison with old documents is switched on for this person. */
+  oldDocuments?: boolean
   /** Tests only. */
   times?: Partial<typeof TIMES>
   beforeNumber?: CountOptions['beforeNumber']
@@ -80,6 +83,29 @@ async function readReleases(env: ResultsEnv, orgId: string, projectIds: readonly
   }
 }
 
+/** The differences from old documents that wait today; null when they could not be counted in time, 0 when nobody can look at them. */
+async function openWithOldDocuments(env: ResultsEnv, orgId: string, projectId: string, as: { userId: string; name: string }): Promise<number | null> {
+  if (!env.oldDocuments) return 0
+  const { numberMs } = { ...TIMES, ...env.times }
+  const until = performance.now() + numberMs
+  try {
+    return await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        await tx.named('specs.results.time')`select set_config('statement_timeout', ${String(numberMs)}, true)`
+        await env.beforeNumber?.('oldDocuments', tx)
+        return openDifferences(tx, projectId, new Date(env.now()), () => {
+          if (performance.now() > until) throw new Error('the comparisons before it took too long')
+        })
+      },
+      as,
+    )
+  } catch (err) {
+    env.logger.warn('A number of the results could not be counted', { event: 'specs.results.number_failed', org_id: orgId, number: 'oldDocuments', projects: 1, err })
+    return null
+  }
+}
+
 interface ProjectRow {
   id: string
   key: string
@@ -104,6 +130,10 @@ export async function projectResults(env: ResultsEnv, orgId: string, actor: Pick
   )
   await readReleases(env, orgId, [project.id], period)
   const { numbers } = await env.db.withOrg(orgId, (tx) => count(env, tx, orgId, [project.id], period), as)
+  const old = await openWithOldDocuments(env, orgId, project.id, as)
+  // "none found" would be a claim that nobody has looked at
+  if (old === null && numbers.differences.state === 'none_found') numbers.differences.state = 'failed'
+  else if (numbers.differences.state !== 'failed') numbers.differences.leftOut = old ?? 0
   return { name: project.name, results: { period: periodJson(period, now), madeAt: new Date(now).toISOString(), since: day(project.createdAt), numbers } }
 }
 

@@ -52,11 +52,11 @@ export function studioRuleTryHandlers(deps: AppDeps, env: ReleaseEnv, checks: Te
   return {
     'studio.contentRules.try': {
       authz: VIEW_ALONE, rateLimit: TRIES, audit: NOTHING_KEPT,
-      async handle(ctx, { params: { orgId }, body: { rules, projectId, place, text } }) {
+      async handle(ctx, { params: { orgId }, body: { rules, projectId, place, text, read } }) {
         const who = rulesActor(ctx)
         const { of, head } = await inOrg(orgId, who, 'studio.content_rules.try', async (tx) => ({ of: await organizationRules(env, tx, rules), head: projectId === null ? null : await headOfProject(tx, projectId) }))
         const ofPackage = head && (await deps.packagePlaces.hold({ orgId, userId: who.userId, signal: ctx.signal }, () => rulesOfHead(head)))
-        return { rules: of.shown, tried: await checks.look(orgId, { text, place }, { organization: of.rules, ofPackage }, ctx.signal) }
+        return { rules: of.shown, tried: await checks.look(orgId, { text, place }, { organization: of.rules, ofPackage }, ctx.signal, read) }
       },
     },
     'studio.contentRules.tryFile': {
@@ -65,9 +65,9 @@ export function studioRuleTryHandlers(deps: AppDeps, env: ReleaseEnv, checks: Te
         const bytes = new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer())
         const name = nameOfFile(query.name)
         // with everything in it, also what looks like a password: to see what the rules make of it is why somebody tries it
-        const text = await readFileText(extractor, { name, contentType: mediaTypeOf(name), bytes }, ctx.signal)
+        const { text, starts } = await readFileText(extractor, { name, contentType: mediaTypeOf(name), bytes }, ctx.signal)
         if (text.length > L.chars) throw new ApiError('limit_reached', `The text of this file is too long: at most ${L.chars} characters can be tried at once.`, { details: { limit: 'studio_rule_try_chars', max: L.chars } })
-        return { name, text }
+        return { name, text, ...(query.pages && { starts }) }
       },
     },
     'studio.contentRules.tryInRuntime': {

@@ -34,6 +34,8 @@ import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
+import { ruleSamplesOn } from '../rule-samples/routes.ts'
+import { samplesToGrade } from '../rule-samples/store.ts'
 import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
 import type { Counted as SeenCounts } from '../skill-learning/rules.ts'
 import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
@@ -83,6 +85,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     automation_call: true,
     question_set: questionSetsOn(deps.flags, orgId, who.userId),
     rule_check: may('document.suggest') && ruleChecksOn(deps, at),
+    // graded on the page of the old system, which who has a part of the project does not see
+    rule_sample: may('document.suggest') && !who.seesNoCode && ruleSamplesOn(deps, at),
     expert_question: may('document.suggest') && expertInterviewsOn(deps, at),
     restricted_text: true,
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
@@ -317,6 +321,27 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     ])
   },
 
+  /** OLD-5: a sample that the person was asked to grade, as long as a rule of it waits for them. */
+  async rule_sample(q) {
+    const { tx, project, reader } = q
+    const samples = (await samplesToGrade(tx, project.id, reader.userId, reader.now)).filter((s) => isAsked(q, s.id))
+    return foundAll(
+      q,
+      samples.map((s) => ({
+        id: `rule_sample:${s.id}`,
+        kind: 'rule_sample',
+        ...weighed('rule_sample'),
+        title: s.systemName,
+        person: s.askedById === null ? null : person(s.askedByName),
+        byAgent: false,
+        since: iso(s.askedAt),
+        dueOn: null,
+        systemId: s.systemId,
+        waiting: s.waiting,
+      })),
+    )
+  },
+
   async expert_question(q) {
     const { tx, project, reader } = q
     if (!isAsked(q, project.id)) return NOTHING
@@ -402,8 +427,8 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const others = await q.others()
     const today = dayOf(reader.now.getTime())
     const isToAnswer = !reader.allowed.has('document.edit')
-    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
-      select p.id, p.number, p.kind as "pointKind", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
+    const rows = await tx.named('specs.home.waits.open_points')<Counted & { id: string; number: number; pointKind: OpenPointKind; isQuestion: boolean; title: string; dueOn: string | null; ownerId: string; since: Date; givenBy: string | null; by: string | null; isOverdue: boolean }>`
+      select p.id, p.number, p.kind as "pointKind", p.kind = 'assumption' and p.assumed is null as "isQuestion", p.title, p.due_on::text as "dueOn", p.owner_user_id::text as "ownerId", coalesce(e.created_at, p.created_at) as since,
         e.created_by::text as "givenBy", (select left(u.display_name, 200) from users u where u.id = e.created_by) as by, coalesce(p.due_on < ${today}::date, false) as "isOverdue", count(*) over ()::int as total
       from open_points p
       left join lateral (
@@ -429,6 +454,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         dueOn: r.dueOn,
         number: r.number,
         pointKind: r.pointKind,
+        ...(r.isQuestion ? { isQuestion: true as const } : {}),
         standsInFor: forOther ? { name: forOther.displayName } : null,
       }
     })

@@ -12,7 +12,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
-import { doorLine } from '../one-agent.ts'
+import { doorLine, listOf, personalFields } from '../one-agent.ts'
 import { dollarsIn, STATE_TONES, type AgentRow } from '../words.ts'
 import { StopButton } from './StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
@@ -24,6 +24,7 @@ const CHOICES = [
   ['problems', 'agents.list.problems'],
   ['stopped', 'agents.list.stopped'],
   ['limits', 'agents.list.limits'],
+  ['personal', 'agents.list.personal'],
 ] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 
 export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
@@ -74,7 +75,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <select name="only" className={FIELD}>
             {CHOICES.map(([value, name]) => (
               <option key={value} value={value}>
-                {t(name, { count: (value === 'problems' ? data?.withProblems : value === 'stopped' ? data?.stopped : value === 'limits' ? data?.nearLimits : data?.all) ?? 0 })}
+                {t(name, { count: (value === 'problems' ? data?.withProblems : value === 'stopped' ? data?.stopped : value === 'limits' ? data?.nearLimits : value === 'personal' ? data?.readPersonal : data?.all) ?? 0 })}
               </option>
             ))}
           </select>
@@ -90,7 +91,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
                 <p className="mb-2 text-label text-secondary">{t('agents.list.count', { count: data.found, first: from + 1, last: from + data.agents.length })}</p>
                 <ul className="max-w-5xl divide-y divide-subtle rounded-lg border bg-paper">
                   {data.agents.map((agent) => (
-                    <Row key={`${agent.package}/${agent.id}`} area={area.id} agent={agent} />
+                    <Row key={`${agent.package}/${agent.id}`} area={area.id} agent={agent} saysPersonal={only === 'personal'} />
                   ))}
                 </ul>
               </>
@@ -108,7 +109,8 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
   )
 }
 
-function Row({ area, agent }: { area: string; agent: AgentRow }) {
+/** `saysPersonal`: which personal data it may read, and for which work. */
+function Row({ area, agent, saysPersonal }: { area: string; agent: AgentRow; saysPersonal: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { today, problems, sponsor } = agent
@@ -132,6 +134,14 @@ function Row({ area, agent }: { area: string; agent: AgentRow }) {
         <p>{t('agents.today.cost', { amount: dollarsIn(language, today.costUsd) })}</p>
         {agent.door && <p className={agent.door.runsWithoutCase > 0 ? 'font-medium' : undefined}>{doorLine(texts, agent.door)}</p>}
       </div>
+      {saysPersonal && (
+        <div className="min-w-0 text-label break-words sm:col-span-full">
+          {agent.personal.map((data) => (
+            <p key={data.id}>{personalFields(texts, data)}</p>
+          ))}
+          {agent.workflows.length > 0 && <p className="text-secondary">{t('agents.personal.for', { workflows: listOf(language, agent.workflows.map(({ title }) => title)) })}</p>}
+        </div>
+      )}
     </li>
   )
 }

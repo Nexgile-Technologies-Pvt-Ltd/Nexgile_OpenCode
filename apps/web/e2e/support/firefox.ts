@@ -37,3 +37,14 @@ export function withErrorsInWords(browser: Browser): Browser {
   }
   return browser
 }
+
+/**
+ * The same browser. A phone in Firefox is its size and a finger: Playwright's Firefox has no `isMobile` and refuses a context that asks for
+ * it. A page finds the finger with `pointer: coarse` there as in the other two.
+ */
+export function withPhones(browser: Browser): Browser {
+  if (browser.browserType().name() !== 'firefox') return browser
+  const { newContext } = browser
+  browser.newContext = (options) => newContext.call(browser, options && { ...options, isMobile: undefined })
+  return browser
+}

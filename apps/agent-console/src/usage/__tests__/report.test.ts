@@ -51,6 +51,18 @@ test('a line has the name of what it is about, and what that belongs to', () => 
   expect(centres.map((centre) => names(en, 'cost_centre', { costCentres: [centre] } as Partial<Line>))).toEqual([['Service', '4711'], ['99', ''], ['No cost centre', '']])
 })
 
+test('a line of a package has its title, and stands there when only packages that it called cost something', () => {
+  const pkg = (id: string, title: string | null, others: object[] = []) => ({ package: id, across: { title, others } }) as unknown as Partial<Line>
+  expect(nameOf(en, 'package', line(pkg('new-offer', 'New offer')))).toEqual({ key: 'new-offer', name: 'New offer', of: 'new-offer', agent: null })
+  // no release of it is here any more
+  expect(nameOf(en, 'package', line(pkg('new-offer', null)))).toMatchObject({ name: 'new-offer', of: '' })
+  expect(nameOf(en, 'package', line(pkg('new-offer', 'New\u202eoffer')))['name']).not.toContain('\u202e')
+  expect(nameOf(en, 'package', line({ package: 'refund' }))).toMatchObject({ name: 'refund', of: '' })
+
+  const nothing = { calls: 0, costUsd: '0' }
+  expect([costs(line({ ...nothing, ...pkg('new-offer', 'New offer') })), costs(line({ ...nothing, ...pkg('new-offer', 'New offer', [{}]) }))]).toEqual([false, true])
+})
+
 test('a line that only used tools is left out, and a share of nothing is nothing', () => {
   expect([costs(line()), costs(line({ calls: 0 })), costs(line({ costUsd: '0' })), costs(line({ calls: 0, costUsd: '0' }))]).toEqual([true, true, true, false])
   expect([shareOf({ costUsd: '1' }, { costUsd: '4' }), shareOf({ costUsd: '0' }, { costUsd: '0' })]).toEqual([25, 0])

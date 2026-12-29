@@ -155,8 +155,13 @@ export const ProjectPublishing = z.strictObject({
 })
 export type ProjectPublishing = z.infer<typeof ProjectPublishing>
 
-/** `timeZone`: of the days on the pages. With `all`, the specs that are approved already are published at once. */
-export const ProjectPublishingBody = z.strictObject({ targetId: Id.nullable(), specs: z.enum(PUBLISHED_SPECS), timeZone: TimeZone })
+/**
+ * `timeZone`: of the days on the pages. With `all`, the specs that are approved already are published at once. What is left out
+ * stays as it is, so that two people who change one each keep both.
+ */
+export const ProjectPublishingBody = z
+  .strictObject({ targetId: Id.nullable().optional(), specs: z.enum(PUBLISHED_SPECS).optional(), timeZone: TimeZone })
+  .refine((b) => b.targetId !== undefined || b.specs !== undefined, { message: 'targetId or specs is required' })
 export type ProjectPublishingBody = z.infer<typeof ProjectPublishingBody>
 
 /**

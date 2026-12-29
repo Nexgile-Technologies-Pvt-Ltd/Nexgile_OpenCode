@@ -292,7 +292,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
   const name = (
     <>
       {number !== undefined && <><span className="tree-number">{number}</span>{' '}</>}
-      <span>{title}</span>
+      <span dir="auto">{title}</span>
     </>
   )
   return (

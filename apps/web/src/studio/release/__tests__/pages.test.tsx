@@ -310,8 +310,8 @@ describe('the tests in a connected Runtime', () => {
 })
 
 describe('one release', () => {
-  const show = (of: Partial<Parameters<typeof release>[0]> = {}, more: Partial<StudioReleaseDetails> = {}) =>
-    whole(html(<OneRelease {...shared} newest={{ version: 7, model: REFUND_MODEL }} details={details(of, more)} />))
+  const show = (of: Partial<Parameters<typeof release>[0]> = {}, more: Partial<StudioReleaseDetails> = {}, isRead = true) =>
+    whole(html(<OneRelease {...shared} newest={{ version: 7, model: REFUND_MODEL }} details={details(of, more)} isRead={isRead} />))
   const parts = (shown: string) => [...shown.matchAll(/data-release-part="([\w-]+)"/g)].map(([, name]) => name)
 
   test('that waits: the second person sees the changes, the report and what nobody tested, and writes a sentence', () => {
@@ -320,6 +320,16 @@ describe('one release', () => {
     contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('the decision comes when all above it is read: nothing pushes its buttons away; whoever may not decide reads that at once', () => {
+    const early = show({}, {}, false)
+    expect(parts(early)).toEqual(['steps', 'editors', 'different', 'report', 'not-tested', 'review'])
+    expect(early).not.toMatch(/<form|data-approve|data-refuse/)
+    contains(show({}, { mayNotReview: 'role' }, false), ['An Owner, Admin or Studio approver decides'])
+    // the same for whoever signs
+    const signing = (isRead: boolean) => show({ state: 'approved', reviewed: said(OLIVIA) }, { mayNotReview: 'not_open', may: { sign: true, takeBack: false, withdraw: true } }, isRead).split('data-release-part="sign"')[1]
+    expect(signing(false)).toContain('Comparing the two versions')
+    expect(signing(true)).toContain('Reading the key')
   })
   test('whoever approves reads what the check warns about before their sentence, unfolded; afterwards it is history', () => {
     const warned = [{ code: 'LOOK_ALIKE_LETTER', severity: 'warning' as const, file: 'agents/a.yaml', path: ['role'], line: 3, message: 'The word is not written in Latin letters alone.', fix: 'Write it again.' }]

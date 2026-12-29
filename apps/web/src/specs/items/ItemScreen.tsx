@@ -17,6 +17,7 @@ import { Ban, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, P
 import { useTranslation } from 'react-i18next'
 import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { initialsOf } from '../../initials'
@@ -300,8 +301,8 @@ export function ItemScreen(props: ItemScreenProps) {
                 </div>
                 {doneWhen.isOpen && canChange && <TextForm {...doneWhen} />}
                 <ItemLines item={item} orgSlug={orgSlug} projectKey={project.key} withOwn={!doneWhen.isOpen} tests={props.lineTests} onTick={canChange ? props.onTick : null} now={now} locale={locale} />
-                {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures) */}
-                {canChange && !doneWhen.isOpen && <DraftTheRest tests={props.lineTests} />}
+                {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures). An item that writes tests is about nothing else */}
+                {canChange && !doneWhen.isOpen && item.type !== 'test' && <DraftTheRest tests={props.lineTests} />}
               </section>
             )}
             {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (
@@ -421,6 +422,8 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
   const { t } = useTranslation()
   const id = useId()
   const [comment, setComment] = useKept('comment', '')
+  const box = useRef<HTMLTextAreaElement>(null)
+  useFieldSizingFallback(box, comment)
   const list = useRef<HTMLOListElement>(null)
   /** Only its own comment stops the button: another change that is on its way takes neither the button nor the next Tab from the person. */
   const [isSending, setSending] = useState(false)
@@ -470,7 +473,7 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
           }}
         >
           <label htmlFor={`${id}-comment`} className="sr-only">{t('specs.workItems.page.addComment')}</label>
-          <textarea id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} data-item-comment-input="" />
+          <textarea ref={box} id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} data-item-comment-input="" />
           <PersonalDataHint text={comment} onHide={setComment} />
           {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" aria-disabled={isSending || undefined}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
         </form>

@@ -19,7 +19,6 @@ export const UNKNOWN = 'unknown'
 export async function search(system: OpenSystem<WebWay>, words: string, { limit = USUAL_PAGES, allowed, schema, at }: { limit?: number; allowed: AllowedSites; schema: DataSchema | null; at: Date }): Promise<ToolOutcome> {
   const { search: name, country, language, model } = system.settings
   if (name === undefined) throw new CallFailure('not_sent', 'no_access', 'Nobody has set up a search for this connection. Only pages can be opened with it, by their address.')
-  if (allowed.sites?.length === 0) throw noSite()
   const { pages, notes } = await PROVIDERS[name].search(system, { words, allowed, most: limit + SPARE, ...(country && { country }), ...(language && { language }), ...(model && { model }) })
   const seen = new Map<string, FoundPage>()
   let outside = 0

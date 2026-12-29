@@ -85,7 +85,7 @@ describe('the others', () => {
     expect(finding).toEqual({
       at: 'steps.4.branches.0.steps.0.with.letter',
       message: 'The field "letter" of the action "book-refund" gets the number of a file here, and not what is in it. The system that is called cannot open it.',
-      fix: expect.stringMatching(new RegExp(`^Write "format: file" for "letter" in the "input" of ${BOOK}\\. Then its call can send the file itself: over HTTP with "as: multipart", "as: file" or "\\$\\{input\\.letter\\.base64\\}"\\. Or let an agent read the file, and give its answer in line \\d+ of ${REFUND}\\.$`)),
+      fix: expect.stringMatching(new RegExp(`^Write "format: file" for "letter" in the "input" of ${BOOK}\\. Then its call can send the file itself: over HTTP with "as: multipart", "as: file" or "\\$\\{input\\.letter\\.base64\\}", and to ServiceNow, SharePoint or a server over SFTP with "put"\\. Or let an agent read the file, and give its answer in line \\d+ of ${REFUND}\\.$`)),
     })
     expect(only(ask(), gives, field('{ type: string, format: file }'))).toEqual([])
 

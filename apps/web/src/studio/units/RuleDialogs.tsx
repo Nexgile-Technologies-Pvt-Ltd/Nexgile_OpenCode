@@ -14,7 +14,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { holdsWords } from '../../shell/find-words'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { FIELD, LABEL, useStep } from '../release/parts'
+import { FIELD, LABEL, useStep, WordsField } from '../release/parts'
 import { Refused } from './parts'
 import { APPS_BY_NAME, onlyOf, nextContent, ruleProblem, rulesFor, setOf } from './rules-words'
 import { placeOf } from './store'
@@ -46,17 +46,19 @@ function Frame({ client, orgId, orgName, now, field, part, children, wide = 'lg'
   const { busy, error, run } = useStep(onRefused, ruleProblem)
   const { rules, number } = setOf(now)
   const name = placeName(now, orgName)
+  const [why, setWhy] = useState('')
   return (
     <SettingsDialog
       name={`studio-unit-rule-${field}`} title={t(`studio.unit.rule.title.${field}`, { name })} description={<p>{t(now.unit ? 'studio.unit.rule.below' : 'studio.unit.rule.everywhere', { name })}</p>} wide={wide} busy={busy !== null} onClose={onClose}
       onSubmit={() => {
         const changed = part()
         if (!changed) return
-        void run('rule', async () => onDone(await client.call('studio.units.setRules', { params: { orgId, place: placeOf(now.unit?.id ?? null) }, body: { rules: { ...rules, ...changed }, was: number } })))
+        void run('rule', async () => onDone(await client.call('studio.units.setRules', { params: { orgId, place: placeOf(now.unit?.id ?? null) }, body: { rules: { ...rules, ...changed }, was: number, ...(why.trim() && { reason: why.trim() }) } })))
       }}
       actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rule-save="">{t('studio.unit.save')}</PrimaryButton></>}
     >
       {children}
+      <WordsField name="unit-why" label={t('studio.unit.rule.why')} hint={t('studio.unit.rule.whyHint')} value={why} maxLength={L.reason} disabled={busy !== null} onChange={setWhy} />
       <Refused error={error} problemOf={ruleProblem} />
     </SettingsDialog>
   )

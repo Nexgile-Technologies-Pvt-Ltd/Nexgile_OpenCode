@@ -17,6 +17,7 @@ export const fileLinkRoutes = [
     summary: 'The file behind a link that the Runtime has given to a system with a call. An area gives such links only when its settings say so.',
     params: z.object({ address: z.string(), file: z.string() }),
     anyText: 'an address that nobody has given is answered as one whose time is over',
+    errors: ['not_found'],
     answer: { own: 'The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`' },
     async handle({ runtime, request, params }) {
       const [, area, token] = ADDRESS.exec(params.address) ?? []

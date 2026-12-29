@@ -11,7 +11,8 @@
  * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, a
  *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2, and a step of a setup, `nexgile.web.pendingSetupStep`), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
- *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below.
+ *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below; so does what stood in the fields of another page
+ *   (`KEPT_TYPING_PREFIX`, `shell/kept-typing.ts`) and in the agent's box (`KEPT_CHAT_KEY`), when the session ended by itself.
  * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
  *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
  *   else is shown it. The offline copies of spec documents (`OFFLINE_COPY_PREFIX`, SPC-02) go the same way, whichever page the
@@ -37,6 +38,15 @@ export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
 
 /** The `sessionStorage` keys of `studio/unsent.ts`. The person's id follows. */
 export const STUDIO_UNSENT_PREFIX = 'nexgile.studio.unsent.'
+
+/** The `sessionStorage` keys of `shell/kept-typing.ts`. The person's id follows. */
+export const KEPT_TYPING_PREFIX = 'nexgile.web.typed.'
+
+/** The `sessionStorage` key of `specs/agent/chat/kept-words.ts`, which holds the person's id with the words. */
+export const KEPT_CHAT_KEY = 'nexgile.specs.agentChat.kept'
+
+/** The `sessionStorage` keys of a comment that somebody began (`specs/comments/model.ts`): a document and a thread follow, and no person. */
+export const COMMENT_DRAFT_PREFIX = 'nexgile.specs.comment.draft.'
 
 /** The databases of `@nexgile/spec-editor`'s offline copies: a person's id and a document's follow (`offlineDatabaseName`). */
 export const OFFLINE_COPY_PREFIX = 'nexgile-spec-'
@@ -107,7 +117,7 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
   if (session) {
     try {
       for (const key of keysOf(session)) {
-        if (!KEPT_SESSION_KEYS.includes(key) && !(deps.keepsUnsent && key.startsWith(STUDIO_UNSENT_PREFIX))) {
+        if (!KEPT_SESSION_KEYS.includes(key) && !(deps.keepsUnsent && (key === KEPT_CHAT_KEY || key.startsWith(STUDIO_UNSENT_PREFIX) || key.startsWith(KEPT_TYPING_PREFIX)))) {
           session.removeItem(key)
           cleared.sessionKeys++
         }

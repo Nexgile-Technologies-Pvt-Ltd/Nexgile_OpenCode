@@ -433,7 +433,7 @@ export interface EndingThing {
 }
 
 /**
- * Certificates, secrets and keys whose end is near or over, as the page Problems has them, and the agents and workflows whose last day comes before `before`:
+ * Certificates, secrets, keys and models whose end is near or over, as the page Problems has them, and the agents and workflows whose last day comes before `before`:
  * their entry there stays until somebody takes note of it, also when they have a new last day.
  */
 export async function listEndingThings(tx: AreaTx, before: Date): Promise<EndingThing[]> {
@@ -441,7 +441,7 @@ export async function listEndingThings(tx: AreaTx, before: Date): Promise<Ending
     select t.code, (case when t.code = 'key.ends_soon' then jsonb_build_object('key', coalesce(k.name, t.about ->> 'key')) else t.about - 'state' - 'until' end)::text as about,
       coalesce((t.about ->> 'until')::timestamptz, k.ends_at) as until
     from troubles t left join access_keys k on t.code = 'key.ends_soon' and k.area_id = t.area_id and k.id = t.about ->> 'key'
-    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon')
+    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon')
     union all
     select 'identity.ends_soon', jsonb_build_object('package', i.package, i.kind, i.id)::text, (i.until + 1)::timestamp at time zone a.time_zone
     from identities i join areas a on a.id = i.area_id where i.area_id = ${tx.area} and i.until is not null and (i.until + 1)::timestamp at time zone a.time_zone < ${before}

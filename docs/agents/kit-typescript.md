@@ -325,6 +325,10 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 
 `contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
 
+## How long files are kept
+
+`keepFiles: '30d'` in `agentPackage({ … })` asks that the files of a case go 30 days after its end, for data that the package does not need any longer. An area can have a shorter time, and the shorter one holds. [All files of an area](files.md#all-files-of-an-area) says what goes and what stays. A Runtime of before does not know the field and refuses the package.
+
 ## Decide and rank with a score, and try until it is good enough
 
 [The guide of the scores](scores.md) says what each of these steps is for and how far a score can be trusted. In TypeScript they are three methods, and what each one gives has its type. Here nobody goes on by themselves below 0.8, and a person looks at an answer that is not good enough:

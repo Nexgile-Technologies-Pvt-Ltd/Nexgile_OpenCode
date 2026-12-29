@@ -222,7 +222,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
             <li key={theme.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-theme-row={theme.key}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-label-sm">{theme.key}</span>
-                <ShellLink href={themePath(orgSlug, projectKey, theme.key)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">{theme.title}</ShellLink>
+                <ShellLink href={themePath(orgSlug, projectKey, theme.key)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline" dir="auto">{theme.title}</ShellLink>
                 <ThemeStatusBadge status={theme.status} />
                 {theme.caseState && <CaseStateBadge state={theme.caseState} />}
               </div>

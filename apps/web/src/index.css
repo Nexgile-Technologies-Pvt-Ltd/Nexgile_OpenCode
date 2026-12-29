@@ -69,6 +69,10 @@
   --product-studio-mark: color-mix(in srgb, var(--accent-text) 20%, var(--surface-raised));
   --on-product: var(--on-accent);
 }
+/* The products have the colour of a link there, and what stands on it the colour of the page */
+@media (forced-colors: active) {
+  :root:root, .dark.dark { --on-product: Canvas; }
+}
 
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units
@@ -338,6 +342,14 @@ html {
   white-space: normal !important;
   overflow-wrap: anywhere !important;
   -webkit-line-clamp: unset !important;
+}
+
+/* In a contrast theme the red area is not there, and the words of a filled area would have the colour of the page */
+@media (forced-colors: active) {
+  [data-sonner-toast][data-type="error"] {
+    border: 2px solid CanvasText !important;
+    color: CanvasText !important;
+  }
 }
 
 [data-sonner-toast][data-type="error"] [data-title] {

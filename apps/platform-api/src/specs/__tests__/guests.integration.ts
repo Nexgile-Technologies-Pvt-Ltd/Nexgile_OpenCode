@@ -1364,6 +1364,36 @@ describe('more than one organisation, and what ends', () => {
     expect(gateway).not.toContain('guests:')
   })
 
+  test('nobody becomes an Approver of pages that nobody approves: refused with the reason, and nothing is sent or given', async () => {
+    const s = await newSpec()
+    const product = (await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'product', name: 'summary', title: 'One-page summary' })).body.id as string
+    const contract = (await w.call(P.ed, 'POST', `${org()}/specs/${s.id}/contracts`, { name: 'shop-api.yaml' })).body.id as string
+    const email = uniqueEmail('mara', 'client.test')
+    await mail()
+    for (const documentIds of [[product], [contract], [product, contract]]) {
+      const refused = await invite(P.lead, s, email, { documentIds, role: 'approver' })
+      expect({ status: refused.status, code: refused.body.error?.code, at: refused.body.error?.details?.map((d: { path: string }) => d.path) }).toEqual({ status: 400, code: 'validation_failed', at: ['body.role'] })
+    }
+    expect((await listed(P.lead, s)).items).toEqual([])
+    expect((await mail()).filter((m) => m.to === email)).toEqual([])
+
+    // with a phase among them the pages come along; alone they are given to comment on
+    expect((await invite(P.lead, s, email, { documentIds: [contract, s.docs.design!], role: 'approver' })).status).toBe(201)
+    const other = uniqueEmail('mara', 'client.test')
+    const made = await invite(P.lead, s, other, { documentIds: [product], role: 'commenter' })
+    expect(made.status).toBe(201)
+    expect((await mail()).find((m) => m.to === other)!.text).not.toMatch(/approv/i)
+
+    const change = (id: string, body: unknown) => w.call(P.lead, 'PATCH', `${org()}/spec-projects/${s.projectId}/guest-grants/${id}`, body)
+    const id = made.body.guest.grants[0].id as string
+    expect((await change(id, { role: 'approver' })).status).toBe(400)
+    expect((await change(id, { role: 'viewer' })).body).toMatchObject({ role: 'viewer' })
+    // an access from before this rule keeps its role, and its day can still be changed
+    await w.t.admin`update org_guest_grants set role = 'approver' where id = ${id}`
+    expect((await change(id, { endsOn: dayFrom(7) })).body).toMatchObject({ role: 'approver', endsOn: dayFrom(7) })
+    expect((await change(id, { role: 'approver', endsOn: dayFrom(8) })).body).toMatchObject({ role: 'approver', endsOn: dayFrom(8) })
+  })
+
   test('changing what somebody was given: the role and the day, before and after they accept; an invitation whose day is over is not sent again', async () => {
     const s = await newSpec()
     const grantOf = async (email: string) => (await listed(P.lead, s)).items.find((g) => g.email === email)!

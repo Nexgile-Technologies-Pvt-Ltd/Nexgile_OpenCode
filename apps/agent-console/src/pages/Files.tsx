@@ -1,0 +1,76 @@
+/**
+ * `areas/<area>/files`: every file that came into the area or was written in it, for how long it stays and how much room all of them take. An operator
+ * deletes some with a reason, and keeps a case for a legal case (docs/agents/files.md#all-files-of-an-area).
+ */
+import type { ReactNode } from 'react'
+import { addressOf } from '../api/client.ts'
+import { FileList } from '../area-files/pages/FileList.tsx'
+import { Holds } from '../area-files/pages/Holds.tsx'
+import { HowLong } from '../area-files/pages/HowLong.tsx'
+import { SpaceNotice } from '../area-files/pages/Room.tsx'
+import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { Button, ButtonLink } from '../ui/Button.tsx'
+import { Icon } from '../ui/Icon.tsx'
+import { Page } from '../ui/Page.tsx'
+import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
+
+const ON_A_PAGE = 50
+
+export function Files({ area, me }: ConsolePageProps) {
+  const { t, language } = useTexts()
+  const { address } = useConsole()
+  usePlace()
+  const looked = lookedIn(address.query())
+  // who sets for how long files stay need not see which ones there are
+  const seesList = maySee({ needs: 'files.list' }, area.roles)
+  const space = useAnswer('files.space', { params: { area: area.id }, query: seesList ? queryOf(looked) : {} })
+  const count = space.data?.found?.files ?? space.data?.files ?? 0
+  const howLong = <HowLong area={area} me={me} known={space} />
+  return (
+    <Page
+      title={t('areaFiles.title')}
+      actions={
+        seesList ? (
+          count > 0 ? (
+            <ButtonLink href={address.base + addressOf('files.list', { area: area.id }, { ...queryOf(looked), format: 'csv', language })} download>
+              <Icon name="download" />
+              {t('areaFiles.csv')}
+            </ButtonLink>
+          ) : (
+            <Button disabled>
+              <Icon name="download" />
+              {t('areaFiles.csv')}
+            </Button>
+          )
+        ) : undefined
+      }
+    >
+      <p className="-mt-2 mb-5 max-w-4xl text-secondary sm:-mt-5">{t('areaFiles.about')}</p>
+      {space.data && <SpaceNotice space={space.data} />}
+      {seesList ? (
+        <FilesAndHolds area={area} looked={looked} space={space} beside={howLong} />
+      ) : (
+        <div className="max-w-2xl space-y-4">
+          <p className="text-label text-secondary">{t('areaFiles.listFor')}</p>
+          {howLong}
+        </div>
+      )}
+    </Page>
+  )
+}
+
+/** What changes a file changes the holds too, and the other way around. */
+function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked: Looked; space: Shown<Space>; beside: ReactNode }) {
+  const { address } = useConsole()
+  const before = address.query().get('before') ?? ''
+  const files = useAnswer('files.list', { params: { area: area.id }, query: { ...queryOf(looked), limit: ON_A_PAGE, ...(before !== '' && { before }) } })
+  const holds = useAnswer('holds.list', { params: { area: area.id } })
+  const refresh = (): void => void Promise.all([files.refresh(), space.refresh(), holds.refresh()])
+  return (
+    <>
+      <FileList area={area} looked={looked} before={before} known={files} space={space} refresh={refresh} beside={beside} />
+      <Holds area={area} known={holds} refresh={refresh} />
+    </>
+  )
+}

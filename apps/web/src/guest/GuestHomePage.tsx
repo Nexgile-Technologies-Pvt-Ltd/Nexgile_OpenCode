@@ -154,7 +154,7 @@ export function DocumentList({ id, title, items, org }: { id: string; title: str
               <ShellLink href={guestDocumentPath(org.slug, item.documentId)} className="min-w-0 break-words text-label-lg font-semibold underline-offset-2 hover:underline" data-guest-document-link="">
                 <span {...nameProps(item.specTitle ? `${item.specTitle}: ${item.title}` : item.title, 200)} />
               </ShellLink>
-              <span className="break-all font-mono text-label-sm text-foreground/70">{sharedFileName(item)}</span>
+              {item.kind === 'contract' && <span className="break-all font-mono text-label-sm text-foreground/70">{sharedFileName(item)}</span>}
             </p>
             <p className="text-label-sm text-foreground/70">
               {item.approval && <span className={waitsForMe(item.approval) ? 'font-medium text-foreground' : ''} data-guest-approval={item.approval}>{t(LIST_STATE_KEYS[item.approval])} · </span>}

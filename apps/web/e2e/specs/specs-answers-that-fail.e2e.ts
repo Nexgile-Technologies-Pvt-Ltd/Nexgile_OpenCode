@@ -7,14 +7,17 @@
  *   another part of the plan without a word, What happened called each document "A document", Work said that the project
  *   has no phases, and Ask the agent that nobody asked anything yet.
  * - An answer that a person may not have is not a fault: nothing is said about it.
+ * - A laptop without a network: what a page heard of and asked for in vain is there once the network is.
  */
 import type { Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
+
+const EDITOR = 'editor@acme.test'
 
 /** The pages of a project, and the read that each lives from. */
 const PAGES: ReadonlyArray<readonly [path: string, read: string]> = [
@@ -29,13 +32,14 @@ const PAGES: ReadonlyArray<readonly [path: string, read: string]> = [
   ['/topics', 'topics'],
   ['/sources-to-check', 'sources-to-check'],
   ['/security', 'security-findings'],
-  ['/history', 'versions'],
+  ['/history?show=versions', 'versions'],
   ['/demands', 'demand-lists'],
   ['/changes', 'change-requests'],
   ['/releases', 'releases'],
   ['/scope', 'scope'],
   ['/ask', 'agent-chats'],
   ['/question-sets', 'question-sets'],
+  ['/history', 'activity'],
 ]
 
 const main = (page: Page) => page.locator('main')
@@ -141,7 +145,7 @@ test('What happened says when it cannot name the documents, and names them after
   const at = readOf(project.id, 'specs')
 
   await page.route(at, refuse(500, 'internal'))
-  await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/history`)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/history?show=versions`)
   await expect(row).toContainText(en('specs.versions.timeline.unknownDocument'), { timeout: 30_000 })
   await expect(missing).toContainText(en('specs.versions.timeline.namesMissing'))
   await expectNoSeriousViolations(page)
@@ -201,4 +205,39 @@ test('Work does not say that a project has no phases when they could not be read
   await failed.getByRole('button').click()
   await expect(failed).toHaveCount(0)
   await expect(page.locator('main')).toContainText('Foundation')
+})
+
+test('what others did while a laptop had no network shows once it is back, without a reload', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const { page, consoleGuard } = team.owner
+  // what the pages ask for while there is no network
+  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED/)
+  const others = clientOf(team, team.people[EDITOR])
+  const params = { orgId: team.orgId, projectId: project.id }
+  const work = await others.call('specs.workItems.create', { params, body: { title: 'Print the label' } })
+  const home = specsPaths.project(team.orgSlug, 'SHOP')
+  const tests = await page.context().newPage()
+  const requirements = await page.context().newPage()
+  await page.goto(`${home}/items/board`)
+  await tests.goto(`${home}/tests`)
+  await requirements.goto(`${home}/requirements`)
+  await expect(main(page)).toContainText('Print the label')
+  await expect(main(tests).locator('[data-place-empty]')).toBeVisible()
+  await expect(main(requirements).locator('[data-place-empty]')).toBeVisible()
+
+  await page.context().setOffline(true)
+  await others.call('specs.workItems.update', { params: { orgId: team.orgId, key: work.key }, body: { version: work.version, title: 'Print two labels' } })
+  await others.call('specs.testCases.create', { params, body: { title: 'Two labels are printed', steps: [{ action: 'Print', expected: 'Two labels' }] } })
+  await others.call('specs.specs.create', { params, body: { name: 'Labels for returns', type: 'feature' } })
+  // long enough for the pages to hear of it and to ask in vain, as they do where the stream is the last to go
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  await expect(main(page)).toContainText('Print the label')
+
+  await page.context().setOffline(false)
+  await expect(main(page)).toContainText('Print two labels', { timeout: 10_000 })
+  await expect(main(tests)).toContainText('Two labels are printed', { timeout: 10_000 })
+  await expect(main(requirements)).toContainText('Labels for returns', { timeout: 10_000 })
 })

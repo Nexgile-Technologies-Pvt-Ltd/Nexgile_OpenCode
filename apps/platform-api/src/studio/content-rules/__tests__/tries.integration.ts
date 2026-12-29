@@ -162,9 +162,9 @@ describe('who may, and what nobody finds afterwards', () => {
     const { lines } = s.r.m.w as unknown as { lines?: string[] }
     await s.signed(NAMES)
     const text = `My name is Jonas ${word}, DE89 3704 0044 0532 0130 00.`
-    const [fine, wrong, tooLong] = [await send(A.viewer, { text }), await send(A.viewer, { text, place: word }), await send(A.viewer, { text: word.repeat(40_000) })]
-    expect([fine.status, wrong.status, tooLong.status]).toEqual([200, 400, 400])
-    expect(wrong.text + tooLong.text).not.toContain(word)
+    const [fine, wrong, tooLong, tooMuch] = [await send(A.viewer, { text, read: `${word} was here.` }), await send(A.viewer, { text, place: word }), await send(A.viewer, { text: word.repeat(40_000) }), await send(A.viewer, { text: 'x', read: word.repeat(20_000) })]
+    expect([fine.status, wrong.status, tooLong.status, tooMuch.status]).toEqual([200, 400, 400, 400])
+    expect(wrong.text + tooLong.text + tooMuch.text).not.toContain(word)
     const tables: Array<{ name: string }> = await db()`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p')`
     expect(tables.length).toBeGreaterThan(300)
     const holds: string[] = []
@@ -172,6 +172,36 @@ describe('who may, and what nobody finds afterwards', () => {
     expect(holds).toEqual([])
     expect(JSON.stringify(lines ?? [])).not.toContain(word)
     expect((await db()`select count(*)::int as n from studio_rule_examples`)[0].n).toBe(0)
+  })
+})
+
+describe('the sentences of a text against what the agent has read (SAF-5)', () => {
+  const ANSWER = 'Dear Ada Example,\n\nyou get EUR 129.00 back for order 4711. It was lost on 4 May 2026. The money is there within 2 days.\n\nKind regards'
+  const READ = '=== Refund rules, page 3 ===\nA parcel that is lost is paid back in full within 14 days.\n=== Order 4711 ===\n{"customer":"Ada Example","total":129,"currency":"EUR","lost":"2026-05-04"}'
+
+  test('a program finds the number that no source says, and what it cannot say it leaves to a Runtime', async () => {
+    const { tried } = await s.tried(ANSWER, { read: READ })
+    expect(tried.sentences!.pieces.filter(({ is }) => is !== 'nothing').map(({ text, is, missing }) => [text, is, missing])).toEqual([
+      ['you get EUR 129.00 back for order 4711.', 'unknown', []], ['It was lost on 4 May 2026.', 'unknown', []], ['The money is there within 2 days.', 'none', ['2 days']],
+    ])
+    expect(tried.sentences).toMatchObject({ claims: 3, held: 0, unknown: 2, least: '0.8', below: 'person', without: 'not_here' })
+    expect(tried.sentences!.pieces.map(({ text }) => text).join('')).toBe(ANSWER)
+    // nobody has said what the agent has read
+    for (const read of [undefined, '', ' \n ']) expect((await s.tried(ANSWER, read === undefined ? {} : { read })).tried.sentences).toBeUndefined()
+  })
+
+  test('with the share and the way of the version that somebody tries', async () => {
+    await s.signed({ content: { sources: { least: '0.95', below: 'try_again' } } })
+    await s.save({ content: { sources: {} } })
+    expect((await s.tried(ANSWER, { read: READ })).tried.sentences).toMatchObject({ least: '0.95', below: 'try_again' })
+    expect((await s.tried(ANSWER, { read: READ, rules: 'draft' })).tried.sentences).toMatchObject({ least: '0.8', below: 'person' })
+  })
+
+  test('200,000 characters were read, and one more is refused; a long pair stands in line', async () => {
+    const read = 'Item 7 costs 5 EUR. '.repeat(L.readChars / 20)
+    const { tried } = await s.tried('It costs 6 EUR. It costs 5 EUR.', { read })
+    expect(tried.sentences!.pieces.map(({ is }) => is).filter((is) => is !== 'nothing')).toEqual(['none', 'unknown'])
+    expect(await s.refused(send(A.viewer, { read: `${read}x` }))).toEqual([400, 'validation_failed', null])
   })
 })
 
@@ -233,8 +263,8 @@ describe('texts at the edges', () => {
 })
 
 describe('the text of a file', () => {
-  async function file(name: string, bytes: Uint8Array | string, who: Person = A.viewer) {
-    const answer = await s.r.m.w.fetch(`${BASE}/api/v1/orgs/${orgA()}/studio/content-rules/try/file?name=${encodeURIComponent(name)}`, {
+  async function file(name: string, bytes: Uint8Array | string, who: Person = A.viewer, more = '') {
+    const answer = await s.r.m.w.fetch(`${BASE}/api/v1/orgs/${orgA()}/studio/content-rules/try/file?name=${encodeURIComponent(name)}${more}`, {
       method: 'POST', headers: { ...authHeaders(who, new URL(BASE).origin), 'content-type': 'application/octet-stream' }, body: bytes as Uint8Array<ArrayBuffer>,
     })
     const body = (await answer.json()) as any
@@ -246,6 +276,15 @@ describe('the text of a file', () => {
     expect((await file('table.csv', 'name,iban\nJonas,DE89370400440532013000\n')).body.text).toBe('name,iban\nJonas,DE89370400440532013000\n')
     expect((await file('config.txt', 'password = "hunter2-Very-Secret-91"')).body.text).toContain('hunter2')
     expect((await file('letter.pdf', pdfFile([{ width: 1_000, height: 1_600, lines: ['Invoice 4711 for Jonas Weber'] }]))).body.text).toContain('Invoice 4711 for Jonas Weber')
+  })
+
+  test('says where its pages begin, when somebody asks for them', async () => {
+    const page = (words: string) => ({ width: 1_000, height: 1_600, lines: [words] })
+    const { text, starts } = (await file('rules.pdf', pdfFile([page('Lost parcels are paid back in full'), page('Late parcels are not')]), A.viewer, '&pages=true')).body
+    expect(starts).toHaveLength(2)
+    expect(starts[0]).toBe(0)
+    expect(text.slice(starts[1]).trimStart()).toStartWith('Late parcels are not')
+    expect((await file('letter.txt', 'Hello', A.viewer, '&pages=true')).body).toEqual({ name: 'letter.txt', text: 'Hello', starts: [] })
   })
 
   test('an empty one, one without words, one of a kind that nobody reads, and one that is too long say why', async () => {

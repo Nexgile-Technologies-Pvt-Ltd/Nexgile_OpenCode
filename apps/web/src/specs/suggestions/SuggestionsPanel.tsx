@@ -167,7 +167,7 @@ function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sour
   return (
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1" data-source-badge={badge.source}>
       <span className="shrink-0 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium">{badge.label}</span>
-      {badge.name !== null && <span className="min-w-0 truncate text-label-sm" data-source-name="">{badge.name}</span>}
+      {badge.name !== null && <span className="min-w-0 truncate text-label-sm" dir="auto" data-source-name="">{badge.name}</span>}
       {chatHref && (
         <ShellLink href={chatHref} className="shrink-0 text-label-sm text-accent underline-offset-2 hover:underline" aria-label={t('specs.suggestions.panel.openChatLabel')} data-suggestion-chat="">
           {t('specs.suggestions.panel.openChat')}
@@ -318,7 +318,8 @@ function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Sugge
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
         <Badge record={record} chatHref={chatHref ?? null} />
       </div>
-      <Texts record={record} />
+      {/* what was accepted, not what was proposed, where somebody changed it before */}
+      <Texts record={record.acceptedText === undefined ? record : { ...record, afterText: record.acceptedText }} />
       <Answered record={record} />
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
         <span data-suggestion-decision="">{decidedWords(record, t)}</span>

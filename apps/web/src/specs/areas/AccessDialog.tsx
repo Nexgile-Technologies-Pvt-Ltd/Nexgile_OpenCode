@@ -6,10 +6,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPECS_AREA_ROLES, type FeatureTreeNode, type Member, type SpecAreaMember, type SpecsAreaRole } from '@nexgile/platform-client'
 import { formatList } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
+import { listWithTheirs } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { personLabel } from '../org-people'
 import { onlyViews } from '../permissions'
@@ -42,8 +43,10 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
   const { t, i18n } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
-  // the list behind the dialog is read again while it is open: what is changed is the part as it was opened
-  const [member] = useState(given)
+  // the list behind the dialog is read again while it is open: what is changed is the part as it was opened, and after somebody
+  // else changed it, the part that this person was shown then
+  const [member, setMember] = useState(given)
+  const [isChanged, setIsChanged] = useState(false)
   const [person, setPerson] = useState<Member | null>(null)
   const [role, setRole] = useState<SpecsAreaRole>(member?.role ?? 'viewer')
   const [selected, setSelected] = useState<string[]>(() => member?.areas.map(a => a.documentId) ?? [])
@@ -80,10 +83,24 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
   const orgRole = person?.role ?? (people.status === 'ready' ? people.value.people.find(p => p.userId === userId)?.role : undefined)
   const titles = features.status === 'ready' ? selected.flatMap(x => features.nodes.find(n => n.id === x)?.title ?? []) : []
 
+  /** What somebody else saved meanwhile comes into the form, beside what this person changed. */
+  async function takeTheirs(of: string) {
+    const live = (await client.call('specs.areas.list', { params: { orgId, projectId } })).items.find(m => m.userId === of) ?? null
+    if (!open.current) return
+    const idsOf = (m: SpecAreaMember | null) => m?.areas.map(a => a.documentId) ?? []
+    if (live && role === (member?.role ?? 'viewer')) setRole(live.role)
+    setSelected(now => listWithTheirs(idsOf(member), idsOf(live), now))
+    // their part was taken away: it is given again, with what this person had chosen on top of it
+    if (!live && people.status === 'ready') setPerson(people.value.people.find(p => p.userId === of) ?? null)
+    setMember(live)
+    setIsChanged(true)
+  }
+
   async function save() {
     if (running.current || features.status !== 'ready') return
     setTouched(true)
     setProblem(null)
+    setIsChanged(false)
     if (!userId) {
       personRef.current?.focus()
       return
@@ -92,11 +109,19 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
     running.current = true
     setBusy(true)
     try {
-      const saved = await client.call('specs.areas.put', { params: { orgId, projectId, userId }, body: { role, documentIds: selected } })
+      const saved = await client.call('specs.areas.put', { params: { orgId, projectId, userId }, body: { role, documentIds: selected, expectedUpdatedAt: member?.updatedAt ?? null } })
       if (open.current) onSaved(saved)
     } catch (error) {
-      const found = areasProblem(error)
+      let found = areasProblem(error)
       if (found.features) await read()
+      if (found.isChanged) {
+        try {
+          await takeTheirs(userId)
+          return
+        } catch (failed) {
+          found = areasProblem(failed)
+        }
+      }
       if (open.current) setProblem(found)
     } finally {
       running.current = false
@@ -124,6 +149,7 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
         </>
       }
     >
+      {isChanged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       {!member && (
         <PersonInput<Member>
           people={people}

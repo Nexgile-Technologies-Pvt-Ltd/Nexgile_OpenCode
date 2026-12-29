@@ -1,6 +1,7 @@
 /**
  * The co-editing service of one instance (SPC-02): its rooms, the open connections and what watches them.
  *
+ * - `expect(orgId, documentId)`: a ticket was given, so the document is loaded while the connection is on its way.
  * - `open(orgId, documentId, conn)`: the room of the document (loaded on first use; a room that is unloading is
  *   waited for, so a new room never misses its last flush), then `room.join(conn)`. Messages that arrive while the
  *   room loads are kept and handed over in order.
@@ -432,6 +433,19 @@ export class CollabService {
       })
   }
 
+  /**
+   * Somebody was given a ticket for this document, so their connection comes next: the document is loaded meanwhile (0.4 s for
+   * one of 512 KB that nobody opened before), and the text goes out as soon as they connect. Without a connection the room
+   * unloads like any other that nobody uses. A load that fails is not reported here: the connection tries again and says so.
+   */
+  expect(orgId: string, documentId: string): void {
+    if (this.closed || this.rooms.has(documentId)) return
+    void this.roomFor(orgId, documentId).then(
+      (room) => room?.releaseIfUnused(),
+      () => undefined,
+    )
+  }
+
   receive(conn: CollabConnection, data: Uint8Array): void {
     const entry = this.attached.get(conn)
     if (!entry) return
@@ -698,6 +712,11 @@ export function activeCollabService(db: Db): CollabService | null {
 export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options?: ServerChangeOptions): Promise<{ revision: number }> {
   if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be changed from this process.'))
   return active.applyServerChange(orgId, documentId, source, mutate, options)
+}
+
+/** `CollabService.expect` of this process's co-editing service; nothing in a process without one. */
+export function expectDocument(orgId: string, documentId: string): void {
+  active?.expect(orgId, documentId)
 }
 
 /** `CollabService.readLiveDocument` of this process's co-editing service; 503 `unavailable` in a process without one. */

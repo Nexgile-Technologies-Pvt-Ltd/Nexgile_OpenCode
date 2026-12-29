@@ -1,9 +1,10 @@
 /** Schedules that people look after on a page (FLW-1, #2062), with the real store: their times, what they leave out, what they catch up, pause, go on and start now. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AreaSchedule } from '../../schedules/index.ts'
-import { addStop, endStop, getTrigger, listAreaEvents, listTriggers, putConnection } from '../../store/index.ts'
+import { addStop, endStop, getTrigger, holdArea, holdSchedules, holdSettings, listAreaEvents, listTriggers, putConnection } from '../../store/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
 import type { ScheduleActor } from '../index.ts'
+import { followRelease } from '../rows.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from './world.ts'
 
 const MINUTE = 60_000
@@ -296,6 +297,26 @@ describe('what was missed', () => {
     await area.program.keeper.round()
     await area.program.keeper.idle()
     expect(planned().sort()).toEqual(['2027-01-05T06:00', '2027-01-06T06:00'])
+  })
+})
+
+describe('a program that brings the settings of the area to the clock', () => {
+  // PostgreSQL ends one of two transactions that wait for each other, and `world.drop` fails then too
+  test.each([
+    ['pauses a schedule', () => area.program.schedules.pause(area.id, NIGHTLY, OLGA)],
+    // as `Releases` does it: the starts follow, and then it writes into the record of the area
+    ['takes the release away', () => area.inArea((tx) => followRelease(tx, 'orders', null, area.clock.now()).then(() => holdArea(tx)))],
+  ])('and somebody who %s at the same moment do not wait for each other', async (_, does) => {
+    await area.activate(nightly())
+    const isHeld = Promise.withResolvers<void>()
+    const brings = area.inArea(async (tx) => {
+      await holdSettings(tx)
+      isHeld.resolve()
+      await Bun.sleep(300)
+      expect((await holdSchedules(tx, 'all')).map(({ id }) => id)).toEqual([NIGHTLY])
+    })
+    await isHeld.promise
+    await Promise.all([brings, does()])
   })
 })
 

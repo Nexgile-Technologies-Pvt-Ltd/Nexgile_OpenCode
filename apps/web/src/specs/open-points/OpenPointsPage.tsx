@@ -37,7 +37,7 @@ import { seesLess } from '../permissions'
 import { AddPointDialog } from './AddPointDialog'
 import { AddOddityDialog } from './OddityDialogs'
 import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
-import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
+import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, stateKey, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
 import { BugLink, ruleHeading, RuleWords } from './RuleOfPoint'
 import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
@@ -57,8 +57,8 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
           <span className="font-mono text-label-sm">{point.key}</span>
           <span className="min-w-0 font-semibold wrap-anywhere" {...nameProps(point.title, 300)} />
         </ShellLink>
-        <PointKindBadge kind={point.kind} />
-        <PointStateBadge state={point.state} />
+        <PointKindBadge point={point} />
+        <PointStateBadge state={point.state} label={stateKey(point)} />
       </div>
       {point.rule && (
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -110,7 +110,7 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
           <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
           <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
             <option value="">{t('specs.openPoints.filter.anyKind')}</option>
-            {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
+            {kindsOf(view).map((k) => <option key={k} value={k}>{t(k === 'assumption' ? 'specs.openPoints.filter.assumption' : POINT_KIND_KEYS[k])}</option>)}
           </select>
         </div>
       )}

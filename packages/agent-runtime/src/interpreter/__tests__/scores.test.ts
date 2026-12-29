@@ -1,7 +1,7 @@
 /** The steps that work with scores (FLW-6), in a workflow: what they give, how they stop, and that everything stands around their questions that stands around an agent. */
 import { describe, expect, test } from 'bun:test'
 import type { ModelRequest, RunEvent } from '../../contracts/index.ts'
-import { dataIn, letsAllThrough, type MadeUpScores, MemoryWorkflows, type MemoryWorkflowsOptions, scoreReply, ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
+import { asksForSources, dataIn, letsAllThrough, type MadeUpScores, MemoryWorkflows, type MemoryWorkflowsOptions, scoreReply, ScriptedModel, type ScriptedAnswer, verdictsFor } from '../../testing/index.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 
 const MONEY = (amount: string) => `budget: { money: { amount: "${amount}", currency: EUR } }`
@@ -334,6 +334,78 @@ describe('a step that answers until it is good enough', () => {
     const workflows = made(LETTER(`${BY_JUDGE}, at_once: 1, max: 4, ${MONEY('50.00')}`), { models }, JUDGE(''))
     expect(await workflows.run('flow', { invoiceId: 'A' })).toMatchObject({ result: 'failed', problem: { code: 'judge_is_writer' } })
     expect(models.requests.filter(({ role }) => role === 'main')).toHaveLength(1)
+  })
+
+  describe('by the sentences that rest on a source (SAF-5)', () => {
+    const SOURCES = (version = 2): [string, string] => ['judges/sources.yaml', `id: sources\ntitle: Rests on its sources\nready: rests-on-sources\nversion: ${version}\nown_model: allowed\nof: "\${output.text}"\n`]
+    const LETTERS = ['Order 4711 is lost. You get a voucher. We send a new one.', 'Order 4711 is lost. We are sorry about order 4712.', 'Order 4711 is lost.']
+    const letters = (verdicts: (request: ModelRequest, call: number) => ScriptedAnswer = ({ messages: [first] }) => verdictsFor((first as { text: string }).text, {})) => {
+      let looks = 0
+      return new ScriptedModel((request) => (asksForSources(request.instructions) ? verdicts(request, ++looks) : JSON.stringify({ text: LETTERS[askedFor(request).number - 1] })))
+    }
+    const better = (models: ScriptedModel, more = 'at_once: 1, max: 5') => made(LETTER(`score: { judges: [sources] }, good_from: "100", ${more}, ${MONEY('50.00')}`), { models }, SOURCES())
+    const looks = (models: ScriptedModel) => models.requests.filter(({ instructions }) => asksForSources(instructions))
+
+    test('the answer goes on in which every sentence stands in the case, and the next round hears which ones did not', async () => {
+      const models = letters()
+      const workflows = better(models)
+      expect(await workflows.run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'done' })
+      expect(output(workflows, 'better')).toMatchObject({ best: { text: LETTERS[2] }, score: '100', most: '100', stopped: 'good', answers: [{ score: '33' }, { score: '50' }, { score: '100', reason: 'A source says its one sentence.' }] })
+      expect(askedFor(models.requests.filter(({ instructions }) => !asksForSources(instructions))[1]!).told['what was said about it']).toBe('33 of 100. 1 of 3 sentences rests on a source. No source says "You get a voucher.": no passage speaks about it. No source says "We send a new one.": no passage speaks about it.')
+      const scored = workflows.record.of('run-flow', 'answer.scored') as Extract<RunEvent, { type: 'answer.scored' }>[]
+      expect(scored.map(({ score, judges }) => [score, judges])).toEqual([['33', [expect.objectContaining({ judge: 'sources', result: 33, least: 0, most: 100 })]], ['50', [expect.objectContaining({ result: 50 })]], ['100', [expect.objectContaining({ result: 100 })]]])
+      // each question is a call of the step like every other one, in the record and in the money
+      expect(calls(workflows)).toHaveLength(6)
+      expect(calls(workflows).reduce((sum, { event }) => sum + Number((event as { costUsd: string }).costUsd), 0)).toBeCloseTo(spent(workflows, 'better'), 6)
+    })
+
+    test('what the agent has read with a tool counts, and what it wrote to its helper does not', async () => {
+      const models = letters()
+      const workflows = better(models, 'at_once: 1, max: 1')
+      await workflows.run('flow', { invoiceId: 'Order 4711 is lost.' })
+      const [{ messages: [first] }] = looks(models) as [ModelRequest]
+      const { text } = first as { text: string }
+      // the instructions of the agent and its input: what it was told, and what it was given
+      for (const title of ['The instructions of the agent', 'What the step was given']) expect(text).toContain(`source="${title}"`)
+    })
+
+    test('an answer of the judge that nobody can read is asked for once more, and then nobody has scored it', async () => {
+      const again = letters(({ messages }, look) => (look === 1 ? 'All right!' : verdictsFor((messages[0] as { text: string }).text, {})))
+      expect(await better(again, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'done' })
+      expect(looks(again).map(({ messages }) => messages.length)).toEqual([1, 3])
+      const never = letters(() => 'All right!')
+      expect(await better(never, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'failed', problem: { code: 'judge_unclear', message: expect.stringContaining('gave no answer that can be read') } })
+      const away = letters(() => ({ fails: 'filtered' }))
+      expect(await better(away, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'failed', problem: { code: 'filtered' } })
+    })
+
+    test('the model that wrote the answer looks at no sentence of it, unless the judge says that it may', async () => {
+      const models = letters()
+      const workflows = made(LETTER(`score: { judges: [sources] }, good_from: "100", at_once: 1, max: 3, ${MONEY('50.00')}`), { models }, [SOURCES()[0], SOURCES()[1].replace('own_model: allowed\n', '')])
+      expect(await workflows.run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'failed', problem: { code: 'judge_is_writer' } })
+      expect(models.requests.filter(({ role }) => role === 'main')).toHaveLength(1)
+    })
+
+    test('the questions about a long answer are asked beside each other, four at a time', async () => {
+      const [waiting, most] = [new Set<ModelRequest>(), [0]]
+      const models = new ScriptedModel((async (request: ModelRequest) => {
+        if (!asksForSources(request.instructions)) return JSON.stringify({ text: Array.from({ length: 144 }, (_, n) => `Order 4711 is lost ${'again '.repeat(n)}now.`).join(' ') })
+        waiting.add(request)
+        await Bun.sleep(20)
+        most.push(waiting.size)
+        waiting.delete(request)
+        return verdictsFor((request.messages[0] as { text: string }).text, { Order: null })
+      }) as never)
+      expect(await better(models, 'at_once: 1, max: 1').run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'done' })
+      expect([looks(models).length, Math.max(...most)]).toEqual([6, 4])
+    })
+
+    test('the first version of the judge asks one question for the whole answer, as it always has', async () => {
+      const models = scoring({ judge: () => 40 }, () => JSON.stringify({ text: LETTERS[0] }))
+      const workflows = made(LETTER(`score: { judges: [sources] }, good_from: "100", at_once: 1, max: 1, ${MONEY('50.00')}`), { models }, SOURCES(1))
+      expect(await workflows.run('flow', { invoiceId: 'Order 4711 is lost.' })).toMatchObject({ result: 'done' })
+      expect([looks(models), output(workflows, 'better')]).toMatchObject([[], { score: '40' }])
+    })
   })
 
   test('two judges with different scales: the mean in percent, and what each of them said', async () => {

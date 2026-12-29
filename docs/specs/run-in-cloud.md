@@ -44,7 +44,7 @@ there is a provider. A workspace that is there may have a key of its own, so the
 | Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run; when nothing of the spec ran yet, the repository the spec was written for, else where the project's last pull request of a run is. A project without one shows **Connect a repository** (Project settings → Repositories). |
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
-| Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
+| Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). When the model stands on the organisation's own server and nobody entered a price for it, what the run spends counts as 0 dollars and no budget stops it: the dialog, and the card that hands over stories, say so before the start. The price is entered in **Settings**, under **AI**. |
 | Model | **Recommended**, **Strong** or **Quick** ([which model does what](#which-model-does-what)). It begins with what the item says; another one here is for this run alone. Not there while the organisation has one model or none. |
 | Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). Its answer comes to the item [as a comment](#a-run-that-only-reads). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
 | Open a pull request when done | On by default: the thread opens one, also where the workspace's project has another **How threads land their work**. Of **My own landing prompt** the thread keeps the rest (one commit, labels), not a sentence that says to push nothing or to open none. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
@@ -132,7 +132,7 @@ A step that cannot be done says why, and the run goes on with the next one:
 | What the checks may cost was used up. | They cost at most a quarter of the run's budget. |
 | 1 thing that stops the change is left. | The second agent looked three times, and still found it. It stands under **Left for you**. |
 | The code was changed after the second agent read it. | It had looked as often as it may. |
-| No test ran. | Mostly: the repository has no tests. |
+| No test ran. | Mostly: the repository has no tests. That the agent says something else does not count. It stands under **Left for you** and in the pull request too, because nothing shows then whether the change broke something else. |
 | Tests ran, but how many passed could not be read. | The test program prints its result in a way that is not known here. |
 | 2 of 22 tests failed. | Also when the agent says that they failed before its change. |
 | The code was changed after the tests ran. | They have to run again before anybody can rely on them. |
@@ -146,7 +146,8 @@ A step that cannot be done says why, and the run goes on with the next one:
 
 - **In the item** the box **Cowork builds this** has one bar for each step, one line on what goes on now ("Now: 14 of 22 tests pass"), how
   long the agents worked and what it cost of what it may ("18 minutes, $1.40 of $5"), **Watch** and **Stop**. A step is on the screen
-  within five seconds. Time in which a run waits, for a person or for its turn, does not count.
+  within five seconds. Time in which a run waits, for a person or for its turn, does not count. When it is over, the box names each check that
+  was not possible, and why: "Tests: Tests ran, but how many passed could not be read."
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
   agent, **Ask for a change** and **Read pull request 219**. While the pull request waits, the page says where a person merges it: **Merge it on
   GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Its address can be sent to anybody who

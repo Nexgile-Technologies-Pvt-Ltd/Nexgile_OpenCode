@@ -86,6 +86,7 @@ export const byTable = read('by-table', {
     person: { column: 'BUYER_MAIL' },
     order: [{ column: 'ORDER_NO', direction: 'down' }],
     limit: 1000,
+    wholeTable: true,
     behind: '1d',
   }),
   input: ORDER_ID,
@@ -459,6 +460,7 @@ export default agentPackage({
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
     ordersWait: true,
   },
+  keepFiles: '90d',
   connections: {
     finance: { kind: 'http', title: 'Finance', description: 'Invoices and refunds.', access: 'itself' },
     tools: { kind: 'mcp', access: 'person' },

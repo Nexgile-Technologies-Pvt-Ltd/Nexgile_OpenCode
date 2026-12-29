@@ -25,6 +25,8 @@ export interface RunFacts {
   release: { digest: string }
   /** Somebody tries a draft: it reaches only connections for tests, and its keys and limits count for this case alone. */
   isTry: boolean
+  /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
+  isTalk: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */

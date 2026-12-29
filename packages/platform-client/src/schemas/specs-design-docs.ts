@@ -95,7 +95,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
@@ -984,6 +984,8 @@ export const UpdateDesignCategoryBody = z
   .strictObject({
     name: CategoryName.optional(),
     startingText: z.string().max(DESIGN_CATEGORY_TEXT_CHARS).optional(),
+    /** The `updatedAt` of the category as the form was opened with it. */
+    expectedUpdatedAt: OpenedAt,
   })
   .refine((body) => body.name !== undefined || body.startingText !== undefined, { message: 'name or startingText is required' })
 export type UpdateDesignCategoryBody = z.infer<typeof UpdateDesignCategoryBody>

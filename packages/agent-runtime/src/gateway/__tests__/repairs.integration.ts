@@ -386,6 +386,15 @@ describe('nobody waits', () => {
     expect(await waits()).toHaveLength(1)
   })
 
+  test('in a run that works for a chat, also when that is of another package', async () => {
+    await refusedAlready()
+    const [talk, inner] = [await w.newRun(), await w.newRun()]
+    await w.people.sql`update runs set workflow = 'chat:refund-agent' where id = ${talk.runId}`
+    await w.people.sql`update runs set parent_run_id = ${talk.runId} where id = ${inner.runId}`
+    expect(codeOf(await w.gateway.act(invoice(inner)))).toBe('refused sign_in_needed')
+    expect(await waits()).toHaveLength(1)
+  })
+
   test('for a person who looks again at what an approval rests on: nobody can say now whether it has changed', async () => {
     const seen = await w.gateway.act(invoice())
     if (seen.kind !== 'done') throw new Error(codeOf(seen))

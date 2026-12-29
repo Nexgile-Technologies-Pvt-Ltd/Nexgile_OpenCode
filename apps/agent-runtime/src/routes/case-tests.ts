@@ -5,6 +5,7 @@
 import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOT_IN_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getArea, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
+import { CALLED_KINDS } from '@nexgile/agent-spec/others'
 import { RECORDED_KINDS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { caseTestsAre } from '../case-tests-part.ts'
@@ -44,6 +45,8 @@ const Shown = z.object({
   files: z.array(z.object({ name: Text, /** Null: nobody could read anything in it. */ text: Text.nullable() })),
   /** What each system answered, in the order of time. `after`: so long after the beginning. */
   recorded: z.array(z.object({ kind: z.enum(RECORDED_KINDS), id: z.string(), title: z.string(), after: z.string().nullable(), asked: z.array(Field), gave: Text.nullable(), refused: z.string().nullable() })),
+  /** What flows and agents of other packages answered. `takes`: only when it took more than a minute. */
+  others: z.array(z.object({ package: z.string(), kind: z.enum(CALLED_KINDS), id: z.string(), takes: z.string().nullable(), asked: z.array(Field), gave: Text.nullable(), refused: z.string().nullable() })),
   documents: z.array(z.object({ connection: z.string(), title: Text, text: Text })),
   memory: z.array(z.object({ agent: z.string(), title: z.string(), about: Text.nullable(), text: Text })),
   kept: z.array(z.object({ name: z.string(), when: z.enum(['before', 'after']), value: Text })),
@@ -117,6 +120,7 @@ const WHY_NOT: Readonly<Record<Extract<CaseTestProblem['problem'], 'off' | 'is_t
   not_over: 'This run goes on. A test can be made of it when it is over.',
   canceled: 'This run was ended by a person, so nobody knows what would have come out of it.',
   conversation: 'This was an answer in a conversation, and a test begins with a workflow.',
+  asked: 'An agent of another package asked here. Make the test of the run that asked, with what came back.',
   no_workflow: 'The release of this run is not there any more, or it has no such workflow.',
   too_much: 'This case has more in it than one test can hold.',
 }

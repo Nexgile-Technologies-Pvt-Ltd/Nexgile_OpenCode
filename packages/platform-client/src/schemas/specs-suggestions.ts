@@ -161,6 +161,8 @@ export const Suggestion = z.strictObject({
   /** The text it proposes to delete and the text it inserts (the first 16 KB of each; `truncated` when either was cut). */
   beforeText: z.string(),
   afterText: z.string(),
+  /** QAL-1: the words as they were accepted, when somebody had changed what a program proposed (`afterText`). Absent otherwise. */
+  acceptedText: z.string().optional(),
   truncated: z.boolean(),
   note: z.string().max(SUGGESTION_LIMITS.noteChars).nullable(),
   status: z.enum(SUGGESTION_STATUSES),

@@ -239,7 +239,7 @@ describe('the places of a form', () => {
 
 describe('words', () => {
   test('the history of an oddity speaks of no rule', () => {
-    const say = (event: OpenPointEvent['event'], kind: 'oddity' | 'behaviour', over: Partial<OpenPointEvent> = {}) => eventWords({ id: id(40), event, at: T0, source: 'person', byName: 'Eddie Editor', body: null, reason: null, sideId: null, personId: null, personName: null, dueOn: null, ...over } as OpenPointEvent, [], t, (d) => d, kind)
+    const say = (event: OpenPointEvent['event'], kind: 'oddity' | 'behaviour', over: Partial<OpenPointEvent> = {}) => eventWords({ id: id(40), event, at: T0, source: 'person', byName: 'Eddie Editor', body: null, reason: null, sideId: null, personId: null, personName: null, dueOn: null, ...over } as OpenPointEvent, [], t, (d) => d, { kind, assumed: null })
     expect(say('keep', 'oddity')).toBe('Eddie Editor decided that it stays as it is.')
     expect(say('keep', 'behaviour')).toContain('the rule stays')
     expect(say('fix', 'oddity')).toBe('Eddie Editor decided that it is to be fixed, and said what is right.')

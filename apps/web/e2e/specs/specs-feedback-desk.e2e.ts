@@ -732,6 +732,64 @@ test('FDB-2: light and dark, 1440 and 1280 pixels, 200 % zoom, and a phone with 
   }
 })
 
+test('FDB-2: what somebody writes in the theme that the page opened by itself is there still when the window gets smaller or the agent takes the room; who wrote nothing gets the list', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const d = await deskOf(team, 'DSW', { [EDITOR]: 'editor' })
+  const theme = await d.theme('Baskets are lost between devices')
+  await d.theme('Searching is slow')
+  for (let n = 0; n < 3; n++) await d.say(`My basket was gone (${n + 1}).`, theme)
+  const page = team.people[EDITOR]!.page
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openTheme(page, d, theme.key, '')
+  const list = page.locator('[data-desk-list]')
+  const back = page.locator('[data-desk-back]')
+  const itsOwn = new RegExp(`${deskPath(team, d.key, `/themes/${theme.key}`)}$`)
+  const thePage = new RegExp(`${deskPath(team, d.key)}$`)
+
+  await test.step('nothing written: a small window has the list, and a large one the theme beside it again', async () => {
+    await page.setViewportSize({ width: 800, height: 900 })
+    await expect(pane(page, theme.key)).toHaveCount(0)
+    await expect(list).toBeVisible()
+    await expect(page).toHaveURL(thePage)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(pane(page, theme.key)).toBeVisible()
+  })
+  await test.step('half a reason: it stays in every window, with the cursor in it and the way to the list above it', async () => {
+    await answer(page, 'not_now').click()
+    const reason = page.locator('[data-desk-reason]')
+    await reason.fill('We wait for the new accounts')
+    const entries = await page.evaluate(() => window.history.length)
+    for (const width of [800, 390, 1024]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(back, `the way to the list at ${width} px`).toBeVisible()
+      await expect(reason).toHaveValue('We wait for the new accounts')
+      await expect(reason).toBeFocused()
+      await expect(list).toHaveCount(0)
+    }
+    await expect(page).toHaveURL(itsOwn)
+    expect(await page.evaluate(() => window.history.length), 'Back leads where it led before').toBe(entries)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(list).toBeVisible()
+    await expect(reason).toHaveValue('We wait for the new accounts')
+  })
+  await test.step('the agent takes the room of the list', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(deskPath(team, d.key))
+    await expect(list).toBeVisible()
+    await answer(page, 'not_now').click()
+    const reason = page.locator('[data-desk-reason]')
+    await reason.fill('We ask the agent first')
+    await page.locator('[data-page-bar]').getByRole('button', { name: en('specs.agent.drawer.button'), exact: true }).click()
+    await expect(back).toBeVisible()
+    await expect(reason).toHaveValue('We ask the agent first')
+    await back.click()
+    await expect(list).toBeVisible()
+    await expect(page).toHaveURL(thePage)
+    await expect(pane(page, theme.key), 'the list is asked for, so the theme goes').toHaveCount(0)
+  })
+})
+
 test('FDB-2: Fix it now with a repository: what it may cost is asked first, and the run that is started there is the one of the item of the theme', async ({ page, org, fakeGithub, scriptedModel }) => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.setTimeout(600_000)

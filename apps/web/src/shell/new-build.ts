@@ -48,7 +48,8 @@ export function keepsWords(keep: () => boolean): () => void {
   return () => { keepers.delete(keep) }
 }
 
-const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
+/** Everything that says so with `keepsWords` puts its words away; false when a part of them cannot be kept. */
+export const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
 
 /** Whether something that a person wrote is gone when the page is loaded again. */
 export function hasWordsToLose(): boolean {

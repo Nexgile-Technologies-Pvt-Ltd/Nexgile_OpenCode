@@ -49,6 +49,8 @@ export function ReadStep({ client, params, system, seq }: { client: SpecsClient;
           {numbers.unreadable > 0 && <Fact name="unreadable" label={t('specs.oldSystem.read.unreadable')}>{formatNumber(numbers.unreadable)}</Fact>}
         </Facts>
       )}
+      {/* other pages count other files of the same repository, so this one says which are its own */}
+      {numbers && numbers.files > 0 && <p className="text-label-sm text-foreground/70" data-old-read-counted="">{t('specs.oldSystem.read.counted')}</p>}
       {numbers && numbers.unknown.length > 0 && <UnknownKinds kinds={numbers.unknown} />}
       {numbers?.truncated && <p className="text-label-sm" data-old-read-truncated="">{t('specs.oldSystem.read.truncated')}</p>}
       {numbers && numbers.languages.length > 0 && (

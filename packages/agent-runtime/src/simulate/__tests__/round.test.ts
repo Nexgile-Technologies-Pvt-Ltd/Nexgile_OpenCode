@@ -6,6 +6,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { RoundReportSchema, TalkReportSchema } from '@nexgile/agent-spec/simulate'
 import type { JsonObject } from '../../contracts/index.ts'
 import { compare, sum } from '../../models/decimal.ts'
+import { asksForSources, verdictsFor } from '../../testing/index.ts'
 import { NoRound } from '../round.ts'
 import { type Agent, heardBy, type JudgedBy, type PlayedBy, round, type TalkBench, type TalkWorld } from './talk-bench.ts'
 
@@ -57,6 +58,24 @@ describe('one conversation', () => {
     expect(bench.scripted.requests).toHaveLength(talk!.calls)
     expect(report).toMatchObject({ end: 'all', common: null, models: { 'simulated-user': 'user-1', judge: 'judge-1', main: 'big-1' } })
     expect(bench.open_).toBe(0)
+  })
+
+  test('a judge of the package that looks at each sentence takes those of the agent, and what the person said is a source', async () => {
+    const own = { ...pkg, judges: { ...pkg.judges, sources: { id: 'sources', title: 'Each sentence', ready: 'rests-on-sources', version: 2, for: 'every_test' } } } as AgentPackage
+    const asked: string[] = []
+    const { talks: [talk] } = await round(world({
+      agent: ({ turn }) => ({ says: turn < 3 ? 'Which invoice do you mean?' : 'INV-1 is paid. You asked for the 3. time. We send you a voucher.', acts: ['get-invoice'] }),
+      judge: (request) => {
+        if (!asksForSources(request.instructions)) return judge(request)
+        const { text } = request.messages[0] as { text: string }
+        asked.push(text)
+        return verdictsFor(text, { Which: 'nothing', 'INV-1 is paid': null, 'You asked': 'I ask for the 3. time.', 'We send': null })
+      },
+    }, { pkg: own }), ONE)
+    expect(asked).toHaveLength(1)
+    // those of the person are none of its sentences
+    expect(asked[0]!.slice(asked[0]!.indexOf('source="sentences"')).match(/^\d+\. .*$/gmu)).toEqual(['1. Which invoice do you mean?', '2. Which invoice do you mean?', '3. INV-1 is paid.', '4. You asked for the 3. time.', '5. We send you a voucher.'])
+    expect(talk!.judges.find(({ title }) => title === 'Each sentence')).toMatchObject({ result: 33, least: 0, most: 100, good: false })
   })
 
   test('the user sees nothing of the instructions of the agent, and the agent nothing of the user', async () => {

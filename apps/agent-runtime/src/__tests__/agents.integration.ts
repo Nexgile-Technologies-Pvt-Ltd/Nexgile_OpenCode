@@ -230,6 +230,20 @@ test('2,000 agents: a page comes in a second, and one is found by its name, its 
   expect([agent.sameName.length, agent.sameName[0]]).toEqual([39, { package: 'shop-02', packageTitle: 'Shop 02', title: 'Reader number 1' }])
 }, 120_000)
 
+test('which agents read personal data, which data, and where it comes from', async () => {
+  const none = { id: 'refund-booker', personal: [] }
+  expect(await get('agents')).toMatchObject({ readPersonal: 0, agents: [none, { id: 'letter-reader', personal: [] }] })
+  expect(await get('agents?only=personal')).toMatchObject({ found: 0, all: 2, agents: [] })
+  expect(await booker()).toMatchObject({ personal: [], personalUnsaid: [] })
+  await activeBookings(program, { area: 'finance', name: 'marked', title: 'Marked', readers: 1, personal: true })
+  const personal = [{ id: 'invoice', title: 'Invoice', fields: ['Number of the customer'], from: ['Read an invoice'] }]
+  const marked = await get('agents?only=personal')
+  expect(marked).toMatchObject({ readPersonal: 3, found: 3, all: 5 })
+  expect(marked.agents.map((one: any) => [one.package, one.id, one.personal])).toEqual(['refund-booker', 'reader-1', 'letter-reader'].map((id) => ['marked', id, personal]))
+  expect((await get('agents/marked/letter-reader')).agent).toMatchObject({ personal, personalUnsaid: [] })
+  expect(await get('agents?only=personal&search=number%201')).toMatchObject({ found: 1, readPersonal: 3 })
+})
+
 test('an approver may not see them, a key may, and nothing of another area is seen', async () => {
   const approver = await addPerson(program, 'Anna', { finance: ['approver'] })
   const auditor = await addPerson(program, 'Aldo', { finance: ['auditor'] })

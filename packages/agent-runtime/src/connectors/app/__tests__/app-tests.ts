@@ -9,8 +9,9 @@ import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
+import { rightsFor } from '@nexgile/agent-connectors/rights'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, rightsOf, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
@@ -119,7 +120,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const stage = new Stage()
   const fields = examples.settings ?? {}
   const client = { client_id: 'made-up-client' }
-  const way: 'key' | { [kind: string]: { client_id: string } } = app.sign_in.key ? 'key' : app.sign_in.program ? { program: client } : { person: client }
+  // a program is somebody else where people work in their own mailboxes, and has tests of its own
+  const isSomebodyElse = app.acts_for !== undefined || app.account.of_program !== undefined
+  const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
+  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[] } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
@@ -337,7 +341,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (status === '403') {
           const { message } = outcome as { message: string }
           expect(message).toContain(withSettings(app.rights_page, fields))
-          for (const right of rightsOf(action)) expect(message).toContain(app.rights[right]!.title.en)
+          for (const right of rightsFor(action, input)) expect(message).toContain(app.rights[right]!.title.en)
         }
         // one that signs in as a program asks once for another token
         expect(requests(seen).length).toBe(status === '401' && way !== 'key' && 'program' in way ? 2 : 1)
@@ -349,8 +353,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const raw of examples.actions[id]!) {
           const one = exampleOf(action, raw)
           const { connector, seen } = connect(playing(action, one), one)
-          expect(await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))).toMatchObject({ kind: 'refused', code: 'version_changed' })
-          const asked = [...(one.before ?? []), ...exchangesOf(one).filter(isQuestion)]
+          const outcome = await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))
+          // where the try before this one has made the change, the newer version is its own, and nothing is left to do
+          const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
+          expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
+          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter(isQuestion)]
           expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }
       })

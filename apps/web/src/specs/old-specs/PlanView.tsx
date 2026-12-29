@@ -21,7 +21,7 @@ import { usd } from '../recovery/model'
 import { Differences } from './Differences'
 import { Findings } from './Findings'
 import { KindBars, type DifferencesHref } from './KindBars'
-import { CODE_KEYS, CODE_STATES, doneOf, errorWords, filesOf, filesShown, LEFT_OUT_KEYS, leftWords, oldSpecsProblem, oldSpecsSearch, planWords, readOldSpecsQuery, VERDICT_KEYS, type OldSpecsProblem, type OldSpecsQuery } from './model'
+import { CODE_KEYS, CODE_STATES, costWords, doneOf, errorWords, filesOf, filesShown, LEFT_OUT_KEYS, leftWords, oldSpecsProblem, oldSpecsSearch, planWords, readOldSpecsQuery, VERDICT_KEYS, type OldSpecsProblem, type OldSpecsQuery } from './model'
 import { LINK, Plain, PlanBadge, VerdictBadge, type Place } from './parts'
 import { StartDialog } from './StartDialog'
 import { useDifferences } from './useDifferences'
@@ -126,7 +126,7 @@ export function PlanSummary({ plan, busy, onStart, onStop, onDelete }: { plan: O
         {plan.tooMany > 0 && <p className="text-label-sm">{t('specs.oldSpecs.now.tooMany', n(plan.tooMany))}</p>}
         {estimate && (
           <p className="max-w-3xl text-label-sm" data-old-specs-estimate={`${estimate.files} ${estimate.runs}`}>
-            {leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
+            {leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}
           </p>
         )}
         {plan.budgetUsd !== null && <p className="text-label-sm text-foreground/70" data-old-specs-spent={plan.spentUsd}>{t('specs.oldSpecs.now.spent', { spent: usd(plan.spentUsd), budget: usd(plan.budgetUsd), ...n(plan.runs) })}</p>}

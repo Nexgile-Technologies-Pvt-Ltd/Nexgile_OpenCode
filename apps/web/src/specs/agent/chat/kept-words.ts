@@ -1,11 +1,12 @@
 /**
  * SHL-6: after a release the app is loaded again by itself when somebody opens a page (`shell/new-build.ts`). What stands in the agent's
- * box then, and nobody has sent, is there again after the load. It is kept in this tab only, for the same person, and taken once.
+ * box then, and nobody has sent, is there again after the load, and after the next sign-in when a session ended by itself
+ * (`shell/kept-typing.ts`). It is kept in this tab only, for the same person, and taken once.
  */
+import { KEPT_CHAT_KEY as KEY } from '../../../security/clear-browser-data'
 import { sessionStore } from '../../../shell/session'
 import type { ChatState, DraftFile } from './store'
 
-const KEY = 'nexgile.specs.agentChat.kept'
 /** Of a file in these states a part is only in this tab. */
 const ON_ITS_WAY: ReadonlySet<DraftFile['status']> = new Set(['waiting', 'hashing', 'uploading'])
 type Words = Pick<ChatState, 'draft' | 'skill' | 'references' | 'summaryDrafts'>

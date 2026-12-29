@@ -27,13 +27,15 @@ Two things it cannot find: what somebody with every right in the database change
 | **Save as a file for programs (JSON)** | The whole record, with the check |
 | **Decision record** | For a case that decided about a person: a document for that person, in English or in German, with the reasons and without what is not their business. Only a workflow that says that it decides about people has it |
 
+For all cases of a month, let the administrator write [one file on the server](../record.md#export-it): it has the runs that began on the days you name, what happened in the area, and the signed lists that prove that nothing is missing.
+
 A record holds names. The file is outside of the Runtime then, and yours to protect.
 
 ## Who may do what
 
 - **People and keys** shows who has which role, and which programs have a key.
 - **Agents** says for each agent what it may do, in sentences made from its package: which limit, who has to say yes, who answers for it, and until when.
-- **Releases** says who signed and who activated each version, and why. Open one to see what it changed against the version before.
+- **Releases** says who released each version (in Studio the second person, who approved it), and who activated it, and why. Open one to see what it changed against the version before.
 - What people did in **Studio**, such as an approval of the map or a release, stands in the [audit log](../../cloud/audit-log.md) of your organisation.
 
 ## Questions that often come

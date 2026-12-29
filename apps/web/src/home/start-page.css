@@ -8,14 +8,16 @@
 
 .start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
 .start-box:focus-within { border-color: var(--area); }
+@media (forced-colors: active) { .start-box:focus-within { outline: 2px solid Highlight; } }
 .start-box textarea { display: block; width: 100%; min-height: 8.5rem; max-height: 22rem; padding: 1.5rem 1.5rem 1rem; resize: none; background: transparent; font-size: 1.25rem; line-height: 1.9375rem; outline: none; field-sizing: content; }
 .start-box textarea::placeholder { color: var(--text-secondary); opacity: 1; }
 .start-foot { display: grid; gap: 1.125rem; padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
 .start-go { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.25rem; }
 .start-go > :first-child { min-width: 0; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; overflow-wrap: anywhere; }
-.start-button { display: inline-flex; min-height: 3rem; flex: none; align-items: center; justify-content: center; gap: .625rem; padding: .5rem 1.25rem; border-radius: .875rem; background: var(--accent-solid); color: var(--on-accent); font-size: var(--fs-copy); font-weight: 600; }
+.start-button { display: inline-flex; min-height: 3rem; flex: none; align-items: center; justify-content: center; gap: .625rem; padding: .5rem 1.25rem; border-radius: .875rem; background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; font-size: var(--fs-copy); font-weight: 600; }
 .start-button:hover:not(:disabled) { filter: brightness(.93); }
 .start-button:disabled { opacity: .5; }
+@media (forced-colors: active) { .start-button:disabled { border: 1px solid GrayText; background: ButtonFace; color: GrayText; opacity: 1; } }
 .start-button:focus-visible, .start-chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .start-field { display: grid; gap: .375rem; }
 .start-field > label, .start-label { font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; }

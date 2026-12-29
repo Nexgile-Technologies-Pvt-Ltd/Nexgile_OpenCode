@@ -205,7 +205,9 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
 
   const name = {
     tabIndex: stop === 'name' ? 0 : -1,
-    className: `block min-w-0 truncate rounded-sm text-start font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
+    // a name in Arabic loses its end, not its beginning, and stands beside its symbol like every other
+    dir: 'auto' as const,
+    className: `block min-w-0 truncate rounded-sm text-left font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
     onMouseEnter: showWhole,
     children: row.name,
     'aria-label': row.told ? `${row.name}, ${row.told}` : undefined,
@@ -214,7 +216,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
   return (
     <>
       <div
-        className={`group/row relative flex h-8 min-w-0 items-center gap-2 border-b border-border ps-2.5 pe-1 text-label-sm pointer-coarse:h-11 [li:last-child>&]:border-b-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover has-data-[state=open]:bg-fill-hover'}`}
+        className={`group/row relative flex h-8 min-w-0 items-center gap-2 border-b border-border ps-2.5 pe-1 text-label-sm pointer-coarse:h-11 print:h-auto print:min-h-8 print:py-1 [li:last-child>&]:border-b-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover has-data-[state=open]:bg-fill-hover'}`}
         onContextMenu={onContextMenu}
         aria-busy={isBusy || undefined}
       >

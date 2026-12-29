@@ -588,6 +588,7 @@
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
   & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
+  @media (forced-colors: active) { & li > [aria-current=page] { border-block-end: 2px solid Highlight; border-radius: 0; } }
   /* An API contract is a part of the design */
   & li[data-part] { flex: 0 1 auto; }
   & li[data-part]::before { flex: none; color: var(--text-secondary); font-size: var(--fs-caption); content: "/"; content: "/" / ""; }
@@ -1186,7 +1187,6 @@
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 }
 
-/* On paper the text stands alone, at its whole length (print.css has the rules for every page) */
 /* Files from the computer are over the page (KNW-1): it says over the text where they go */
 .knowledge-drop {
   position: sticky;
@@ -1206,6 +1206,8 @@
   text-align: center;
 }
 
+/* On paper the text stands alone, at its whole length (print.css has the rules for every page). A page of the frame without a document
+   has its name only in the bar, and the first page of the files is the list of them. */
 @media print {
   .project-page-whole,
   .document-frame,
@@ -1223,10 +1225,29 @@
 
   .document-frame > :not(.frame-text),
   .frame-edge,
-  .frame-bar,
+  .frame-bar:not(:has(h1)),
   .frame-phases,
   .frame-foot,
   .selection-bar,
   .slash-menu,
   .slash-said { display: none !important; }
+
+  .document-frame[data-on-paper] {
+    display: flex !important;
+    flex-direction: column;
+
+    & .frame-bar { display: block !important; }
+  }
+  .document-frame[data-on-paper=list] > .frame-tree {
+    order: 1;
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    padding-block-start: 1rem;
+    border: 0 !important;
+
+    & > :not(.frame-tree-body) { display: none !important; }
+    & > .frame-tree-body { height: auto !important; overflow: visible !important; }
+  }
 }

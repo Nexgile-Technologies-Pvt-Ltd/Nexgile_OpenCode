@@ -23,6 +23,7 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
   file_too_large: 'too_large',
   file_name: 'bad_request',
   too_many_files: 'too_many',
+  area_full: 'conflict',
   file_unknown: 'not_found',
   other_place: 'conflict',
   more_than_said: 'bad_request',
@@ -87,7 +88,7 @@ export const fileRoutes = [
     pieces: BYTES,
     answer: GivenFile,
     status: 201,
-    errors: ['too_many'],
+    errors: ['conflict', 'too_many'],
     async handle(ctx) {
       const { runtime, area, caller, request, query } = ctx
       const by = await giverOf(runtime, caller, area)

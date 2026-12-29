@@ -67,3 +67,9 @@ export function doorWords({ t }: Texts, door: NonNullable<AgentRow['door']>): Do
 /** The line of the list for it: `3 new runs through the open door in 24 hours · 2 of them without a case`. */
 export const doorLine = ({ t }: Texts, door: NonNullable<AgentRow['door']>): string =>
   t('agents.door.list', { count: door.runs }) + (door.runsWithoutCase > 0 ? ` · ${t('agents.door.list.noCase', { count: door.runsWithoutCase })}` : '')
+
+/** Names out of a package in one sentence: `Name, address and phone`. */
+export const listOf = (language: Texts['language'], names: readonly string[]): string => new Intl.ListFormat(language).format(names.map((name) => visible(name)))
+
+/** One business object with its personal fields: `“Customer”: name and address`. */
+export const personalFields = ({ t, language }: Texts, { title, fields }: AgentRow['personal'][number]): string => t('agents.personal.fields', { object: visible(title), fields: listOf(language, fields) })

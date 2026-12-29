@@ -185,6 +185,17 @@ The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders a
 
 One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made from the package and never by a model: what each tool changes, what takes that back, who has to say yes, and how much of each limit is used. Below stand its workflows and its last actions.
 
+### Which agents read personal data
+
+**Which ones: Reads personal data** in the list of the agents answers it for the whole area: under each agent stand the fields, by the business object, and the workflows for which it reads them. The page of the agent says the same, and which reads they come from.
+
+It is worked out from the active package, never by a model. A field counts when its business object says `personal: true` ([package-format.md](package-format.md#business-objects)) and it reaches the agent in one of two ways:
+
+- One of its tools gives it. Of a [question over tables](questions.md) only the columns count that agents may use.
+- A step of a workflow hands it on, also through an item of a list, a step `data`, a script or a file that is written.
+
+What nobody can know from a package stands there too: the reads that name no business object, by their titles, and that a letter, an email or a document can hold personal data. What another agent answers is such a text. [What is looked for in texts](content-checks.md) says what happens with it.
+
 Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a program that was built with another kit works as this agent through the [open door](open-door.md). An agent is shown as governed while an access key of the role `agent` for it is valid, and for 24 hours after it last began a run through the door. The list then says how many runs it began through the door in 24 hours. Its page has the part **The open door**: how many keys open the door for it now, how often it came, and the list **What this level does not give**, so that nobody takes a governed agent for a native one. When calls came without a case id, the list and the page say how many, and what that means: each such call is a case of its own, limits for a case do not hold for it, and no action in it is checked against what the agent read before. "Today" counts the calls of models of this Runtime, so it shows no run and no cost of a governed agent.
 
 **Stop** is red and stands at the right of the heading on every page about agents, releases, cost and problems, and on that of an open run, for operators. It needs one click, a reason and one confirmation:
@@ -202,7 +213,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed, 50 at a time, and with more than that a choice of the package. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.
 
-One release (`releases/<release>`) shows who signed it, what its tests say, what stands in the way of activating it here, and which of its agents and workflows may not use a system yet. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
+One release (`releases/<release>`) shows who released it (in Studio the second person, who approved it), with which key it was signed, what its tests say, what stands in the way of activating it here, and which of its agents and workflows may not use a system yet. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
 
 - **Activate** shows this comparison again, beside the reason and the confirmation. It says how many open runs stay with the old release.
 - **Step back to 1.0.3** stands beside each active release, and in one click and one confirmation goes back to the one before it. It shows what that changes in the same way.
@@ -329,6 +340,8 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 
 **By the clock.** Where the area has the part [`schedules`](schedules.md), the page has three tabs: by hand, by the clock, and by other systems. `starts/clock` lists every schedule with its next and its last time, with **Start now**, **Pause** and **Go on** for operators. `starts/clock?open=<package>.<workflow>.<start>` opens one below the list, with its form for administrators and its history, and `starts/clock?new=yes` a new one. A form that nobody has kept yet stays while you look at another page of the Console. The code is `src/schedules`: `form.ts` turns fields into a setting and back, `when.ts` the lines of five fields into words, and `words.ts` says everything in English and German.
 
+**By other systems.** Where the area has the part [`event_addresses`](event-addresses.md), `starts/systems` lists the address of each start for events and those that the area has made. `starts/systems?open=<address>` opens one below the list: its form and its secret for administrators, and beside it what arrived, with **Take again** and **Send an example** for operators. `starts/systems?new=yes` is a new one. The code is `src/event-addresses`: `form.ts` turns fields into a setting and back, `places.ts` finds the places in a message, and `words.ts` says everything in English and German.
+
 **Start a run by hand.** Operators and builders have the button **Start** at each start that is for a person, and so has everybody with a role that [the start names](starts.md#for-people-who-are-no-operators). Whoever has only such a role sees no other start here. Without one that is open to them, and without a run in their name, the pages **Starts** and **Runs** are not in the navigation. The page (`starts/<package>.<workflow>.<start>`) is a form of the `input` of the workflow, with the titles and descriptions of its file: groups of fields, and lists to which rows are added. An empty field is left out. What does not fit is said at its field, also in a group and in a row, and nothing is started then. Afterwards the page leads to the run.
 
 - When the case has a run already, nothing new is started, and the page has the way to that run. Whoever sees only their own runs reads that the case was started before, when that run is not theirs.
@@ -391,7 +404,7 @@ There is one more part, **Values of workflows**: what each workflow keeps from o
 
 ## Models
 
-The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and add and change providers, each time with a reason. More than six roles or eight providers have a search.
+The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and add and change providers, each time with a reason. More than six roles or eight providers have a search. **Choose a model** leads to [every model that the area can have](models.md#choose-a-model), with its price, its size and your own test results, to compare up to four of them, to try them in the chat of Studio, and to give one to a role.
 
 ## Quality
 

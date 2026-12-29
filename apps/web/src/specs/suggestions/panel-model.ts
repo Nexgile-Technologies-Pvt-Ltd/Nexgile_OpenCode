@@ -205,11 +205,11 @@ export function changedIds(result: DecideSuggestionsResult): string[] {
 }
 
 /** The words of a decided or outdated suggestion's status ("Accepted by Ann"). */
-export function decidedWords(record: Pick<Suggestion, 'status' | 'decidedByName'>, t: Translate): string {
+export function decidedWords(record: Pick<Suggestion, 'status' | 'decidedByName' | 'acceptedText'>, t: Translate): string {
   const name = record.decidedByName ?? t('specs.suggestions.source.someone')
   switch (record.status) {
     case 'accepted':
-      return t('specs.suggestions.panel.acceptedBy', { name })
+      return t(record.acceptedText === undefined ? 'specs.suggestions.panel.acceptedBy' : 'specs.suggestions.panel.acceptedChangedBy', { name })
     case 'rejected':
       return t('specs.suggestions.panel.rejectedBy', { name })
     case 'withdrawn':

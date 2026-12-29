@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { certificateIn, certificateOf, certificateProblem, namesIn } from '../certificate.ts'
 import { needsCertificate, proofOf } from '../forms.ts'
 import { addressSchema } from '../setting.ts'
-import { forged, issuer, old, shop } from './certificates.fixture.ts'
+import { forged, issuer, old, shop } from '../../testing/certificates-of-senders.ts'
 
 const NOW = new Date('2027-01-11T09:12:00.000Z')
 const der = (pem: string) => new X509Certificate(pem).raw.toString('base64')

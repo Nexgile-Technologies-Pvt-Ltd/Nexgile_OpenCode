@@ -1,5 +1,6 @@
 /** Whether a model of a role can do its work now, and why not. The server says what it knows of the saved list; the rest follows from what a person has changed since. */
 import type { Tone } from '../runs/sentence.ts'
+import type { ModelOfCatalogue } from './catalogue.ts'
 import { type Draft, keyOf, type ModelOfRole, type OneModel, type Role, type Test, testKey } from './draft.ts'
 
 export type StaysOut = 'not_tested' | 'test_failed' | 'no_price'
@@ -22,12 +23,20 @@ export interface Line {
   isPriceOpen: boolean
 }
 
+/** What the catalogue says of a model that the role itself says nothing about: its price with what the area has written down, and how much it reads. */
+export type Elsewhere = ReadonlyMap<string, Pick<ModelOfCatalogue, 'knownAs' | 'price' | 'reads' | 'usedIn' | 'facts'>>
+const NOWHERE: Elsewhere = new Map()
+
 /** `tests`: those that this person has made on this page, by `testKey`. */
-export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Test>, running: ReadonlySet<string>): Line[] {
+export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Test>, running: ReadonlySet<string>, elsewhere = NOWHERE): Line[] {
   const known = new Map(role.models.map((one) => [keyOf(one), one]))
   const savedOf = (one: OneModel): ModelOfRole | null => {
     const saved = known.get(keyOf(one)) ?? null
     return saved !== null && saved.knownAs === (one.knownAs ?? null) ? saved : null
+  }
+  const elsewhereOf = (one: OneModel) => {
+    const there = elsewhere.get(keyOf(one))
+    return there && (one.knownAs === undefined || one.knownAs === there.knownAs) ? there : undefined
   }
   const priceOf = (one: OneModel): Price | null => {
     if (one.prices) {
@@ -35,13 +44,21 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
       const saved = known.get(keyOf(one))?.price
       return saved?.from === 'settings' && saved.input === input && saved.output === output ? saved : { input, output, from: 'new', changed: null }
     }
+    const there = elsewhereOf(one)
+    if (there) return there.price
     const listed = savedOf(one)?.listed
     return listed ? { ...listed, from: 'list', changed: null } : null
+  }
+  const readsOf = (one: OneModel): number | null => {
+    const there = elsewhereOf(one)
+    const { contextTokens } = (there?.facts?.value ?? {}) as { contextTokens?: number }
+    // another role can have written a number of its own
+    return one.contextTokens ?? contextTokens ?? savedOf(one)?.limits.listed?.reads ?? (there?.usedIn.length === 0 ? there.reads : null)
   }
   /** Null: nobody can say it here. A good test of this page has counted what it cost, or had no price to count with. */
   const hasPrice = (one: OneModel): boolean | null => {
     if (priceOf(one) !== null) return true
-    if (savedOf(one) !== null) return false
+    if (savedOf(one) !== null || elsewhereOf(one)) return false
     const test = tests.get(testKey({ ...one, ...draft.values }))
     return test?.problem === null ? test.costUsd !== null : null
   }
@@ -54,7 +71,7 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
     const price = priceOf(one)
     return {
       one, known: saved, test, price,
-      reads: one.contextTokens ?? savedOf(one)?.limits.listed?.reads ?? null,
+      reads: readsOf(one),
       isPriceOpen: role.writes && hasPrice(one) === null,
       isTesting: running.has(key) || (isAsSaved && saved.isTesting),
       staysOut: role.writes && hasPrice(one) === false && (index === 0 || isPriced) ? 'no_price' : test === null ? 'not_tested' : test.problem ? 'test_failed' : null,

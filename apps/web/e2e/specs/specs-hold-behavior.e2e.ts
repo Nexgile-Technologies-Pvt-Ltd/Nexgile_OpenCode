@@ -7,6 +7,8 @@
  *   Editor holds the discount with automated tests and a neighbour by hand: one work item before the spec's own, with the
  *   three values around the limit, and a draft test case; the item of the change asks before it starts in the cloud; a
  *   Viewer reads and presses nothing; the project's activity names it; the switch; axe, 320 px.
+ * - In a repository without one test file nobody needs that machine: its rules have no test, they are chosen, and the item says that
+ *   the first test may bring what runs it. The sentence for an auditor says that there is no test.
  * - With the agent's machine (runner containers, `NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md) the whole way:
  *   the rule with a test is not listed; the item runs in the cloud, where a scripted model writes the tests; the check of
  *   its pull request finds no product file, and warns once one is changed; after the change exactly the test of the
@@ -141,6 +143,8 @@ test('IMP-2: rules without a test: held by keyboard, one of them by hand; one it
   await expect(tab(editor).locator('[data-impact-sentence]')).toContainText('It is not known whether 3 of these rules have a test.')
   await expect(without(editor)).toHaveAttribute('data-impact-without-test', '3')
   await expect(without(editor).locator('[data-impact-rule-tested="unknown"]')).toHaveCount(3)
+  await expect(without(editor).getByRole('heading', { level: 2 })).toHaveText(`${en('specs.impact.hold.titleUnknown')} (3)`)
+  await expect(without(editor)).toContainText(en('specs.impact.hold.introUnknown'))
   const action = without(editor).locator('[data-impact-hold]')
   await expect(action).toBeDisabled()
   await expect(rule(editor, RULES.discount).locator('[data-impact-rule-values]')).toHaveText('Values to test: 99.99, 100.00 and 100.01')
@@ -208,6 +212,46 @@ test('IMP-2: rules without a test: held by keyboard, one of them by hand; one it
   } finally {
     await setFlag('specs.hold_behavior', '--remove-deny-org', team.orgSlug)
   }
+})
+
+test('QAL-2: a repository without one test: that is known while the machine sleeps, the item lets the first test bring its tool, and the page and the map say that there is none', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { orgId } = team
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
+  const { id: repositoryId, fullName } = repositories[0]!
+  const code = Object.entries(await fakeGithub.readFiles(fullName, 'main')).filter(([path]) => !/test/i.test(path))
+  await fakeGithub.pushCommit(fullName, { ...Object.fromEntries(code), [DISCOUNT]: SHOP_FILES[DISCOUNT], [CART]: SHOP_FILES[CART] }, 'A shop without tests', { replace: true })
+  const { spec, project } = await shop(team, repositoryId, async (path) => (await fakeGithub.readFile(fullName, path, 'main'))!)
+  const editor = team.people[EDITOR]!.page
+
+  await openShown(editor, team, impactUrl(team, spec.slug), tab(editor))
+  await tab(editor).locator('[data-impact-look="first"]').click()
+  await expect(without(editor)).toBeVisible({ timeout: 60_000 })
+  // nobody woke the machine, and the page says that it sleeps
+  await expect(tab(editor).locator('[data-impact-look="wake"]')).toBeVisible()
+  await expect(without(editor).getByRole('heading', { level: 2 })).toHaveText(`${en('specs.impact.hold.title')} (3)`)
+  await expect(without(editor)).toContainText(en('specs.impact.hold.intro'))
+  await expect(without(editor)).not.toContainText(en('specs.impact.hold.notKnown'))
+  await expect(without(editor)).toContainText('3 of 3 chosen')
+  await holds(editor).screenshot({ path: test.info().outputPath('no-tests-at-all.png') })
+  await without(editor).locator('[data-impact-hold]').click()
+  const made = tab(editor).locator('[data-impact-held-items]')
+  const key = (await made.getAttribute('data-impact-held-items', { timeout: 30_000 }))!
+
+  await made.getByRole('link', { name: key }).click()
+  const item = editor.locator(`[data-work-item="${key}"]`)
+  await expect(item).toContainText('Do not change the code of the product.')
+  await expect(item).toContainText('If the repository has no tests yet, set up what its language and its build use most')
+  await expect(item).toContainText('only tests, what tests read, and what it takes to run them')
+  // each line has its tests by now: the item writes tests, so none are offered for its lines; for the change they are
+  await expect(item.locator('[data-line-tests="none"]').first()).toBeVisible()
+  await expect(item.locator('[data-item-draft-tests]')).toHaveCount(0)
+  await openShown(editor, team, specsPaths.item(team.orgSlug, KEY, 'SHP-1'), editor.locator('[data-item-draft-tests]'))
+
+  const { items } = await clientOf(team).call('specs.projectDocs.list', { params: { orgId, projectId: project.id }, query: { kind: 'feature' } })
+  await openShown(editor, team, `${specsPaths.spec(team.orgSlug, KEY, spec.slug)}?sheet=links:${encodeURIComponent(`document:${items[0]!.id}`)}`, editor.locator('[data-evidence-summary]'))
+  await expect(editor.locator('[data-evidence-summary]')).toContainText(/, no test yet\.$/)
 })
 
 const DISCOUNT_TEST = 'src/checkout/discount.test.ts'

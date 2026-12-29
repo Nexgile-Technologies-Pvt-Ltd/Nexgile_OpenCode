@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import type { QualityDeskOptions } from '@nexgile/agent-runtime/quality'
+import { verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { answered, letterFiles, lettersIn, MovedClock, morningAfter, peopleOf, type People, POLITE, QualityWorld } from './quality-world.ts'
@@ -101,6 +102,28 @@ describe('a day of work', () => {
     const tables = JSON.stringify([await t.owner`select reason::text from quality_scores`, await t.owner`select details from area_events`, t.lines])
     for (const words of ['sends the customer', Buffer.from('sends the customer').toString('hex'), 'thanks for the letter', 'Dear customer']) expect(tables).not.toContain(words)
     expect(await troubles()).toEqual([])
+  })
+
+  test('by the sentences that rest on a source: a program finds the number, a model the promise, and the reason names both', async () => {
+    const judged = world.judge.script
+    const asked: string[] = []
+    // the letters say nothing about vouchers
+    world.judge.script = ({ asked: [text] }) => (asked.push(text!), { says: verdictsFor(text!, { 'Thank you': 'nothing', 'Your lamp': 'My lamp 1 is broken', 'We send': null }) })
+    world.writes = (_told, letter) => (letter.includes('1') ? 'Thank you for your letter. Your lamp 1 is broken. We send you a voucher.' : letter.includes('2') ? 'You paid EUR 30.00 for lamp 2.' : 'My lamp 3 is broken.')
+    try {
+      await begin({ letters: { ...POLITE, judges: [{ ready: 'rests-on-sources', version: 2 }] } })
+      const [some, number, all] = await answered(program, people.olga, [1, 2, 3].map((each) => `My lamp ${each} is broken.`))
+      await nextMorning()
+      // a price that stands nowhere needs no model
+      expect(asked).toHaveLength(2)
+      expect((await get(people.olga, '/quality/runs')).runs.map(({ run, score, judges: [judge] }: any) => [run, score, judge.result, judge.reason]).sort((a: any, b: any) => a[1] - b[1])).toEqual([
+        [number, 1, 0, '0 of 1 sentence rests on a source. No source says "You paid EUR 30.00 for lamp 2.": "EUR 30.00" stands nowhere.'],
+        [some, 3, 50, '1 of 2 sentences rests on a source. No source says "We send you a voucher.": no passage speaks about it.'],
+        [all, 5, 100, 'A source says its one sentence.'],
+      ])
+    } finally {
+      world.judge.script = judged
+    }
   })
 
   test('that nobody has switched on is not judged, and its pages are not there', async () => {
@@ -410,7 +433,7 @@ describe('who sees what', () => {
     const { agents } = await get(people.ada, '/quality/choices')
     expect(agents).toMatchObject([{ package: 'letters', packageTitle: 'Letters', agent: 'writer', agentTitle: 'Answers letters', runsADay: 1 }])
     const [{ judges }] = agents
-    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@1', 'ready:answers-question@1', 'ready:tone@1', 'ready:complete@1', 'ready:harmful@1'])
+    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@2', 'ready:answers-question@1', 'ready:tone@1', 'ready:complete@1', 'ready:harmful@1'])
     expect(judges[1]).toMatchObject({ judge: { judge: 'short' }, role: null, isMissing: false, costUsd: 0 })
     expect(judges[2]).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
     const expected = judges[0].costUsd

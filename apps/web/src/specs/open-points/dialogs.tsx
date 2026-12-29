@@ -11,7 +11,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, pointProblem, sideName, type AssumptionField, type PointProblem } from './model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isQuestion, pointProblem, sideName, type AssumptionField, type PointProblem } from './model'
 import { FIELD } from './parts'
 
 const L = OPEN_POINT_LIMITS
@@ -181,12 +181,13 @@ export function DecideDialog({ point, onClose, onSend, onDone }: DialogProps<Out
 
 /**
  * REG-4: an assumption was checked. **Confirm**: what holds may stay as it was assumed, or be said in better words.
- * **It was wrong**: what holds instead. Both say how it is known.
+ * **It was wrong**: what holds instead. A question for which nothing was assumed is answered. All say how it is known.
  */
 export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: DialogProps<Outcome> & { outcome: 'confirmed' | 'wrong' }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend({ onSend, onDone })
   const wrong = outcome === 'wrong'
+  const question = !wrong && isQuestion(point)
   const [decision, setDecision] = useState(wrong ? '' : startOf(point.assumed))
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
@@ -197,9 +198,9 @@ export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: Dialo
   return (
     <Shell
       name={wrong ? 'wrong-assumption' : 'confirm-assumption'}
-      title={t(wrong ? 'specs.openPoints.wrong.title' : 'specs.openPoints.confirm.title', { key: point.key })}
-      intro={t(wrong ? 'specs.openPoints.wrong.intro' : 'specs.openPoints.confirm.intro')}
-      submit={t(wrong ? 'specs.openPoints.wrong.submit' : 'specs.openPoints.confirm.submit')}
+      title={t(wrong ? 'specs.openPoints.wrong.title' : question ? 'specs.openPoints.question.title' : 'specs.openPoints.confirm.title', { key: point.key })}
+      intro={t(wrong ? 'specs.openPoints.wrong.intro' : question ? 'specs.openPoints.question.intro' : 'specs.openPoints.confirm.intro')}
+      submit={t(wrong ? 'specs.openPoints.wrong.submit' : question ? 'specs.openPoints.question.submit' : 'specs.openPoints.confirm.submit')}
       busy={busy}
       problem={problem}
       onClose={onClose}
@@ -214,8 +215,8 @@ export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: Dialo
           <span className="whitespace-pre-wrap wrap-anywhere" dir="auto">{point.assumed}</span>
         </div>
       )}
-      <TextArea name="decision" label={t(wrong ? 'specs.openPoints.wrong.decision' : 'specs.openPoints.decide.decision')} hint={t(wrong ? 'specs.openPoints.wrong.decisionHint' : 'specs.openPoints.confirm.decisionHint')} value={decision} fault={tried ? faults.decision : null} busy={busy} autoFocus={wrong} onChange={setDecision} />
-      <TextArea name="reason" label={t('specs.openPoints.checked.reason')} hint={t('specs.openPoints.checked.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} autoFocus={!wrong} onChange={setReason} />
+      <TextArea name="decision" label={t(wrong ? 'specs.openPoints.wrong.decision' : question ? 'specs.openPoints.question.answer' : 'specs.openPoints.decide.decision')} hint={t(wrong ? 'specs.openPoints.wrong.decisionHint' : question ? 'specs.openPoints.question.answerHint' : 'specs.openPoints.confirm.decisionHint')} value={decision} fault={tried ? faults.decision : null} busy={busy} autoFocus={wrong} onChange={setDecision} />
+      <TextArea name="reason" label={t('specs.openPoints.checked.reason')} hint={t('specs.openPoints.checked.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} autoFocus={!wrong && !question} onChange={setReason} />
     </Shell>
   )
 }

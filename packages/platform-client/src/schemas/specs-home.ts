@@ -389,6 +389,7 @@ export const PROJECT_WAIT_KINDS = [
   'automation_call',
   'question_set',
   'rule_check',
+  'rule_sample',
   'expert_question',
   'restricted_text',
   'contract_clause',
@@ -478,11 +479,13 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
   z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('rule_check'), waiting: z.number().int().min(1) }),
+  /** OLD-5: rules of a sample to grade, on the page of the old system. `title` is its name. */
+  z.strictObject({ ...WaitFields, kind: z.literal('rule_sample'), systemId: Id, waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('expert_question'), waiting: Count, toRead: Count }),
   z.strictObject({ ...WaitFields, kind: z.literal('restricted_text'), waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('contract_clause'), demandId: Id, listId: Id, listName: z.string().max(200), number: z.string().max(60).nullable(), delivery: z.enum(['not_started', 'in_work']) }),
   /** REG-1: `title` is the question, `person` gave it to them. */
-  z.strictObject({ ...WaitFields, kind: z.literal('open_point'), number: PointNumber, pointKind: z.enum(OPEN_POINT_KINDS), standsInFor: StandsInFor }),
+  z.strictObject({ ...WaitFields, kind: z.literal('open_point'), number: PointNumber, pointKind: z.enum(OPEN_POINT_KINDS), /** An assumption for which nothing is assumed yet: a question to answer. */ isQuestion: z.literal(true).optional(), standsInFor: StandsInFor }),
   /** BTN-3: people cannot send their feedback, because the address of the application is not allowed. `title` is the application's name. */
   z.strictObject({ ...WaitFields, kind: z.literal('refused_feedback'), senderId: Id, from: z.string().max(300) }),
   z.strictObject({

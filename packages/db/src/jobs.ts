@@ -2,6 +2,11 @@
  * The job queue on the `jobs` table: at-least-once delivery, retries with backoff, `dead` after `max_attempts`.
  * Claiming uses `select … for update skip locked`, so concurrent workers never take the same row; a job whose lock
  * expired (its worker died) is claimed again with the next attempt. Payloads hold ids, never secrets.
+ *
+ * Organisations take turns: the next job is of the organisation with the fewest jobs running, and of its kinds the one
+ * with the fewest running; only then the one due first. So the ten thousand jobs that an import of one organisation queues
+ * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). The jobs
+ * without an organisation (the platform's own) take their turn like one.
  */
 import { redactSecretsInText } from '@nexgile/redaction'
 import type { Db, Tx } from './db.ts'
@@ -10,6 +15,9 @@ export const MAX_PAYLOAD_BYTES = 64 * 1024
 export const MAX_ERROR_LENGTH = 2000
 export const DEFAULT_MAX_ATTEMPTS = 8
 export const JOB_KIND = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/
+
+/** How many more due jobs a claim looks at than it takes: other workers may be taking the first of them at this moment. */
+const SEEN_BY_OTHERS = 50
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'dead'
 
@@ -150,13 +158,26 @@ export function createJobQueue(db: Db): JobQueue {
               last_error = coalesce(last_error, 'the worker stopped while running the last attempt')
             where status = 'running' and locked_until < now() and attempts >= max_attempts`
           const rows = await tx.sql`
-            with picked as (
-              select id from jobs
-              where kind in ${tx.sql([...kinds])}
-                and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))
-              order by run_at, id
+            with held as materialized (
+              select coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org, kind, count(*) as jobs from jobs
+              where status = 'running' and locked_until >= now() group by 1, 2),
+            held_by_org as (select org, sum(jobs) as jobs from held group by org),
+            -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
+            due as (
+              select j.id, j.run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind
+              from (select id, run_at, kind, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org from jobs
+                    where kind in ${tx.sql([...kinds])}
+                      and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
+              left join held_by_org o on o.org = j.org
+              left join held k on k.org = j.org and k.kind = j.kind
+              order by of_org, of_kind, j.run_at, j.id
+              limit ${limit + SEEN_BY_OTHERS}),
+            picked as (
+              select j.id from jobs j join due on due.id = j.id
+              where (j.status in ('queued', 'failed') and j.run_at <= now()) or (j.status = 'running' and j.locked_until < now())
+              order by due.of_org, due.of_kind, due.run_at, due.id
               limit ${limit}
-              for update skip locked),
+              for update of j skip locked),
             claimed as (
               update jobs j set status = 'running', attempts = j.attempts + 1, locked_by = ${workerId},
                 locked_until = now() + make_interval(secs => ${lockSeconds})

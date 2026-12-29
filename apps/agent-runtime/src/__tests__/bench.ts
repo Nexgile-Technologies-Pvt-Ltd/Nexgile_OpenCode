@@ -31,7 +31,7 @@ import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardly
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
-import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
+import { type MadeUpName, startWarehouses } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
 import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
@@ -65,6 +65,9 @@ import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
 import { CUSTOMER_AREAS, CustomersDesk } from './customers-desk.ts'
+import { DRAWER_AREAS, filesOfDrawer } from './area-files-desk.ts'
+import { OFFICE_AREAS, OfficesDesk, type OtherRelease } from './two-packages.ts'
+import { officesAsConnections } from './two-offices.ts'
 import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
 import { askedParts, AskedRunsDesk, askedSettings, type AskedTrouble, PLAIN_QUESTION_AREAS } from './asked-runs-desk.ts'
 import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
@@ -96,6 +99,8 @@ BOOKING_AREAS.push('gate', 'ferry')
 BOOKING_AREAS.push('dock', 'pier', 'tower')
 // and those of the runs that go on together (#1706)
 BOOKING_AREAS.push('fjord', 'fen', 'tundra', 'ledge')
+// and the one of the agents that read personal data (#2089)
+BOOKING_AREAS.push('spring')
 // and those of the starts by hand (#1485)
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 /** As in a Runtime for trials: the form of a start has examples (docs/agents/trial-runtime.md). */
@@ -335,6 +340,24 @@ for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is
 const WITH_LEVELS = MAIN_LIST.replace('temperature: 0.2,', `temperature: 0.2, levels: { easy: { connection: in-our-network, model: small, prices: { input: '0.10', output: '0.40' } } },`)
 for (const area of ['sieve', 'riddle', 'grader', 'sorter']) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
 for (const area of ['colander', 'winnow']) MODEL_AREAS[area] = { roles: `{ ${WITH_LEVELS} }` }
+// and those of the catalogue (#2032): the one of the target picture with its area for tests, one with other values, a thousand models, what the buttons do, where two people have to agree and where no page changes a model
+const factsOf = (all: Record<string, object>): string => `    modelFacts: ${JSON.stringify(all)}\n`
+const inHouse = (model: string, [input, output]: [string, string] | [null, null], contextTokens: number, more: object = {}) => ({ connection: 'in-our-network', model, ...(input !== null && { prices: { input, output } }), contextTokens, tools: true, streams: true, ...more })
+const NAMED = `Größe L ${'Donaudampfschifffahrt'.repeat(8)} نموذج <b>fett</b> 🧾`
+const KNOWN_MODELS = {
+  'large-azure': { connection: 'azure', model: 'large', contextTokens: 400_000, sees: true, tools: true, streams: true }, medium: inHouse('medium', ['1.00', '5.00'], 200_000, { sees: true }), small: inHouse('small', ['0.10', '0.40'], 128_000),
+  'own-70b': inHouse('own-70b', ['0', '0'], 32_000),
+}
+const TO_TRY = `{ main: { connection: azure, model: large, ${DEAR} } }`
+Object.assign(MODEL_AREAS, {
+  marquee: { is: factsOf(KNOWN_MODELS), roles: `{ ${MAIN_LIST}, small: { connection: in-our-network, model: small, ${CHEAP.replace('1.00', '0.10').replace('5.00', '0.40')} } }` },
+  maquette: { is: '    forTests: true\n', roles: TO_TRY },
+  awning: { is: factsOf({ 'x-2': inHouse('x-2', ['0.25', '1.25'], 64_000, { sees: true }), 'x-2-new': { ...inHouse('x-2', ['0.30', '1.30'], 96_000, { sees: true }), connection: 'letters' }, old: inHouse('old', ['0.05', '0.05'], 8_000, { ends: '2027-01-31', instead: 'x-2' }), long: inHouse(NAMED, ['2.00', '8.00'], 1_000_000), bare: inHouse('own-13b', [null, null], 16_000) }), roles: `{ main: { connection: in-our-network, model: old } }` },
+  emporium: { is: factsOf(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`number-${i + 1}`, inHouse(`number-${String(i + 1).padStart(4, '0')}`, [`${(i % 40) / 4}`, `${i % 40}`], 1000 * (1 + (i % 200)), { sees: i % 2 === 0 })]))), roles: `{ ${MAIN_LIST} }` },
+  trellis: { is: factsOf(KNOWN_MODELS), roles: `{ ${MAIN_LIST} }` },
+  pergola: { is: `    twoPeople: [modelFacts]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
+  portcullis: { is: `    locked: [modelFacts, models]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
+})
 /** Where the settings file alone says the models, or what is judged. */
 const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
@@ -361,13 +384,18 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
+const APPS_ENV: Record<string, string> = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
 channels.madeUp = chatPrograms.url
+// an administrator of the made-up company gave the program these rights
+await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
+const INVOICES = 'invoices@fabrikam.test'
+const microsoftLine = (name: string, way: string, mailboxes: string[]): string =>
+  `      ${name}: { kind: app, settings: { app: microsoft-365, sign_in: { ${way}: { client_id: ${DEV_ENTRA.connections.clientId}, acts_for: [${mailboxes.join(', ')}] } }, fields: { tenant: ${DEV_ENTRA.domain} }, made_up: '${apps.url}' }, secret: { env: MICROSOFT_CLIENT }, test: true }\n`
 const appsIn = (area: string): string => {
-  if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n`
+  if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
   if (!APP_AREAS.slice(0, -1).includes(area)) return ''
   const todoist = (name: string, signIn: string, secret: string, more = '') => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}'${more} }, secret: { env: ${secret} }, test: true }\n`
   const client = `client_id: ${DEV_TODOIST.clientId}`
@@ -486,7 +514,7 @@ const agentsIn = (area: string): string => {
   return area === MANY_AGENTS ? Array.from({ length: 1000 }, (_, at) => one(`agent-${at + 1}`, `https://agent-${at + 1}.example.com/.well-known/agent-card.json`)).join('') : ''
 }
 // and those of the page for all connections (#2009): for one test each, one with a thousand of every kind, and one whose settings file names one of every kind
-const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight']
+const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse']
 BOOKING_AREAS.push(...CONNECTION_AREAS)
 const [MANY_CONNECTIONS, CONNECTIONS_OF_FILE] = ['mintage', 'bellfoundry']
 const everyKindIn = (area: string): string => {
@@ -518,16 +546,21 @@ BOOKING_AREAS.push(...CUSTOMER_AREAS)
 // and those where every sentence of an answer rests on a source (#2037)
 const cited = new SourcesDesk()
 BOOKING_AREAS.push(...CITED_AREAS)
+// and those with files of many cases (#2028). Their buttons are pressed in `drawer`
+BOOKING_AREAS.push(...Object.keys(DRAWER_AREAS))
+// and those where one package calls another one (#2066)
+const offices = new OfficesDesk()
+BOOKING_AREAS.push(...OFFICE_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${customers.connections(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -547,8 +580,8 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${customers.connection}${cited.connection}${MODEL_CONNECTIONS()}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${customers.connection}${cited.connection}${offices.connection}${MODEL_CONNECTIONS()}`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : OFFICE_AREAS.includes(id) ? `    ${id}: ${offices.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -722,6 +755,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       servicely: { url: servicely, user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password },
       todoist: { url: apps.url, key: DEV_TODOIST.personalToken('eddie') },
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
+      microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
       web: { url: `${madeUpWeb.url}${SEARCH_AT.brave}`, key: SEARCH_KEYS.brave },
@@ -735,11 +769,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** What somebody types to read a made-up warehouse, or the database of this Runtime, and the same of an account that may write. */
   async databases() {
-    const { snowflake, databricks, bigquery, redshift, postgresql } = await databases()
-    return { postgresql, ...Object.fromEntries(Object.entries({ snowflake, databricks, bigquery, redshift }).map(([system, { reads, writes }]) => [system, { reads, writes }])) }
+    const { snowflake, databricks, bigquery, redshift, dynamodb, postgresql } = await databases()
+    return { postgresql, ...Object.fromEntries(Object.entries({ snowflake, databricks, bigquery, redshift, dynamodb }).map(([system, { reads, writes }]) => [system, { reads, writes }])) }
   },
   /** `{ system, sleep, fault }`: nobody has asked for so many milliseconds, or the next calls go wrong. It answers how often it was called, and the questions that still run there. */
-  async warehouse({ system, sleep, fault }: { system: SystemName; sleep?: number; fault?: FaultOrder }) {
+  async warehouse({ system, sleep, fault }: { system: MadeUpName; sleep?: number; fault?: FaultOrder }) {
     const { [system]: one } = await databases()
     if (sleep !== undefined) one.sleep(sleep)
     if (fault) one.order(fault)
@@ -1175,6 +1209,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await installation.owner`insert into files select (jsonb_populate_record(f, jsonb_build_object('id', overlay(f.id placing lpad(to_hex(i), 8, '0') from length(f.id) - 7), 'name', 'receipt ' || i || '.png', 'added_at', f.added_at + i * interval '1 millisecond'))).*
         from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
     return made
+  },
+  /** Files of many cases: `filesOfDrawer` of area-files-desk.ts. */
+  async filesOfArea(options) {
+    return filesOfDrawer(program!, installation.owner, options)
+  },
+  /** The round of the hour, now: what is past its time goes, and an operator hears when the room gets tight. */
+  async roundOfFiles({ area }: { area: string }) {
+    return { deleted: await program!.runtime.files.ofArea.keep(area) }
   },
   /** The service that prints: whether it answers from now on, and how long it takes for a file. */
   async printer({ isAway = false, waits = 0 }: { isAway?: boolean; waits?: number }) {
@@ -1808,6 +1850,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async customersDesk({ area }: { area: string }) {
     await customers.openIn(program!, area, program!.url)
   },
+  /** A package of the sales team is there that calls one of the finance team: `{ area }`. The ids of both releases. */
+  async offices({ area }: { area: string }) {
+    return (await offices.open(program!, area)).ids
+  },
+  /** An offer begins: `{ area, enquiry, total }`. Above 5,000 euros a person of the finance team is asked. */
+  async offer({ area, enquiry, total = '1200.00' }: { area: string; enquiry: string; total?: string }) {
+    return offices.offer(program!, area, enquiry, total)
+  },
+  /** One more release is installed there: `{ area, which: "broken" }`. */
+  async otherRelease({ area, which }: { area: string; which: OtherRelease }) {
+    return offices.release(program!, area, which)
+  },
   /** A customer writes in the made-up Zendesk: `{ customer: "kim", subject, text }`. It lists a new ticket after a minute, and nobody waits for that here. */
   async customerWrites({ area, ...input }: { area: string; customer: string; subject: string; text: string }) {
     const written = await customers.writes(input)
@@ -1980,4 +2034,5 @@ await askedRuns.stop()
 await scoredLetters.world.stop()
 await customers.world.stop()
 await cited.stop()
+await offices.stop()
 process.exit(0)

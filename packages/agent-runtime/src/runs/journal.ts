@@ -10,7 +10,7 @@ import { eventOfFile, fileIdsIn } from '../files/index.ts'
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  addTakenSteps, type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep, turnIsOver,
+  addRunReleases, addTakenSteps, type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, listRunReleases, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type OtherUse, type RunState, settleRunState, startStep, turnIsOver,
   type Store,
 } from '../store/index.ts'
 
@@ -34,11 +34,18 @@ const attemptOf = (retries: number): number => retries + 1
 export class StoredJournal implements Journal {
   constructor(private readonly options: JournalOptions) {}
 
-  async runBegins({ scope, workflow, startedBy, input, passOn }: RunStart): Promise<void> {
+  async runBegins({ scope, workflow, startedBy, input, passOn, uses, parentRunId }: RunStart): Promise<RunStart['uses']> {
+    // the run above all others writes them down, for every run below it
+    const chosen = parentRunId === null ? uses : undefined
+    let stand = uses
     const actor: Actor = startedBy.kind === 'person' || startedBy.kind === 'schedule' || startedBy.kind === 'workflow' ? { kind: startedBy.kind, id: startedBy.id } : SYSTEM
     await this.write(scope, 'begin', async tx => {
       await moveRun(tx, scope.runId, { from: ['queued'], to: 'running', at: this.now() })
-      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn } })
+      if (chosen) {
+        await addRunReleases(tx, scope.runId, chosen)
+        stand = await listRunReleases(tx, scope.runId)
+      }
+      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(chosen && stand && stand.length > 0 && { uses: stand.map(toldUse) }) })
       // most runs have none, and nobody asks the database for them
       const ids = fileIdsIn(input)
       const files = ids.length === 0 ? [] : await listFilesOfRuns(tx, [scope.runId])
@@ -46,6 +53,7 @@ export class StoredJournal implements Journal {
         await this.tell(tx, scope, `file.given:${file.id}`, file.givenBy.kind === 'person' ? { kind: 'person', id: file.givenBy.id } : SYSTEM, eventOfFile(file))
       }
     })
+    return stand
   }
 
   async runGoesOn(scope: RunScope): Promise<void> {
@@ -205,6 +213,9 @@ export class StoredJournal implements Journal {
     return (await getRun(tx, runId))!.costUsd
   }
 }
+
+/** In the record: which release a run uses of another package, or why it has none. */
+export const toldUse = ({ package: name, range, release, problem }: OtherUse): NonNullable<Extract<RunEvent, { type: 'run.started'; v: 2 }>['uses']>[number] => ({ package: name, range, ...(release ? { version: release.version, digest: release.digest } : { problem: problem! }) })
 
 const workflowOf = ({ workflow }: HeldRun): Actor => ({ kind: 'workflow', id: workflow })
 

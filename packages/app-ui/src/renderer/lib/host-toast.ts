@@ -3,4 +3,4 @@
  * same `Toaster` the shared app renders, so they import sonner through this package. The web
  * shell's own pages render sonner's `Toaster` from here too (WEB-15).
  */
-export { toast, Toaster } from 'sonner'
+export { toast, Toaster, useSonner } from 'sonner'

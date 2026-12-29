@@ -27,7 +27,8 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   stays in its sentence when you choose Viewing meanwhile or others change the text, and is still sent after you open
   another page of the app. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
   the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
-  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. When
+  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
+  a slow connection it waits as one text until the first stands in the document, so that your words keep their order. When
   the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
   suggests deleting it too, which an editor decides with the rest. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
@@ -84,7 +85,9 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   it what you decided; it takes back its own suggestions only, never yours or a colleague's.
 - A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
   They come into the document when the outer one is accepted, and go when it is rejected.
-- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.
+- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when. When somebody
+  changed the words of an agent's suggestion before accepting it, the list has the words that were accepted, and says "Accepted by
+  Ann Owner, with changed words".
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
   be applied. When an undo brings the text back within a day, the suggestion waits again; sources that an agent had
   given with it have to be added again.

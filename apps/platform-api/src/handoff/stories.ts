@@ -31,6 +31,7 @@ import { readWorkPlan } from '../specs/work-items/plan.ts'
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, enqueueRunJobs, enqueueWaitingCheck, finishRun, handoffEnv, observeFinished, openWaitsOf, type CreateCloudRunInput, type HandoffEnv } from './service.ts'
 import { lockOrgHandoff, noRoomFor } from './limits.ts'
+import { withoutPriceFor } from './models.ts'
 import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, roundAskedAt, waitingRuns, type RunRow } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
@@ -73,7 +74,7 @@ export async function createStoryRuns(env: HandoffEnv, tx: OrgTx, input: CreateS
 }
 
 /** What the card "Who builds these stories?" offers `userId` for the spec. */
-export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>, specId: string, userId: string): Promise<StoryRunOptions & { projectId: string }> {
+export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' | 'flagEnabled'>, specId: string, userId: string): Promise<StoryRunOptions & { projectId: string }> {
   const [spec] = await tx.named('handoff.stories.spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId} and deleted_at is null`
   if (!spec) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, spec.projectId)
@@ -86,6 +87,7 @@ export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, { id: specId, projectId: spec.projectId, specId }, repositoryIds),
     ...budgetBounds(await handoffConfigOf(tx, env.config)),
+    ...(await withoutPriceFor(env, tx, userId)),
   }
 }
 

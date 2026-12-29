@@ -9,7 +9,7 @@
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { madeBy } from './made.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
-import { sentenceOf, type Tone } from './sentence.ts'
+import { sentenceOf, startedRun, type Tone } from './sentence.ts'
 import { nameIn, type RunEventView, type ValueState } from './types.ts'
 import { type Fact, placeOf, type Words } from './words.ts'
 
@@ -180,7 +180,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
   if (index.isKnown && !index.finished && !index.isPaused) {
     for (const step of index.steps.values()) {
       if (step.result !== null || isHolder(step) || step.kind === 'choose' || waitingSteps.has(step.key)) continue
-      listFor(step).push({ kind: 'line', number: step.first, at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [], values: 'shown' })
+      listFor(step).push({ kind: 'line', number: step.first, at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [startedRun(step.key, words)].filter((fact) => fact !== null), values: 'shown' })
     }
   }
 

@@ -145,7 +145,8 @@ test('RUL-9: from Knowledge by keyboard to a comparison that costs nothing yet, 
   const plan = editor.locator('[data-old-specs-plan]')
   await expect(plan).toBeVisible({ timeout: 20_000 })
   await expect(plan).toContainText(w('now.draft'))
-  await expect(editor.locator('[data-old-specs-estimate="3 1"]')).toContainText('$')
+  await expect(editor.locator('[data-old-specs-estimate="3 1"]')).toContainText('costs about $0.02 to $0.50.')
+  await expect(editor.locator('[data-old-specs-estimate="3 1"]')).toContainText(w('now.costGuess'))
   await expect(count(editor, 'all 3')).toBeVisible()
   await expect(count(editor, 'waiting 3')).toBeVisible()
   const planUrl = editor.url()
@@ -421,6 +422,15 @@ test.describe('with runner containers', () => {
     expect(await editor.locator('[data-old-kind]').evaluateAll((these) => these.map((one) => one.getAttribute('data-old-kind-open')))).toEqual(inOrder)
     await expect(editor.locator('[data-old-kinds-same]')).toHaveAttribute('data-old-kinds-same', String(planned(rules, 'same').length))
     await expectNoSeriousViolations(editor, { include: 'main' })
+
+    // the project's Results do not say that none was found, and lead back here
+    await openShown(viewer, team, `${specsPaths.project(team.orgSlug, KEY)}/results`, viewer.locator('[data-result="differences"]'))
+    await expect(viewer.locator('[data-result="differences"]')).toContainText(en('specs.results.differences.old_other', { count: all }))
+    await expect(viewer.locator('[data-result="differences"]')).not.toContainText(en('specs.results.noneFound'))
+    await viewer.locator('[data-result="differences"] a').first().click()
+    await expectNoSeriousViolations(viewer, { include: '[data-result-sheet="differences"]' })
+    await viewer.locator('[data-result-old]').click()
+    await expect(viewer).toHaveURL(/\/old-specs$/)
 
     // a kind, by keyboard: its list has as many as the bar says, each with both quotes and the page
     await bar(editor, 'value').focus()

@@ -12,6 +12,8 @@
  *   (5000 ms), a 429 after 60 s; nothing is shown to the person. After three failed opens in a row
  *   every tab polls the unread count every 60 s while it is visible, until the stream opens again;
  *   a reopened stream with no event id to resume from sends `resync`, so the stores read again.
+ *   When the browser is online again, or the computer slept, the leader opens the stream again at once: the old one may be
+ *   dead without a word.
  * - **Between tabs.** "Mark all as read" and the other changes a tab makes go to the other tabs on
  *   the same channel (PLT-12 does not tell streams about reads), so every tab's count follows.
  * - **Sign-out.** `stop()` closes the stream and leaves the election (the shell calls it when the
@@ -76,6 +78,8 @@ export interface NotificationCenterDeps {
   clearTimeout(handle: unknown): void
   isVisible(): boolean
   onVisibilityChange(listener: () => void): () => void
+  /** The browser is online again, or the computer woke up. */
+  onComesBack?(listener: () => void): () => void
   breadcrumb?(message: string, data: Record<string, string | number>): void
 }
 
@@ -109,6 +113,8 @@ export class NotificationCenter {
   private retryMs = DEFAULT_RETRY_MS
   private failures = 0
   private degraded = false
+  /** The last open was one stream too many: only its own wait ends that. */
+  private isRefused = false
   private opened = 0
   /** Another tab held the stream before this one took it over. */
   private heardLeader = false
@@ -118,6 +124,7 @@ export class NotificationCenter {
   private reconnectTimer: unknown = null
   private pollTimer: unknown = null
   private offVisibility: (() => void) | null = null
+  private offComesBack: (() => void) | null = null
   private generation = 0
 
   constructor(private readonly deps: NotificationCenterDeps) {}
@@ -147,6 +154,7 @@ export class NotificationCenter {
     this.offVisibility = this.deps.onVisibilityChange(() => {
       if (this.degraded && this.deps.isVisible()) void this.poll()
     })
+    this.offComesBack = this.deps.onComesBack?.(() => this.openAgain()) ?? null
     if (!this.deps.locks) {
       this.lead(generation)
       return
@@ -183,6 +191,8 @@ export class NotificationCenter {
     this.clearTimers()
     this.offVisibility?.()
     this.offVisibility = null
+    this.offComesBack?.()
+    this.offComesBack = null
     try {
       this.channel?.close()
     } catch {
@@ -191,6 +201,7 @@ export class NotificationCenter {
     this.channel = null
     this.failures = 0
     this.degraded = false
+    this.isRefused = false
     this.opened = 0
     this.heardLeader = false
     this.lastEventId = null
@@ -270,17 +281,27 @@ export class NotificationCenter {
     }, ms)
   }
 
+  /** A stream in place of the one that may be dead, or without the wait for the next try; a 429 keeps its wait. */
+  private openAgain(): void {
+    if (this.role !== 'leader' || this.isRefused) return
+    this.stream?.abort()
+    this.stream = null
+    this.schedule(this.generation, 0)
+  }
+
   private async connect(generation: number): Promise<void> {
     if (generation !== this.generation || this.role !== 'leader') return
     const controller = new AbortController()
     this.stream = controller
+    this.isRefused = false
     let response: Response
     try {
       response = await this.deps.open(this.lastEventId, controller.signal)
     } catch (error) {
-      if (generation !== this.generation) return
+      if (generation !== this.generation || controller.signal.aborted) return
       this.stream = null
       const status = statusOf(error)
+      this.isRefused = status === 429
       // A 401 signs the tab out (the session handles it); the shell stops this center then
       if (status === 401) return
       this.failures++
@@ -290,7 +311,7 @@ export class NotificationCenter {
       this.schedule(generation, backoff)
       return
     }
-    if (generation !== this.generation) {
+    if (generation !== this.generation || controller.signal.aborted) {
       void response.body?.cancel().catch(() => undefined)
       return
     }

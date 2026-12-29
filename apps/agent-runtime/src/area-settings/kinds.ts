@@ -5,7 +5,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { connectionsIn, isSameReserve, type ModelChoice, modelChoice, type ModelSettings, partOfRole, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { connectionsIn, FACTS_ID, type FactsOfArea, factsOf, isSameReserve, type ModelChoice, modelChoice, type ModelFacts, modelFacts, type ModelSettings, MOST_FACTS, partOfRole, SAME_RESERVE, withFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
@@ -17,17 +17,21 @@ import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
 import { memoryServicesKind } from './memory-services.ts'
-import { modelConnectionsKind, problemsWith } from './model-connections.ts'
+import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
 import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
+import { notAllowedNow } from './not-allowed.ts'
 import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
+/** The same one each time, so that nobody takes it for a new value. */
+const NO_FACTS: FactsOfArea = {}
+const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -118,6 +122,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
     eventAddresses: eventAddressesKind({ areas, clientCertificateHeader }, aroundAddresses),
+    // less is stricter, and "with the record" is the longest. The page Files says when a new time holds
+    fileDays: oneKind<number | false>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'stricter', than: 'written', join: (file, own) => (file === false ? own : own === false ? file : Math.min(file, own)) },
+      looser: (from, to) => (from === false || (to !== false && to <= from) ? [] : [{ path: [], message: to === false ? `keeps files as long as the record, and not for ${from} days` : `is more than ${from}` }]),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('fileDays'),
+      isInFile: isInFile('fileDays'),
+      read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
+      write: (value) => value,
+    }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
     improvesIn: oneKind<string | false>({
       // in development every area is one for tests, those with work of their own too
@@ -138,12 +154,33 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
     }),
     memoryServices: memoryServicesKind({ areas }, clock, rules),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
+    // it gives no right and says nothing about where data goes: a price, a size, or the day on which a model ends
+    modelFacts: keyedKind<ModelFacts>({
+      isThere: (id) => byId.get(id)?.features.includes('models') ?? false,
+      key: FACTS_ID,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'kept',
+      ofFile: (id) => byId.get(id)?.modelFacts ?? NO_FACTS,
+      read: (_id, value) => readValue(modelFacts, value),
+      fits: (_id, { connection }, now) => (Object.hasOwn(now('modelConnections') as object, connection) ? [] : [{ path: ['connection'], message: NO_CONNECTION }]),
+      write: (value) => withoutMissing(value),
+      needs(_id, would, _now, key) {
+        const { [key]: own, ...others } = would
+        const same = own && Object.keys(others).find((other) => factsOf({ [other]: others[other]! }, own))
+        return [
+          ...(same ? [{ path: ['model'], message: `has an entry already: "modelFacts.${same}"` }] : []),
+          ...(own && Object.keys(would).length > MOST_FACTS ? [{ path: [], message: `would be entry ${MOST_FACTS + 1} of this area, and an area has at most ${MOST_FACTS}` }] : []),
+        ]
+      },
+    }),
     models: keyedKind<ModelChoice>({
       key: /^[a-z0-9][a-z0-9-]{0,63}$/,
       console: { how: 'free' },
       second: 'never',
       forRuns: 'kept',
-      ofFile: (id) => models.areas[id] ?? {},
+      ofFile: (id) => models.areas[id] ?? NO_MODELS,
+      filled: { from: 'modelFacts', with: (choices: Readonly<Record<string, ModelChoice>>, facts: FactsOfArea) => withFacts(choices, facts) },
       read(id, value) {
         const reading = readValue(modelChoice, value)
         if (!reading.ok) return reading
@@ -154,8 +191,10 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       fits: (id, value, now, key) => problemsWith(now('modelConnections') as ModelSettings['connections'], key!, value, byId.get(id)?.modelLabels ?? []),
       write: (value) => withoutMissing(value),
       ...(around?.activeReleases && { users: modelUsers(around.activeReleases) }),
-      needs(_id, would, now, key) {
+      needs(id, would, now, key) {
         if (isSameReserve(would)) return [{ path: [], message: key === 'main' ? 'is the same model on the same connection as the reserve, so both would be down at the same time' : SAME_RESERVE }]
+        const notAllowed = around?.modelRules ? notAllowedNow(id, would[key], (now('models') as Readonly<Record<string, ModelChoice>>)[key], now('modelConnections') as ModelSettings['connections'], around.modelRules) : []
+        if (notAllowed.length > 0) return notAllowed
         return key === JUDGE && !would.judge && (now('content') as ContentPolicy).topics.length > 0 ? [{ path: [], message: 'is needed by the subjects of "content", which it looks for in texts' }] : []
       },
     }),

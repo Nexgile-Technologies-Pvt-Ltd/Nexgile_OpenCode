@@ -129,7 +129,14 @@ export async function countActionsAtStop(tx: AreaTx, { covers, target, setAt }: 
     where a.area_id = ${tx.area} and a.claimed_at > ${setAt}::timestamptz - ${LONGEST_ACTION}::text::interval and a.claimed_at <= ${setAt}
       and a.sent_at <= ${setAt} and (a.state = 'sent' or a.changed_at > ${setAt})
       and case ${covers}
-        when 'agent' then a.note #>> '{by,kind}' = 'agent' and (a.note #>> '{by,id}' = ${target} or a.note #>> '{by,calledBy}' = ${target})
+        when 'agent' then a.note #>> '{by,kind}' = 'agent' and (a.note #>> '{by,id}' = ${target} or a.note #>> '{by,calledBy}' = ${target} or a.note -> 'askedBy' ? ${target}
+          or exists (
+            with recursive around as (
+              select r.id, r.parent_run_id, r.asked_by, 1 as level
+              union all
+              select p.id, p.parent_run_id, p.asked_by, i.level + 1 from runs p join around i on p.area_id = a.area_id and p.id = i.parent_run_id where i.level < 100
+            )
+            select 1 from around where asked_by ? ${target}))
         when 'tool' then a.action = ${target}
         when 'connection' then exists (select 1 from jsonb_each_text(a.note -> 'accounts') c where ${target} in (c.key, c.value))
         when 'area' then true

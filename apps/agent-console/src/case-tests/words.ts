@@ -44,6 +44,7 @@ const REFUSED: Readonly<Record<string, TextKey>> = {
   not_over: 'caseTests.error.not_over',
   canceled: 'caseTests.error.canceled',
   conversation: 'caseTests.error.conversation',
+  asked: 'caseTests.error.asked',
   no_workflow: 'caseTests.error.no_workflow',
   too_much: 'caseTests.error.too_much',
   not_looked_at: 'caseTests.error.not_looked_at',

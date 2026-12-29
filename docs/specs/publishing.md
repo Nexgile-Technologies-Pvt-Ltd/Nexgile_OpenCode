@@ -148,7 +148,7 @@ The pages stay in all three cases. Nexgile never deletes a page there; whoever l
 | `POST …/publish-targets/:targetId/check` | **Check now** |
 | `PUT …/publish-targets/:targetId/credential` | another credential, which is tried first |
 | `DELETE …/publish-targets/:targetId` | the credential goes, and the projects publish nowhere |
-| `GET`, `PUT /api/v1/orgs/:orgId/spec-projects/:projectId/publishing` | `{ targetId, specs: "all" or "chosen", timeZone }`; the answer has the specs that somebody should look at |
+| `GET`, `PUT /api/v1/orgs/:orgId/spec-projects/:projectId/publishing` | `{ targetId, specs: "all" or "chosen", timeZone }`; what is left out stays as it is, `targetId: null` turns it off; the answer has the specs that somebody should look at |
 | `GET /api/v1/orgs/:orgId/specs/:specId/publication` | the state, the pages with their versions, and `allowed`. State `edited`: `edits` has how many changes in Confluence wait for a decision (`open`), and until when (`until`) |
 | `POST …/publication` | **Publish**, **Try again**; `{ acceptLimitedSources }` with the number that the person read. 409 `conflict` with `details.reason`: `no_target`, `nothing_approved`, `sources_changed` |
 | `DELETE …/publication` | **Stop publishing** |

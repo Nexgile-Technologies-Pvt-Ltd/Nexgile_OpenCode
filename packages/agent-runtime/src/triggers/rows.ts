@@ -6,7 +6,7 @@ import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
 import type { EventAddress } from '../event-addresses/setting.ts'
 import { type AreaSchedule, isOwnSchedule, keyOfSchedule } from '../schedules/index.ts'
 import {
-  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdEventAddresses, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
+  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
 } from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
@@ -90,6 +90,8 @@ export function whyNotByEvent(pkg: AgentPackage, workflow: string): 'no_such_wor
 
 /** New starts go by this package from now on. Null: no release of it is active any more. */
 export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentPackage | null, now: Date): Promise<void> {
+  // before the starts, as whoever brings the settings of the area here does: otherwise the two wait for each other
+  await holdArea(tx)
   const stay: string[] = []
   const asked: string[] = []
   const before = new Map((await listTriggers(tx, packageName)).map((row) => [row.id, row]))

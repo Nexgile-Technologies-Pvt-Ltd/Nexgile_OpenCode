@@ -7,12 +7,13 @@
  *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-browser.test.ts
  *
  * NEXGILE_BOX_GVISOR=1 makes a machine without gVisor a mistake, and not a reason to leave its part out.
+ * NEXGILE_BOX_CLUSTER=<name of a cluster of kind> runs them in pods of it as well (docs/agents/sealed-box.md says how to make one).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type BoxCall, type BoxEnd, BoxKeeper, DockerBoxes } from '../../packages/agent-runtime/src/box/index.ts'
+import { type BoxCall, type BoxEnd, BoxKeeper, type BoxMaker, DockerBoxes } from '../../packages/agent-runtime/src/box/index.ts'
 import { type Browsed, type BrowserStep, browserInBox } from '../../packages/agent-runtime/src/connectors/web/index.ts'
 import { ESCAPED, PAGE_ATTACKS, QUIET } from '../agent-runtime/browser/attacks.ts'
 import { html } from '../dev/fake-web/core.ts'
@@ -20,12 +21,14 @@ import { CUSTOMS, OUTSIDE, POST, TRACKING } from '../dev/fake-web/pages.ts'
 import { createMadeUpWeb } from '../dev/fake-web/world.ts'
 import { type FakeWeb, startFakeWeb } from '../dev/fake-web.ts'
 import { ROOT } from '../image-rules.ts'
+import { type ClusterBoxes, clusterBoxes } from './box-cluster.ts'
 
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-browser')
 const IMAGE = process.env.NEXGILE_IMAGE_AGENT_BROWSER || 'nexgile/agent-browser:dev'
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 32 << 20 })
 const hasGvisor = ENABLED && docker('info', '--format', '{{json .Runtimes}}').stdout.includes('"runsc"')
+const CLUSTER = process.env.NEXGILE_BOX_CLUSTER ?? ''
 const M = 1024 * 1024
 const LIMITS = { seconds: 80, memory: 1536 * M, processes: 400, disk: 300 * M, output: 256 * 1024, files: 50 }
 
@@ -50,11 +53,12 @@ describe('infra/agent-runtime/browser', () => {
   }, 60_000)
 })
 
-for (const way of ['container', 'gvisor'] as const) {
+for (const way of ['container', 'gvisor', 'cluster'] as const) {
   if (way === 'gvisor' && ENABLED && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') console.log('No gVisor here: Docker has no runtime "runsc". Its part does not run.')
-  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1'))(`the browser in a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
+  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') || (way === 'cluster' && CLUSTER === ''))(`the browser in a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
     let web: FakeWeb
     let keeper: BoxKeeper
+    let cluster: ClusterBoxes | null = null
     let tasks = 0
     const attacked: Array<Promise<Said>> = []
 
@@ -67,7 +71,9 @@ for (const way of ['container', 'gvisor'] as const) {
         return html(`<!doctype html><html lang="en"><head><title>A page</title>${attack.head?.(OUTSIDE) ?? ''}</head><body>${attack.body(OUTSIDE)}</body></html>`)
       }
       web = await startFakeWeb({ web: { ...pages, answer } })
-      const maker = new DockerBoxes({ address: 'unix:///var/run/docker.sock', gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `browser-${way}-${process.pid}`, limits: LIMITS, processors: 2, temporary: 512 * M })
+      const size = { image: IMAGE, limits: LIMITS, processors: 2, temporary: 512 * M }
+      cluster = way === 'cluster' ? clusterBoxes({ ...size, cluster: CLUSTER, release: `browser-${process.pid}`, as: 'registry.acme.test/nexgile/agent-browser:attacks' }) : null
+      const maker: BoxMaker = cluster?.maker ?? new DockerBoxes({ ...size, address: 'unix:///var/run/docker.sock', gvisor: way === 'gvisor' ? 'runsc' : null, installation: `browser-${way}-${process.pid}` })
       const sites = { inside: ['*.example.test'], proxyOf: () => web.url, authorities: web.authority.certificate }
       keeper = new BoxKeeper({ maker, runs: 'browser', clock: { now: () => new Date() }, limits: LIMITS, most: 3, warm: 1, waitMs: 300_000, againMs: 500, sites, log: { info: () => {}, warn: (event, details) => console.warn(way, event, details) } })
       keeper.start()
@@ -80,6 +86,11 @@ for (const way of ['container', 'gvisor'] as const) {
     afterAll(async () => {
       await keeper?.stop()
       await web?.close()
+      if (cluster) {
+        for (const end = performance.now() + 40_000; cluster.left() !== '' && performance.now() < end; ) await Bun.sleep(500)
+        expect(cluster.left()).toBe('')
+        return cluster.end()
+      }
       expect(docker('ps', '-aq', '--filter', `label=nexgile.agent-box=browser-${way}-${process.pid}`).stdout.trim()).toBe('')
     }, 60_000)
 
@@ -159,11 +170,12 @@ for (const way of ['container', 'gvisor'] as const) {
     }, 200_000)
 
     test.each(PAGE_ATTACKS.map((attack, nth) => [attack.name, nth] as const))('a page that %s', async (_, nth) => {
-      const { says, fails } = PAGE_ATTACKS[nth]!
+      const { says, fails, fillsMemory } = PAGE_ATTACKS[nth]!
       const said = await attacked[nth]!
       expect(JSON.stringify({ ...said, pictures: [] })).not.toContain(ESCAPED)
       expect(JSON.stringify({ ...said, pictures: [] })).not.toContain('root:x:0')
-      if (says) expect(JSON.stringify({ ...said, pictures: [] })).toMatch(says)
+      if (fillsMemory && cluster?.holdsMemory === false) console.log('The machines of this cluster hold no memory from the outside (infra/agent-runtime/kind/gvisor.sh), so nobody can say what comes of this page.')
+      else if (says) expect(JSON.stringify({ ...said, pictures: [] })).toMatch(says)
       else if (fails !== undefined) expect(said.failed ?? 'page').toMatch(fails)
       // a page, or a reason that ends the call. One that is made again and again would hold a browser for nothing
       else expect(said.failed ?? 'page').toMatch(/^(?:page|other_kind|too_large)$/)

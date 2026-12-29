@@ -24,11 +24,13 @@ export interface NewRelease {
   keyIds: readonly string[]
   installedBy: string
   installedAt: Date
+  /** For so many days after the end of a case the package wants its files to be kept (`keep_files`). Left out: it says nothing. */
+  keepFilesDays?: number | null
   /** The files of a draft that somebody tries (`../tries`): nobody signed them, and no start takes them. */
   isDraft?: boolean
 }
 
-export interface ReleaseRow extends NewRelease {
+export interface ReleaseRow extends Omit<NewRelease, 'keepFilesDays'> {
   isDraft: boolean
   state: ReleaseState
   stateReason: string | null
@@ -84,9 +86,9 @@ export async function lockReleases(tx: AreaTx): Promise<void> {
 /** Installs a release. The version that is there already is answered instead: with another digest it is another package. */
 export async function addRelease(tx: AreaTx, release: NewRelease): Promise<{ isAdded: true } | { isAdded: false; there: ReleaseRow }> {
   const rows = await sqlOf(tx)`
-    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at, is_draft)
+    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at, is_draft, keep_files_days)
     values (${tx.area}, ${release.id}, ${release.package}, ${release.version}, ${release.digest}, ${release.format}, ${release.signer}, ${release.signedAt}, ${JSON.stringify(release.statement)}::text::jsonb,
-      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(release.keyIds)}::text::jsonb)), ${release.installedBy}, ${release.installedAt}, ${release.isDraft ?? false})
+      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(release.keyIds)}::text::jsonb)), ${release.installedBy}, ${release.installedAt}, ${release.isDraft ?? false}, ${release.keepFilesDays ?? null})
     on conflict (area_id, package, version) do nothing returning id`
   if (rows.length > 0) return { isAdded: true }
   return { isAdded: false, there: (await findRelease(tx, release.package, release.version))! }
@@ -180,11 +182,12 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; /** O
 }
 
 export type ReleaseInUse = Pick<ReleaseRow, 'id' | 'package' | 'version' | 'digest' | 'needsConnections'> & { isActive: boolean }
-/** The releases that runs use now: the active ones first, then those of runs that are still open. Without the drafts that somebody tries. */
+/** The releases that runs use now: the active ones first, then those that active ones of other packages use, and those of runs that are still open. Without the drafts that somebody tries. */
 export async function listReleasesInUse(tx: AreaTx): Promise<ReleaseInUse[]> {
   const rows = await sqlOf(tx)<Omit<ReleaseInUse, 'needsConnections'> & { needs: string }>`
     select r.id, r.package, r.version, r.digest, to_jsonb(r.needs_connections)::text as needs, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
-    where r.area_id = ${tx.area} and not r.is_draft and (a.release_id is not null or exists (select 1 from runs x where x.area_id = r.area_id and x.release_id = r.id and x.ended_at is null))
+    where r.area_id = ${tx.area} and not r.is_draft
+      and (a.release_id is not null or exists (select 1 from runs x where x.area_id = r.area_id and x.release_id = r.id and x.ended_at is null) or exists (select 1 from package_uses u where u.area_id = r.area_id and u.release_id = r.id))
     order by a.release_id is null, r.package, r.installed_at desc, r.id`
   return all(rows).map(({ needs, ...row }) => ({ ...row, needsConnections: JSON.parse(needs) as string[] }))
 }
@@ -207,11 +210,13 @@ export async function signReleaseAgain(tx: AreaTx, releaseId: string, signed: Pi
     where area_id = ${tx.area} and id = ${releaseId}`
 }
 
-/** Deletes a release that no run ever used and that is not active. False: it is needed, or not there. */
+/** Deletes a release that no run ever used, that is not active and that no active one of another package uses. False: it is needed, or not there. */
 export async function deleteRelease(tx: AreaTx, releaseId: string): Promise<boolean> {
   const rows = await sqlOf(tx)`
     delete from releases where area_id = ${tx.area} and id = ${releaseId}
       and not exists (select 1 from runs where area_id = ${tx.area} and release_id = ${releaseId})
+      and not exists (select 1 from run_releases where area_id = ${tx.area} and release_id = ${releaseId})
+      and not exists (select 1 from package_uses where area_id = ${tx.area} and release_id = ${releaseId})
       and not exists (select 1 from active_releases where area_id = ${tx.area} and release_id = ${releaseId}) returning id`
   return rows.length > 0
 }

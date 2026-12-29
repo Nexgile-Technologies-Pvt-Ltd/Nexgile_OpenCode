@@ -31,3 +31,23 @@ export function placeOf(search: string): TryPlace {
 
 /** The query of the address, for `studioProjectPath`. */
 export const queryOf = ({ open = null, again = null, step = null, chat = null }: Partial<TryPlace>): Record<string, string | null> => ({ open, again, step, chat })
+
+/** With what a conversation begins that somebody comes to from the models of a Runtime (MDL-4): an agent, an area for tests, and models by their roles there. */
+export interface ChatStart {
+  agent: string
+  runtime: string
+  area: string
+  models: readonly string[]
+}
+
+const NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/i
+/** Null: the address names none, or a part of it is not what a Runtime writes. */
+export function startOf(search: string): ChatStart | null {
+  const query = new URLSearchParams(search)
+  const [agent, area] = [query.get('agent') ?? '', query.get('area') ?? '']
+  const runtime = idIn(query.get('runtime'))
+  const models = [...new Set((query.get('models') ?? '').split(','))]
+  return runtime !== null && [agent, area, ...models].every((name) => NAME.test(name)) ? { agent, runtime, area, models } : null
+}
+
+export const queryOfStart = ({ agent, runtime, area, models }: ChatStart): Record<string, string> => ({ chat: NEW_CHAT, agent, runtime, area, models: models.join(',') })

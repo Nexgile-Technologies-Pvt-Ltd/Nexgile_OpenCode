@@ -1,7 +1,7 @@
 /** Days and times as the clock of a place shows them. A day in thousandths of a second is not always 24 hours long. */
 import { clockAt, isZone, momentOf, writeMoment } from '@nexgile/agent-spec/expr'
-import { BadInput } from '../../calls/fill.ts'
-import type { Json } from '../../json.ts'
+import { BadInput } from '../calls/fill.ts'
+import type { Json } from '../json.ts'
 
 export const MINUTE = 60_000
 export const DAY = 86_400_000

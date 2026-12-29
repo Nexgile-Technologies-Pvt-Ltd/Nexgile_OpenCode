@@ -14,7 +14,15 @@ export type Scalar = string | number | boolean
 
 /** What a read asks for, with every value beside the text and never in it. */
 export type Question =
-  | { kind: 'table'; table: string[]; columns: Array<readonly [field: string, column: string]>; where: Condition[]; order: Array<{ column: string; down: boolean }> }
+  | {
+      kind: 'table'
+      table: string[]
+      columns: Array<readonly [field: string, column: string]>
+      where: Condition[]
+      order: Array<{ column: string; down: boolean }>
+      /** It may go through a whole table, where the system asks for a yes to that. */
+      wholeTable?: boolean
+    }
   | { kind: 'query'; parts: ReadonlyArray<string | { parameter: string }>; values: ReadonlyMap<string, Scalar | Scalar[] | null> }
 
 /** Who asks. A system that can keep a word beside each question shows it in its own list, and so on the bill of the company. */

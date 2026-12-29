@@ -49,10 +49,13 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { RightsNote } from '../components/RightsNote'
 import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
+import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
@@ -346,11 +349,25 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const org = useCurrentOrg()
   const page = useContext(SpecsPageContext)
   const publish = useContext(PublishFrame)
-  const { state, reload, checkAccess, replace } = useSpecsProject(org.orgId, projectKey, client)
-  useProjectAccess(org.orgId, state.status === 'ready' && !(page && LIVE_TEXT_PAGES.has(page)) ? state.project.id : null, () => void checkAccess())
+  const { state, reload, look, replace } = useSpecsProject(org.orgId, projectKey, client)
+  const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
+  const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
+  useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.renew())
   // Guests and people with access to part of the project can only open certain pages.
   const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
   const denied = page !== null && pages !== null && !pages.has(page)
+  const id = `${org.orgId}:${projectKey}`
+  /** The project whose page was open here before it was gone. */
+  const opened = useRef<string | null>(null)
+  if (state.status === 'ready' && !denied) opened.current = id
+  const wasOpen = opened.current === id
+  const comesBack = useRef(async () => {})
+  comesBack.current = async () => {
+    const project = await look()
+    if (project) replace(project)
+  }
+  const isGoneNow = state.status === 'notFound' && wasOpen
+  useEffect(() => (isGoneNow ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isGoneNow])
   useEffect(() => {
     if (!publish || state.status === 'loading') return
     if (state.status !== 'ready' || denied) {
@@ -369,14 +386,21 @@ export function WithProject({ projectKey, client = platform, render }: { project
         : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
-  if (state.status === 'notFound' || denied) return <NotFoundPage />
+  if (state.status === 'notFound' || denied) return <NotFoundPage wasOpen={wasOpen} />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
-    if (isHidden(problem)) return <NotFoundPage />
+    if (isHidden(problem)) return <NotFoundPage wasOpen={wasOpen} />
     return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} comesBack={reload} />
   }
-  return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
+  return (
+    <OpenPagesContext.Provider value={pages}>
+      <RightsHold.Provider value={rights.isHeld}>
+        {render(org, state.project, { reload: () => (isLiveText && rights.hasWords() ? rights.renew(false) : reload()), replace })}
+      </RightsHold.Provider>
+      <RightsNote rights={rights} />
+    </OpenPagesContext.Provider>
+  )
 }
 
 export default function ProjectHomePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

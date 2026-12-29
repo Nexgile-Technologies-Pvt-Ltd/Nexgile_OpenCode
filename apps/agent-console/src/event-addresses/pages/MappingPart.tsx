@@ -137,7 +137,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
               aria-describedby={said}
               value={draft.place}
               onChange={({ target }) => set({ ...draft, place: target.value })}
-              className={`${FIELD} min-w-36 flex-1 font-mono text-mono-ui`}
+              className={`${FIELD} min-w-42 flex-1 font-mono text-mono-ui`}
             />
           )}
         </div>

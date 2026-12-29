@@ -92,7 +92,7 @@ test('nobody connected a repository or an AI model: the page says who can, and a
   // Nor an AI model: said before anything starts, with the way to it
   const noModel = page.locator('[data-no-model]')
   await expect(noModel).toContainText(en('cloud.start.noModel.title'))
-  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
+  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai#connect`)
   await expect(page.getByRole('link', { name: en('cloud.start.code.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/git`)
   await expectNoSeriousViolations(page)
 

@@ -14,7 +14,7 @@ import { whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
-import { type AreaTx, getFile, getQuestionFile, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
 import { type AnswerLook, AnswerOfTry } from './answer.ts'
 
 export interface StepsOptions {
@@ -97,7 +97,7 @@ export class TrySteps {
     const { store, record } = this.options
     const { areaId, runId, prefix = '', pins } = this.of
     // the rows first: what the record says after them comes again with the next look
-    const { run, rows } = await store.inArea(areaId, async (tx: AreaTx) => ({ run: (await getRun(tx, runId))!, rows: await listSteps(tx, runId) }), 'tries.steps')
+    const { run, rows, others } = await store.inArea(areaId, async (tx: AreaTx) => ({ run: (await getRun(tx, runId))!, rows: await listSteps(tx, runId), others: await costOfOthers(tx, runId) }), 'tries.steps')
     const touched = new Set<string>()
     for await (const event of record.each({ areaId, runId, after: this.after })) {
       this.take(event, touched)
@@ -108,7 +108,7 @@ export class TrySteps {
     const last = new Map<string, StepRow>()
     for (const row of rows) if ((last.get(row.key)?.attempt ?? 0) < row.attempt) last.set(row.key, row)
     const steps: TryStep[] = []
-    const costs = [run.costUsd]
+    const costs = [run.costUsd, others]
     const look = last.has(CHAT_STEP) ? await this.answer?.look() : null
     if (look) steps.push(...(await this.newlyTold(look, run.endedAt !== null)))
     for (const row of last.values()) {
@@ -129,7 +129,8 @@ export class TrySteps {
       if (row.kind !== 'workflow') continue
       const step = this.defined.get(row.step)
       const innerId = innerRunId(runId, row.key)
-      if (step?.kind !== 'workflow' || (!this.inner.has(row.key) && !(await store.inArea(areaId, (tx) => getRun(tx, innerId), 'tries.inner')))) continue
+      // what goes on inside of another package is for those who may see its runs
+      if (step?.kind !== 'workflow' || step.package !== undefined || (!this.inner.has(row.key) && !(await store.inArea(areaId, (tx) => getRun(tx, innerId), 'tries.inner')))) continue
       let one = this.inner.get(row.key)
       if (!one) this.inner.set(row.key, (one = new TrySteps(this.options, this.pkg, { areaId, runId: innerId, workflow: step.workflow, prefix: `${prefix}${row.key}${INSIDE}`, ...(pins && { pins }) })))
       const inside = await one.news()

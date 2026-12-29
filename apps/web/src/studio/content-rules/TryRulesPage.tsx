@@ -1,6 +1,6 @@
 /**
  * "Try the rules", `/o/:orgSlug/studio/content-rules/try` (SAF-2, docs/agents/content-rules.md#try-the-rules): what a text looks like after the rules, before
- * anybody else sees it. Studio looks at it with the code of the Runtime and keeps nothing of it. Beside it stand the examples that must stay right, and
+ * anybody else sees it, and whether each sentence of it has a source (SAF-5). Studio looks at it with the code of the Runtime and keeps nothing of it. Beside it stand the examples that must stay right, and
  * ready rules to begin with. `?rules=`, `?place=` and `?project=` say what is chosen.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -28,15 +28,18 @@ import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioContentRulesPath, studioRulesTryPath } from '../paths'
 import { useKept, useKeptFresh } from '../tests/use-kept'
+import { triedLines } from '../sentences/words'
 import { studioProblem } from '../studio-errors'
 import { useUnsentText } from '../unsent'
 import { AskRuntime } from './AskRuntime'
 import { BeginWith } from './BeginWith'
 import { ExamplesCard } from './Examples'
 import { Card, Choice, Refused } from './parts'
+import { ReadCard, readProblem, SentencesCard, withFile } from './Sentences'
 import { FoundCard, ReadsCard } from './TriedText'
-import { asksForRuntime, endWords, foundLines, tryProblem, versionWords, whichOf } from './try-words'
+import { asksForRuntime, endWords, foundLines, TEXT_FIELD, tryProblem, versionWords, whichOf } from './try-words'
 import { useExampleRuns } from './use-examples'
+import { useFile } from './use-file'
 import { useRules } from './use-rules'
 import { type Asked, isSameQuestion, useTry } from './use-try'
 
@@ -74,19 +77,22 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
   const [said, setSaid] = useState<string | null>(null)
   const trying = useTry(client, orgId)
   const { answered, busy } = trying
+  const [read, setRead] = useUnsentText(`rules.try.read.${orgId}`)
+  const readField = useRef<HTMLTextAreaElement>(null)
 
   const rules = whichOf(chosen.rules, page)
   const place: ContentPlace = CONTENT_PLACES.find((one) => one === chosen.place) ?? 'input'
   const project = projects.find((one) => one.id === chosen.project) ?? null
-  const now: Asked = { rules, place, projectId: project?.id ?? null, revision: revisionOf(page, rules), text }
+  const now: Asked = { rules, place, projectId: project?.id ?? null, revision: revisionOf(page, rules), text, read }
   const latest = useRef(now)
   latest.current = now
 
   const textProblem = text.trim() === '' ? t('studio.contentRules.try.text.missing') : text.length > L.chars ? t('studio.contentRules.try.text.long', { max: formatNumber(L.chars) }) : null
+  const tooLong = readProblem(t, read)
   const isWrong = (): boolean => {
     setTouched(true)
-    if (textProblem === null) return false
-    field.current?.focus()
+    if (textProblem === null && tooLong === null) return false
+    ;(textProblem === null ? readField : field).current?.focus()
     return true
   }
   const check = async () => {
@@ -95,17 +101,29 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
     const next = await trying.ask(latest.current)
     if (next) setSaid(resultWords(next.answer.tried, next.asked.place))
   }
+  const sentencesWords = ({ sentences }: Parameters<typeof foundLines>[1]): string[] =>
+    !sentences ? [] : sentences.claims === 0 ? triedLines(t, sentences) : [t('studio.sentences.done', { held: formatNumber(sentences.held), claims: formatNumber(sentences.claims) }), ...triedLines(t, sentences)]
   const resultWords = (tried: Parameters<typeof foundLines>[1], at: ContentPlace): string => {
     const count = foundLines(t, tried, at).length + tried.more
-    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text)].join(' ')
+    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...sentencesWords(tried)].join(' ')
   }
 
-  const file = useFile(client, orgId, (name, taken) => {
+  const file = useFile(client, orgId, ({ name, text: taken }) => {
     if (text.trim() !== '' && text !== taken) setBefore({ text, after: taken })
     setText(taken)
     setTouched(false)
     setSaid(t('studio.contentRules.try.file.taken', { name }))
   })
+
+  const [full, setFull] = useState<string | null>(null)
+  const readFile = useFile(client, orgId, (taken) => {
+    const next = withFile(t, read, taken)
+    const fits = next.length <= L.readChars
+    setFull(fits ? null : taken.name)
+    if (!fits) return
+    setRead(next)
+    setSaid(t('studio.contentRules.try.read.taken', { name: taken.name }))
+  }, { withPages: true })
 
   const list = examples.list?.examples ?? null
   const runs = useExampleRuns(client, orgId, list === null || list.length === 0 ? null : rules, `${revisionOf(page, rules)} ${(list ?? []).map((one) => `${one.id}${one.revision}`).join()}`)
@@ -124,6 +142,16 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
   const numbers = [...new Set([...older, ...(typeof rules === 'number' ? [rules] : [])])].toSorted((a, b) => b - a)
   const versions: StudioWhichRules[] = [...(page.draft ? ['draft' as const] : []), 'newest', ...numbers]
   const lacks = project === null ? 'project' : memberAllows(org, 'studio.package.edit') && studioRightAllows(project, 'studio.package.edit') ? null : 'right'
+  const asksWhere = answered && !isOld ? asksForRuntime(answered.answer.tried) : null
+  const askRuntime = asksWhere && (
+    <AskRuntime client={client} orgId={orgId} orgSlug={slug} lacks={lacks} isBusy={busy !== null} isAsking={busy === 'there'} onStop={trying.stop}
+      onAsk={async (where) => {
+        setSaid(null)
+        const next = await trying.ask(latest.current, where)
+        if (next) setSaid(resultWords(next.answer.tried, next.asked.place))
+      }}
+    />
+  )
   return (
     <>
       <p role="status" className="sr-only" data-rules-tried-said="">{said}</p>
@@ -147,7 +175,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
                 event.preventDefault()
                 if (busy === null) void check()
               }}
-              className="max-h-[60vh] min-h-32 w-full min-w-0 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive" data-rules-try-text=""
+              className={`${TEXT_FIELD} min-h-32`} data-rules-try-text=""
             />
             {isTouched && textProblem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive" data-rules-problem="">{textProblem}</p>}
             {before && text === before.after && (
@@ -159,6 +187,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
             <p role="status" className="text-label-sm text-secondary wrap-anywhere empty:sr-only" data-rules-file={file.reading ?? undefined}>{file.reading !== null && t('studio.contentRules.try.file.reading', { name: file.reading })}</p>
             <Refused error={file.error} problemOf={tryProblem} />
           </Card>
+          <ReadCard field={readField} form={id} read={read} problem={tooLong} file={readFile} full={full} onChange={(next) => { setRead(next); setFull(null) }} onCheck={() => { if (busy === null) void check() }} />
           {trying.error !== null && (
             <div className="flex min-w-0 flex-col items-start gap-2" data-rules-try-refused="">
               <Refused error={trying.error} problemOf={tryProblem} stays />
@@ -166,19 +195,10 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
             </div>
           )}
           <ReadsCard of={answered} place={place} isOld={isOld} />
+          <SentencesCard of={answered} isOld={isOld}>{asksWhere === 'sentences' && askRuntime}</SentencesCard>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <FoundCard of={answered} place={place}>
-            {answered && !isOld && asksForRuntime(answered.answer.tried) && (
-              <AskRuntime client={client} orgId={orgId} orgSlug={slug} lacks={lacks} isBusy={busy !== null} isAsking={busy === 'there'} onStop={trying.stop}
-                onAsk={async (where) => {
-                  setSaid(null)
-                  const next = await trying.ask(latest.current, where)
-                  if (next) setSaid(resultWords(next.answer.tried, next.asked.place))
-                }}
-              />
-            )}
-          </FoundCard>
+          <FoundCard of={answered} place={place}>{asksWhere === 'found' && askRuntime}</FoundCard>
           {examples.error !== null && <Problem error={examples.error} onRetry={examples.again} />}
           {(examples.list || examples.error === null) && (
             <ExamplesCard
@@ -187,7 +207,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
                 if (text.trim() !== '' && text !== example.text) setBefore({ text, after: example.text })
                 setText(example.text)
                 onChoose({ place: example.place, project: null })
-                void trying.ask({ rules, place: example.place, projectId: null, revision: revisionOf(page, rules), text: example.text }).then((next) => { if (next) setSaid(resultWords(next.answer.tried, next.asked.place)) })
+                void trying.ask({ rules, place: example.place, projectId: null, revision: revisionOf(page, rules), text: example.text, read }).then((next) => { if (next) setSaid(resultWords(next.answer.tried, next.asked.place)) })
               }}
             />
           )}
@@ -196,30 +216,6 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
       </div>
     </>
   )
-}
-
-/** The text of a file. Nobody keeps the file: Studio reads it, and answers with its text. */
-function useFile(client: StudioClient, orgId: string, onText: (name: string, text: string) => void) {
-  const [reading, setReading] = useState<string | null>(null)
-  const [error, setError] = useState<unknown>(null)
-  const isRunning = useRef(false)
-  const take = async (file: File) => {
-    if (isRunning.current) return
-    isRunning.current = true
-    setReading(file.name)
-    setError(null)
-    try {
-      if (file.size > L.fileBytes) throw Object.assign(new Error('too large'), { code: 'payload_too_large' })
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      const { name, text } = await client.call('studio.contentRules.tryFile', { params: { orgId }, query: { name: file.name.slice(-300) } }, { rawBody: { contentType: 'application/octet-stream', bytes } })
-      onText(name, text)
-    } catch (caught) {
-      setError(caught)
-    }
-    isRunning.current = false
-    setReading(null)
-  }
-  return { reading, error, take }
 }
 
 function TryRules({ client }: { client: StudioClient }) {

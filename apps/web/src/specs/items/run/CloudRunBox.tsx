@@ -18,7 +18,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
-import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, withoutPrice, type PullRequestState, type RunStage } from './run-model'
+import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, uncheckedSteps, withoutPrice, type PullRequestState, type RunStage } from './run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunBars } from './RunSteps'
 import { TriedInBox } from './TriedOut'
@@ -65,6 +65,8 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
   const isOver = !isActiveCloudRunStatus(run.status)
   // A run that came to its end can still have tests that fail: the box says so, and has no tick
   const failed = isOver ? steps.filter((step) => step.state === 'failed') : []
+  // Built, and still something that nobody could look at: said in words, the bar alone has only a sign for it
+  const toldSteps = [...failed, ...(stage === 'ready' || stage === 'merged' || stage === 'closed' ? uncheckedSteps(steps) : [])]
   const Icon = failed.length > 0 && STAGE_ICONS[stage] === CircleCheck ? CircleAlert : STAGE_ICONS[stage]
   return (
     <section aria-labelledby={`${id}-h`} className="run-box" data-cloud-run={run.id} data-run-status={run.status} data-stage={stage} data-trouble={failed.length > 0 ? '' : undefined}>
@@ -91,7 +93,11 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(STAGE_TITLES[stage])}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
       <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
-      {failed.map((step) => <p key={step.step} className="text-label-sm" data-run-failed={step.step}>{t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords({ ...step, summary: null }, t, locale) ?? t(STEP_STATES.failed) })}</p>)}
+      {toldSteps.map((step) => (
+        <p key={step.step} className="text-label-sm" data-run-failed={step.state === 'failed' ? step.step : undefined} data-run-unchecked={step.state === 'failed' ? undefined : step.step}>
+          {t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords({ ...step, summary: null }, t, locale) ?? t(STEP_STATES[step.state]) })}
+        </p>
+      ))}
       <div className="run-box-foot">
         {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
         {stage === 'starting' && <p data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}

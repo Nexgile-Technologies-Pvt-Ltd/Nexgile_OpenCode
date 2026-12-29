@@ -108,16 +108,19 @@ export interface BookingOptions {
   late?: string
   /** The last day of everything in the business map. Without it nothing ends. */
   until?: string
+  /** Its map says that the number of the customer on an invoice is personal data. */
+  personal?: boolean
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
   if (limit !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^limit: .*$/m, `limit: ${limit}`))
   if (late !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^(check: .*) }$/m, `$1, late: ${late} }`))
   if (until !== undefined) for (const path of files.keys()) if (path.startsWith('ontology/')) change(path, (text) => text.replace(/^valid: .*$/m, `valid: { from: 2026-01-01, until: ${until} }`))
+  if (personal) change('ontology/objects/invoice.yaml', (text) => text.replace('title: Number of the customer }', 'title: Number of the customer, personal: true }'))
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? booker : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))

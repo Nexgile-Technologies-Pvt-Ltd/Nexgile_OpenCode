@@ -24,13 +24,15 @@ export interface VersionSourcesTarget {
   markdown: string
   /** The version's name, as its banner says. */
   name: string
+  /** A guest, or somebody with a part of the project: they are shown no sources (`useRequirementSources`), and none are asked for. */
+  withoutSources?: boolean
 }
 
-export function useVersionSources(client: SourcesClient, editor: Editor | null, { orgId, documentId, kind, versionId, markdown, name }: VersionSourcesTarget): void {
+export function useVersionSources(client: SourcesClient, editor: Editor | null, { orgId, documentId, kind, versionId, markdown, name, withoutSources = false }: VersionSourcesTarget): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const on = useFlag('specs.requirement_sources', orgId) && SOURCED_KINDS.has(kind)
+  const on = useFlag('specs.requirement_sources', orgId) && !withoutSources && SOURCED_KINDS.has(kind)
   const [round, setRound] = useState(0)
   useEffect(() => {
     if (!on) return

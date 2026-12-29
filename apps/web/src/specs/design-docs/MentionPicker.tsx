@@ -347,13 +347,21 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   const chooseDocument = async (target: MentionTarget) => {
     setChosen({ target, headings: null })
     setActive(0)
+    // whoever went back meanwhile, or chose another document, is not brought here again
+    const offer = (headings: PickedHeading[]) => setChosen(now => (now?.target === target ? { target, headings } : now))
     try {
       const detail = await client.call('specs.document.get', { params: { orgId, documentId: target.documentId! } })
-      setChosen({ target, headings: headingsOfMarkdown(detail.markdown) })
+      offer(headingsOfMarkdown(detail.markdown))
     } catch {
       // the whole document can still be chosen
-      setChosen({ target, headings: [] })
+      offer([])
     }
+  }
+  /** Back to the results; the button goes, so the field takes the focus and the next key goes on searching. */
+  const back = () => {
+    setChosen(null)
+    setActive(0)
+    ref.current?.querySelector<HTMLInputElement>('[data-mention-query]')?.focus()
   }
 
   // AGT-4.3: members match as the person types, after the items the search found
@@ -386,7 +394,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       if (!chosen && foundFor !== q.trim() && rows[active]?.type !== 'person') enterWaits.current = true
       else choose(rows[active])
     }
-    else if (event.key === 'Backspace' && chosen && q === '') setChosen(null)
+    else if (event.key === 'Backspace' && chosen) back()
     else return
     event.preventDefault()
   }
@@ -420,7 +428,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
           title={title}
           actions={(
             <>
-              {chosen && <SecondaryButton onClick={() => setChosen(null)}>{t('specs.mentions.picker.back')}</SecondaryButton>}
+              {chosen && <SecondaryButton onClick={back}>{t('specs.mentions.picker.back')}</SecondaryButton>}
               <SecondaryButton onClick={cancel}>{t('specs.mentions.picker.cancel')}</SecondaryButton>
             </>
           )}

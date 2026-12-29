@@ -3,12 +3,12 @@ import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spending } from '../../budgets/testing/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
-import { deleteOldEventArrivals, deleteOldEventMessages, forgetEventMessages, getTrigger, listAreaEvents } from '../../store/index.ts'
+import { deleteEndedEventSecrets, deleteOldEventArrivals, deleteOldEventMessages, forgetEventMessages, getTrigger, holdEventAddresses, holdSettings, listAreaEvents } from '../../store/index.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from '../../triggers/__tests__/world.ts'
 import type { Arrived, EventAnswer, EventResultOfOne } from '../door.ts'
 import { exampleOf } from '../forms.ts'
 import type { AddressActor, EventAddress, Sign } from '../index.ts'
-import { shop as SHOP_CERTIFICATE } from './certificates.fixture.ts'
+import { shop as SHOP_CERTIFICATE } from '../../testing/certificates-of-senders.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -351,6 +351,24 @@ describe('the secret', () => {
     await desk().endOldSecrets(area.id, SHOP, OLGA)
     expect([await with_(second), await with_(third)]).toEqual(['not_proven', 'started'])
     expect((await events()).map(({ type }) => type)).toContain('event_address.old_secret_ended')
+    // and what holds no longer goes out of the database too
+    expect(await area.inArea((tx) => deleteEndedEventSecrets(tx, area.clock.now()))).toBe(1)
+    expect((await world.sql`select number from event_secrets where area_id = ${area.id}`).map(({ number }: { number: number }) => number)).toEqual([3])
+    expect(await with_(third)).toBe('started')
+  })
+
+  test.each([['makes a new one', () => newSecret()], ['ends the old ones', () => desk().endOldSecrets(area.id, SHOP, OLGA)]])('and a program that brings the settings while somebody %s do not wait for each other', async (_, does) => {
+    await newSecret()
+    await newSecret()
+    const isHeld = Promise.withResolvers<void>()
+    const brings = area.inArea(async (tx) => {
+      await holdSettings(tx)
+      isHeld.resolve()
+      await Bun.sleep(300)
+      expect((await holdEventAddresses(tx, 'all')).map(({ id }) => id)).toContain(SHOP)
+    })
+    await isHeld.promise
+    await Promise.all([brings, does()])
   })
 
   test('of the settings file holds beside it', async () => {

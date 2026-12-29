@@ -3,6 +3,7 @@ import {
   type ActionRequest,
   type ActionResult,
   type Attempt,
+  callersOf,
   type Claim,
   type Clock,
   type Json,
@@ -100,8 +101,8 @@ export class MemoryGateway implements ActionGateway {
     this.requests.push(structuredClone(request))
     try {
       const { tool, scope } = request
-      // A stop of the agent that asked holds its helper too
-      for (const agentId of new Set([request.agentId, request.calledBy ?? request.agentId])) {
+      // A stop of an agent that asked holds its helper too
+      for (const agentId of [request.agentId, ...callersOf(request)]) {
         const stop = await this.options.stops?.covering({ areaId: scope.areaId, runId: scope.runId, toolId: tool.id, ...(agentId === null ? {} : { agentId }) })
         if (stop) return refused('stopped')
       }

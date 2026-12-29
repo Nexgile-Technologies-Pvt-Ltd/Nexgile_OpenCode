@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, GradedRule, OldSystemView, OpenPointList, RuleCheckProgress, RuleSample, RuleSampleNext, RuleSamplePlan, RuleSampleRules, RuleSampleView, type GradeRuleBody, type RuleToGrade } from '@nexgile/platform-client'
+import { FeatureRuleList, GradedRule, MyRuleChecks, OldSystemView, OpenPointList, ProjectWaitList, RuleCheckProgress, RuleSample, RuleSampleNext, RuleSamplePlan, RuleSampleRules, RuleSampleView, type GradeRuleBody, type RuleToGrade } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -856,6 +856,119 @@ describe('who may what', () => {
     expect(ends).toBe(1)
     // the step says what it said before there was a sample
     expect(await experts(s)).toMatchObject({ state: 'not_begun', numbers: { sample: { state: 'ended' } } })
+  })
+
+  /** What waits for this person: beside their queue of single rules, and on their home. */
+  const waiting = async (s: System, who: Person, app: Pick<WorldApp, 'call'> = w) => {
+    const queue = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)
+    expect([queue.status, queue.body.error]).toEqual([200, undefined])
+    const { samples, counts } = MyRuleChecks.parse(queue.body)
+    // a sample is not part of the queue of single rules
+    expect(counts.waiting).toBe(0)
+    const home = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/waits?kind=rule_sample`)
+    expect([home.status, home.body.error]).toEqual([200, undefined])
+    const { items } = ProjectWaitList.parse(home.body)
+    expect(items.map((i) => i.kind === 'rule_sample' && [i.id, i.systemId, i.title, i.waiting])).toEqual(samples.map((x) => [`rule_sample:${x.sampleId}`, x.systemId, x.systemName, x.waiting]))
+    return { count: samples.reduce((all, x) => all + x.waiting, 0), items }
+  }
+
+  test('what waits for whom is said beside their own rules and on their home, exactly as long as they get a rule', async () => {
+    const s = await invoices(4, 8)
+    expect((await waiting(s, P.anna)).count).toBe(0)
+    const { id } = await drawn(s, [P.anna, P.ben, P.editor])
+    const { items, count } = await waiting(s, P.anna)
+    expect(count).toBe(12)
+    expect(items).toMatchObject([{ kind: 'rule_sample', id: `rule_sample:${id}`, systemId: s.system, action: 'answer', weight: 'stops_others', byAgent: false, person: { name: 'Eve Editor' } }])
+    // who asked themselves was asked by nobody, and who was not asked has nothing
+    expect((await waiting(s, P.editor)).items).toMatchObject([{ person: null, waiting: 12 }])
+    for (const who of [P.cleo, P.viewer, P.owner]) expect((await waiting(s, who)).items).toEqual([])
+    await changed(s, id, { personIds: ids(P.anna, P.ben) })
+    expect((await waiting(s, P.editor)).items).toEqual([])
+
+    // Anna has the first rule before her: it waits for her, and not for Ben
+    await next(s, id, P.anna)
+    expect([(await waiting(s, P.anna)).count, (await waiting(s, P.ben)).count]).toEqual([12, 11])
+    // through the whole sample, with rules that go to two people and rules that nobody knows: the number and the page agree
+    const seen: number[] = []
+    for (let i = 0, idle = 0; idle < 2; i++) {
+      const who = i % 2 === 0 ? P.ben : P.anna
+      const { count: before } = await waiting(s, who)
+      const { next: rule, sample } = await next(s, id, who)
+      expect([i, before > 0]).toEqual([i, rule !== null])
+      seen.push(before)
+      idle = rule === null ? idle + 1 : 0
+      if (!rule) continue
+      await grade(s, id, who, rule.id, { answer: i % 5 === 0 ? 'unknown' : 'right' })
+      if (sample.state !== 'open') break
+    }
+    expect(seen.length).toBeGreaterThan(12)
+    expect((await view(s)).sample!.state).toBe('all')
+    expect([(await waiting(s, P.anna)).items, (await waiting(s, P.ben)).items]).toEqual([[], []])
+  })
+
+  test('a rule for two people waits for the second one, one that somebody no longer knows for the next, and one that was not drawn for nobody', async () => {
+    const s = await invoices(4, 0)
+    const { id } = await drawn(s, [P.anna, P.ben])
+    const sql = w.t.admin
+    // Anna answers the first three; the first is for two people, and the fourth is not drawn (yet)
+    await sql`update rule_sample_rules set is_double = (place = 1) where sample_id = ${id}`
+    await sql`update rule_sample_layers set size = 3 where sample_id = ${id}`
+    await sql`update rule_samples set size = 3, first_size = 3 where id = ${id}`
+    expect([(await waiting(s, P.anna)).count, (await waiting(s, P.ben)).count]).toEqual([3, 3])
+    const places = [1, 2].map(() => next(s, id, P.anna))
+    const first = (await places[0]!).next!
+    await places[1]
+    await grade(s, id, P.anna, first.id, { answer: 'right' })
+    const second = (await next(s, id, P.anna)).next!
+    await grade(s, id, P.anna, second.id, { answer: 'right' })
+    // the third is before Anna now, the second is answered: only the first, which goes to two, is there for Ben
+    expect([(await waiting(s, P.anna)).count, (await waiting(s, P.ben)).count]).toEqual([1, 1])
+    // she takes back what she knew: what replaced her answer counts, not the answer
+    await grade(s, id, P.anna, second.id, { answer: 'unknown' })
+    expect([(await waiting(s, P.anna)).count, (await waiting(s, P.ben)).count]).toEqual([1, 2])
+  })
+
+  test('nothing of a sample is said to somebody who sees a part of the project only', async () => {
+    const s = await invoices(4, 0)
+    await drawn(s, [P.anna])
+    expect((await waiting(s, P.anna)).count).toBe(4)
+    const [feature] = (await w.t.admin`select document_id as id from rule_sample_rules where project_id = ${s.id} and document_id is not null limit 1`) as Array<{ id: string }>
+    await w.t.admin`delete from spec_project_members where project_id = ${s.id} and user_id = ${P.anna.userId}`
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${s.id}, ${P.anna.userId}, 'commenter', now(), now())`
+    await w.t.admin`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${s.id}, ${P.anna.userId}, ${feature!.id})`
+    // the page of the rules to check is not theirs at all, their home is, and has nothing of the sample
+    expect((await w.call(P.anna, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)).status).toBe(404)
+    const home = await w.call(P.anna, 'GET', `${org()}/spec-projects/${s.id}/waits`)
+    expect([home.status, home.body.items, home.body.counts.rule_sample ?? 0]).toEqual([200, [], 0])
+  })
+
+  test('what waits is gone when the sample ends, the person may only read, the system goes, or samples are switched off', async () => {
+    const s = await invoices(4, 0)
+    const { id } = await drawn(s, [P.anna, P.ben])
+    // the last rule is with somebody else: after a quarter of an hour it waits for the next one
+    const a = (await next(s, id, P.anna)).next!
+    await gradeAll(s, id, P.ben)
+    expect((await waiting(s, P.ben)).count).toBe(0)
+    w.clock.now += 15 * 60_000
+    expect((await waiting(s, P.ben)).count).toBe(1)
+    expect((await next(s, id, P.ben)).next!.id).toBe(a.id)
+
+    const off = await via['specs.rule_samples'].call(P.ben, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)
+    expect(MyRuleChecks.parse(off.body).samples).toEqual([])
+    expect((await via['specs.rule_samples'].call(P.ben, 'GET', `${org()}/spec-projects/${s.id}/waits?kind=rule_sample`)).body.items).toEqual([])
+
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor(P.owner), s.id, P.ben.userId, 'viewer'), { userId: P.owner.userId })
+    expect((await waiting(s, P.ben)).count).toBe(0)
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, actor(P.owner), s.id, P.ben.userId, 'commenter'), { userId: P.owner.userId })
+    expect((await waiting(s, P.ben)).count).toBe(1)
+    await changed(s, id, { end: true })
+    expect((await waiting(s, P.ben)).count).toBe(0)
+
+    // without its old system there is no page to grade it on
+    const other = await drawn(s, [P.ben])
+    expect((await waiting(s, P.ben)).items.map((i) => i.id)).toEqual([`rule_sample:${other.id}`])
+    expect((await w.call(P.editor, 'DELETE', `${org()}/spec-projects/${s.id}/old-system/${s.system}`)).status).toBe(204)
+    expect((await waiting(s, P.ben)).items).toEqual([])
   })
 
   test('each of the three switches stops it, and nothing is lost', async () => {

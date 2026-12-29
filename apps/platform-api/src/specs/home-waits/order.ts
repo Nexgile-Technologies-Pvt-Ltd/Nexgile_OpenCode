@@ -21,6 +21,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   automation_call: { weight: 'stops_others', action: 'decide' },
   question_set: { weight: 'stops_others', action: 'answer' },
   rule_check: { weight: 'stops_others', action: 'answer' },
+  rule_sample: { weight: 'stops_others', action: 'answer' },
   expert_question: { weight: 'stops_others', action: 'answer' },
   restricted_text: { weight: 'stops_others', action: 'decide' },
   contract_clause: { weight: 'stops_others', action: 'read' },

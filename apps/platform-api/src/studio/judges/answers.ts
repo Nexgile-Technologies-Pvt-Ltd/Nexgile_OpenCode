@@ -16,7 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
-import { countsOf, readyOf } from './file.ts'
+import { countsOf, countsOfReady, readyOf } from './file.ts'
 import { conflict, noJudge, ofId, openJudge, record, type Writer } from './library.ts'
 import { lastOf, placesOf } from './measure-view.ts'
 import * as db from './store.ts'
@@ -56,8 +56,8 @@ export async function unseal<T>(env: JudgeEnv, tx: OrgTx, label: string, id: str
 
 const aboutOf = (name: string, text: string): About => ({ name, excerpt: [...text.slice(0, 4 * L.excerpt).replaceAll(/\s+/g, ' ').trim()].slice(0, L.excerpt).join(''), characters: [...text].length })
 
-/** The answers of the program for a ready judge. */
-const readyAnswers = (of: db.Of): MarkedAnswer[] => (of.ready === null ? [] : markedAnswers(of.ready as ReadyJudgeId))
+/** The answers of the program for a ready judge, with the marks for this version of it: two versions can count in another way. */
+const readyAnswers = (of: db.Of, version: number): MarkedAnswer[] => (of.ready === null ? [] : markedAnswers(of.ready as ReadyJudgeId, version))
 const textsOf = ({ answer, input, told, read, known }: MarkedAnswer): Texts => ({ text: answer, input, told, read, known })
 
 /** How a judge counts, as far as a comparison needs it. */
@@ -100,7 +100,7 @@ export async function listAnswers(env: JudgeEnv, tx: OrgTx, id: string): Promise
   const { of, version, counts } = await measured(tx, id)
   const results = (await db.lastMeasurement(tx, of, version, 'results'))?.results ?? null
   const own = await Promise.all((await db.listAnswers(tx, of)).map((row) => answerOf(env, tx, counts, results, row)))
-  return { answers: [...own, ...readyAnswers(of).map((one) => readyAnswer(counts, results, one))], limit: L.answers, measurement: await lastOf(env, tx, of, version), places: await placesOf(env, tx) }
+  return { answers: [...own, ...readyAnswers(of, version).map((one) => readyAnswer(counts, results, one))], limit: L.answers, measurement: await lastOf(env, tx, of, version), places: await placesOf(env, tx) }
 }
 
 const noAnswer = () => new ApiError('not_found', 'This judge has no such answer.')
@@ -108,7 +108,7 @@ const noAnswer = () => new ApiError('not_found', 'This judge has no such answer.
 export async function getAnswer(env: JudgeEnv, tx: OrgTx, id: string, answerId: string): Promise<StudioJudgeAnswerText> {
   const { of, version, counts } = await measured(tx, id)
   const last = await db.lastMeasurement(tx, of, version, 'results')
-  const ready = readyAnswers(of).find((one) => one.id === answerId)
+  const ready = readyAnswers(of, version).find((one) => one.id === answerId)
   const row = ready || !/^[0-9a-f-]{36}$/.test(answerId) ? null : await db.findAnswer(tx, of, answerId)
   if (!ready && !row) throw noAnswer()
   const answer = ready ? readyAnswer(counts, last?.results ?? null, ready) : await answerOf(env, tx, counts, last?.results ?? null, row!)
@@ -183,10 +183,10 @@ export async function deleteAnswer(env: JudgeEnv, tx: OrgTx, by: Writer, id: str
 
 // ── comparing ────────────────────────────────────────────────────────────────
 
-/** Every answer: its id and its mark on this scale, or null without one. */
-export async function marksOn(tx: OrgTx, of: db.Of, counts: StudioJudgeCounts): Promise<Map<string, number | null>> {
+/** Every answer: its id and its mark on the scale of this version, or null without one. */
+export async function marksOn(tx: OrgTx, of: db.Of, version: number, counts: StudioJudgeCounts): Promise<Map<string, number | null>> {
   const own = (await db.listAnswers(tx, of)).map(({ id, mark, markedOn }) => [id, markedOn === db.scaleKey(counts) ? mark : null] as const)
-  return new Map([...own, ...readyAnswers(of).map(({ id, mark }) => [id, mark] as const)])
+  return new Map([...own, ...readyAnswers(of, version).map(({ id, mark }) => [id, mark] as const)])
 }
 
 export function compare(counts: StudioJudgeCounts, marks: ReadonlyMap<string, number | null>, results: db.Results): { compared: number; agreed: number } {
@@ -196,17 +196,24 @@ export function compare(counts: StudioJudgeCounts, marks: ReadonlyMap<string, nu
 
 /** Somebody gave another mark, or an answer is gone: the numbers of every measurement follow. */
 async function countAgain(tx: OrgTx, of: db.Of): Promise<void> {
-  const versions = of.judgeId === null ? [{ version: 1, ...countsOf(readyOf(of.ready)!.judge) }] : await db.countsOfVersions(tx, of.judgeId)
+  const countsAt = await countsByVersion(tx, of)
   for (const { id, version, results } of await db.resultsOf(tx, of)) {
-    const counts = versions.find((one) => one.version === version) ?? (of.judgeId === null ? versions[0] : undefined)
-    if (counts) await db.setAgreement(tx, id, compare(counts, await marksOn(tx, of, counts), results))
+    const counts = countsAt(version)
+    if (counts) await db.setAgreement(tx, id, compare(counts, await marksOn(tx, of, version, counts), results))
   }
 }
 
+/** How each version of a judge counts, or null when a version is not kept any more. */
+export async function countsByVersion(tx: OrgTx, of: db.Of): Promise<(version: number) => StudioJudgeCounts | null> {
+  if (of.judgeId === null) return (version) => countsOfReady(of.ready, version)
+  const versions = await db.countsOfVersions(tx, of.judgeId)
+  return (version) => versions.find((one) => one.version === version) ?? null
+}
+
 /** What the judge gets: the answers that have a mark, and never the mark. */
-export async function answersToJudge(env: JudgeEnv, tx: OrgTx, of: db.Of, counts: StudioJudgeCounts): Promise<Array<{ id: string } & Texts>> {
+export async function answersToJudge(env: JudgeEnv, tx: OrgTx, of: db.Of, version: number, counts: StudioJudgeCounts): Promise<Array<{ id: string } & Texts>> {
   const own = await Promise.all((await db.contentsOf(tx, of, null, db.scaleKey(counts))).map(async ({ id, content }) => ({ id, ...(await unseal<Texts>(env, tx, ANSWER_LABEL, id, content)) })))
-  return [...own, ...readyAnswers(of).map((one) => ({ id: one.id, ...textsOf(one) }))]
+  return [...own, ...readyAnswers(of, version).map((one) => ({ id: one.id, ...textsOf(one) }))]
 }
 
 /** What the judge said, apart: the numbers, and the reasons, which can quote an answer. */

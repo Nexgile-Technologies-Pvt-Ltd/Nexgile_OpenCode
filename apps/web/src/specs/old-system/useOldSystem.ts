@@ -12,7 +12,7 @@ export interface ProjectParams {
 
 export const WORKING_REFRESH_MS = 5_000
 export const RESTING_REFRESH_MS = 60_000
-const refreshEvery = (view: OldSystemView | null): number => (view?.system?.steps.some((s) => s.state === 'going') ? WORKING_REFRESH_MS : RESTING_REFRESH_MS)
+const refreshEvery = (view: OldSystemView | null): number => (view?.system?.next?.startsItself || view?.system?.steps.some((s) => s.state === 'going') ? WORKING_REFRESH_MS : RESTING_REFRESH_MS)
 
 /** `systemId` null: the first one. While another one is read, the one of before stays in the page (`isOther`). */
 export function useOldSystem(client: SpecsClient, params: ProjectParams, systemId: string | null) {

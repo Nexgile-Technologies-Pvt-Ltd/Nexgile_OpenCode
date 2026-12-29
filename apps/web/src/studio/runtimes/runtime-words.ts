@@ -67,6 +67,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'memory.service_changed': 'studio.runtimes.trouble.memory.service_changed',
   'memory.service_keeps': 'studio.runtimes.trouble.memory.service_keeps',
   'model.away': 'studio.runtimes.trouble.model.away',
+  'model.ends_soon': 'studio.runtimes.trouble.model.ends_soon',
   'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
   'model.no_pictures': 'studio.runtimes.trouble.model.no_pictures',
   'model.no_price': 'studio.runtimes.trouble.model.no_price',

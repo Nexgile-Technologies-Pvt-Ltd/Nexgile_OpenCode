@@ -14,7 +14,7 @@
  * grant of a person on a document" hold for two requests at once.
  */
 import { forNobody, type Db, type OrgTx } from '@nexgile/db'
-import { GUEST_LIMITS, type GuestGrantRole, type GuestInvitationAccepted, type GuestInvitationLookup, type GuestSettings } from '@nexgile/platform-client'
+import { GUEST_LIMITS, isSpecPhase, type GuestGrantRole, type GuestInvitationAccepted, type GuestInvitationLookup, type GuestSettings } from '@nexgile/platform-client'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
@@ -52,8 +52,11 @@ interface Target {
 }
 const WHOLE: Target = { specId: null, documentId: null, questionPersonId: null }
 
-/** The live spec, or the live documents, of the project (404 for anything else). A knowledge note or a skill is nobody's to invite to. */
-async function requireTargets(tx: OrgTx, projectId: string, input: Pick<InviteInput, 'specId' | 'documentIds' | 'withArea' | 'wholeProject' | 'questionPersonId'>): Promise<Target[]> {
+/**
+ * The live spec, or the live documents, of the project (404 for anything else). A knowledge note or a skill is nobody's to invite to, and
+ * nobody is an Approver of pages that are not approved: they would be asked to approve and find no way to do it.
+ */
+async function requireTargets(tx: OrgTx, projectId: string, input: Pick<InviteInput, 'specId' | 'documentIds' | 'withArea' | 'wholeProject' | 'questionPersonId' | 'role'>): Promise<Target[]> {
   if (input.wholeProject) return [WHOLE]
   if (input.questionPersonId) return [{ ...WHOLE, questionPersonId: input.questionPersonId }]
   if (input.specId) {
@@ -69,8 +72,11 @@ async function requireTargets(tx: OrgTx, projectId: string, input: Pick<InviteIn
   if (rows.length !== ids.length) throw new ApiError('not_found')
   const others = input.withArea ? ids.flatMap((id, i) => (rows.find((r) => r.id === id)?.kind === 'feature' ? [] : [{ path: `body.documentIds.${i}`, message: 'is not a feature' }])) : []
   if (others.length > 0) throw new ApiError('validation_failed', undefined, { details: others })
+  if (input.role === 'approver' && !rows.some((r) => isSpecPhase(r.kind))) throw nothingToApprove()
   return ids.map((documentId) => ({ ...WHOLE, documentId }))
 }
+
+const nothingToApprove = () => new ApiError('validation_failed', undefined, { details: [{ path: 'body.role', message: 'cannot be Approver of documents that nobody approves: give the requirements, the design or the tasks of a spec, or the spec' }] })
 
 const onTarget = (tx: OrgTx, projectId: string, t: Target) =>
   t.specId
@@ -289,6 +295,7 @@ export async function updateGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   if (isWhole(before) ? role === 'approver' : role === 'editor') {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.role', message: isWhole(before) ? 'cannot be Approver of a whole project' : 'cannot be Editor of a spec or a document' }] })
   }
+  if (role === 'approver' && role !== before.role && before.documentKind !== null && !isSpecPhase(before.documentKind)) throw nothingToApprove()
   const was = new Date(before.endsAt)
   if (role === before.role && endsAt.getTime() === was.getTime()) return
   // another last day: whoever gave the access is asked again before that one

@@ -26,7 +26,7 @@ export interface WorkOptions {
 
 /** With `shown`, a model and a person may read it. `real` has the true values, for a judge that is a program. */
 export interface Sides {
-  shown: { input: Json; output: Json }
+  shown: { input: Json; output: Json; /** The input without what the agent said itself before, in a conversation. */ given?: Json }
   output: Json
 }
 export interface WorkOfAgent {
@@ -80,8 +80,12 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
     if (!words) return null
     const { message } = words
     const summary = heard?.summary?.number ? await summaryOf(options, scope, key, ref.conversation, heard.summary.number) : null
-    const input: JsonObject = { message: message.text, ...(summary !== null && { summary_of_earlier_messages: summary }), ...(heard?.leftOut && { not_heard: `Of the messages ${heard.leftOut.from} to ${heard.leftOut.to} the agent has heard nothing, or their numbers alone.` }), ...(message.history.length > 0 && { before: message.history.map(({ by, text }) => ({ by, text })) }) }
-    return { agent: { shown: { input, output: answer.text }, output: await reveal(answer.text) }, workflow: null, evidence: { ...evidence, agents: [{ ...work, input, output: answer.text }] }, files: await textsOf(words.files, scope, options.files, signal) }
+    const inputWith = (history: typeof message.history): JsonObject => ({ message: message.text, ...(summary !== null && { summary_of_earlier_messages: summary }), ...(heard?.leftOut && { not_heard: `Of the messages ${heard.leftOut.from} to ${heard.leftOut.to} the agent has heard nothing, or their numbers alone.` }), ...(history.length > 0 && { before: history.map(({ by, text }) => ({ by, text })) }) })
+    // on what an earlier answer rested, when somebody looked: it is a source of this one too
+    const earlier = (message.shown ?? []).flatMap(({ passages, sources }): Json[] => passages.map(({ source, place, quote }) => ({ source: sources[source]!.title, ...(place !== '' && { place }), text: quote })))
+    const input = inputWith(message.history)
+    const given = { ...inputWith(message.history.filter(({ by }) => by === 'person')), ...(earlier.length > 0 && { read_for_earlier_answers: earlier }) }
+    return { agent: { shown: { input, given, output: answer.text }, output: await reveal(answer.text) }, workflow: null, evidence: { ...evidence, agents: [{ ...work, input, output: answer.text }] }, files: await textsOf(words.files, scope, options.files, signal) }
   }
   const shown = { input: await load(run.input), output: await load(run.output) }
   return {

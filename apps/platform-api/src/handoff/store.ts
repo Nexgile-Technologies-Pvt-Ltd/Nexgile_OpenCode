@@ -7,7 +7,7 @@
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type ModelWord, type RunVideoSettings, type WorkItemStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_LEFT_LIMITS, workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type ModelWord, type RunVideoSettings, type WorkItemStatus } from '@nexgile/platform-client'
 import { filmNote, filmOfTry, type TryFilmRow } from './films/store.ts'
 import { runVideoSettingsOf } from './films/settings.ts'
 import type { RunModels } from '../modules/ai-settings/model-words.ts'
@@ -144,10 +144,19 @@ export const roundAskedAt = (r: Pick<RunRow, 'createdAt' | 'round' | 'changes'>)
 export const roundStartedAt = (r: Pick<RunRow, 'createdAt' | 'startedAt' | 'round' | 'changes'>): Date => (r.round > 1 ? roundAskedAt(r) : (r.startedAt ?? r.createdAt))
 /** How the round it is in was tried out last. */
 export const tryOfRound = (r: Pick<RunRow, 'round' | 'tries'>): TryRow | undefined => r.tries.find((t) => t.round === r.round)
-/** What the checks of the round it is in left for the person; null while that round is worked on. */
+/** Said to the person when the round changed code and no test ran: a run that is "done" says nothing of what worked before. */
+export const NO_TEST_RAN = 'No test ran for this change, so nothing shows whether it broke something that worked before. Look at what it touches before you merge.'
+/** What the checks of the round it is in left for the person, and that no test ran; null while that round is worked on, and when nothing is left. */
 export function leftOfRound(r: Pick<RunRow, 'round' | 'steps'>): CloudRunLeft | null {
-  const row = stepsOfRound(r).find((s) => s.step === 'check')
-  return row?.left && row.state !== 'waits' && row.state !== 'running' ? { ...row.left, at: new Date(row.left.at).toISOString() } : null
+  const steps = new Map(stepsOfRound(r).map((s) => [s.step, s]))
+  const [check, build, tests] = [steps.get('check'), steps.get('build'), steps.get('tests')]
+  if (check?.state === 'waits' || check?.state === 'running') return null
+  const left = check?.left ? { ...check.left, at: new Date(check.left.at).toISOString() } : null
+  if (build?.state !== 'done' || tests?.state !== 'not_possible' || tests.reason !== 'no_tests' || !tests.endedAt) return left
+  const { lines, more = 0, ...of } = left ?? { at: new Date(tests.endedAt).toISOString(), lines: [] }
+  const hasRoom = lines.length < CLOUD_RUN_LEFT_LIMITS.lines
+  const all = { ...of, lines: hasRoom ? [...lines, { weight: 'note' as const, text: NO_TEST_RAN }] : lines }
+  return more > 0 || !hasRoom ? { ...all, more: more + (hasRoom ? 0 : 1) } : all
 }
 /** The steps of the round it is in. */
 export const stepsOfRound = (r: Pick<RunRow, 'round' | 'steps'>): StepRow[] => r.steps.filter((s) => s.round === r.round)

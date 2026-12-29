@@ -124,6 +124,7 @@ describe('the list', () => {
       ['restricted_text', 'stops_others', 'decide'],
       ['expert_question', 'stops_others', 'answer'],
       ['rule_check', 'stops_others', 'answer'],
+      ['rule_sample', 'stops_others', 'answer'],
       ['question_set', 'stops_others', 'answer'],
       ['automation_call', 'stops_others', 'decide'],
       ['blocked_item', 'stops_others', 'unblock'],
@@ -151,6 +152,7 @@ describe('the list', () => {
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
+    expect(of.rule_sample).toMatchObject({ title: 'The old till', systemId: made.old_system, waiting: 3, byAgent: false, person: { name: expect.any(String) } })
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
     expect(of.open_point).toMatchObject({ title: 'Is a basket kept for 30 or for 90 days?', pointKind: 'contradiction', number: 2, dueOn: null, byAgent: false, standsInFor: null, person: { name: expect.any(String) } })
     expect(of.proposed_point).toMatchObject({ title: 'Who may empty a basket?', waiting: 1, number: 1, byAgent: true, person: null })
@@ -373,6 +375,10 @@ describe('the list', () => {
       { title: 'We keep it for 30 days', weight: 'stops_others', pointKind: 'assumption', dueOn: null, person: null },
       { weight: 'stops_others', dueOn: dayAt(w.clock.now, 0), since: ago(30).toISOString() },
     ])
+    // a question only as long as nobody wrote what the team goes on with
+    expect(list.map((wait) => 'isQuestion' in wait)).toEqual([false, false, false])
+    await w.t.admin`update open_points set assumed = null where id = ${taken}`
+    expect((await allOf(P.mia, p)).map((wait) => ('isQuestion' in wait ? wait.isQuestion : null))).toEqual([null, true, null])
     expect(ids(await allOf(P.editor, p))).toEqual([`open_point:${ofEditor}`])
     expect(await allOf(P.commenter, p)).toMatchObject([{ id: `open_point:${ofCommenter}`, action: 'answer', weight: 'stops_others' }])
     for (const who of [P.owner, P.viewer]) expect(ids(await allOf(who, p))).toEqual([])
@@ -716,13 +722,13 @@ describe('somebody was faster', () => {
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`
-    // neither has an address that somebody allowed, nor the step of an old system: here somebody took the system away; nor the points that an agent proposed, which are one entry
+    // neither has an address that somebody allowed, nor the step of an old system or a sample of its rules: here somebody took the system away; nor the points that an agent proposed, which are one entry
     await ok(w.call(P.editor, 'DELETE', at(p, `/old-system/${made.old_system}`)), 204)
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
       const isOwn = ['rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
-      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|proposed_point|refused_feedback):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
+      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
     expect((await allOf(P.mia, p)).length).toBe(4)
     // the editor did it, and is told so

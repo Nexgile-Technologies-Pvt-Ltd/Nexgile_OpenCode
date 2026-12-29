@@ -2036,6 +2036,10 @@ The base tables:
   `studio_runtime_orders`: somebody at a Runtime asked for these tests, so nobody of the organisation started them. Expand only.
 - `0527_studio_trial_releases.sql` (HST-2, [a release in the trial](../agents/trial-runtime.md#from-a-release-to-the-first-answer)) adds `studio_trial_releases`: which
   release somebody sent to the trial, how far it is there, and what it needs. It goes with the trial, the release and the project. Expand only.
+- `0528_suggestion_accepted_text.sql` (QAL-1, [../specs/suggestions.md](../specs/suggestions.md)) adds `accepted_text` to `spec_suggestions`: the words
+  of an agent's suggestion as they were accepted, when a person had changed them before. `after_text` stays what the agent proposed. Expand only.
+- `0529_org_unit_rules_reason.sql` (FIN-3, [rules from above](../agents/units.md#rules-from-above)) adds `reason` to `org_unit_rules`: why somebody wrote this set, in
+  their words, at most 200 characters. Null for every set before it, and when nobody said anything. Expand only: a new column.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2276,6 +2280,13 @@ server has none, and fail in CI if they would be.
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when
   its lock passes, or marked `dead` when that was its last attempt.
+- Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
+  kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
+  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
+  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
+  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
+  due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is
   `dead`. `last_error` is stored after `redactSecretsInText`, cut to 2,000 characters. The worker logs `job_failed`
   (kind, id, attempt) and `job_dead` at the last attempt.

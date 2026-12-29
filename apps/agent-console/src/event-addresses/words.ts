@@ -79,4 +79,4 @@ export function answerWords(texts: Pick<Texts, 't'>, line: Said & Pick<Arrival, 
 }
 
 /** What the filter offers. */
-export const FILTERS = ['started', 'none', 'again', 'joined', 'not_wanted', 'hello', 'not_proven'] as const
+export const FILTERS = ['started', 'none', 'refused', 'again', 'joined', 'not_wanted', 'hello', 'not_proven'] as const

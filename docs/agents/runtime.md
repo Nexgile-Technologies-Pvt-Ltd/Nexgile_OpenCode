@@ -121,6 +121,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | --- | --- | --- |
 | `address` | yes | The address in the browser. `http://` only for this machine. The proxy may cut the path off or leave it |
 | `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
+| `clientCertificateHeader` | no | The header in which your proxy hands on the certificate of a client, such as `client-cert`, for [events of systems that show one](event-addresses.md#a-client-certificate). The proxy has to set it itself for every request, or take it away: the program believes it |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record. Take the address of the server itself, not of [a pooler that shares connections](database.md#when-something-is-wrong) |
 | `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals. How many programs and processors you need is on [How large](sizing.md) |
@@ -158,6 +159,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
+| `areas.<id>.fileDays` | no | How many days after the end of a case [its files are deleted](files.md#how-long-files-stay), from 1 to 36500. The record stays. Without it, a file stays as long as the record of its run. A shorter time than before holds a week later |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
 | `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began. `messageDays` (1 to 36500) deletes a message so many days after it was sent, [also while its conversation goes on](conversations.md#how-long-it-is-kept), with its answer and the files that came with it. Without it, messages stay as long as their conversation. `summaryDays` (not shorter than `messageDays`, and the same without it) says how long the summary of a long conversation may still say what was in them |
@@ -172,6 +174,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connectionHosts` | no | Hosts inside your network to which a [connection that a page saves](connections.md#what-a-page-may-not-do) may lead, such as `[erp.internal.example.com]`, at most 200. Without it, a page leads only outside. It is also the list of hosts at which a page may let the Runtime sign in to a database [as its own machine](databases.md#connect-a-database-on-a-page), such as `bigquery.googleapis.com`. For the connections of this file it says nothing |
 | `areas.<id>.mcpServers` | no | Which [MCP servers](mcp.md#a-connection-that-a-page-saves) an administrator may add on a page (with the switches `mcp` and `settings`): `offered` names some of [the list](mcp.md#well-known-servers), such as `[github, linear]`; `others: false` allows no address that is not on it; `hosts` names hosts inside your network that a page may lead to. Without it: the whole list, any address on the internet, and nothing inside |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
+| `areas.<id>.eventAddresses.<name>` | no | How another system signs its events, which of them are taken, and which value of a message becomes which value of the run ([event-addresses.md](event-addresses.md#for-whoever-runs-the-runtime)). With the switch `event_addresses`. A secret never stands here |
 | `areas.<id>.hashKeys.<name>` | no, secret | Where a key lies with which steps [sign a text for a partner](reshape-data.md#sign-a-text-for-a-partner): a file, a variable or a key service, as for every [secret](secrets.md#where-a-secret-can-lie), but not `stored`. At least 24 bytes. `<name>` is what packages call it: small letters, digits and `-`, at most 64, and at most 100 keys. A changed key works without a restart |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
@@ -188,7 +191,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
 | `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
-| `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
+| `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), how long one stays that no run begins with (24 hours), and [how much room](files.md#how-much-room-they-take) all files of the area may take (`spaceGb`, without a limit when nothing is written). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 ### When the settings change while cases are open
@@ -231,6 +234,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
+| `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
@@ -239,7 +243,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
-| `outside_index` | An index for the search outside of this Runtime |
+| `outside_index` | [An index that the company has already](company-index.md): a knowledge base is searched there, or keeps its vectors there. Needs `knowledge` |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
 | `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
@@ -317,7 +321,7 @@ Close their account at the sign-in service, or take them out of its groups. What
 | The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
 | Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
 
-So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group.
+So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group. The page then names the other areas that you look after and in which the person still has a role, with the way there. An area that you do not look after is not named: ask its administrator.
 
 Whoever has no role any more, or a closed account:
 
@@ -476,7 +480,7 @@ The part `recovery` compares the database with the object store every ten second
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
 
-Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log), and the messages of those that go on, with what their summaries say of them, after the `messageDays` and `summaryDays` of the area (`messages_deleted`).
+Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log), and the messages of those that go on, with what their summaries say of them, after the `messageDays` and `summaryDays` of the area (`messages_deleted`). Also the [files of cases](files.md#how-long-files-stay) after the `fileDays` of the area or the `keep_files` of their package (`old_files_deleted`). What [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) stays.
 
 ## One time for all Runtimes
 

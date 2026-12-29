@@ -16,6 +16,10 @@ export const dateIn = (language: Language, at: number, timeZone?: string): strin
 /** `4 Dec 2026`, for a day that has no time and so no time zone: `2026-12-04`. */
 export const dayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(day))
 
+/** `4 Dec 2026`, when a system says that something was changed there: many keep only the day and give it as midnight in UTC, and others give the moment. */
+export const changedDayIn = (language: Language, moment: string, timeZone?: string): string => (isOnlyDay(moment) ? dayIn(language, moment.slice(0, 10)) : dateIn(language, Date.parse(moment), timeZone))
+export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z)?$/.test(moment)
+
 /** `4 Dec`, for such a day too. */
 export const shortDayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
 

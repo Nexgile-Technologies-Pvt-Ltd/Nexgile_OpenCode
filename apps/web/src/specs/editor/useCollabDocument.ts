@@ -4,9 +4,9 @@
  * it is read-only, the local edits not sent yet and the text the server would not take. A new document (the tab
  * changed) gets a new provider; the old one is destroyed.
  *
- * - The ticket comes from its own platform client, whose 401 does not sign the tab out: the page stays, says
- *   `signedOut` with a link to sign in again, and keeps the edits typed meanwhile in the offline copy (sent once the
- *   same person is back). The first request of that client fetches its CSRF token through `GET /api/v1/me`.
+ * - The ticket comes from a platform client of its own (`shell/collab-ticket.ts`), whose 401 does not sign the tab out: the
+ *   page stays, says `signedOut` with a link to sign in again, and keeps the edits typed meanwhile in the offline copy
+ *   (sent once the same person is back).
  * - When the provider starts again from the server's copy (rights lost with edits unsent, close 4409), `generation`
  *   changes and the editor binds to the new `doc`.
  * - Ticket requests still failing after 5 tries, and offline copies that cannot be opened, are reported through
@@ -14,59 +14,17 @@
  * - When the browser says the network is gone (`offline`), the socket is closed and the provider told at once: an
  *   open WebSocket may otherwise wait minutes before it notices (its closing handshake too), and the status line would
  *   still say "Saved" while nothing is sent.
- * - The first ticket is asked for as the document opens, while the offline copy loads (`earlyTicket`): SPC-02's
- *   provider asks only once that copy is read, which takes about a second for a 512 KB document (SPC-03 AC16).
+ * - The first ticket is asked for as the document opens, while the offline copy loads (`earlyTicket`), or before that
+ *   (`askTicketSoon`): SPC-02's provider asks only once that copy is read, which takes about a second for a 512 KB
+ *   document (SPC-03 AC16).
  */
 import { useEffect, useRef, useState } from 'react'
 import type { Doc as YDoc } from 'yjs'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabReadOnlyReason, type CollabSocket, type CollabStatus, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { PlatformClient } from '@nexgile/platform-client'
-import { createWebPlatformClient } from '../../shell/platform'
+import { collabTicket, earlyTicket } from '../../shell/collab-ticket'
 import { noteSpecsPerson } from './offline-copies'
 import { reportEditorProblem } from './report'
-
-/**
- * The ticket's own client: a 401 here is the editor's `signedOut`, not the tab's sign-out. Its CSRF token comes from
- * its own `GET /api/v1/me` before its first ticket (a POST without one would be refused once first).
- */
-let ticketClient: PlatformClient | null = null
-let ticketClientToken: Promise<void> | null = null
-async function collabTicket(orgId: string, documentId: string): Promise<CollabTicket> {
-  ticketClient ??= createWebPlatformClient({ onUnauthorized: () => undefined })
-  const client = ticketClient
-  ticketClientToken ??= client.call('me.get', {}).then(
-    me => client.setCsrfToken(me.csrfToken),
-    error => {
-      // asked again before the next ticket
-      ticketClientToken = null
-      throw error
-    },
-  )
-  await ticketClientToken
-  return client.call('specs.collab.ticket', { params: { orgId, documentId } })
-}
-
-/** How long an early ticket may wait for the provider's first ask (tickets last 60 s; SPC-02's `ticketTtlSeconds`). */
-export const EARLY_TICKET_MS = 10_000
-
-/**
- * `ask`, called once at once: the first call of the function returned gets that ticket if it came at most `fresh` ms
- * before (by this browser's clock, never the server's `expiresAt`); later calls, a failed early ask and an older
- * ticket ask again.
- */
-export function earlyTicket<T>(ask: () => Promise<T>, now: () => number = () => Date.now(), fresh = EARLY_TICKET_MS): () => Promise<T> {
-  let early: Promise<{ ticket: T; at: number } | null> | null = ask().then(
-    ticket => ({ ticket, at: now() }),
-    () => null,
-  )
-  return async () => {
-    const first = early
-    early = null
-    const got = first ? await first : null
-    if (got && now() - got.at <= fresh) return got.ticket
-    return ask()
-  }
-}
 
 /**
  * The browser's WebSocket, closed when the window goes `offline`: the provider then says `offline`, keeps the edits

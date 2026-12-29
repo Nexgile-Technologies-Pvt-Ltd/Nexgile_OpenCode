@@ -52,6 +52,10 @@ async function fill(name: string, parts: readonly Help[], size = 384): Promise<v
   await send('/points?wait=true', { points: parts.map(({ url, ...one }, n) => ({ id: n + 1, vector: [...vectors[n]!], payload: { ...one, url: url ?? `https://help.example.test/${n + 1}`, changed: `2026-01-0${(n % 9) + 1}T09:00:00Z` } })) })
 }
 
+/** With the switch `outside_index`, or without it. */
+const startWith = (isOn = true): Promise<Program> =>
+  t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })
   await fill('help-v1', HELP)
@@ -59,7 +63,7 @@ beforeAll(async () => {
   await fill('empty', [])
   await fill('long', HELP, 1_536)
   t = await createInstallation()
-  program = await t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  program = await startWith()
   people = {
     ada: await addPerson(program, 'Ada', { finance: ['administrator'] }, { groups: ['staff'] }), max: await addPerson(program, 'Max', { finance: ['administrator'] }), olga: await addPerson(program, 'Olga', { finance: ['operator', 'finance-head'] }, { groups: ['staff'] }),
     sven: await addPerson(program, 'Sven', { finance: ['clerk'] }, { groups: ['staff'] }), lea: await addPerson(program, 'Lea', { finance: ['clerk'] }, { groups: ['legal', 'staff'] }), nils: await addPerson(program, 'Nils', { finance: ['clerk'] }),
@@ -361,6 +365,28 @@ test('taking the setting away leads back to the database of the Runtime, and an 
   await until('it is gone', async () => (await page(base)).now === null)
   expect(await api('sven', 'GET', `/knowledge-bases/${base}`)).toMatchObject({ index: null })
   expect(await search('sven', base, 'refund')).toMatchObject({ status: 200, parts: [], outside: null })
+})
+
+test('without its switch nothing of it is there, and what was connected is there again with it', async () => {
+  const { base, name } = await connected()
+  expect(texts(await search('sven', base, 'refund')).length).toBeGreaterThan(0)
+  await program.stop()
+  program = await startWith(false)
+  const before = store.called()
+  expect((await page(base)).status).toBe(404)
+  expect((await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: settings(), secret: { key: KEY }, replaces: null })).status).toBe(404)
+  expect((await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: settings(), secret: { key: KEY }, replaces: null, reason: 'A look' })).status).toBe(404)
+  expect((await api('ada', 'POST', `/knowledge-bases/${base}/index/take-away`, { replaces: null, reason: 'A look' })).status).toBe(404)
+  expect(await api('sven', 'GET', `/knowledge-bases/${base}`)).toMatchObject({ status: 200, index: null })
+  expect(await search('sven', base, 'refund')).toMatchObject({ status: 200, parts: [], outside: null })
+  // nor by the page of the connections, and no word goes to the store
+  expect(await api('ada', 'PUT', `/connections/${name}`, { kind: 'index', settings: { ...settings(), base }, secret: { key: KEY }, replaces: null, reason: 'A look' })).toMatchObject({ status: expect.not.stringMatching(/^200$/) })
+  expect(store.called()).toBe(before)
+
+  await program.stop()
+  program = await startWith()
+  expect((await page(base)).now).toMatchObject({ kind: 'index' })
+  expect(texts(await search('sven', base, 'refund')).length).toBeGreaterThan(0)
 })
 
 test('no key is in a line of the log, and no text of a part', () => {

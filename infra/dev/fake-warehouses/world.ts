@@ -1,16 +1,20 @@
 /**
- * One small shop in each of the four made-up warehouses, with an account that may only read and one that may write: for the program of `agents:dev`
- * (`../fake-warehouses.ts`) and for tests of pages. Every warehouse has the same rows, so whoever asks two of them the same can compare.
+ * One small shop in each of the four made-up warehouses and in a made-up DynamoDB, with an account that may only read and one that may write: for the
+ * program of `agents:dev` (`../fake-warehouses.ts`) and for tests of pages. Each has the same rows, so whoever asks two of them the same can compare.
  */
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { type FakeBigQuery, startBigQuery } from './bigquery.ts'
 import type { AskedQuestion, FaultOrder } from './core.ts'
 import { type FakeDatabricks, startDatabricks } from './databricks.ts'
+import { type FakeDynamo, readsOnly, startDynamo } from './dynamodb.ts'
 import { type FakeRedshift, startRedshift } from './redshift.ts'
 import { type FakeSnowflake, startSnowflake } from './snowflake.ts'
 
 export type SystemName = 'snowflake' | 'databricks' | 'bigquery' | 'redshift'
+/** Those that are asked in SQL. */
 export const SYSTEM_NAMES: readonly SystemName[] = ['snowflake', 'databricks', 'bigquery', 'redshift']
+export type MadeUpName = SystemName | 'dynamodb'
+export const MADE_UP_NAMES: readonly MadeUpName[] = [...SYSTEM_NAMES, 'dynamodb']
 
 /** What somebody types into the page "Add a database". */
 export interface Login {
@@ -19,7 +23,7 @@ export interface Login {
   secret: Record<string, string>
 }
 export interface MadeUpWarehouse {
-  /** With every right, in the words of the vendor. */
+  /** With every right, in the words of the vendor. For DynamoDB the name of an operation and what it gets: `Scan {"TableName":"orders"}`. */
   run(text: string): Promise<unknown>
   questions(): AskedQuestion[]
   order(order: FaultOrder): void
@@ -27,13 +31,13 @@ export interface MadeUpWarehouse {
   called(): number
   /** Nobody has asked for a while: the next question waits so long. */
   sleep(ms: number): void
-  /** May read the tables of the schema "shop", and nothing else. */
+  /** May read the two tables, which are in the schema "shop" where there are schemas, and nothing else. */
   reads: Login
   /** May also add an order, which a connection must not. */
   writes: Login
 }
-export interface Warehouses extends Record<SystemName, MadeUpWarehouse> {
-  fakes: { snowflake: FakeSnowflake; databricks: FakeDatabricks; bigquery: FakeBigQuery; redshift: FakeRedshift }
+export interface Warehouses extends Record<MadeUpName, MadeUpWarehouse> {
+  fakes: { snowflake: FakeSnowflake; databricks: FakeDatabricks; bigquery: FakeBigQuery; redshift: FakeRedshift; dynamodb: FakeDynamo }
   close(): Promise<void>
 }
 /** What stays the same over a new start, so that a connection that somebody saved still works. */
@@ -83,15 +87,16 @@ function shopIn({ text, amount, yes, moment, object, momentOf, objectOf }: Words
 }
 const inJson = (value: object): string => `parse_json('${JSON.stringify(value)}')`
 
-/** `ports`: of Snowflake, Databricks, BigQuery, Redshift, and of the services of AWS that give a password for Redshift. */
-export async function startWarehouses({ url, ports, kept = newKept() }: { url: string; ports?: readonly [number, number, number, number, number]; kept?: Kept }): Promise<Warehouses> {
-  const [snowflakeAt, databricksAt, bigqueryAt, redshiftAt, awsAt] = ports ?? []
+/** `ports`: of Snowflake, Databricks, BigQuery, Redshift, of the services of AWS that give a password for Redshift, and of DynamoDB. */
+export async function startWarehouses({ url, ports, kept = newKept() }: { url: string; ports?: readonly number[]; kept?: Kept }): Promise<Warehouses> {
+  const [snowflakeAt, databricksAt, bigqueryAt, redshiftAt, awsAt, dynamodbAt] = ports ?? []
   const at = <Name extends string>(name: Name, port: number | undefined) => (port === undefined ? {} : ({ [name]: port } as Record<Name, number>))
-  const [snowflake, databricks, bigquery, redshift] = await Promise.all([
+  const [snowflake, databricks, bigquery, redshift, dynamodb] = await Promise.all([
     startSnowflake({ url, ...at('port', snowflakeAt) }),
     startDatabricks({ url, ...at('port', databricksAt) }),
     startBigQuery({ url, ...at('port', bigqueryAt) }),
     startRedshift({ url, ...at('port', redshiftAt), ...at('apiPort', awsAt) }),
+    startDynamo(at('port', dynamodbAt)),
   ])
   const { key, secrets } = kept
   const placeOf = ({ port }: { port: number }) => ({ host: '127.0.0.1', port, tls: 'off' })
@@ -137,10 +142,39 @@ export async function startWarehouses({ url, ports, kept = newKept() }: { url: s
     }
     return { ...by(redshift), sleep: (ms) => redshift.sleep(ms), reads: await login('reads'), writes: await login('writes', 'insert') }
   }
-  const [ofSnow, ofBricks, ofGoogle, ofAws] = await Promise.all([ofSnowflake(), ofDatabricks(), ofBigQuery(), ofRedshift()])
-  const fakes = { snowflake, databricks, bigquery, redshift }
+  /** A table is read by its key. The orders have an index by their customer too, in the order of their time, and none by the country. */
+  const ofDynamo = async (): Promise<MadeUpWarehouse> => {
+    const keyOf = (names: string[]) => names.map((AttributeName, at) => ({ AttributeName, KeyType: at === 0 ? 'HASH' : 'RANGE' }))
+    const textsOf = (names: string[]) => names.map((AttributeName) => ({ AttributeName, AttributeType: 'S' }))
+    const table = { BillingMode: 'PAY_PER_REQUEST' }
+    await dynamodb.run('CreateTable', { TableName: 'customers', KeySchema: keyOf(['customer_no']), AttributeDefinitions: textsOf(['customer_no']), ...table })
+    await dynamodb.run('CreateTable', {
+      TableName: 'orders', KeySchema: keyOf(['order_no']), AttributeDefinitions: textsOf(['order_no', 'customer_no', 'placed_at']), ...table,
+      GlobalSecondaryIndexes: [{ IndexName: 'by_customer', KeySchema: keyOf(['customer_no', 'placed_at']), Projection: { ProjectionType: 'ALL' } }],
+    })
+    for (const [at, name] of NAMES.entries()) await dynamodb.run('PutItem', { TableName: 'customers', Item: { customer_no: { S: `C-${at + 1}` }, name: { S: name }, country: { S: COUNTRIES[at] } } })
+    for (const { order_no, customer_no, country, amount, is_open, placed_at, details: { gift, items } } of ORDERS) {
+      const Item = { order_no: { S: order_no }, customer_no: { S: customer_no }, country: { S: country }, amount: { N: amount.toFixed(2) }, is_open: { BOOL: is_open }, placed_at: { S: `${placed_at.replace(' ', 'T')}Z` }, details: { M: { gift: { BOOL: gift }, items: { N: String(items) } } } }
+      await dynamodb.run('PutItem', { TableName: 'orders', Item })
+    }
+    const login = (name: 'reads' | 'writes', more: string[] = []): Login => {
+      const { accessKeyId, secretAccessKey } = dynamodb.keyFor(`nexgile-${name}`, [...readsOnly('orders', 'customers'), { actions: more, on: ['orders'] }], { accessKeyId: `AKIANEXGILE${name.toUpperCase()}`, secretAccessKey: secrets[name] })
+      return { settings: { system: 'dynamodb', region: dynamodb.api.region, ...placeOf(dynamodb), sign_in: 'access_key' }, secret: { access_key_id: accessKeyId, secret_access_key: secretAccessKey } }
+    }
+    return {
+      run(text) {
+        const [operation = '', ...body] = text.split(' ')
+        return dynamodb.run(operation, JSON.parse(body.join(' ') || '{}') as object)
+      },
+      questions: () => dynamodb.asked.map(({ role, operation, body, at }, place) => ({ id: String(place + 1), text: `${operation} ${JSON.stringify(body)}`, label: null, user: role, state: 'done', beganAt: at, endedAt: at, readBytes: 0 })),
+      order: (order) => dynamodb.order(order), settle: () => dynamodb.settle(), called: () => dynamodb.called(),
+      sleep: (ms) => void (dynamodb.waits.ms = ms), reads: login('reads'), writes: login('writes', ['PutItem']),
+    }
+  }
+  const [ofSnow, ofBricks, ofGoogle, ofAws, ofKeys] = await Promise.all([ofSnowflake(), ofDatabricks(), ofBigQuery(), ofRedshift(), ofDynamo()])
+  const fakes = { snowflake, databricks, bigquery, redshift, dynamodb }
   return {
-    snowflake: ofSnow, databricks: ofBricks, bigquery: ofGoogle, redshift: ofAws, fakes,
+    snowflake: ofSnow, databricks: ofBricks, bigquery: ofGoogle, redshift: ofAws, dynamodb: ofKeys, fakes,
     close: async () => void (await Promise.all(Object.values(fakes).map((fake) => fake.close()))),
   }
 }

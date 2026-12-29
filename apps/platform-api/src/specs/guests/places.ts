@@ -185,6 +185,14 @@ export function documentOfAddress(href: string, orgSlug: string): AppAddress | n
   return own && kind === undefined ? { projectKey, specSlug: null, kinds: own, name, id: null } : null
 }
 
+/** Whether a document that is theirs is a one-page summary (PGE-7). What is kept of a summary names pages that a guest may not know of, so only this is said. */
+export async function isOnePage(db: Pick<Db, 'withOrg'>, orgId: string, documentId: string): Promise<boolean> {
+  const rows = await asPlatform(() =>
+    db.withOrg(orgId, (tx) => tx.named('guests.one_page')`select 1 from document_summaries where org_id = ${tx.orgId} and document_id = ${documentId}`, { name: 'guests.one_page' }),
+  )
+  return rows.length > 0
+}
+
 /**
  * The links of a document that lead to another document of the same guest: the ones to a file of the project, which the text's own index
  * knows (`spec_document_links`), and addresses of the app's pages, which somebody copied from the browser. `origins`: where the app is.

@@ -119,8 +119,9 @@
   &:hover, &[data-state=open], &[aria-expanded=true] { background: var(--product-specs-tint); color: var(--product-specs); }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   &[aria-disabled=true] { cursor: default; opacity: .6; }
-  &[data-primary] { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); }
+  &[data-primary] { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; }
   &[data-primary]:hover:not([aria-disabled=true]) { background: color-mix(in srgb, var(--accent-solid) 90%, var(--foreground)); }
+  @media (forced-colors: active) { &[aria-disabled=true] { border-color: GrayText; background: ButtonFace; color: GrayText; opacity: 1; } }
 }
 
 .page-bar-dots {

@@ -59,18 +59,20 @@ export async function projectPublishing(tx: OrgTx, projectId: string, { manage, 
 
 export async function setProjectPublishing(tx: OrgTx, audit: AuditSink, caller: ConnectionCaller, projectId: string, body: ProjectPublishingBody, at: Date): Promise<void> {
   const before = await publishingOf(tx, projectId)
-  if (body.targetId === null) {
+  const targetId = body.targetId === undefined ? (before?.targetId ?? null) : body.targetId
+  const specs = body.specs ?? before?.specs ?? 'all'
+  if (targetId === null) {
     if (!before) return
     await deletePublishing(tx, projectId)
     await record(tx, audit, caller, 'specs.publishing.project_changed', { type: 'spec_project', id: projectId }, { target_id: null, specs: before.specs, marked: 0 })
     return
   }
-  if (!(await findTarget(tx, body.targetId))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'targetId', message: 'is not a place of this organisation' }] })
-  if (before?.targetId === body.targetId && before.specs === body.specs && before.timeZone === body.timeZone) return
-  await storePublishing(tx, projectId, { targetId: body.targetId, specs: body.specs, timeZone: body.timeZone, by: caller.userId, at })
-  if (before?.targetId !== body.targetId) await forgetYes(tx, projectId)
-  const marked = await markProjectDue(tx, projectId, body.specs, at)
-  await record(tx, audit, caller, 'specs.publishing.project_changed', { type: 'spec_project', id: projectId }, { target_id: body.targetId, specs: body.specs, marked })
+  if (!(await findTarget(tx, targetId))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'targetId', message: 'is not a place of this organisation' }] })
+  if (before?.targetId === targetId && before.specs === specs && before.timeZone === body.timeZone) return
+  await storePublishing(tx, projectId, { targetId, specs, timeZone: body.timeZone, by: caller.userId, at })
+  if (before?.targetId !== targetId) await forgetYes(tx, projectId)
+  const marked = await markProjectDue(tx, projectId, specs, at)
+  await record(tx, audit, caller, 'specs.publishing.project_changed', { type: 'spec_project', id: projectId }, { target_id: targetId, specs, marked })
 }
 
 // ── a spec ───────────────────────────────────────────────────────────────────

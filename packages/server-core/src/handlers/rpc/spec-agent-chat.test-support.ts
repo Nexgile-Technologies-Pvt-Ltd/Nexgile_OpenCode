@@ -37,6 +37,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   const created: Array<{ workspaceId: string; options: Record<string, unknown>; internal: unknown }> = []
   const sent: Array<{ id: string; message: string }> = []
   const canceled: string[] = []
+  /** The stops of `canceled` the host made by itself: the model is not told that the person cut its reply short. */
+  const ownEnds: string[] = []
   const deleted: string[] = []
   /** The sessions of the workspace when the runner starts */
   const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
@@ -75,8 +77,9 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         fail: () => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'error' }),
       })
     },
-    async cancelProcessing(id: string) {
+    async cancelProcessing(id: string, _silent?: boolean, options?: { ownEnd?: boolean }) {
       canceled.push(id)
+      if (options?.ownEnd) ownEnds.push(id)
       // a stop that comes before the session works stops nothing
       if (!processing.has(id)) return
       setTimeout(() => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'interrupted' }), 5)
@@ -95,7 +98,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return () => set.delete(l)
     },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind, steer, steers, processing }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, ownEnds, deleted, leftBehind, steer, steers, processing }
 }
 
 export interface ChatHarnessOptions {

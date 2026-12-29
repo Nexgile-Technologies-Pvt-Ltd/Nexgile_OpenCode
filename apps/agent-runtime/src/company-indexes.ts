@@ -79,13 +79,18 @@ export class CompanyIndexes {
     this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
   }
 
+  /** Without the switch `outside_index` every base is searched in our own database, whatever a page has saved before. */
+  isOn(areaId: string): boolean {
+    return hasFeature(this.base.settings, areaId, 'knowledge') && hasFeature(this.base.settings, areaId, 'outside_index')
+  }
+
   /** Where bases keep their vectors beside our own database. */
   readonly places: OwnIndexPlaces = {
     of: (areaId, base) => {
       const one = this.find(areaId, base)
       return one?.settings.use === 'write' ? this.placeOf(areaId, one) : null
     },
-    all: (areaId) => (hasFeature(this.base.settings, areaId, 'knowledge') ? new Map(this.base.now.of(areaId).all.flatMap((one) => (one.kind === 'index' && one.settings.use === 'write' ? [[one.settings.base as string, this.placeOf(areaId, one)] as const] : []))) : new Map()),
+    all: (areaId) => (this.isOn(areaId) ? new Map(this.base.now.of(areaId).all.flatMap((one) => (one.kind === 'index' && one.settings.use === 'write' ? [[one.settings.base as string, this.placeOf(areaId, one)] as const] : []))) : new Map()),
   }
   private placeOf(areaId: string, one: ConnectionSettings): OwnIndexPlace {
     const known = this.knownPlaces.get(one)
@@ -103,11 +108,11 @@ export class CompanyIndexes {
   }
   /** All connections with an index, each with the base that is searched there or keeps its vectors there. */
   connections(areaId: string): Array<{ name: string; base: string }> {
-    if (!hasFeature(this.base.settings, areaId, 'knowledge')) return []
+    if (!this.isOn(areaId)) return []
     return this.base.now.of(areaId).all.flatMap(({ name, kind, settings }) => (kind === 'index' ? [{ name, base: settings.base as string }] : []))
   }
   private find(areaId: string, base: string): ConnectionSettings | null {
-    if (!hasFeature(this.base.settings, areaId, 'knowledge')) return null
+    if (!this.isOn(areaId)) return null
     return this.base.now.of(areaId).all.find(({ kind, settings }) => kind === 'index' && settings.base === base) ?? null
   }
 
@@ -140,7 +145,7 @@ export class CompanyIndexes {
   /** For the page of the connections and for whoever watches them: does the store answer, does it take the account, and is the index there? Null: there is no such connection. */
   async test({ areaId, connection, signal }: TestAsked): Promise<ConnectionTest | null> {
     const row = await this.base.store.inArea(areaId, (tx) => getConnection(tx, connection), 'indexes.test')
-    if (row?.kind !== 'index' || !hasFeature(this.base.settings, areaId, 'knowledge')) return null
+    if (row?.kind !== 'index' || !this.isOn(areaId)) return null
     const { store, base, index = null, tls, url } = row.settings as unknown as CompanyIndexSettings
     // one of ours has the name that the Runtime gave it
     const own = index === null ? await this.base.store.inArea(areaId, async (tx) => (await listOwnIndexes(tx, base)).findLast((one) => one.connection === connection && (one.state === 'ready' || one.state === 'fills')), 'indexes.test') : null

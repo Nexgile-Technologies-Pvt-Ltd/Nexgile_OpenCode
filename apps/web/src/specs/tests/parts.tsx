@@ -129,7 +129,7 @@ export function LabelChips({ labels, children }: { labels: readonly Pick<WorkIte
     <ul className="flex flex-wrap gap-1" data-case-labels="">
       {labels.map((l) => (
         <li key={l.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-case-label={l.name}>
-          <span className="min-w-0 truncate">{l.name}</span>
+          <span className="min-w-0 truncate" dir="auto">{l.name}</span>
           {children?.(l)}
         </li>
       ))}

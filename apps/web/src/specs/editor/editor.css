@@ -115,6 +115,8 @@
 
 /* Raw blocks and front matter: text, labelled */
 .spec-editor .spec-text-block { position: relative; margin: 0.5rem 0; }
+/* Front matter tells agents and tools when to read a page. Whom a single page was given to has no panel to change it, so it says nothing to them */
+:is([data-guest-document], [data-shared-document]) .spec-editor-content > .spec-front-matter:not(.spec-suggest-block, .spec-change-framed, :has(.spec-suggest-part, .spec-review-current)) { display: none; }
 .spec-editor .spec-text-block-label { display: block; font-size: 0.7rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); user-select: none; }
 /* A comment is a note to whoever writes the document, not its text and no code */
 .spec-editor .spec-editor-content .spec-text-block[data-comment="true"] pre {
@@ -125,6 +127,8 @@
   color: var(--text-secondary);
 }
 .spec-editor .spec-editor-content .spec-text-block[data-comment="true"] code { font-family: inherit; }
+/* The note of an empty plan has done its work once a task is there (start-note.ts) */
+.spec-editor .spec-editor-content .spec-text-block.spec-start-note-done { display: none; }
 
 /* Duplicate task ids */
 .spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }
@@ -481,6 +485,9 @@
 .spec-editor .spec-comment-marker:focus-visible::before {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
 }
+@media (forced-colors: active) {
+  .spec-editor .spec-comment-marker:focus-visible::before { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 
 /* SPC-17: images of the document, and the placeholder of an image being uploaded (seen by its uploader only) */
 .spec-editor .spec-editor-content .spec-image {
@@ -685,6 +692,7 @@
   background: var(--accent-solid);
   border-color: var(--accent-solid);
   color: var(--on-accent);
+  forced-color-adjust: none;
 }
 
 .spec-editor .spec-editor-content .spec-embed__button:focus-visible,

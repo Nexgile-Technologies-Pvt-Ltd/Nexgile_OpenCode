@@ -14,7 +14,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { dayIn } from '../../ui/time.ts'
+import { changedDayIn } from '../../ui/time.ts'
 import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
@@ -80,7 +80,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
             </div>
           )}
           {base?.may.change && !standsOutside(base) && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
-          <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} index={base && standsOutside(base) ? base.index : null} />
+          <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} index={base && standsOutside(base) ? base.index : null} timeZone={base?.timeZone} />
           {data.texts === null ? (
             <Notice>{t('bases.document.notForYou')}</Notice>
           ) : from !== null && from !== data.inVersion ? (
@@ -112,7 +112,7 @@ const Notes = ({ notes }: { notes: readonly string[] }) =>
   )
 
 /** `index`: the document stands there, where it has no version, and its name is only a number of the store. */
-function About({ document, of, area, seesReaders, index }: { document: OneDocument; of: string; area: string; seesReaders: boolean; index: OneBase['index'] }) {
+function About({ document, of, area, seesReaders, index, timeZone }: { document: OneDocument; of: string; area: string; seesReaders: boolean; index: OneBase['index']; timeZone?: string | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
@@ -126,7 +126,7 @@ function About({ document, of, area, seesReaders, index }: { document: OneDocume
       <p className="text-secondary wrap-anywhere">
         {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
-        {changedOn !== null && ` · ${t('documents.changed', { day: dayIn(language, changedOn.slice(0, 10)) })}`}
+        {changedOn !== null && ` · ${t('documents.changed', { day: changedDayIn(language, changedOn, timeZone) })}`}
         {name !== title && !index && (
           <>
             {' · '}

@@ -4,7 +4,7 @@
  */
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
+import type { ContentKind, Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
 import type { SourceText } from './prompt.ts'
@@ -66,6 +66,14 @@ export interface CaseFiles {
    * - Cancel: rejects with the reason of `signal`.
    */
   rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null>
+
+  /**
+   * Hears which kinds of personal data the checks of the content have found in a file that an agent read: kinds, and never a value. The list of all files shows them (FIL-7).
+   *
+   * - Repeat: nothing changes.
+   * - Restart: the step that read the file tells it again.
+   */
+  noteFound?(scope: Pick<RunScope, 'areaId'>, id: string, kinds: readonly ContentKind[]): Promise<void>
 }
 
 /** What the record says when an agent has got a file: how much is in it and how much is missing, and no word of it. */

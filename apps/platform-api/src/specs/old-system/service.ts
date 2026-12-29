@@ -160,7 +160,7 @@ async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer:
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
   const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true, rulesOn: env.flagEnabled(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))
-  return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: plan!.runs > 0 } }
+  return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: estimate.measured } }
 }
 
 async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewer: OldSystemViewer): Promise<OldSystem> {
@@ -183,6 +183,7 @@ async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewe
       id: next.id,
       // a check reads the rules of the project, whatever repositories they are from
       repositoryIds: next.action !== 'plan' || next.step === 'check' ? [] : next.step === 'sort' ? await withoutSort(tx, ids) : ids,
+      startsItself: next.mayStartItself && system.autoBudgetUsd !== null && system.autoError === null,
       money: viewer.mayEdit ? await moneyOf(env, tx, facts, viewer) : null,
     },
     spentUsd: viewer.mayEdit ? usd(facts.paidUsd + facts.looksUsd) : null,

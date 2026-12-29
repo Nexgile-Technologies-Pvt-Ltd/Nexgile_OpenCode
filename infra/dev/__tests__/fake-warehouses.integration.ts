@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { keptIn, parseArgs, startFakeWarehouses } from '../fake-warehouses.ts'
 import { dropLeftStores } from '../fake-warehouses/store.ts'
-import { newKept, ORDERS, SYSTEM_NAMES } from '../fake-warehouses/world.ts'
+import { MADE_UP_NAMES, newKept, ORDERS, SYSTEM_NAMES } from '../fake-warehouses/world.ts'
 
 setDefaultTimeout(60_000)
 const database = process.env.TEST_DATABASE_URL!
@@ -34,16 +34,20 @@ test('each warehouse has the same shop', async () => {
     const open = ORDERS.filter(({ is_open }) => is_open)
     expect([system, ...Object.values(row!).map(Number)]).toEqual([system, open.length, Math.round(open.reduce((sum, { amount }) => sum + amount * 100, 0)) / 100])
   }
+  const { Items, Count } = (await fake.warehouses.dynamodb.run('Scan {"TableName":"orders"}')) as { Items: Array<Record<string, Record<string, any>>>; Count: number }
+  expect([Count, Math.round(Items.reduce((sum, { amount }) => sum + Number(amount!.N) * 100, 0)) / 100]).toEqual([ORDERS.length, total])
+  const [order] = Items.filter(({ order_no }) => order_no!.S === 'A-1010')
+  expect(order).toEqual({ order_no: { S: 'A-1010' }, customer_no: { S: 'C-3' }, country: { S: 'CH' }, amount: { N: '389.1' }, is_open: { BOOL: false }, placed_at: { S: '2026-11-03T22:00:00Z' }, details: { M: { gift: { BOOL: true }, items: { N: '1' } } } })
   expect(total).toBe(54_077.4)
 })
 
 describe('the address for developers', () => {
   test('says what to type, for a person as a page and for a program as JSON', async () => {
     const { warehouses } = await json('GET', '/_dev')
-    expect(warehouses.map(({ title }: { title: string }) => title)).toEqual(['Snowflake', 'Databricks', 'BigQuery', 'Redshift'])
+    expect(warehouses.map(({ title }: { title: string }) => title)).toEqual(['Snowflake', 'Databricks', 'BigQuery', 'Redshift', 'DynamoDB'])
     expect(warehouses[0].reads).toMatchObject({ settings: { system: 'snowflake', user: 'NEXGILE_READS' }, secret: { private_key: kept.key.secret } })
     const page = await call('GET', '/_dev', undefined, { accept: 'text/html' })
-    for (const part of ['<h2>Snowflake</h2>', '<h2>Redshift</h2>', kept.secrets.reads, 'NEXGILE_WRITES']) expect(page.text).toContain(part)
+    for (const part of ['<h2>Snowflake</h2>', '<h2>Redshift</h2>', '<h2>DynamoDB</h2>', kept.secrets.reads, 'NEXGILE_WRITES', 'AKIANEXGILEREADS']) expect(page.text).toContain(part)
   })
   test('orders a fault of one warehouse and takes it back', async () => {
     const asked = () => fetch(`http://127.0.0.1:${fake.warehouses.databricks.reads.settings.port}/oidc/v1/token`, { method: 'POST' }).then(({ status }) => status)
@@ -54,6 +58,9 @@ describe('the address for developers', () => {
   })
   test('says what was asked, of all or of one', async () => {
     expect(await json('GET', '/_dev/questions')).toEqual({ status: 200, questions: [] })
+    // nobody signed it
+    await fetch(`http://127.0.0.1:${fake.warehouses.dynamodb.reads.settings.port}/`, { method: 'POST', headers: { 'content-type': 'application/x-amz-json-1.0', 'x-amz-target': 'DynamoDB_20120810.ListTables' }, body: '{}' })
+    expect(await json('GET', '/_dev/questions?system=dynamodb')).toEqual({ status: 200, questions: [] })
     expect(await json('POST', '/_dev/sleep', { system: 'snowflake', seconds: 20 })).toEqual({ status: 200, sleeps: true })
     expect(fake.warehouses.fakes.snowflake.warehouse('ASKS')).toMatchObject({ state: 'SUSPENDED', wakesInMs: 20_000 })
     expect((await json('GET', '/_dev/questions?system=oracle')).status).toBe(400)
@@ -93,7 +100,7 @@ test('what a killed program left behind is gone after the next start, and what a
     const after = await names()
     expect(after).not.toContain(name)
     expect((await admin.query('select 1 from pg_roles where rolname = $1', [`${name.replace('warehouse_', '')}_a`])).rowCount).toBe(0)
-    // the four of this test have lines to them
+    // the four of this test that keep their rows there have lines to them
     expect(before.length).toBeGreaterThanOrEqual(5)
     for (const system of SYSTEM_NAMES) expect(await fake.warehouses[system].run('select 1 as one')).toHaveLength(1)
   } finally {

@@ -27,6 +27,7 @@ import { RowList } from '../components/RowList'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
 import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useOwnRoleChange } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
@@ -115,6 +116,8 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   usePeriodicRefresh(() => {
     if (!busyRef.current) void load()
   }, AUTOMATIONS_REFRESH_MS)
+  // the overview says what the reader may do here
+  useOwnRoleChange(org.orgId, project.id, () => void load())
   const recommended = useRecommended(client, org.orgId, project.id, load)
   useEffect(() => {
     let live = true

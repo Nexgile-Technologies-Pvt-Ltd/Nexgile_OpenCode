@@ -72,6 +72,15 @@ export interface ToolCall {
   memory?: CallMemory
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
+  /**
+   * So long our own store has held the call up until now, because it was away or slow while a file came in or went out. This does not count as a part
+   * of `timeoutMs`: it says nothing about the system.
+   *
+   * - Repeat: the time until then.
+   * - Restart: the call is gone, and its time with it.
+   * - Cancel: has nothing to end.
+   */
+  heldMs?(): number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
   wakeMs?: number
   /**

@@ -1,0 +1,3333 @@
+# What Microsoft Graph gets and what it answers, played at the made-up copy of Microsoft 365 (infra/dev/fake-apps/microsoft), which follows its documents.
+# People, companies and numbers are made up.
+settings: {tenant: acme.onmicrosoft.com}
+account:
+  request: {method: GET, path: /me, query: {$select: "id,userPrincipalName"}}
+  answer:
+    "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users/$entity
+    id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+    userPrincipalName: member@acme.test
+  name: member@acme.test
+  id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+actions:
+  find-mails:
+    - input: {words: invoice, from: otto@northwind.test, isUnread: true, since: 2027-03-22T08:00:00Z}
+      request:
+        method: GET
+        path: /me/messages
+        query:
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId
+          $search: '"\"invoice\" from:\"otto@northwind.test\" received>=2027-03-21"'
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages
+        value:
+          - "@odata.etag": W/"CQAAABYAAADqQV1FejCIlLeVyjSIUP15kfQSXWP"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            receivedDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            isRead: false
+            isDraft: false
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+      then:
+        - request: {method: GET, path: /me/mailFolders/junkemail, query: {$select: id}}
+          answer: {id: AAMkFOFwNnFwNNlpMKxmMQ3pdXIUljicZX9mycjpcuxNiKFLE=}
+        - request: {method: GET, path: /me/mailFolders/deleteditems, query: {$select: id}}
+          answer: {id: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=}
+      output:
+        - mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+          conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+          from: otto@northwind.test
+          fromName: Otto Outside
+          to: [member@acme.test]
+          cc: []
+          subject: Invoice 4711
+          at: 2027-03-22T09:00:00Z
+          about: Hello Mia, here is the invoice.
+          isUnread: true
+          isDraft: false
+          hasFiles: true
+    - input: {folder: Inbox, mailbox: invoices@fabrikam.test}
+      request:
+        method: GET
+        path: /users/invoices%40fabrikam.test/mailFolders/inbox/messages
+        query:
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId
+          $filter: receivedDateTime ge 1970-01-01T00:00:00Z
+          $orderby: receivedDateTime desc
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages
+        value:
+          - "@odata.etag": W/"CQAAABYAAAD1bH1UTVvmqQg5HJdDJVfxEd7k_WW"
+            id: AAkALgpUPUYAT5p1pePvKmXaB4C7rp8Y4W8VsBSQyHU80-ifOiEa84IjZUw36knqg9abNZ=
+            receivedDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: false
+            subject: Reminder
+            bodyPreview: Dear all, please pay 4711.
+            parentFolderId: AAMkFOzUezVDe4MHY5Cj4PZfs-wRsOEGhyr_0nPrT-ejLfcS8=
+            conversationId: AAQkAD91yO-eUvFbgnw3FEb5NPA34gh4FqdJIN=
+            isRead: false
+            isDraft: false
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Invoices, address: invoices@fabrikam.test}}]
+            ccRecipients: []
+      output:
+        - mail: AAkALgpUPUYAT5p1pePvKmXaB4C7rp8Y4W8VsBSQyHU80-ifOiEa84IjZUw36knqg9abNZ=
+          conversation: AAQkAD91yO-eUvFbgnw3FEb5NPA34gh4FqdJIN=
+          from: otto@northwind.test
+          fromName: Otto Outside
+          to: [invoices@fabrikam.test]
+          cc: []
+          subject: Reminder
+          at: 2027-03-22T09:00:00Z
+          about: Dear all, please pay 4711.
+          isUnread: true
+          isDraft: false
+          hasFiles: false
+    - input: {subject: Nothing}
+      request:
+        method: GET
+        path: /me/messages
+        query:
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId
+          $search: '"subject:\"Nothing\""'
+          $top: "100"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages, value: []}
+      output: []
+  read-conversation:
+    - input: {conversation: AAQkADnobody=}
+      request:
+        method: GET
+        path: /me/messages
+        query:
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body
+          $filter: conversationId eq 'AAQkADnobody='
+          $expand: attachments($select=id,name,contentType,size,isInline)
+          $top: "20"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages, value: []}
+      output: []
+    - input: {conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+      request:
+        method: GET
+        path: /me/messages
+        query:
+          $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body
+          $filter: conversationId eq 'AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm='
+          $expand: attachments($select=id,name,contentType,size,isInline)
+          $top: "20"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages
+        value:
+          - "@odata.etag": W/"CQAAABYAAADqQV1FejCIlLeVyjSIUP15kfQSXWP"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            receivedDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            isRead: false
+            isDraft: false
+            body:
+              contentType: text
+              content: |-
+                Hello Mia,
+                here is the invoice.
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+            attachments:
+              - "@odata.type": "#microsoft.graph.fileAttachment"
+                "@odata.mediaContentType": application/pdf
+                id: AAMkAD4p3i2QtYJanRxPmK6Y6AfxyhZj7oYIVCFZBEgAQA=
+                name: 4711.pdf
+                contentType: application/pdf
+                size: 16
+                isInline: false
+      output:
+        - mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+          conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+          from: otto@northwind.test
+          fromName: Otto Outside
+          to: [member@acme.test]
+          cc: []
+          subject: Invoice 4711
+          at: 2027-03-22T09:00:00Z
+          about: Hello Mia, here is the invoice.
+          isUnread: true
+          isDraft: false
+          hasFiles: true
+          text: |-
+            Hello Mia,
+            here is the invoice.
+          files: [4711.pdf]
+  read-mail:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
+      request:
+        method: GET
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADqQV1FejCIlLeVyjSIUP15kfQSXWP"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        receivedDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: true
+        subject: Invoice 4711
+        bodyPreview: Hello Mia, here is the invoice.
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        isRead: false
+        isDraft: false
+        body:
+          contentType: text
+          content: |-
+            Hello Mia,
+            here is the invoice.
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+      then:
+        - request:
+            method: GET
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/attachments
+            query: {$select: "id,name,contentType,size,isInline"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/attachments
+            value:
+              - "@odata.type": "#microsoft.graph.fileAttachment"
+                "@odata.mediaContentType": application/pdf
+                id: AAMkAD4p3i2QtYJanRxPmK6Y6AfxyhZj7oYIVCFZBEgAQA=
+                name: 4711.pdf
+                contentType: application/pdf
+                size: 16
+                isInline: false
+        - request:
+            method: GET
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/attachments/AAMkAD4p3i2QtYJanRxPmK6Y6AfxyhZj7oYIVCFZBEgAQA%3D/$value
+          answer: "%PDF-1.4 invoice"
+      output:
+        mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        from: otto@northwind.test
+        fromName: Otto Outside
+        to: [member@acme.test]
+        cc: []
+        subject: Invoice 4711
+        at: 2027-03-22T09:00:00Z
+        about: Hello Mia, here is the invoice.
+        isUnread: true
+        isDraft: false
+        hasFiles: true
+        text: |-
+          Hello Mia,
+          here is the invoice.
+        files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
+      kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
+  find-folders:
+    - input: {}
+      request: {method: GET, path: /me/mailFolders, query: {$select: "id,displayName,childFolderCount,totalItemCount,unreadItemCount", $top: "100"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/mailFolders
+        value:
+          - {id: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=, displayName: Inbox, childFolderCount: 0, unreadItemCount: 1, totalItemCount: 1}
+          - {id: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=, displayName: Drafts, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+          - {id: AAMkFOtdnZ6hKdzfjxfhjmtfF5gxm-zRX-58eUWN3SG_Ew028=, displayName: Sent Items, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+          - {id: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=, displayName: Deleted Items, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+          - {id: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=, displayName: Archive, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+          - {id: AAMkFOFwNnFwNNlpMKxmMQ3pdXIUljicZX9mycjpcuxNiKFLE=, displayName: Junk Email, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+          - {id: AAMkFOCplBGmVsihLJ5MU4hd0UVC3h4APL-0N_v4VQaTbC-UQ=, displayName: Outbox, childFolderCount: 0, unreadItemCount: 0, totalItemCount: 0}
+      output:
+        - {folder: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=, name: Inbox, mails: 1, unread: 1}
+        - {folder: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=, name: Drafts, mails: 0, unread: 0}
+        - {folder: AAMkFOtdnZ6hKdzfjxfhjmtfF5gxm-zRX-58eUWN3SG_Ew028=, name: Sent Items, mails: 0, unread: 0}
+        - {folder: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=, name: Deleted Items, mails: 0, unread: 0}
+        - {folder: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=, name: Archive, mails: 0, unread: 0}
+        - {folder: AAMkFOFwNnFwNNlpMKxmMQ3pdXIUljicZX9mycjpcuxNiKFLE=, name: Junk Email, mails: 0, unread: 0}
+        - {folder: AAMkFOCplBGmVsihLJ5MU4hd0UVC3h4APL-0N_v4VQaTbC-UQ=, name: Outbox, mails: 0, unread: 0}
+    - input: {mailbox: invoices@fabrikam.test}
+      request:
+        method: GET
+        path: /users/invoices%40fabrikam.test/mailFolders
+        query: {$select: "id,displayName,childFolderCount,totalItemCount,unreadItemCount", $top: "100"}
+      answer: {value: []}
+      output: []
+  draft-mail:
+    - input:
+        to: [editor@acme.test]
+        subject: Paper for Größe 4
+        text: |-
+          Hello Eddie,
+          how much do we need?
+      request:
+        method: POST
+        path: /me/messages
+        body:
+          subject: Paper for Größe 4
+          body:
+            contentType: text
+            content: |-
+              Hello Eddie,
+              how much do we need?
+          toRecipients: [{emailAddress: {address: editor@acme.test}}]
+          ccRecipients: []
+          bccRecipients: []
+          singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADjDduZG4cl9F5CPToOI59ZLQmYov1"
+        id: AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: jDduZG4cl9F5CPToOI59ZLQmYov1
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: false
+        internetMessageId: <1BA53DE4-A241-4888-A378-AC92982C7043@mail.fabrikam.test>
+        subject: Paper for Größe 4
+        bodyPreview: Hello Eddie, how much do we need?
+        importance: normal
+        parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+        conversationId: AAQkADemC72qw1XUWyCsfRGdp3jtz5wbyOB9Ya=
+        conversationIndex: AQHYn94wKA9J6VOTQ0ja_lpH3GNy5N=
+        isDeliveryReceiptRequested: null
+        isReadReceiptRequested: false
+        isRead: true
+        isDraft: true
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: text
+          content: |-
+            Hello Eddie,
+            how much do we need?
+        toRecipients: [{emailAddress: {name: Eddie Editor, address: editor@acme.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      prepares: true
+      written: {draft: AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc=, conversation: AAQkADemC72qw1XUWyCsfRGdp3jtz5wbyOB9Ya=}
+      output: {draft: AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc=, conversation: AAQkADemC72qw1XUWyCsfRGdp3jtz5wbyOB9Ya=}
+    - input: {text: Thank you., answerTo: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/mailFolders/drafts/messages
+        query:
+          $select: id,isDraft
+          $filter: "singleValueExtendedProperties/Any(ep: ep/id eq 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall' and ep/value eq '${run.uuid}')"
+          $top: "10"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages
+        value:
+          - "@odata.etag": W/"CQAAABYAAADJhCkjD7Kj0MFvFoT8swKq4nUTFGD"
+            id: AAkALgOKLwNnMAb_z691M2c_8i898RdO7aoW85UOi8QK_2-QmgrKqWDgasm6d_4_fzucS_=
+            isDraft: true
+      then:
+        - request: {method: DELETE, path: /me/messages/AAkALgOKLwNnMAb_z691M2c_8i898RdO7aoW85UOi8QK_2-QmgrKqWDgasm6d_4_fzucS_%3D}
+          status: 204
+          prepares: true
+          repeats: true
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/createReply
+            body: {message: {singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]}}
+          status: 201
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAADPRHRkPKrim9Cn1rhKTkZF26B6P_l"
+            id: AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: PRHRkPKrim9Cn1rhKTkZF26B6P_l
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: false
+            internetMessageId: <0C2F644F-CD09-4EC8-98C9-1AA7319DCCFF@mail.fabrikam.test>
+            subject: "RE: Invoice 4711"
+            bodyPreview: "From: Otto Outside <otto@northwind.test> Sent: 2027-03-22T09:00:00Z To: Mia Member <member@acme.test> Subject: Invoice 4711 Hello Mia, here is the invoice."
+            importance: normal
+            parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYCxnmDagPdrbuEfzbSiu7Wt61We=
+            isDeliveryReceiptRequested: null
+            isReadReceiptRequested: false
+            isRead: true
+            isDraft: true
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body:
+              contentType: html
+              content: <html><body><hr><div><b>From:</b> Otto Outside &lt;otto@northwind.test&gt;<br><b>Sent:</b> 2027-03-22T09:00:00Z<br><b>To:</b> Mia Member &lt;member@acme.test&gt;<br><b>Subject:</b> Invoice 4711</div><br>Hello Mia,<br>here is the invoice.</body></html>
+            sender: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            from: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            toRecipients: [{emailAddress: {name: Otto Outside, address: otto@northwind.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          prepares: true
+        - request:
+            method: PATCH
+            path: /me/messages/AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d%3D
+            body:
+              body: {contentType: text, content: Thank you.}
+              ccRecipients: []
+              bccRecipients: []
+              singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAADPreqx0fygr8X-MBlBfiqXxvtr5of"
+            id: AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: Preqx0fygr8X-MBlBfiqXxvtr5of
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: false
+            internetMessageId: <0C2F644F-CD09-4EC8-98C9-1AA7319DCCFF@mail.fabrikam.test>
+            subject: "RE: Invoice 4711"
+            bodyPreview: Thank you.
+            importance: normal
+            parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYCxnmDagPdrbuEfzbSiu7Wt61We=
+            isDeliveryReceiptRequested: null
+            isReadReceiptRequested: false
+            isRead: true
+            isDraft: true
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body: {contentType: text, content: Thank you.}
+            sender: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            from: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            toRecipients: [{emailAddress: {name: Otto Outside, address: otto@northwind.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          prepares: true
+          repeats: true
+      written: {draft: AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+      output: {draft: AAkALgY8oBYe9Mqkq92jLgOpQxJrtuGSS_Km4MMK0I1dzdBIh08MLKB89-hP14hVgedm7d=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+  delete-draft:
+    - input: {draft: AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc=}
+      request:
+        method: GET
+        path: /me/messages/AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc%3D
+        query: {$select: "id,isDraft,parentFolderId"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADjDduZG4cl9F5CPToOI59ZLQmYov1"
+        id: AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc=
+        parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+        isDraft: true
+      takes: [404]
+      then:
+        - request: {method: DELETE, path: /me/messages/AAkALga6dGqdUErYy48AprwlFzL8IA5DI8arEg3-cV8Qa7UFirEf_kDyzpXPWZ90q7Fpkc%3D}
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {begun: true, folder: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=}
+      output: {}
+    - input: {draft: AAkALgQ6HMEHsoFdgXOX2zh0nrtXckmKTtjZg5mYZFH-lrCCL07YrZ2BCyU_Ha5rXA-DeN=}
+      known: {begun: true, folder: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=}
+      request:
+        method: GET
+        path: /me/messages/AAkALgQ6HMEHsoFdgXOX2zh0nrtXckmKTtjZg5mYZFH-lrCCL07YrZ2BCyU_Ha5rXA-DeN%3D
+        query: {$select: "id,isDraft,parentFolderId"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADtsFEkKB4CVqXJuqLaSUc8rA7jsgW"
+        id: AAkALgQ6HMEHsoFdgXOX2zh0nrtXckmKTtjZg5mYZFH-lrCCL07YrZ2BCyU_Ha5rXA-DeN=
+        parentFolderId: AAMkFOg5EfHx6FY2soxrlAM-TtKCoi7AzbGXSnhtZs6g8aoJo=
+        isDraft: true
+      takes: [404]
+      output: {}
+  send-mail:
+    - input: {to: [editor@acme.test], cc: [admin@acme.test], subject: The plan, text: Here it is., files: [plan.pdf]}
+      files: {plan.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+      request:
+        method: POST
+        path: /me/messages
+        body:
+          subject: The plan
+          body: {contentType: text, content: Here it is.}
+          toRecipients: [{emailAddress: {address: editor@acme.test}}]
+          ccRecipients: [{emailAddress: {address: admin@acme.test}}]
+          bccRecipients: []
+          singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADCYCad_TNOHgyRfh0XgaYF0aXeSXb"
+        id: AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: CYCad_TNOHgyRfh0XgaYF0aXeSXb
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: false
+        internetMessageId: <B0330B61-C06B-4462-996B-800EF7BFAF50@mail.fabrikam.test>
+        subject: The plan
+        bodyPreview: Here it is.
+        importance: normal
+        parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+        conversationId: AAQkADoAb6Ebtsln3Qu60hcAh4Pjf2Q0uX04z4=
+        conversationIndex: AQHYdoDfP9R9qcJWE0KikXbdiP47YO=
+        isDeliveryReceiptRequested: null
+        isReadReceiptRequested: false
+        isRead: true
+        isDraft: true
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body: {contentType: text, content: Here it is.}
+        toRecipients: [{emailAddress: {name: Eddie Editor, address: editor@acme.test}}]
+        ccRecipients: [{emailAddress: {name: Adam Admin, address: admin@acme.test}}]
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      prepares: true
+      then:
+        - request:
+            method: POST
+            path: /me/messages/AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc%3D/attachments
+            body: {"@odata.type": "#microsoft.graph.fileAttachment", name: plan.pdf, contentType: application/pdf, contentBytes: JVBERi0xLjQgcGxhbg==}
+          status: 201
+          answer:
+            "@odata.type": "#microsoft.graph.fileAttachment"
+            "@odata.mediaContentType": application/pdf
+            id: AAMkADNhlXLwGLM-UlWW2s7-eLpJg5OZ8trgofc-BEgAQA=
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: plan.pdf
+            contentType: application/pdf
+            size: 13
+            isInline: false
+            contentId: null
+            contentLocation: null
+            contentBytes: JVBERi0xLjQgcGxhbg==
+          prepares: true
+        - {request: {method: POST, path: /me/messages/AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc%3D/send}, status: 202}
+      written: {draft: AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc=, conversation: AAQkADoAb6Ebtsln3Qu60hcAh4Pjf2Q0uX04z4=}
+      output: {mail: AAkALgOhlFB4SJK0nOLLChNNgvdCsqsCY7olinlO-de7ZbTW16Nl3mQtaWDNlS4wEYHIEc=, conversation: AAQkADoAb6Ebtsln3Qu60hcAh4Pjf2Q0uX04z4=}
+    - input: {to: [editor@acme.test], subject: The plan, text: Here it is.}
+      known: {draft: AAkALgR58InqYq5aF0-bkVcDpuruaKkcichLcEp0caq_-xWyz5B5IANUfzywKi7bm5Q46M=, conversation: AAQkADO3Zt516RwGec8bIlwb7lPVPnbQNo24Xd=}
+      request: {method: GET, path: /me/messages/AAkALgR58InqYq5aF0-bkVcDpuruaKkcichLcEp0caq_-xWyz5B5IANUfzywKi7bm5Q46M%3D, query: {$select: "id,isDraft"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADCfkdEyHEsATgDrj_YcfpgDX4bKIY"
+        id: AAkALgR58InqYq5aF0-bkVcDpuruaKkcichLcEp0caq_-xWyz5B5IANUfzywKi7bm5Q46M=
+        isDraft: false
+      takes: [404]
+      output: {mail: AAkALgR58InqYq5aF0-bkVcDpuruaKkcichLcEp0caq_-xWyz5B5IANUfzywKi7bm5Q46M=, conversation: AAQkADO3Zt516RwGec8bIlwb7lPVPnbQNo24Xd=}
+  answer-mail:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, to: [otto@northwind.test], text: "Thank you, it is paid."}
+      request:
+        method: POST
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/createReply
+        body: {message: {singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]}}
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADpuZjdgeQf91T27Xm4bLl3eNHyBxC"
+        id: AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: puZjdgeQf91T27Xm4bLl3eNHyBxC
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: false
+        internetMessageId: <BA3DFC48-A838-41C9-BDC0-F21D5E286BEE@mail.fabrikam.test>
+        subject: "RE: Invoice 4711"
+        bodyPreview: "From: Otto Outside <otto@northwind.test> Sent: 2027-03-22T09:00:00Z To: Mia Member <member@acme.test> Subject: Invoice 4711 Hello Mia, here is the invoice."
+        importance: normal
+        parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        conversationIndex: AQHYnEu6tMVrIEpKKTVwGq_chGE11K=
+        isDeliveryReceiptRequested: null
+        isReadReceiptRequested: false
+        isRead: true
+        isDraft: true
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: html
+          content: <html><body><hr><div><b>From:</b> Otto Outside &lt;otto@northwind.test&gt;<br><b>Sent:</b> 2027-03-22T09:00:00Z<br><b>To:</b> Mia Member &lt;member@acme.test&gt;<br><b>Subject:</b> Invoice 4711</div><br>Hello Mia,<br>here is the invoice.</body></html>
+        sender: {emailAddress: {name: Mia Member, address: member@acme.test}}
+        from: {emailAddress: {name: Mia Member, address: member@acme.test}}
+        toRecipients: [{emailAddress: {name: Otto Outside, address: otto@northwind.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      prepares: true
+      then:
+        - request:
+            method: PATCH
+            path: /me/messages/AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG%3D
+            body:
+              body: {contentType: text, content: "Thank you, it is paid."}
+              toRecipients: [{emailAddress: {address: otto@northwind.test}}]
+              ccRecipients: []
+              bccRecipients: []
+              singleValueExtendedProperties: [{id: "String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall", value: "${run.uuid}"}]
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAADXIfZ01fyUY9JXsODr-bNkuafgzEA"
+            id: AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: XIfZ01fyUY9JXsODr-bNkuafgzEA
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: false
+            internetMessageId: <BA3DFC48-A838-41C9-BDC0-F21D5E286BEE@mail.fabrikam.test>
+            subject: "RE: Invoice 4711"
+            bodyPreview: Thank you, it is paid.
+            importance: normal
+            parentFolderId: AAMkFOEkvLN9QIiV729B68TKplSzD6YnYTSgPCw9qUSdbVteE=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYnEu6tMVrIEpKKTVwGq_chGE11K=
+            isDeliveryReceiptRequested: null
+            isReadReceiptRequested: false
+            isRead: true
+            isDraft: true
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body: {contentType: text, content: "Thank you, it is paid."}
+            sender: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            from: {emailAddress: {name: Mia Member, address: member@acme.test}}
+            toRecipients: [{emailAddress: {name: Otto Outside, address: otto@northwind.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          prepares: true
+          repeats: true
+        - {request: {method: POST, path: /me/messages/AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG%3D/send}, status: 202}
+      written: {draft: AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+      output: {mail: AAkALg5xQxdZoIech0ilagkUt2sPSx17wLKxZjd7keJo9dmtXlHJ7_sWh01NpTaFLB5RZG=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, to: [otto@northwind.test], text: Thank you.}
+      known: {draft: AAkALgoOVYMkFyFw4udu_H2ov8w0mp8DDC55s_NMtAIGMLvvSrjPBNJbqJ6lzRmYYlG_Ep=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+      request: {method: GET, path: /me/messages/AAkALgoOVYMkFyFw4udu_H2ov8w0mp8DDC55s_NMtAIGMLvvSrjPBNJbqJ6lzRmYYlG_Ep%3D, query: {$select: "id,isDraft"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADIRU_S4dOQNMxnY5sjQ2hd9TBfoQ7"
+        id: AAkALgoOVYMkFyFw4udu_H2ov8w0mp8DDC55s_NMtAIGMLvvSrjPBNJbqJ6lzRmYYlG_Ep=
+        isDraft: false
+      takes: [404]
+      output: {mail: AAkALgoOVYMkFyFw4udu_H2ov8w0mp8DDC55s_NMtAIGMLvvSrjPBNJbqJ6lzRmYYlG_Ep=, conversation: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=}
+  move-mail:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, folder: Archive}
+      request:
+        method: GET
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        query: {$select: "id,parentFolderId"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADqQV1FejCIlLeVyjSIUP15kfQSXWP"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+      then:
+        - request:
+            method: POST
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/move
+            body: {destinationId: archive}
+          status: 201
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAAD38zWBxb1NNgDWyHxXKleVFoIxJlF"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: 38zWBxb1NNgDWyHxXKleVFoIxJlF
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            importance: normal
+            parentFolderId: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+            isDeliveryReceiptRequested: false
+            isReadReceiptRequested: false
+            isRead: false
+            isDraft: false
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body:
+              contentType: text
+              content: |-
+                Hello Mia,
+                here is the invoice.
+            sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          repeats: true
+      written: {folder: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=}
+      output: {folder: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=}
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, folder: Archive}
+      known: {folder: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=}
+      request:
+        method: POST
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/move
+        body: {destinationId: archive}
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADYCfB_Ox2VV4hGbucn8xVhL881MBx"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: YCfB_Ox2VV4hGbucn8xVhL881MBx
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: true
+        internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+        subject: Invoice 4711
+        bodyPreview: Hello Mia, here is the invoice.
+        importance: normal
+        parentFolderId: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+        isDeliveryReceiptRequested: false
+        isReadReceiptRequested: false
+        isRead: false
+        isDraft: false
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: text
+          content: |-
+            Hello Mia,
+            here is the invoice.
+        sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      repeats: true
+      output: {folder: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=}
+  return-mail:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, folder: Inbox}
+      request:
+        method: GET
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        query: {$select: "id,parentFolderId"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAAD38zWBxb1NNgDWyHxXKleVFoIxJlF"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        parentFolderId: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=
+      then:
+        - request:
+            method: POST
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/move
+            body: {destinationId: inbox}
+          status: 201
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAADTXgEDl9Qpj2D7spcG9vlLogaiRGE"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: TXgEDl9Qpj2D7spcG9vlLogaiRGE
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            importance: normal
+            parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+            isDeliveryReceiptRequested: false
+            isReadReceiptRequested: false
+            isRead: false
+            isDraft: false
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body:
+              contentType: text
+              content: |-
+                Hello Mia,
+                here is the invoice.
+            sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          repeats: true
+      written: {folder: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=}
+      output: {folder: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=}
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, folder: Inbox}
+      known: {folder: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=}
+      request:
+        method: POST
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D/move
+        body: {destinationId: inbox}
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAAD8yyevVrMO1C8fDIWIJfO-9OwkFK9"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: 8yyevVrMO1C8fDIWIJfO-9OwkFK9
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: true
+        internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+        subject: Invoice 4711
+        bodyPreview: Hello Mia, here is the invoice.
+        importance: normal
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+        isDeliveryReceiptRequested: false
+        isReadReceiptRequested: false
+        isRead: false
+        isDraft: false
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: text
+          content: |-
+            Hello Mia,
+            here is the invoice.
+        sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      repeats: true
+      output: {folder: AAMkFOI_yfjgaae-gdoQZ-bnsmF0eSpHtkcpwQwd5In-R_834=}
+  mark-mail:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, isRead: true, categories: [Paid]}
+      request:
+        method: GET
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        query: {$select: "id,isRead,flag,categories"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAAD8yyevVrMO1C8fDIWIJfO-9OwkFK9"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        categories: []
+        isRead: false
+        flag: {flagStatus: notFlagged}
+      then:
+        - request:
+            method: PATCH
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+            body: {isRead: true, categories: [Paid]}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAAD45wbD2E5kzFqjS61YdtDqIUhUUdd"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: 45wbD2E5kzFqjS61YdtDqIUhUUdd
+            categories: [Paid]
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            importance: normal
+            parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+            isDeliveryReceiptRequested: false
+            isReadReceiptRequested: false
+            isRead: true
+            isDraft: false
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body:
+              contentType: text
+              content: |-
+                Hello Mia,
+                here is the invoice.
+            sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          repeats: true
+      written: {isRead: false, categories: []}
+      output: {isRead: false, categories: []}
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, isFlagged: true}
+      known: {isFlagged: false}
+      request:
+        method: PATCH
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        body: {flag: {flagStatus: flagged}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAADvrm0C_nnwg_3OYZHUNxDAO9JzVVU"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: vrm0C_nnwg_3OYZHUNxDAO9JzVVU
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: true
+        internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+        subject: Invoice 4711
+        bodyPreview: Hello Mia, here is the invoice.
+        importance: normal
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+        isDeliveryReceiptRequested: false
+        isReadReceiptRequested: false
+        isRead: false
+        isDraft: false
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: text
+          content: |-
+            Hello Mia,
+            here is the invoice.
+        sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: flagged}
+      repeats: true
+      output: {isFlagged: false}
+  put-marks-back:
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, isRead: false, categories: []}
+      request:
+        method: GET
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        query: {$select: "id,isRead,flag,categories"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAAD45wbD2E5kzFqjS61YdtDqIUhUUdd"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        categories: [Paid]
+        isRead: true
+        flag: {flagStatus: notFlagged}
+      then:
+        - request:
+            method: PATCH
+            path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+            body: {isRead: false, categories: []}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+            "@odata.etag": W/"CQAAABYAAADsSZ7y6y07Um3NpTfqdQ4bYXFm72P"
+            id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+            createdDateTime: 2027-03-22T09:00:00Z
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            changeKey: sSZ7y6y07Um3NpTfqdQ4bYXFm72P
+            categories: []
+            receivedDateTime: 2027-03-22T09:00:00Z
+            sentDateTime: 2027-03-22T09:00:00Z
+            hasAttachments: true
+            internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+            subject: Invoice 4711
+            bodyPreview: Hello Mia, here is the invoice.
+            importance: normal
+            parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+            conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+            conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+            isDeliveryReceiptRequested: false
+            isReadReceiptRequested: false
+            isRead: false
+            isDraft: false
+            webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+            inferenceClassification: focused
+            body:
+              contentType: text
+              content: |-
+                Hello Mia,
+                here is the invoice.
+            sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+            toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+            ccRecipients: []
+            bccRecipients: []
+            replyTo: []
+            flag: {flagStatus: notFlagged}
+          repeats: true
+      written: {isRead: true, categories: [Paid]}
+      output: {isRead: true, categories: [Paid]}
+    - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=, isFlagged: false}
+      known: {isFlagged: true}
+      request:
+        method: PATCH
+        path: /me/messages/AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D
+        body: {flag: {flagStatus: notFlagged}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+        "@odata.etag": W/"CQAAABYAAAD2JQo9F284iALarWMS-MnydznpK3J"
+        id: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=
+        createdDateTime: 2027-03-22T09:00:00Z
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        changeKey: 2JQo9F284iALarWMS-MnydznpK3J
+        categories: []
+        receivedDateTime: 2027-03-22T09:00:00Z
+        sentDateTime: 2027-03-22T09:00:00Z
+        hasAttachments: true
+        internetMessageId: <c29f7d8a-be60-405a-85f3-3ca163b1104f@northwind.test>
+        subject: Invoice 4711
+        bodyPreview: Hello Mia, here is the invoice.
+        importance: normal
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+        conversationId: AAQkADpB5qAg3ci93ORAJNpi27lBeRQ_UFjSfm=
+        conversationIndex: AQHYzlno2r31Mfzy233J7PbQ51E5bZ=
+        isDeliveryReceiptRequested: false
+        isReadReceiptRequested: false
+        isRead: false
+        isDraft: false
+        webLink: https://outlook.office365.com/owa/?ItemID=AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC%3D&exvsurl=1&viewmodel=ReadMessageItem
+        inferenceClassification: focused
+        body:
+          contentType: text
+          content: |-
+            Hello Mia,
+            here is the invoice.
+        sender: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+        bccRecipients: []
+        replyTo: []
+        flag: {flagStatus: notFlagged}
+      repeats: true
+      output: {isFlagged: true}
+  find-free-times:
+    - input:
+        people: [editor@acme.test, room-berlin@fabrikam.test]
+        minutes: 60
+        from: 2027-03-29T07:00:00+02:00
+        until: 2027-03-30T00:00:00+02:00
+        zone: Europe/Berlin
+        dayFrom: 09:00
+        dayUntil: 17:00
+      request:
+        method: POST
+        path: /me/calendar/getSchedule
+        body:
+          schedules: [editor@acme.test, room-berlin@fabrikam.test]
+          startTime: {dateTime: 2027-03-29T05:00:00, timeZone: UTC}
+          endTime: {dateTime: 2027-03-29T22:00:00, timeZone: UTC}
+          availabilityViewInterval: 30
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.scheduleInformation)
+        value:
+          - scheduleId: editor@acme.test
+            availabilityView: "0000220000000000000000000000000000"
+            scheduleItems:
+              - isPrivate: false
+                status: busy
+                isMeeting: false
+                isRecurring: false
+                isException: false
+                isReminderSet: true
+                start: {dateTime: 2027-03-29T07:00:00.0000000, timeZone: UTC}
+                end: {dateTime: 2027-03-29T08:00:00.0000000, timeZone: UTC}
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+          - scheduleId: room-berlin@fabrikam.test
+            availabilityView: "0000000000000000000000000000000000"
+            scheduleItems: []
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+      output: [{from: 2027-03-29T10:00:00+02:00, until: 2027-03-29T17:00:00+02:00, minutes: 420}]
+    - input: {people: [editor@acme.test], minutes: 60, from: 2027-03-29T09:00:00+02:00, until: 2027-03-29T10:00:00+02:00, zone: Europe/Berlin}
+      request:
+        method: POST
+        path: /me/calendar/getSchedule
+        body:
+          schedules: [editor@acme.test]
+          startTime: {dateTime: 2027-03-29T07:00:00, timeZone: UTC}
+          endTime: {dateTime: 2027-03-29T08:00:00, timeZone: UTC}
+          availabilityViewInterval: 30
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.scheduleInformation)
+        value:
+          - scheduleId: editor@acme.test
+            availabilityView: "22"
+            scheduleItems:
+              - isPrivate: false
+                status: busy
+                isMeeting: false
+                isRecurring: false
+                isException: false
+                isReminderSet: true
+                start: {dateTime: 2027-03-29T07:00:00.0000000, timeZone: UTC}
+                end: {dateTime: 2027-03-29T08:00:00.0000000, timeZone: UTC}
+            workingHours:
+              daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+              startTime: 08:00:00.0000000
+              endTime: 17:00:00.0000000
+              timeZone: {name: W. Europe Standard Time}
+      output: []
+  make-event:
+    - input:
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        guests: [editor@acme.test]
+        rooms: [room-berlin@fabrikam.test]
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        isMeeting: true
+        zone: Europe/Berlin
+      request:
+        method: POST
+        path: /me/events
+        body:
+          subject: Paper for Größe 4
+          start: {dateTime: 2027-03-30T10:00:00, timeZone: W. Europe Standard Time}
+          end: {dateTime: 2027-03-30T11:00:00, timeZone: W. Europe Standard Time}
+          transactionId: ${run.uuid}
+          body: {contentType: html, content: "Hello Eddie,<br>how much do we need?"}
+          location: {displayName: room-berlin@fabrikam.test, locationEmailAddress: room-berlin@fabrikam.test, locationType: conferenceRoom}
+          attendees: [{type: required, emailAddress: {address: editor@acme.test}}, {type: resource, emailAddress: {address: room-berlin@fabrikam.test}}]
+          isOnlineMeeting: true
+          onlineMeetingProvider: teamsForBusiness
+      status: 201
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        createdDateTime: 2027-03-22T09:00:00.000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.000Z
+        changeKey: 9u2qkJkJ9taNDRaP87xJwzPdo2jg
+        categories: []
+        transactionId: ${run.uuid}
+        originalStartTimeZone: W. Europe Standard Time
+        originalEndTimeZone: W. Europe Standard Time
+        iCalUId: 040000008200E00074C5B7101A82E008D64DAC4ED5CF4455824445CB7BA15D6D
+        reminderMinutesBeforeStart: 15
+        isReminderOn: true
+        hasAttachments: false
+        subject: Paper for Größe 4
+        bodyPreview: "\r
+
+          \r
+
+          \r
+
+          \r
+
+          \r
+
+          Hello Eddie,how much do we need?\r
+
+          ________________________________________________________________________________\r
+
+          \r
+
+          Microsoft Teams meeting\r
+
+          \r
+
+          Click here to join the meeting\r
+
+          \r
+
+          \r
+
+          ________________________________________________________________"
+        importance: normal
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        responseRequested: true
+        seriesMasterId: null
+        showAs: busy
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        onlineMeetingUrl: null
+        isOnlineMeeting: true
+        onlineMeetingProvider: teamsForBusiness
+        allowNewTimeProposals: true
+        isDraft: false
+        hideAttendees: false
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        responseStatus: {response: organizer, time: 0001-01-01T00:00:00Z}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        recurrence: null
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      repeats: true
+      takes: [409]
+      written: {begun: true}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - input:
+        title: Inventory
+        from: 2027-03-31T00:00:00+02:00
+        until: 2027-04-01T00:00:00+02:00
+        isAllDay: true
+        zone: Europe/Berlin
+        every: month
+        lastDay: 2027-12-31
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: createdDateTime desc
+          $top: "50"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events
+        value:
+          - "@odata.etag": W/"GE2WlX-8roNQot1hVhn0HVSQaR9F"
+            id: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+            transactionId: ${run.uuid}
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Inventory
+            sensitivity: normal
+            isAllDay: true
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: seriesMaster
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: false
+            onlineMeeting: null
+            body: {contentType: html, content: ""}
+            start: {dateTime: 2027-03-31T00:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-04-01T00:00:00.0000000, timeZone: UTC}
+            location: {displayName: "", locationType: default, uniqueIdType: unknown, address: {}, coordinates: {}}
+            locations: []
+            attendees: []
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          - "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+        title: Inventory
+        from: 2027-03-31T00:00:00+02:00
+        until: 2027-04-01T00:00:00+02:00
+        isAllDay: true
+        where: null
+        text: ""
+        organizer: member@acme.test
+        guests: []
+        meeting: null
+        link: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: true
+        isCancelled: false
+        isPrivate: false
+  find-events:
+    - input: {from: 2027-03-29T00:00:00+02:00, until: 2027-04-03T00:00:00+02:00}
+      request:
+        method: GET
+        path: /me/calendarView
+        query:
+          startDateTime: 2027-03-28T22:00:00Z
+          endDateTime: 2027-04-02T22:00:00Z
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: start/dateTime
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events
+        value:
+          - "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          - "@odata.etag": W/"GE2WlX-8roNQot1hVhn0HVSQaR9F"
+            id: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D_20270331
+            transactionId: 4805bdc4-841f-5ad6-a6dd-03ac6a01a856
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Inventory
+            sensitivity: normal
+            isAllDay: true
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+            type: occurrence
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: false
+            onlineMeeting: null
+            body: {contentType: html, content: ""}
+            start: {dateTime: 2027-03-31T00:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-04-01T00:00:00.0000000, timeZone: UTC}
+            location: {displayName: "", locationType: default, uniqueIdType: unknown, address: {}, coordinates: {}}
+            locations: []
+            attendees: []
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        - event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+          title: Paper for Größe 4
+          from: 2027-03-30T10:00:00+02:00
+          until: 2027-03-30T11:00:00+02:00
+          isAllDay: false
+          where: room-berlin@fabrikam.test
+          text: |-
+            Hello Eddie,
+            how much do we need?
+          organizer: member@acme.test
+          guests:
+            - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+            - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+          link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+          series: null
+          isRepeated: false
+          isCancelled: false
+          isPrivate: false
+        - event: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D_20270331
+          title: Inventory
+          from: 2027-03-31T00:00:00+02:00
+          until: 2027-04-01T00:00:00+02:00
+          isAllDay: true
+          where: null
+          text: ""
+          organizer: member@acme.test
+          guests: []
+          meeting: null
+          link: https://outlook.office365.com/owa/?itemid=AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D%3D&exvsurl=1&path=/calendar/item
+          series: AAkALhJgF_X6vu5a7RBSn2sWNg4V5ktNAmvvj8IhYQZ9oSjiuPBcfGbbLHlkSmxtayum5D=
+          isRepeated: true
+          isCancelled: false
+          isPrivate: false
+    - input: {from: 2027-03-29T00:00:00+02:00, until: 2027-04-03T00:00:00+02:00, mailbox: invoices@fabrikam.test}
+      request:
+        method: GET
+        path: /users/invoices%40fabrikam.test/calendarView
+        query:
+          startDateTime: 2027-03-28T22:00:00Z
+          endDateTime: 2027-04-02T22:00:00Z
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+          $orderby: start/dateTime
+          $top: "100"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/events, value: []}
+      output: []
+  read-event:
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"9u2qkJkJ9taNDRaP87xJwzPdo2jg"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper for Größe 4
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T10:00:00+02:00
+        until: 2027-03-30T11:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  change-event:
+    - input:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        from: 2027-03-30T14:00:00+02:00
+        addGuests: [admin@acme.test]
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": ${run.version}
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper for Größe 4
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T08:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T09:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      then:
+        - request:
+            method: PATCH
+            path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+            query:
+              $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+            body:
+              start: {dateTime: 2027-03-30T14:00:00, timeZone: W. Europe Standard Time}
+              end: {dateTime: 2027-03-30T15:00:00, timeZone: W. Europe Standard Time}
+              attendees:
+                - {type: required, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+                - {type: resource, emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}}
+                - {type: required, emailAddress: {address: admin@acme.test}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+            "@odata.etag": W/"fJaZFquGsJEY60Lnu5GPdbwdQ9Cu"
+            id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+            transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+            originalStartTimeZone: W. Europe Standard Time
+            subject: Paper for Größe 4
+            sensitivity: normal
+            isAllDay: false
+            isCancelled: false
+            isOrganizer: true
+            seriesMasterId: null
+            type: singleInstance
+            webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+            isOnlineMeeting: true
+            onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+            body:
+              contentType: html
+              content: "<html>\r
+
+                <head>\r
+
+                <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+                </head>\r
+
+                <body>\r
+
+                Hello Eddie,<br>how much do we need?\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+                </div>\r
+
+                <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+                </div>\r
+
+                </div>\r
+
+                <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+                </div>\r
+
+                </body>\r
+
+                </html>\r\n"
+            start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+            end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+            location:
+              displayName: room-berlin@fabrikam.test
+              locationType: conferenceRoom
+              uniqueId: room-berlin@fabrikam.test
+              uniqueIdType: private
+              locationEmailAddress: room-berlin@fabrikam.test
+              locationUri: room-berlin@fabrikam.test
+            locations:
+              - displayName: room-berlin@fabrikam.test
+                locationType: conferenceRoom
+                uniqueId: room-berlin@fabrikam.test
+                uniqueIdType: private
+                locationEmailAddress: room-berlin@fabrikam.test
+                locationUri: room-berlin@fabrikam.test
+            attendees:
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              - type: resource
+                status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+                emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+              - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+            organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+          takes: [412]
+      written: {begun: true}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper for Größe 4
+        from: 2027-03-30T14:00:00+02:00
+        until: 2027-03-30T15:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=, title: Paper}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": W/"lFBO5pdrrgIf8R-XpvpXTdvBDoiu"
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      output:
+        event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        title: Paper
+        from: 2027-03-30T14:00:00+02:00
+        until: 2027-03-30T15:00:00+02:00
+        isAllDay: false
+        where: room-berlin@fabrikam.test
+        text: |-
+          Hello Eddie,
+          how much do we need?
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: room-berlin@fabrikam.test, name: Berlin, answer: yes, isRoom: true, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D
+        link: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  cancel-event:
+    - input: {event: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=, message: We have enough paper.}
+      request:
+        method: GET
+        path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/events/$entity
+        "@odata.etag": ${run.version}
+        id: AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8=
+        transactionId: 443565ba-61d2-5eee-a86c-868ea55a68f7
+        originalStartTimeZone: W. Europe Standard Time
+        subject: Paper
+        sensitivity: normal
+        isAllDay: false
+        isCancelled: false
+        isOrganizer: true
+        seriesMasterId: null
+        type: singleInstance
+        webLink: https://outlook.office365.com/owa/?itemid=AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D&exvsurl=1&path=/calendar/item
+        isOnlineMeeting: true
+        onlineMeeting: {joinUrl: https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D}
+        body:
+          contentType: html
+          content: "<html>\r
+
+            <head>\r
+
+            <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r
+
+            </head>\r
+
+            <body>\r
+
+            Hello Eddie,<br>how much do we need?\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            <div class=\"me-email-text\" lang=\"en-US\" style=\"color:#252424\"><div style=\"margin-top:24px\"><span style=\"font-size:24px\">Microsoft Teams meeting</span>\r
+
+            </div>\r
+
+            <div><a class=\"me-email-headline\" href=\"https://teams.microsoft.com/l/meetup-join/D64DAC4ED5CF4455824445CB7BA15D6D\" target=\"_blank\">Click here to join the meeting</a>\r
+
+            </div>\r
+
+            </div>\r
+
+            <div style=\"width:100%; height:20px\"><span style=\"white-space:nowrap; color:gray; opacity:.36\">________________________________________________________________________________</span>\r
+
+            </div>\r
+
+            </body>\r
+
+            </html>\r\n"
+        start: {dateTime: 2027-03-30T12:00:00.0000000, timeZone: UTC}
+        end: {dateTime: 2027-03-30T13:00:00.0000000, timeZone: UTC}
+        location:
+          displayName: room-berlin@fabrikam.test
+          locationType: conferenceRoom
+          uniqueId: room-berlin@fabrikam.test
+          uniqueIdType: private
+          locationEmailAddress: room-berlin@fabrikam.test
+          locationUri: room-berlin@fabrikam.test
+        locations:
+          - displayName: room-berlin@fabrikam.test
+            locationType: conferenceRoom
+            uniqueId: room-berlin@fabrikam.test
+            uniqueIdType: private
+            locationEmailAddress: room-berlin@fabrikam.test
+            locationUri: room-berlin@fabrikam.test
+        attendees:
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+          - type: resource
+            status: {response: accepted, time: 2027-03-22T09:00:00.000Z}
+            emailAddress: {name: Berlin, address: room-berlin@fabrikam.test}
+          - {type: required, status: {response: none, time: 0001-01-01T00:00:00Z}, emailAddress: {name: Adam Admin, address: admin@acme.test}}
+        organizer: {emailAddress: {name: Mia Member, address: member@acme.test}}
+      then:
+        - request:
+            method: POST
+            path: /me/events/AAkALhbz9RdNq-iuH0WUj3xVY7HUwKX1udC7TdBTcMQ961S3hounHI7zqNgNI0oRVuXfw8%3D/cancel
+            body: {comment: We have enough paper.}
+          status: 202
+          takes: [404]
+      written: {begun: true}
+      output: {}
+    - input: {event: AAkALhQTfyR1PFGuCaRejB5_i8E_XOL3r4CPcix6TgXuxWBYrmhKSpksPdwxPPbHjc9n7V=}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /me/events/AAkALhQTfyR1PFGuCaRejB5_i8E_XOL3r4CPcix6TgXuxWBYrmhKSpksPdwxPPbHjc9n7V%3D
+        query:
+          $select: id,subject,body,start,end,originalStartTimeZone,isAllDay,isCancelled,isOrganizer,isOnlineMeeting,onlineMeeting,sensitivity,location,locations,attendees,organizer,seriesMasterId,type,webLink,transactionId
+      status: 404
+      answer:
+        error:
+          code: ErrorItemNotFound
+          message: The specified object was not found in the store.
+          innerError: {date: 2027-03-22T09:00:00, request-id: 97a057b8-3519-4397-86d6-fc7b8f7d64df, client-request-id: 97a057b8-3519-4397-86d6-fc7b8f7d64df}
+      takes: [404]
+      output: {}
+  find-rooms:
+    - input: {seats: 6}
+      request: {method: GET, path: /places/microsoft.graph.room, query: {$top: "100"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#places/microsoft.graph.room
+        value:
+          - "@odata.type": "#microsoft.graph.room"
+            id: af4e0dcd-46b6-4531-a67f-520423735a11
+            displayName: Berlin
+            emailAddress: room-berlin@fabrikam.test
+            capacity: 8
+            bookingType: standard
+            building: House Berlin
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: Berlin
+            phone: ""
+            address: {street: "", city: Berlin, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+          - "@odata.type": "#microsoft.graph.room"
+            id: c90c270c-5ebe-4be6-a1e4-4f85f49d7313
+            displayName: New York
+            emailAddress: room-new-york@fabrikam.test
+            capacity: 4
+            bookingType: standard
+            building: House New York
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: New York
+            phone: ""
+            address: {street: "", city: New York, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+      output:
+        - room: room-berlin@fabrikam.test
+          name: Berlin
+          seats: 8
+          building: House Berlin
+          floor: "1"
+          city: Berlin
+          isAccessible: true
+          equipment: []
+          marks: []
+    - input: {words: Nowhere}
+      request: {method: GET, path: /places/microsoft.graph.room, query: {$top: "100"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#places/microsoft.graph.room
+        value:
+          - "@odata.type": "#microsoft.graph.room"
+            id: af4e0dcd-46b6-4531-a67f-520423735a11
+            displayName: Berlin
+            emailAddress: room-berlin@fabrikam.test
+            capacity: 8
+            bookingType: standard
+            building: House Berlin
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: Berlin
+            phone: ""
+            address: {street: "", city: Berlin, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+          - "@odata.type": "#microsoft.graph.room"
+            id: c90c270c-5ebe-4be6-a1e4-4f85f49d7313
+            displayName: New York
+            emailAddress: room-new-york@fabrikam.test
+            capacity: 4
+            bookingType: standard
+            building: House New York
+            floorNumber: 1
+            floorLabel: "1"
+            isWheelChairAccessible: true
+            tags: []
+            audioDeviceName: null
+            videoDeviceName: null
+            displayDeviceName: null
+            label: null
+            nickname: New York
+            phone: ""
+            address: {street: "", city: New York, state: "", postalCode: "", countryOrRegion: ""}
+            geoCoordinates: null
+      output: []
+  find-people:
+    - input: {words: Adam}
+      request:
+        method: GET
+        path: /users
+        query:
+          $search: '"displayName:Adam" OR "mail:Adam"'
+          $select: id,displayName,mail,userPrincipalName
+          $orderby: displayName
+          $count: "true"
+          $top: "100"
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users
+        "@odata.count": 1
+        value: [{id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin, mail: admin@acme.test, userPrincipalName: admin@acme.test}]
+      output: [{person: a0f5274e-4870-44dd-a359-5b4962028b43, name: Adam Admin, mail: admin@acme.test}]
+    - input: {words: Zacharias}
+      request:
+        method: GET
+        path: /users
+        query:
+          $search: '"displayName:Zacharias" OR "mail:Zacharias"'
+          $select: id,displayName,mail,userPrincipalName
+          $orderby: displayName
+          $count: "true"
+          $top: "100"
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users, "@odata.count": 0, value: []}
+      output: []
+  find-libraries:
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/drives
+            query: {$select: "id,name,webUrl"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives
+            value:
+              - "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives/$entity
+                id: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                name: Documents
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+              - "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives/$entity
+                id: b!d8aaeff9-f248-486a-adb0-9654574d8bdf
+                name: Contracts
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Contracts
+      output:
+        - library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          name: Documents
+          site: Finance
+          link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+        - library: b!d8aaeff9-f248-486a-adb0-9654574d8bdf
+          name: Contracts
+          site: Finance
+          link: https://fabrikam.sharepoint.com/sites/finance/Contracts
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/drives
+            query: {$select: "id,name,webUrl"}
+          answer: {value: []}
+      output: []
+  find-files:
+    - input: {folder: Invoices}
+      request:
+        method: GET
+        path: /me/drive/root:/Invoices:/children
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items('01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN')/children
+        value:
+          - "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=9TLv3Jhn-wbJdu8VQ67H0YwJ&Translate=false&ApiVersion=2.0&tempauth=made-up
+            id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4711.pdf
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+              name: Invoices
+              path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+            file: {mimeType: application/pdf}
+            size: 16
+      output:
+        - file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+          name: 4711.pdf
+          kind: file
+          type: application/pdf
+          size: 16
+          path: Invoices/4711.pdf
+          folder: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: member@acme.test
+          link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+    - input: {words: invoice}
+      request:
+        method: GET
+        path: /me/drive/root/search(q='invoice')
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)
+        value:
+          - id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: Invoices
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+              name: OneDrive
+              path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices
+            folder: {childCount: 1}
+            size: 16
+      output:
+        - file: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          kind: folder
+          type: null
+          size: null
+          path: Invoices
+          folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: member@acme.test
+          link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices
+    - input: {words: offer, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, folder: Invoices/2026}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+        id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: "2026"
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+          name: Invoices
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026
+        cTag: '"c:{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+        folder: {childCount: 1}
+        size: 14
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root/delta
+            query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime,root,deleted", $top: "200"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)
+            value:
+              - createdBy: {application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: Nexgile}, user: {displayName: SharePoint App}}
+                createdDateTime: 2026-01-01T00:00:00Z
+                eTag: '"{E8C6D773-48A6-4D12-A9F0-0DD77F9CC61C},1"'
+                id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+                lastModifiedBy: {application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: Nexgile}, user: {displayName: SharePoint App}}
+                lastModifiedDateTime: 2026-01-01T00:00:00Z
+                name: root
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+                cTag: '"c:{E8C6D773-48A6-4D12-A9F0-0DD77F9CC61C},1"'
+                folder: {childCount: 1}
+                root: {}
+                size: 14
+              - createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+                id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: Invoices
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+                  name: Documents
+                  path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices
+                cTag: '"c:{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+                folder: {childCount: 1}
+                size: 14
+              - createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+                id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: "2026"
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+                  name: Invoices
+                  path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026
+                cTag: '"c:{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+                folder: {childCount: 1}
+                size: 14
+              - "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=OZZ1wAmgpgzViC4JWZIO_8A-&Translate=false&ApiVersion=2.0&tempauth=made-up
+                createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+                id: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: Offer Müller.pdf
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+                  name: "2026"
+                  path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+                cTag: '"c:{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+                file: {mimeType: application/pdf}
+                size: 14
+            "@odata.deltaLink": https://graph.microsoft.com/v1.0/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root/delta?token=5
+      output:
+        - file: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+          name: Offer Müller.pdf
+          kind: file
+          type: application/pdf
+          size: 14
+          path: Invoices/2026/Offer Müller.pdf
+          folder: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+          library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: admin@acme.test
+          link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+    - input: {words: nothing}
+      request:
+        method: GET
+        path: /me/drive/root/search(q='nothing')
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem), value: []}
+      output: []
+  read-file-facts:
+    - input: {file: Invoices/4711.pdf}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=hHYC9jy-iE-t51WZstStMlXV&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions, value: []}
+      output:
+        file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 16
+        path: Invoices/4711.pdf
+        folder: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        reach: people
+        people: []
+  read-file:
+    - input: {file: Invoices/2026/Offer Müller.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026/Offer%20M%C3%BCller.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=hDZA1Ikpxb3jqeALtdg8Ob6j&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+        id: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Offer Müller.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+          name: "2026"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+        cTag: '"c:{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+        file: {mimeType: application/pdf}
+        size: 14
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /sites/finance/_layouts/15/download.aspx
+            query: {UniqueId: hDZA1Ikpxb3jqeALtdg8Ob6j, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
+          answer: "%PDF-1.4 offer"
+      output:
+        file: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+        name: Offer Müller.pdf
+        kind: file
+        type: application/pdf
+        size: 14
+        path: Invoices/2026/Offer Müller.pdf
+        folder: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: admin@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+        content: Offer Müller.pdf
+      kept: {Offer Müller.pdf: {type: application/pdf, text: "%PDF-1.4 offer"}}
+  make-folder:
+    - input: {name: "2027", folder: Invoices, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+        id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Invoices
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+          name: Documents
+          path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices
+        cTag: '"c:{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+        folder: {childCount: 1}
+        size: 14
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP:/2027, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: cad20403-23ad-4cec-9260-7cf29570d73f, client-request-id: cad20403-23ad-4cec-9260-7cf29570d73f}
+          takes: [404]
+        - request:
+            method: POST
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP/children
+            body: {name: "2027", folder: {}, "@microsoft.graph.conflictBehavior": fail}
+          status: 201
+          answer:
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+            id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: "2027"
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+              name: Invoices
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+            cTag: '"c:{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+            folder: {childCount: 0}
+            size: 0
+          takes: [409]
+      written: {folder: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP, name: "2027"}
+      output:
+        file: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        name: "2027"
+        kind: folder
+        type: null
+        size: null
+        path: Invoices/2027
+        folder: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+    - input: {name: Paid, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      known: {folder: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3, name: Paid}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3:/Paid}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A7020CBD-9F55-45B3-A563-91221F59A9AF},1"'
+        id: 01S2EZO4VHNX53A6P4QD2RALGU5VASRMIE
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Paid
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+          name: Documents
+          path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Paid
+        cTag: '"c:{A7020CBD-9F55-45B3-A563-91221F59A9AF},1"'
+        folder: {childCount: 0}
+        size: 0
+      takes: [404]
+      output:
+        file: 01S2EZO4VHNX53A6P4QD2RALGU5VASRMIE
+        name: Paid
+        kind: folder
+        type: null
+        size: null
+        path: Paid
+        folder: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Paid
+  put-file:
+    - input: {content: 4712.pdf, folder: Invoices/2027, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {4712.pdf: {type: application/pdf, text: "%PDF-1.4 paid"}}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+        id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: "2027"
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+          name: Invoices
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+        cTag: '"c:{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+        folder: {childCount: 0}
+        size: 0
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6:/4712.pdf, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: 6a4ba7e0-2b45-492d-a471-d43e0bb32a40, client-request-id: 6a4ba7e0-2b45-492d-a471-d43e0bb32a40}
+          takes: [404]
+        - request:
+            method: PUT
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6:/4712.pdf:/content
+            query: {"@microsoft.graph.conflictBehavior": fail}
+            body: "%PDF-1.4 paid"
+          status: 201
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=Us1vNGAf2LUMKYtH1zIRNjpi&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+            id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4712.pdf
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+              name: "2027"
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+            cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+            file: {mimeType: application/pdf}
+            size: 13
+          takes: [409, 423]
+      written: {folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6, name: 4712.pdf}
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+    - input: {content: 4712.pdf, name: Copy.pdf}
+      files: {4712.pdf: {type: application/pdf, text: "%PDF-1.4 paid"}}
+      known: {folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6, name: Copy.pdf}
+      request: {method: GET, path: /me/drive/items/01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=oogrNASBkWb0cDKpEd6gllRD&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      output:
+        file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        name: Copy.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        path: Copy.pdf
+        folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+  replace-file:
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, content: new.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.4 paid twice"}}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=qVxXXhDYlPv-cZ2lLbpDZyFl&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: ${run.version}
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      then:
+        - request:
+            method: PUT
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD/content
+            query: {"@microsoft.graph.conflictBehavior": replace}
+            body: "%PDF-1.4 paid twice"
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=ohN8Vx4i5_bK8Q1fJcVRmgl3&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},2"'
+            id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4712.pdf
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+              name: "2027"
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+            cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},2"'
+            file: {mimeType: application/pdf}
+            size: 19
+          takes: [423]
+      written: {version: "${run.version}"}
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 19
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, content: new.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.4 paid twice"}}
+      known: {version: "${run.version}"}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=jMcwq_uZjrn0iKHXBLRCwfzw&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+      takes: [404]
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 19
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+  share-file:
+    - input: {file: Invoices/4711.pdf, mail: editor@acme.test, may: read, message: Please have a look.}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=vfJVKyt-lWSnHv_5Qy5CBUuk&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions, value: []}
+        - request:
+            method: POST
+            path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/invite
+            body: {recipients: [{email: editor@acme.test}], roles: [read], requireSignIn: true, sendInvitation: true, message: Please have a look.}
+          answer:
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+      written: {begun: true}
+      output: {file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP, permission: 981c6de7-ceca-4690-b665-95fc374a67bf}
+    - input: {file: Invoices/2027/4712.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, mail: editor@acme.test, may: change}
+      known: {begun: true}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027/4712.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=kKgGp8M2MKohL4oukB_RrpHG&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 2a63d807-f026-4af7-980e-e37824d52d9e
+                roles: [write]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+      output: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, permission: 2a63d807-f026-4af7-980e-e37824d52d9e}
+  share-file-with-company:
+    - input: {file: Invoices/4711.pdf, may: read}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=M_iujTD2qHgmSDKnn5hCIgOl&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+        - request: {method: POST, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/createLink, body: {type: view, scope: organization}}
+          status: 201
+          answer:
+            id: fe248385-3a0a-4b73-8f54-a1002e2509ef
+            roles: [read]
+            hasPassword: false
+            shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L29EVXdXbzVHd0YtbUFCUUk1UWtSZHozTXlQZkF2ZjlU
+            link:
+              type: view
+              scope: organization
+              webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+              preventsDownload: false
+          repeats: true
+      written: {begun: true}
+      output:
+        file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        link: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+        permission: fe248385-3a0a-4b73-8f54-a1002e2509ef
+    - input: {file: Copy.pdf, may: change}
+      known: {begun: true}
+      request: {method: GET, path: /me/drive/root:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=cU6gc90YP6CGdQWNmnPxkrzW&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+        shared: {scope: organization}
+      takes: [404]
+      then:
+        - request: {method: POST, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P/createLink, body: {type: edit, scope: organization}}
+          answer:
+            id: 9be266b1-c916-4c2f-b66c-7563d67e5c08
+            roles: [write]
+            hasPassword: false
+            shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L3JyT01ZOUtOUlhPU19OMEZ2ZzQtSEZnTlJWN0djMXkt
+            link:
+              type: edit
+              scope: organization
+              webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/rrOMY9KNRXOS_N0Fvg4-HFgNRV7Gc1y-
+              preventsDownload: false
+          repeats: true
+      output:
+        file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        link: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/rrOMY9KNRXOS_N0Fvg4-HFgNRV7Gc1y-
+        permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08
+  unshare-file:
+    - input: {file: Invoices/4711.pdf, mail: editor@acme.test}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=8X0TSG9jFQyVBnPOSTrdIA-f&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+        shared: {scope: organization}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+              - id: fe248385-3a0a-4b73-8f54-a1002e2509ef
+                roles: [read]
+                hasPassword: false
+                shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L29EVXdXbzVHd0YtbUFCUUk1UWtSZHozTXlQZkF2ZjlU
+                link:
+                  type: view
+                  scope: organization
+                  webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+                  preventsDownload: false
+        - request: {method: DELETE, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions/981c6de7-ceca-4690-b665-95fc374a67bf}
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {permission: 981c6de7-ceca-4690-b665-95fc374a67bf}
+      output: {file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP}
+    - input: {file: Copy.pdf, permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08}
+      known: {permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08}
+      request: {method: GET, path: /me/drive/root:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=OnauL7L9w6eOwOGOrXZ-Td_q&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      then:
+        - request: {method: DELETE, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P/permissions/9be266b1-c916-4c2f-b66c-7563d67e5c08}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: bd4a93bf-f8af-4392-8c6d-f4c68ec5f672, client-request-id: bd4a93bf-f8af-4392-8c6d-f4c68ec5f672}
+          repeats: true
+          takes: [404]
+      output: {file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P}
+  delete-file:
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=lTR_Wftldog2iTBsGXBRCNos&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: ${run.version}
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: DELETE, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+          status: 204
+          repeats: true
+          takes: [404, 423]
+      written: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, name: 4712.pdf}
+      output: {name: 4712.pdf}
+    - input: {file: Copy.pdf}
+      known: {file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P, name: Copy.pdf}
+      request: {method: GET, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P}
+      status: 404
+      answer:
+        error:
+          code: itemNotFound
+          message: The resource could not be found.
+          innerError: {date: 2027-03-22T09:00:00, request-id: 77108b5a-368f-4370-a8a7-a9aa52fa1c18, client-request-id: 77108b5a-368f-4370-a8a7-a9aa52fa1c18}
+      takes: [404]
+      output: {name: Copy.pdf}
+  list-tables:
+    - input: {file: Invoices/List.xlsx}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: Sheet1, visibility: Visible}]
+      output: [{table: Payments, sheet: Sheet1, columns: [Invoice, Amount, Paid on], firstRow: 1, lastRow: 2}]
+    - input: {file: Empty.xlsx}
+      request: {method: GET, path: /me/drive/root:/Empty.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer: {value: []}
+      then: [{request: {method: GET, path: /me/drive/root:/Empty.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}, answer: {value: []}}]
+      output: []
+  read-rows:
+    - input: {file: Invoices/List.xlsx, table: Payments}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A1%3AC2')
+            query: {$select: "values,numberFormat"}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            numberFormat: [[General, General, General], [General, General, General]]
+            values: [[Invoice, Amount, Paid on], ["4710", 80, 46470]]
+      output: [{row: 1, values: [Invoice, Amount, Paid on]}, {row: 2, values: ["4710", "80", "46470"]}]
+    - input: {file: Invoices/List.xlsx, fromRow: 100}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+      output: []
+  add-rows:
+    - input:
+        file: Invoices/List.xlsx
+        table: Payments
+        rows: [{cells: [{column: Invoice, text: "4711"}, {column: Amount, number: "120.50"}, {column: Paid on, date: 2027-03-22}]}]
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A2%3AC2'), query: {$select: formulas}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", formulas: [["4710", 80, 46470]]}
+        - request: {method: POST, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/rows, body: {index: null, values: [["'4711", 120.5, 46468]]}}
+          status: 201
+          answer: {index: 1, values: [["4711", 120.5, 46468]]}
+          takes: [409, 423]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C3}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A3%3AC3')
+            query: {$select: "values,numberFormat"}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", numberFormat: [[General, General, General]], values: [["4711", 120.5, 46468]]}
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='C3%3AC3')
+            body: {numberFormat: [[yyyy-mm-dd]]}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            address: Sheet1!C3
+            addressLocal: Sheet1!C3
+            cellCount: 1
+            columnCount: 1
+            columnHidden: false
+            columnIndex: 2
+            formulas: [[46468]]
+            formulasLocal: [[46468]]
+            hidden: false
+            numberFormat: [[yyyy-mm-dd]]
+            rowCount: 1
+            rowHidden: false
+            rowIndex: 2
+            text: [["46468"]]
+            valueTypes: [[Double]]
+            values: [[46468]]
+          repeats: true
+          takes: [400, 403, 404, 409, 423]
+      written: {rows: 1}
+      output: {rows: 1, table: Payments, sheet: Sheet1}
+    - input: {file: Invoices/List.xlsx, rows: [{cells: [{column: Invoice, text: "4712"}]}]}
+      known: {rows: 2}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C4}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A3%3AC4'), query: {$select: formulas}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", formulas: [["4711", 120.5, 46468], ["4712", "", ""]]}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A4%3AC4')
+            query: {$select: "values,numberFormat"}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", numberFormat: [[General, General, General]], values: [["4712", "", ""]]}
+      output: {rows: 1, table: Payments, sheet: Sheet1}
+tasks:
+  - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
+  - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
+  - {language: en, text: Get the files out of this email, finds: read-mail}
+  - {language: en, text: What was written before in this email thread?, finds: read-conversation}
+  - {language: en, text: Which folders does the mailbox have?, finds: find-folders}
+  - {language: en, text: Prepare an answer as a draft, finds: draft-mail}
+  - {language: en, text: Throw away the draft, finds: delete-draft}
+  - {language: en, text: Email the customer that the order is on its way, finds: send-mail}
+  - {language: en, text: Reply to this email, finds: answer-mail}
+  - {language: en, text: File the email in the folder for invoices, finds: move-mail}
+  - {language: en, text: Take back the move of the email, finds: return-mail}
+  - {language: en, text: Mark the email as read, finds: mark-mail}
+  - {language: en, text: Take back the marks of the email, finds: put-marks-back}
+  - {language: de, text: Hat Otto uns die Rechnung schon geschickt?, finds: find-mails}
+  - {language: de, text: Such ungelesene E-Mails im freigegebenen Postfach, finds: find-mails}
+  - {language: de, text: Hol die Dateien aus dieser E-Mail, finds: read-mail}
+  - {language: de, text: Was wurde in diesem E-Mail-Verlauf vorher geschrieben?, finds: read-conversation}
+  - {language: de, text: Welche Ordner hat das Postfach?, finds: find-folders}
+  - {language: de, text: Bereite eine Antwort als Entwurf vor, finds: draft-mail}
+  - {language: de, text: Verwirf den Entwurf, finds: delete-draft}
+  - {language: de, text: "Schreib dem Kunden eine E-Mail, dass die Bestellung unterwegs ist", finds: send-mail}
+  - {language: de, text: Auf diese E-Mail antworten, finds: answer-mail}
+  - {language: de, text: Leg die E-Mail im Ordner für Rechnungen ab, finds: move-mail}
+  - {language: de, text: Nimm das Verschieben der E-Mail zurück, finds: return-mail}
+  - {language: de, text: Markiere die E-Mail als gelesen, finds: mark-mail}
+  - {language: de, text: Nimm die Markierung der E-Mail zurück, finds: put-marks-back}
+  - {language: en, text: When do Eddie and Adam both have an hour next week?, finds: find-free-times}
+  - {language: en, text: What is on my calendar today?, finds: find-events}
+  - {language: en, text: Did everybody accept the meeting?, finds: read-event}
+  - {language: en, text: Schedule a meeting with the customer on Tuesday at ten, finds: make-event}
+  - {language: en, text: Move the meeting to the afternoon, finds: change-event}
+  - {language: en, text: Call off the appointment, finds: cancel-event}
+  - {language: en, text: Is there a conference room for ten people?, finds: find-rooms}
+  - {language: en, text: What is the mail address of our colleague Adam?, finds: find-people}
+  - {language: de, text: Wann haben Eddie und Adam nächste Woche beide Zeit?, finds: find-free-times}
+  - {language: de, text: Was steht heute in meinem Kalender?, finds: find-events}
+  - {language: de, text: Haben alle zur Besprechung zugesagt?, finds: read-event}
+  - {language: de, text: Setz für Dienstag um zehn eine Besprechung mit dem Kunden an, finds: make-event}
+  - {language: de, text: Verschieb die Besprechung auf den Nachmittag, finds: change-event}
+  - {language: de, text: Sag den Termin ab, finds: cancel-event}
+  - {language: de, text: Gibt es einen Konferenzraum für zehn Personen?, finds: find-rooms}
+  - {language: de, text: Wie ist die E-Mail-Adresse unseres Kollegen Adam?, finds: find-people}
+  - {language: en, text: Which document libraries does the site of the finance team have?, finds: find-libraries}
+  - {language: en, text: Where is the offer for Müller in SharePoint?, finds: find-files}
+  - {language: en, text: Who can see this document?, finds: read-file-facts}
+  - {language: en, text: Download the contract from OneDrive, finds: read-file}
+  - {language: en, text: Create a folder for the new customer in SharePoint, finds: make-folder}
+  - {language: en, text: Save the invoice in SharePoint, finds: put-file}
+  - {language: en, text: Overwrite the report with the new version, finds: replace-file}
+  - {language: en, text: Delete the old document, finds: delete-file}
+  - {language: en, text: Let Eddie edit the document, finds: share-file}
+  - {language: en, text: Give me a link to the file for all colleagues, finds: share-file-with-company}
+  - {language: en, text: Stop sharing the document with Eddie, finds: unshare-file}
+  - {language: en, text: Which columns does the table in the Excel file have?, finds: list-tables}
+  - {language: en, text: Look up the price in the Excel list, finds: read-rows}
+  - {language: en, text: Record the payment in the Excel list, finds: add-rows}
+  - {language: de, text: Welche Dokumentbibliotheken hat die Website der Buchhaltung?, finds: find-libraries}
+  - {language: de, text: Wo liegt das Angebot für Müller in SharePoint?, finds: find-files}
+  - {language: de, text: Wer kann dieses Dokument sehen?, finds: read-file-facts}
+  - {language: de, text: Lade den Vertrag aus OneDrive herunter, finds: read-file}
+  - {language: de, text: Leg in SharePoint einen Ordner für den neuen Kunden an, finds: make-folder}
+  - {language: de, text: Speichere die Rechnung in SharePoint, finds: put-file}
+  - {language: de, text: Überschreib den Bericht mit der neuen Version, finds: replace-file}
+  - {language: de, text: Lösch das alte Dokument, finds: delete-file}
+  - {language: de, text: Lass Eddie das Dokument bearbeiten, finds: share-file}
+  - {language: de, text: Gib mir einen Link auf die Datei für alle Kollegen, finds: share-file-with-company}
+  - {language: de, text: Beende die Freigabe des Dokuments für Eddie, finds: unshare-file}
+  - {language: de, text: Welche Spalten hat die Tabelle in der Excel-Datei?, finds: list-tables}
+  - {language: de, text: Sieh den Preis in der Excel-Liste nach, finds: read-rows}
+  - {language: de, text: Trag die Zahlung in die Excel-Liste ein, finds: add-rows}

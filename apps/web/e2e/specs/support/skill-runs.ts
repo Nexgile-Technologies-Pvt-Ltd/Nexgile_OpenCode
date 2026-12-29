@@ -203,6 +203,9 @@ export function contextDocument(project: BuiltSkillProject, context: { spec: str
   return project.documentIds[d!.id]!
 }
 
+/** The project's notes by file id, the ids `read_knowledge_file` takes (BRN-7). */
+export const runNotes = (project: Pick<BuiltSkillProject, 'noteIds'>): Record<string, string> => Object.fromEntries(Object.entries(project.noteIds).map(([name, id]) => [id, name]))
+
 /** The project's documents on the stack as a run record names them (`SkillRun.documents`), with the text they started with. */
 export function runDocuments(project: BuiltSkillProject): Record<string, SkillRunDocument> {
   return Object.fromEntries(

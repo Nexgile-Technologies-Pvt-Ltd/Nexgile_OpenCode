@@ -658,6 +658,13 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   const note = editorContent(page).locator('[data-type="raw-block"]')
   await expect(note).toHaveAttribute('data-comment', 'true')
   await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
+  // with the first task it has done its work
+  await editorContent(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('- [ ] 1. Send the reminder')
+  await expect(editorContent(page).locator('[data-task-id]')).toHaveCount(1)
+  await expect(note).toBeHidden()
   await expect(page.locator('main')).not.toContainText(/\b(requirements|design|tasks)\.md\b/)
   await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
 })
@@ -688,6 +695,8 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
       await expect(question(page)).toHaveValue(en(words, { title }))
       await expect(question(page)).toBeFocused()
     }
+    // all of it is in sight, however many lines it takes, and so is Send
+    expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
     await expect(send).toBeInViewport({ ratio: 1 })
     await expect(form).toHaveCount(0)
     await expect(page.locator('[data-chat-message]')).toHaveCount(0)
@@ -946,6 +955,8 @@ test('beside a document they do not come back by themselves: not when the agent 
   await beside('panel', 'the agent left again')
   await entry(page).click()
   await beside('steps', 'opened a third time')
+  // Escape closes them from within, and the focus is there a moment after they are
+  await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
   await page.keyboard.press('Escape')
   await beside('panel', 'closed: the panel is as it was')
   await expect(comments).toHaveAttribute('aria-selected', 'true')

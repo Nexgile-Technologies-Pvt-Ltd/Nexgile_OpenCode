@@ -1,0 +1,444 @@
+/**
+ * OneDrive and the libraries of SharePoint: https://learn.microsoft.com/en-us/graph/api/resources/driveitem
+ *
+ * A person has a OneDrive of their own (`Files.Read`, `Files.ReadWrite`). A library belongs to a site, and there `Sites.Selected` is enough: it opens
+ * no site by itself, and whoever looks after one site says yes to it (https://learn.microsoft.com/en-us/graph/permissions-selected-overview).
+ *
+ * Graph knows no key against repeats, but nothing gets a name that is there already (`fail`). So the name is looked for first and written down, and
+ * what has it in the next try is ours when we have made it.
+ */
+import { BadInput, ChangedThere } from '../../calls/fill.ts'
+import type { Json, JsonObject } from '../../json.ts'
+import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
+import { type Asks, got, isAddress, sent, timeIn } from '../asking.ts'
+import { isText, squeezed } from '../common.ts'
+import { wholeOf } from '../files.ts'
+import { listed, sentInParts, timeOf } from './common.ts'
+
+interface Who { id?: string; displayName?: string; email?: string }
+interface By { user?: Who; application?: Who; group?: Who; siteGroup?: Who; siteUser?: Who }
+export interface DriveItem {
+  id: string
+  name: string
+  size?: number
+  eTag?: string
+  webUrl?: string
+  file?: { mimeType?: string }
+  folder?: { childCount?: number }
+  /** A notebook of OneNote: a folder that looks like one file. */
+  package?: { type?: string }
+  /** It lies in somebody else's drive, and this is only a way to it. */
+  remoteItem?: JsonObject
+  root?: JsonObject
+  malware?: JsonObject
+  deleted?: JsonObject
+  parentReference?: { id?: string; driveId?: string; driveType?: string; path?: string }
+  createdBy?: By
+  lastModifiedBy?: By
+  lastModifiedDateTime?: string
+  '@microsoft.graph.downloadUrl'?: string
+}
+interface Permission {
+  id: string
+  roles?: string[]
+  link?: { type?: string; scope?: string; webUrl?: string }
+  invitation?: { email?: string }
+  grantedToV2?: By
+  grantedToIdentitiesV2?: By[]
+  inheritedFrom?: JsonObject
+  error?: { code?: string }
+}
+
+const MB = 1024 * 1024
+/** As much as one file of a case can have. */
+const MOST = 50 * MB
+/** Up to here a file goes in one request: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession */
+const MOST_AT_ONCE = 4 * MB
+const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
+
+// ── Where something lies ──────────────────────────────────────────────────────────────
+
+/** `isPath`: it is named by its path, and then what belongs to it stands behind ":". */
+export interface Place { path: string; values: JsonObject; isPath?: true }
+const driveOf = ({ library }: JsonObject): Place => (isText(library) ? { path: '/drives/{library}', values: { library: library.trim() } } : { path: '/me/drive', values: {} })
+/** The number of something in OneDrive for work or in SharePoint. Everything else is a path. */
+const NUMBER = /^01[A-Z2-7]{32}$/
+/** Something by its number or by its path in the drive, such as "Invoices/2026/4711.pdf". Without either, the drive itself. */
+export function placeIn(input: JsonObject, what: Json | undefined): Place {
+  const drive = driveOf(input)
+  const text = isText(what) ? what.trim() : ''
+  if (NUMBER.test(text)) return { path: `${drive.path}/items/{item}`, values: { ...drive.values, item: text } }
+  if (/^https?:/i.test(text)) throw new BadInput('This is an address and no path. "find-libraries" finds the library behind the address of a site. The path begins below it, such as "Invoices/2026".')
+  const steps = text.split('/').map((step) => step.trim()).filter((step) => step !== '')
+  if (steps.length === 0) return { path: `${drive.path}/root`, values: drive.values }
+  return { path: `${drive.path}/root:/${steps.map((_, at) => `{step_${at}}`).join('/')}`, values: { ...drive.values, ...Object.fromEntries(steps.map((step, at) => [`step_${at}`, step])) }, isPath: true }
+}
+/** What belongs to it: https://learn.microsoft.com/en-us/graph/onedrive-addressing-driveitems */
+export const below = ({ path, isPath }: Place, rest: string): string => `${path}${isPath ? ':' : ''}${rest}`
+const byNumber = (input: JsonObject, item: string): Place => {
+  const { path, values } = driveOf(input)
+  return { path: `${path}/items/{item}`, values: { ...values, item } }
+}
+
+/** Null: it is not there. */
+async function itemAt(parts: Asks, place: Place, query: string | null = null): Promise<DriveItem | null> {
+  const { status, value } = await parts.ask({ method: 'GET', path: place.path, ...(query !== null && { query: { $select: query } }) }, place.values, { takes: [404] })
+  if (status === 404) return null
+  const item = value as unknown as DriveItem
+  if (!isText(item?.id)) throw new TypeError('This is no file.')
+  return item
+}
+const isLibrary = (input: JsonObject): boolean => isText(input.library)
+const whereOf = (input: JsonObject): string => (isLibrary(input) ? 'This library' : 'The OneDrive of this account')
+async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
+  const item = await itemAt(parts, placeIn(input, what))
+  if (item === null) throw new BadInput(`${whereOf(input)} has nothing at "${String(what).slice(0, 200)}". It can lie in a library, and then "library" says in which one.`)
+  return item
+}
+async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
+  const folder = await itemIn(parts, input, input.folder)
+  if (folder.folder === undefined) throw new BadInput(`"${folder.name}" is no folder.`)
+  return folder
+}
+
+// ── How it looks ──────────────────────────────────────────────────────────────────────
+
+const kindOf = ({ file, folder, package: bundle, remoteItem }: DriveItem): string => (remoteItem !== undefined ? 'shortcut' : bundle !== undefined ? 'other' : folder !== undefined ? 'folder' : file !== undefined ? 'file' : 'other')
+const nameOfWho = ({ user, application, group, siteGroup, siteUser }: By = {}): string | null => user?.email ?? siteUser?.email ?? group?.email ?? user?.displayName ?? group?.displayName ?? siteGroup?.displayName ?? siteUser?.displayName ?? application?.displayName ?? null
+/** `/drives/b!x/root:/Invoices/2026` is "Invoices/2026". Null: Graph does not say it, as in the answer to a search. */
+function pathIn(path: string | undefined): string | null {
+  const [, inside] = /\/root:\/?(.*)$/.exec(path ?? '') ?? []
+  if (inside === undefined) return null
+  try {
+    return decodeURIComponent(inside)
+  } catch {
+    return inside
+  }
+}
+function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentReference?.path)): JsonObject {
+  const isFolder = item.folder !== undefined
+  return {
+    file: item.id, name: item.root === undefined ? item.name : '', kind: kindOf(item), type: item.file?.mimeType ?? null, size: isFolder || item.size === undefined ? null : item.size,
+    path: item.root !== undefined ? '' : folder === null ? null : folder === '' ? item.name : `${folder}/${item.name}`, folder: item.parentReference?.id ?? null, library: isLibrary(input) ? String(input.library).trim() : null,
+    changedAt: item.lastModifiedDateTime === undefined ? null : timeOf(item.lastModifiedDateTime), changedBy: nameOfWho(item.lastModifiedBy), link: item.webUrl ?? null,
+  }
+}
+
+// ── Finding ───────────────────────────────────────────────────────────────────────────
+
+const SITE = /^(?:https:\/\/)?([\w-]+(?:\.[\w-]+)+)(?:\/(sites|teams)\/([^/?#]+))?(?:[/?#].*)?$/i
+const findLibraries: AppFunction = async (parts) => {
+  const [, host, kind, name] = SITE.exec(String(parts.input.site).trim()) ?? []
+  if (host === undefined || !/\.sharepoint\.(com|us|cn)$/i.test(host)) throw new BadInput('This is no address of a site. It is such as https://acme.sharepoint.com/sites/finance.')
+  const site = (await got(parts, name === undefined ? '/sites/{host}' : `/sites/{host}:/${kind!.toLowerCase()}/{name}`, { values: { host, ...(name !== undefined && { name: decoded(name) }) }, query: { $select: 'id,displayName,webUrl' } })) as unknown as { id: string; displayName?: string }
+  const { all } = await listed<{ id: string; name?: string; webUrl?: string }>(parts, '/sites/{site}/drives', parts.limit + 1, { values: { site: site.id }, query: { $select: 'id,name,webUrl' }, page: null })
+  return { libraries: all.map(({ id, name: title, webUrl }) => ({ library: id, name: title ?? '', site: site.displayName ?? '', link: webUrl ?? null })) }
+}
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+/** A page of a library has 200 entries, and nobody waits longer than for so many pages. */
+const MOST_PAGES = 25
+const findFiles: AppFunction = async (parts) => {
+  const { input, limit } = parts
+  const since = isText(input.since) ? timeIn(input.since, 'since') : null
+  const isMeant = (item: DriveItem): boolean => (!isText(input.kind) || kindOf(item) === input.kind) && (since === null || Date.parse(item.lastModifiedDateTime ?? '') >= since)
+  const words = isText(input.words) ? squeezed(input.words) : null
+  const isSome = isText(input.kind) || since !== null
+  if (words === null) {
+    const place = placeIn(input, input.folder)
+    const { all } = await listed<DriveItem>(parts, below(place, '/children'), limit + 1, { values: place.values, query: { $select: LISTED }, page: 200, isSome }, (page) => page.filter(isMeant))
+    return { files: all.map((item) => shown(item, input)) }
+  }
+  if (!isLibrary(input)) {
+    const place = placeIn(input, input.folder)
+    const { all } = await listed<DriveItem>(parts, below(place, "/search(q='{words}')"), limit + 1, { values: { ...place.values, words: words.replaceAll("'", "''") }, query: { $select: LISTED }, page: 200, isSome }, (page) => page.filter((item) => item.root === undefined && isMeant(item)))
+    return { files: all.map((item) => shown(item, input)) }
+  }
+  // the search of Graph does not work with the yes of a single site, so the names in the library are looked through: https://learn.microsoft.com/en-us/graph/api/driveitem-search#permissions
+  const start = isText(input.folder) ? await folderIn(parts, input) : null
+  const drive = driveOf(input)
+  const { all, more } = await listed<DriveItem>(parts, `${drive.path}/root/delta`, Number.POSITIVE_INFINITY, { values: drive.values, query: { $select: `${LISTED},root,deleted` }, page: 200, isSome: true, stop: (pages) => pages >= MOST_PAGES })
+  if (more) parts.note(`This library has more than ${MOST_PAGES * 200} things, and not all were looked through. Say the folder and leave "words" out to see what lies in it.`)
+  // something can come twice, and then the last one counts
+  const there = new Map(all.map((item) => [item.id, item]))
+  const wanted = words.toLowerCase().split(' ')
+  const found = [...there.values()].filter((item) => item.root === undefined && item.deleted === undefined && isMeant(item) && wanted.every((word) => item.name.toLowerCase().includes(word)))
+    .flatMap((item) => {
+      const way = wayTo(item, there)
+      return start !== null && start.root === undefined && !way.some(({ id }) => id === start.id) ? [] : [shown(item, input, way.map(({ name }) => name).join('/'))]
+    })
+  return { files: found.sort((one, other) => String(other.changedAt).localeCompare(String(one.changedAt))) }
+}
+/** The folders above it, the outermost first. */
+function wayTo(item: DriveItem, there: ReadonlyMap<string, DriveItem>): DriveItem[] {
+  const way: DriveItem[] = []
+  for (let at = there.get(item.parentReference?.id ?? ''); at !== undefined && at.root === undefined && !way.includes(at); at = there.get(at.parentReference?.id ?? '')) way.unshift(at)
+  return way
+}
+
+// ── Reading ───────────────────────────────────────────────────────────────────────────
+
+const permissionsOf = async (parts: Asks, input: JsonObject, item: string): Promise<Permission[]> => {
+  const place = byNumber(input, item)
+  return (await listed<Permission>(parts, `${place.path}/permissions`, 1_000, { values: place.values, page: null })).all
+}
+const isForAll = ({ link }: Permission, scope: string): boolean => link?.scope === scope
+const whoOf = (one: Permission): string => {
+  if (isForAll(one, 'anonymous')) return 'everybody with the link'
+  if (isForAll(one, 'organization')) return 'everybody in the company with the link'
+  const names = [one.grantedToV2, ...(one.grantedToIdentitiesV2 ?? [])].flatMap((by) => nameOfWho(by) ?? [])
+  return names.length > 0 ? names.join(', ') : (one.invitation?.email ?? 'somebody')
+}
+const RANK = ['read', 'write', 'owner']
+const roleOf = ({ roles = [] }: Permission): string => RANK.filter((role) => roles.includes(role)).at(-1) ?? roles[0] ?? 'read'
+const MAY: Readonly<Record<string, string>> = { read: 'read', write: 'change', owner: 'own' }
+
+const readFacts: AppFunction = async (parts) => {
+  const { input } = parts
+  const item = await itemIn(parts, input, input.file)
+  const all = await permissionsOf(parts, input, item.id)
+  return {
+    ...shown(item, input), version: item.eTag ?? null, reach: all.some((one) => isForAll(one, 'anonymous')) ? 'everybody_with_the_link' : all.some((one) => isForAll(one, 'organization')) ? 'a_company' : 'people',
+    people: all.map((one) => ({ permission: one.id, who: whoOf(one), may: MAY[roleOf(one)] ?? roleOf(one), isFromAbove: one.inheritedFrom !== undefined && one.inheritedFrom !== null })),
+  }
+}
+
+const readFile: AppFunction = async (parts) => {
+  const { input } = parts
+  const item = await itemIn(parts, input, input.file)
+  const kind = kindOf(item)
+  if (kind === 'folder') throw new BadInput(`"${item.name}" is a folder. Find the files in it, and read those.`)
+  if (kind === 'shortcut') throw new BadInput(`"${item.name}" only leads to a place in another drive. Its link opens it.`)
+  if (kind !== 'file') throw new BadInput(`"${item.name}" is a notebook, and cannot be read as a file. Its link opens it.`)
+  if (item.malware !== undefined && item.malware !== null) throw new BadInput(`Microsoft has found a virus in "${item.name}", so it is not opened.`)
+  if ((item.size ?? 0) > MOST) throw new BadInput(`"${item.name}" has ${Math.ceil(item.size! / MB)} MB, and a case takes at most ${MOST / MB} MB. Its link leads to it.`)
+  // the address holds the right to this one file, and it ends within the hour
+  const link = item['@microsoft.graph.downloadUrl']
+  if (!isText(link)) throw new TypeError('Graph did not say where the file lies.')
+  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
+  return { ...shown(item, input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: file!.bytes }) }
+}
+
+// ── Making ────────────────────────────────────────────────────────────────────────────
+
+/** https://support.microsoft.com/en-us/office/restrictions-and-limitations-in-onedrive-and-sharepoint-64883a5d-228e-48f5-b3d2-eb39e07630fa */
+const FORBIDDEN = /["*:<>?/\\|]/
+function nameIn(name: Json | undefined, usual = ''): string {
+  const wanted = (isText(name) ? name : usual).replace(/[\r\n\t]+/g, ' ').trim()
+  if (wanted === '') throw new BadInput('It needs a name.')
+  if (wanted.length > 255) throw new BadInput('A name has at most 255 signs here.')
+  if (FORBIDDEN.test(wanted) || wanted.endsWith('.') || /[\u0000-\u001f]/.test(wanted)) throw new BadInput(`"${wanted}" is no name for OneDrive and SharePoint. It cannot have " * : < > ? / \\ | in it, nor end with a point. Say another one in "name".`)
+  if (/^(~\$.*|\.lock|con|prn|aux|nul|com\d|lpt\d|desktop\.ini)$/i.test(wanted) || wanted.toLowerCase().includes('_vti_')) throw new BadInput(`"${wanted}" is a name that OneDrive and SharePoint keep for themselves. Say another one in "name".`)
+  return wanted
+}
+/** Behind the folder: `/items/{item}:/{name}`. */
+const inside = (input: JsonObject, folder: string, name: string): Place => {
+  const { path, values } = byNumber(input, folder)
+  return { path: `${path}:/{name}`, values: { ...values, name }, isPath: true }
+}
+/** `Report.docx` is `Report 1.docx` then. */
+function another(name: string, count: number): string {
+  const [, stem = name, ending = ''] = /^(.+?)(\.[^.]+)?$/.exec(name) ?? []
+  return `${stem} ${count}${ending}`
+}
+const MOST_NAMES = 50
+
+/** Whether this account has made or changed it. A program has no number of a person there. */
+async function isOurs(parts: Pick<FunctionParts, 'isProgram' | 'me'>, by: By | undefined): Promise<boolean> {
+  return parts.isProgram ? by?.user?.id === undefined : by?.user?.id === (await parts.me())
+}
+/** Where the new thing goes, and what the try before this one has made there. It is written down when nothing has this name yet. */
+async function roomFor(parts: FunctionParts, name: string): Promise<{ folder: string; name: string; made: DriveItem | null }> {
+  const { input, known } = parts
+  if (isText(known?.folder) && isText(known.name)) {
+    const made = await itemAt(parts, inside(input, known.folder, known.name))
+    if (made !== null && !(await isOurs(parts, made.createdBy))) throw taken(known.name)
+    return { folder: known.folder, name: known.name, made }
+  }
+  const folder = await folderIn(parts, input)
+  let free = name
+  for (let count = 1; (await itemAt(parts, inside(input, folder.id, free), 'id')) !== null; count++) {
+    if (input.sameName !== 'keep_both' || count > MOST_NAMES) throw taken(name)
+    free = another(name, count)
+  }
+  await parts.writeDown({ folder: folder.id, name: free })
+  return { folder: folder.id, name: free, made: null }
+}
+const taken = (name: string): BadInput => new BadInput(`This folder has something with the name "${name}" already. Take another name, or say in "sameName" that both can be there.`)
+const FAIL = '@microsoft.graph.conflictBehavior'
+/** Somebody was faster, between our look and our request. */
+function madeOf({ status, value }: AskedAnswer, name: string): DriveItem {
+  if (status === 409) throw taken(name)
+  if (!isText((value as unknown as DriveItem | undefined)?.id)) throw new TypeError('Graph does not say what was made.')
+  return value as unknown as DriveItem
+}
+
+const makeFolder: AppFunction = async (parts) => {
+  const { input } = parts
+  const { folder, name, made } = await roomFor(parts, nameIn(input.name))
+  if (made !== null) return shown(made, input)
+  const place = byNumber(input, folder)
+  return shown(madeOf(await sent(parts, 'POST', `${place.path}/children`, { values: place.values, body: { name, folder: {}, [FAIL]: 'fail' }, how: { takes: [409] } }), name), input)
+}
+
+const typeFor = ({ type }: Pick<AppFile, 'type'>): string => (/^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream')
+/**
+ * The bytes of a file. A small one goes in one request, and a larger one in parts to an address that Graph gives: nobody sees it before its last byte is
+ * there. `ifVersion`: it takes the place of what is there, while that still has this version.
+ */
+async function uploaded(parts: FunctionParts, place: Place, content: AppFile, ifVersion?: string): Promise<AskedAnswer> {
+  if (content.size > MOST) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST / MB} MB go there from here.`)
+  const conflict = ifVersion === undefined ? 'fail' : 'replace'
+  const how: AskHow = { takes: ifVersion === undefined ? [409, 423] : [423] }
+  if (content.size <= MOST_AT_ONCE) {
+    const data = await wholeOf(content, MOST_AT_ONCE)
+    return parts.ask({ method: 'PUT', path: below(place, '/content'), query: { [FAIL]: conflict } }, place.values, { ...how, bytes: { data, type: typeFor(content) }, ...(ifVersion !== undefined && { ifVersion }) })
+  }
+  const begun = await sent(parts, 'POST', below(place, '/createUploadSession'), { values: place.values, body: { item: { [FAIL]: conflict } }, how: { ...how, prepares: true, mayRepeat: true, ...(ifVersion !== undefined && { ifVersion }) } })
+  if (begun.status === 409 || begun.status === 423) return begun
+  const { uploadUrl } = begun.value as { uploadUrl?: string }
+  if (!isText(uploadUrl)) throw new TypeError('Graph did not say where the file goes.')
+  return sentInParts(parts, 'files', uploadUrl, content, how)
+}
+const isOpen = (name: string): BadInput => new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
+
+const putFile: AppFunction = async (parts) => {
+  const { input } = parts
+  const content = parts.file(input.content)
+  const wanted = nameIn(input.name, content.name)
+  const { folder, name, made } = await roomFor(parts, wanted)
+  if (made !== null) return shown(made, input)
+  return shown(madeOf(await uploaded(parts, inside(input, folder, name), content), name), input)
+}
+
+/** Holds the version against the one that the agent has read, and gives the one that is there now. */
+function versionOf({ run }: Pick<FunctionParts, 'run'>, { eTag }: DriveItem): string {
+  if (!isText(eTag)) throw new TypeError('Graph does not say which version this is.')
+  if (isText(run.version ?? undefined) && run.version !== eTag) throw new ChangedThere()
+  return eTag
+}
+
+const replaceFile: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const content = parts.file(input.content)
+  const item = await itemIn(parts, input, input.file)
+  if (kindOf(item) !== 'file') throw new BadInput(`"${item.name}" is no file.`)
+  if (isText(known?.version) && item.eTag !== known.version) {
+    if (await isOurs(parts, item.lastModifiedBy)) return { ...shown(item, input), version: item.eTag ?? null }
+    throw new ChangedThere()
+  }
+  const version = versionOf(parts, item)
+  if (known === null) await writeDown({ version })
+  const answer = await uploaded(parts, byNumber(input, item.id), content, version)
+  if (answer.status === 423) throw isOpen(item.name)
+  const now = madeOf(answer, item.name)
+  return { ...shown(now, input), version: now.eTag ?? null }
+}
+
+/** What is deleted lies in the bin of the drive, where a person can take it out again. Graph lets no person's account do it. */
+const deleteFile: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const item = await itemAt(parts, isText(known?.file) ? byNumber(input, known.file) : placeIn(input, input.file))
+  if (item === null) {
+    if (known !== null) return { name: String(known.name ?? '') }
+    await itemIn(parts, input, input.file)
+  }
+  const { id, name, folder, root } = item!
+  if (root !== undefined) throw new BadInput('This is the whole drive. It cannot be deleted.')
+  if ((folder?.childCount ?? 0) > 0) throw new BadInput(`The folder "${name}" has ${folder!.childCount} things in it. Delete those first.`)
+  const version = versionOf(parts, item!)
+  if (known === null) await writeDown({ file: id, name })
+  const place = byNumber(input, id)
+  const { status } = await sent(parts, 'DELETE', place.path, { values: place.values, how: { mayRepeat: true, takes: [404, 423], ifVersion: version } })
+  if (status === 423) throw isOpen(name)
+  return { name }
+}
+
+// ── Sharing ───────────────────────────────────────────────────────────────────────────
+
+const ROLES: Readonly<Record<string, string>> = { read: 'read', change: 'write' }
+const isEnough = (one: Permission, role: string): boolean => RANK.indexOf(roleOf(one)) >= RANK.indexOf(role)
+const hasIt = (parts: Pick<FunctionParts, 'note'>, file: string): JsonObject => {
+  parts.note('They had this right before, so nothing was changed.')
+  // taking it back would take away what they had before too, so it names no permission
+  return { file }
+}
+const addressesOf = ({ grantedToV2: { user, siteUser, group } = {}, invitation }: Permission): string[] => [user?.email, siteUser?.email, group?.email, invitation?.email].filter(isText).map((one) => one.toLowerCase())
+
+const shareFile: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const mail = String(input.mail).trim()
+  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  const role = ROLES[String(input.may)]!
+  const item = await itemIn(parts, input, input.file)
+  const theirs = (await permissionsOf(parts, input, item.id)).filter((one) => one.link === undefined && addressesOf(one).includes(mail.toLowerCase()))
+  const had = theirs.find((one) => isEnough(one, role))
+  if (had) return known === null ? hasIt(parts, item.id) : { file: item.id, permission: had.id }
+  const less = theirs.find((one) => !isFromAbove(one))
+  if (less) throw new BadInput(`They may only ${MAY[roleOf(less)]} it so far. Take that right away first, so somebody can see later what was given here.`)
+  if (known === null) await writeDown({ begun: true })
+  const place = byNumber(input, item.id)
+  const { value } = await sent(parts, 'POST', `${place.path}/invite`, {
+    values: place.values, body: { recipients: [{ email: mail }], roles: [role], requireSignIn: true, sendInvitation: true, ...(isText(input.message) && { message: input.message }) },
+  })
+  const [given] = (value as unknown as { value?: Permission[] })?.value ?? []
+  if (!isText(given?.id)) throw new TypeError('Graph does not say what was given.')
+  // https://learn.microsoft.com/en-us/graph/api/driveitem-invite#partial-success-response
+  if (given.error !== undefined) parts.note('The right is given, but Microsoft could not send its mail about it.')
+  return { file: item.id, permission: given.id }
+}
+const isFromAbove = ({ inheritedFrom }: Permission): boolean => inheritedFrom !== undefined && inheritedFrom !== null
+
+const LINKS: Readonly<Record<string, string>> = { read: 'view', change: 'edit' }
+const shareWithCompany: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const type = LINKS[String(input.may)]!
+  const item = await itemIn(parts, input, input.file)
+  if (known === null) {
+    const there = (await permissionsOf(parts, input, item.id)).find((one) => isForAll(one, 'organization') && one.link!.type === type && !isFromAbove(one))
+    if (there) return Object.assign(hasIt(parts, item.id), { link: there.link!.webUrl ?? null })
+    await writeDown({ begun: true })
+  }
+  const place = byNumber(input, item.id)
+  // the same question gives the same link: https://learn.microsoft.com/en-us/graph/api/driveitem-createlink
+  const { value } = await sent(parts, 'POST', `${place.path}/createLink`, { values: place.values, body: { type, scope: 'organization' }, how: { mayRepeat: true } })
+  const { id, link } = value as unknown as Permission
+  if (!isText(link?.webUrl)) throw new TypeError('Graph gave no link.')
+  if (link.scope !== undefined && link.scope !== 'organization') parts.note(`The settings of the company made this a link for ${link.scope === 'users' ? 'some people only' : link.scope}.`)
+  return { file: item.id, permission: id, link: link.webUrl }
+}
+
+const unshareFile: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const item = await itemIn(parts, input, input.file)
+  let permission = isText(known?.permission) ? known.permission : null
+  if (permission === null) {
+    if (!isText(input.permission) && !isText(input.mail)) throw new BadInput('Say from whom: with "permission" or with "mail".')
+    const mail = isText(input.mail) ? input.mail.trim().toLowerCase() : null
+    const all = (await permissionsOf(parts, input, item.id)).filter((one) => (isText(input.permission) ? one.id === input.permission : one.link === undefined && addressesOf(one).includes(mail!)))
+    const found = all.find((one) => !isFromAbove(one))
+    if (!found && all.length > 0) throw new BadInput('They have this right through a folder above. Take it away there.')
+    if (!found && isText(input.permission)) {
+      parts.note('This right was not there any more.')
+      return { file: item.id }
+    }
+    if (!found) throw new BadInput('This person has no right of their own on this file. They may see it through a folder, a group, a link or the site.')
+    if (roleOf(found) === 'owner') throw new BadInput('This is the right of an owner. Only a person takes it away.')
+    permission = found.id
+    await writeDown({ permission })
+  }
+  const place = byNumber(input, item.id)
+  await sent(parts, 'DELETE', `${place.path}/permissions/{permission}`, { values: { ...place.values, permission }, how: { mayRepeat: true, takes: [404] } })
+  return { file: item.id }
+}
+
+export const RUN: Readonly<Record<string, AppFunction>> = {
+  'find-libraries': findLibraries, 'find-files': findFiles, 'read-file-facts': readFacts, 'read-file': readFile, 'make-folder': makeFolder, 'put-file': putFile, 'replace-file': replaceFile, 'delete-file': deleteFile, 'share-file': shareFile,
+  'share-file-with-company': shareWithCompany, 'unshare-file': unshareFile,
+}

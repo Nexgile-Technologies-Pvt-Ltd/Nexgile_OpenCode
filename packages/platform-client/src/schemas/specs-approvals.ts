@@ -49,6 +49,8 @@ import { SpecWorkflow } from './specs.ts'
 export const SPEC_PHASES = ['requirements', 'bugfix', 'design', 'tasks'] as const
 export type SpecPhase = (typeof SPEC_PHASES)[number]
 export const SpecPhaseSchema = z.enum(SPEC_PHASES)
+/** Whether a document of this kind is the text of a phase, which is what somebody approves. */
+export const isSpecPhase = (kind: string): kind is SpecPhase => (SPEC_PHASES as readonly string[]).includes(kind)
 
 /** The roles a policy may name: approving locks a document, so only roles that may edit it. */
 export const APPROVER_ROLES = ['owner', 'admin', 'editor'] as const

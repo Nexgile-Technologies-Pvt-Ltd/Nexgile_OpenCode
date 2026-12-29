@@ -99,6 +99,7 @@ test('a step with an agent says how many sentences of its answer need a source, 
   expect(said('')).not.toContain('Sentences of its answer')
   expect(said('{ every_sentence: true }')).toContain('Sentences of its answer at least 80% of them need a source. With fewer, a person decides before the answer goes on')
   expect(said('{ every_sentence: true }', '{ every_sentence: true, least: "0.9", below: say_so }')).toContain('Sentences of its answer at least 90% of them need a source. With fewer, the answer goes on')
+  expect(said('{ every_sentence: true, model: small }')).toContain('at least 80% of them need a source, which the model “small” finds. With fewer, a person decides')
   expect(said('{ every_sentence: true }', '{ every_sentence: false }')).toContain('Sentences of its answer no, this is switched off')
 })
 

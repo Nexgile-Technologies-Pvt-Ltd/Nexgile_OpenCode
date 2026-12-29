@@ -59,6 +59,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -186,6 +187,7 @@ function TextSave({ id, value, version, invalid, describedBy, onSave, onBack }: 
       id={id}
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
       value={field.draft}
+      data-is-stored={field.isStored ? '' : undefined}
       maxLength={TEST_LIMITS.titleChars + 50}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
@@ -360,7 +362,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
-  const rights: TestsRights = testsRights(props.allowed)
+  const rights: TestsRights = testsRights(useHeldRights(props.allowed))
   const edit = rights.write
   const locale = i18n.language || 'en'
   const drafted = draftedFromChat(tc, props.me ?? null, askPath(orgSlug, projectKey))

@@ -1,5 +1,6 @@
 /** What a page asks for each store, the name of the connection of a base, and the test of a connection step by step (KBS-7). */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import type { ConnectionTest } from '../../../contracts/index.ts'
 import { IndexAway, type IndexLook, StoreProblem } from '../../../search/stores/index.ts'
 import type { FormField } from '../../form-fields.ts'
@@ -25,6 +26,14 @@ describe('what a page asks', () => {
         expect([store, way, read.success ? [] : read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)]).toEqual([store, way, []])
       }
     }
+  })
+  test('a store of AWS comes with the name of its service, so that nobody has to look it up', () => {
+    expect(Object.fromEntries(indexForms().flatMap(({ store, signsAs }) => (signsAs === null ? [] : [[store, signsAs]])))).toEqual({ opensearch: 'es', neptune: 'neptune-db', 'neptune-analytics': 'neptune-graph' })
+    for (const { store, signsAs, signIn } of indexForms()) expect([store, signsAs !== null]).toEqual([store, signIn.some(({ way }) => way === 'aws')])
+  })
+  test('a store that was never tried with the program itself says so', async () => {
+    const tried = await Bun.file(join(import.meta.dir, 'programs.integration.ts')).text()
+    for (const { store, isOnlyMadeUp } of indexForms()) expect([store, isOnlyMadeUp]).toEqual([store, !tried.includes(`store: '${store}'`)])
   })
   test('only what somebody in the machine room knows is left out', () => {
     for (const { store, fields, signIn } of indexForms()) for (const { name } of [...fields, ...signIn.flatMap(({ fields: own }) => own)]) expect([store, name === 'access']).toEqual([store, false])

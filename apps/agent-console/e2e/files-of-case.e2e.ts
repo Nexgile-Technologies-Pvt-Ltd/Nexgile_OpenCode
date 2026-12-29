@@ -352,7 +352,7 @@ test('pages that nobody could read, an empty one, and a PDF of which only the fi
   await expect(page.getByText('There is no picture of this page.')).toBeVisible()
   await page.goto(`${bench.address}/areas/mural/runs/${run}/files/file-00000000-0000-7000-8000-000000000000`)
   await expect(cameIn(page)).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('This file does not belong to this case')
+  await expect(page.getByRole('main')).toContainText('This file is not here. It was deleted, it does not belong to this case')
 })
 
 test('a thousand files are there in a second and can be searched; a run without one says so; and without the part there is no tab', async ({ context, bench }) => {

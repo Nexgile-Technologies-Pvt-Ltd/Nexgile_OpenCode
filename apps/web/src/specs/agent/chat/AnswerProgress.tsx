@@ -20,7 +20,7 @@ import type { ChatPlace } from './answer'
 import { AnswerWaiting, WAITING_TIME_AFTER_S } from './AnswerWaiting'
 import { HelperCards, type HelperActions } from './HelperCard'
 import { helperTitle } from './helpers'
-import { answerSeconds, answerTime, canGoOn, goOnRequest, NO_STEPS, presentStep, stepsMissing, sumLine, todoCount, type AnswerSteps } from './progress'
+import { answerSeconds, answerTime, canGoOn, countLine, goOnRequest, NO_STEPS, presentStep, stepsMissing, sumLine, todoCount, type AnswerSteps } from './progress'
 import { FoldLine, StepList } from './StepsLine'
 import { TodoCard } from './TodoCard'
 
@@ -84,7 +84,7 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
   const list = <StepList message={message} steps={steps} place={place} onRead={onRead} onFollow={onFollow} />
   const cards = <HelperCards message={message} helpers={helpers} steps={steps} place={place} now={at} onRead={onRead} actions={progress.helpers} onFollow={onFollow} />
   const sum = sumLine(steps.items, count, t, locale)
-  const stepWords = t('specs.agent.chat.progress.sum.steps', { count })
+  const stepWords = countLine(message, steps.items, t)
 
   if (!streaming && !brokeOff) {
     const { done, total } = todo ? todoCount(todo) : { done: 0, total: 0 }

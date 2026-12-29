@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content'
 import { EXAMPLE_ENDS, RULE_BEGINNINGS, TRIED_GAPS, TRIED_LIMITS, EXAMPLE_LIMITS } from '@nexgile/agent-spec/content-rules'
-import { STUDIO_RULE_PLACES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_REFUSALS, type StudioTriedText } from '@nexgile/platform-client'
+import { STUDIO_RULE_PLACES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_REFUSALS, type StudioTriedSentences, type StudioTriedText } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { asksForRuntime, endWords, exampleProblems, faultWords, foundLines, gapLines, hiddenLines, shortText, signWords, tryProblem } from '../try-words'
 
@@ -70,10 +70,16 @@ test('a text that waits names the servers that are away, and not those that answ
   expect(endWords(t, { verdict: 'wait', raises: false, reads: [], found, more: 0, gaps: [], tookMs: 1 }, 'input').map(({ text }) => text)).toEqual(['This text waits, because export-control does not answer.'])
 })
 
+const SENTENCES: StudioTriedSentences = { claims: 1, held: 0, unknown: 1, percent: 0, least: '0.8', below: 'person', without: null, pieces: [], passages: [] }
 test('a Runtime is offered for what only a Runtime can look for', () => {
-  expect(asksForRuntime({ gaps: [{ gap: 'names', why: 'no_memory' }, { gap: 'server', name: 'letters' }] })).toBe(false)
-  expect(asksForRuntime({ gaps: [{ gap: 'server', name: 'letters', why: 'not_here' }] })).toBe(true)
-  expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }] })).toBe(true)
+  expect(asksForRuntime({ gaps: [{ gap: 'names', why: 'no_memory' }, { gap: 'server', name: 'letters' }] })).toBeNull()
+  expect(asksForRuntime({ gaps: [{ gap: 'server', name: 'letters', why: 'not_here' }] })).toBe('found')
+  expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }] })).toBe('found')
+  // what a sentence means only a model can say, and one press asks for all of it
+  expect(asksForRuntime({ gaps: [], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('sentences')
+  expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('found')
+  expect(asksForRuntime({ gaps: [], sentences: { ...SENTENCES, without: 'no_model' } })).toBeNull()
+  expect(asksForRuntime({ gaps: [], sentences: SENTENCES })).toBeNull()
 })
 
 test('gaps for the same reason are one line', () => {

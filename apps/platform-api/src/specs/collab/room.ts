@@ -352,8 +352,9 @@ export class Room {
       this.doc.destroy()
       throw new UnreadableStateError(loaded.documentId, { cause: err })
     }
-    // everything loaded is stored: the room's document is the stored state
-    this.stored = new StoredState(Y.encodeStateAsUpdate(this.doc))
+    // everything loaded is stored: the room's document is the stored state. A snapshot alone is that state already: written out
+    // anew, 512 KB of text took another 30 ms in which this process answers nobody (a copy: the row's bytes belong to the driver)
+    this.stored = new StoredState(loaded.updates.length > 0 ? Y.encodeStateAsUpdate(this.doc) : new Uint8Array(loaded.snapshot.state))
     this.lastStoredId = loaded.updates.length > 0 ? (loaded.updates[loaded.updates.length - 1]?.id as bigint) : loaded.snapshot.uptoUpdateId
     this.sinceSnapshot = { count: loaded.updates.length, bytes }
     this.stateBytes = loaded.snapshot.state.byteLength + bytes

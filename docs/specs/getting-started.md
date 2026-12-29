@@ -303,8 +303,8 @@ The order is always the same, for everybody and for the agent:
    overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
    dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
-   of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
-   due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
+   of yours, a call of an automation that waits, questions, rules to confirm, a [sample of rules](rule-checks.md#how-sure-can-we-be) that
+   you are to grade, as long as it has a rule for you, texts from restricted sources, a clause that is due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
@@ -325,7 +325,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | The button says | It leads to |
 | --- | --- |
 | **Decide** | the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
-| **Answer** | the comment in its document, your questions, the rules that you were asked about, the questions of the agent in its chat, or an open point on which you may only comment |
+| **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
@@ -563,7 +563,7 @@ brought back. Features and skills are renamed and deleted on their own pages.
 A project you no longer need can be archived: open it, then **Settings**, **General**, and select **Archive project**
 (project owners, and organisation owners and admins). The confirmation names the project and the date it will be
 deleted, 30 days later. An archived project leaves the Specs home for everyone; nobody can open it, and its key stays
-taken.
+taken. A page of it that somebody has open closes and says why. It opens again by itself, within half a minute, when the project is restored.
 
 Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
 it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and

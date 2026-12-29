@@ -2873,8 +2873,10 @@ is on.
   needed. `--allow-org` and `--percent` change nothing: who is not named has the new screens too.
 - **What people see with it on**: a menu with eight places, and one line at the top of every page (name, state, one fact, the
   people here, at most two buttons and a menu with everything else). **With it off**: the screens of before, with the line
-  of tabs. An open page changes over within a minute, without a reload; what is being typed in a document stays. When the
-  web app cannot ask, it shows the screens of before.
+  of tabs. An open page changes over within a minute, without a reload; what is being typed in a document or in a form of a
+  whole page stays. Words in a single field that nobody saved yet are lost (an answer to a piece of feedback, a field of a
+  work item, a new note in Knowledge), so change it at a quiet hour. When the web app cannot ask, it shows the screens of
+  before.
 - **Keeps working**: everything. Addresses, rights and what is stored are the same on both.
 - **Back on**: `set specs.new_screens --enabled true`, and `--remove-deny-org <slug>` for one organisation.
 

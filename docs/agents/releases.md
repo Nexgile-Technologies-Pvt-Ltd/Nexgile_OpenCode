@@ -14,6 +14,8 @@ A package reaches an area as a [signed release](release.md). It is installed, so
 
 Each step is an event of the area, with who did it, when, and why: `release.installed`, `release.refused`, `release.activated`, `release.retired`, `release.deleted`.
 
+**A release that others use counts as one in use**, although another one of its package is active: a package that is written for `^3.2` keeps 3.2.0 when 4.0.0 is activated. The answer names it in `stay`, and the page of each release says who uses it ([other packages](other-packages.md#whoever-changes-a-release-hears-who-uses-it)).
+
 Two people can press the button at the same moment. One wins, and the other reads which release is active now. A page sends the id of the release that it showed as active (`instead`), so nobody replaces a release that they have not seen.
 
 ## The settings
@@ -71,12 +73,16 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
 | `missing_labels` | 409, when it is activated | An agent asks for models with a label (`model_labels` in its file), and the first model of its role lacks it in this area. The message says which, and `missingLabels` of its page and of the installation too. [Models](models.md#labels) says where a label is written |
 | `missing_features` | 409, when it is activated | It uses a [part of the Runtime](runtime.md#new-parts-of-an-area) that is switched off in this area. The message says which, and `missingFeatures` of its page and of the installation too |
+| `packages_later` | 409, when it is activated | It uses a [package](other-packages.md) that has no fitting release here yet. Send `isConfirmed: true` to activate it all the same |
+| `missing_packages` | 409, when it is activated | A package that it uses is here and does not give what it expects. `missingPackages` says what does not fit |
+| `breaks_others` | 409, when it is activated | Active packages use this one, and the new release does not give them what they expect. `fields` names each of them |
+| `used_by_others` | 409, when it is retired | Active packages use this release and would get none then. Send `isConfirmed: true` to retire it all the same |
 | `tests_not_passed` | 409, when it is activated | [Its tests](#its-tests) are no proof here and now. `fields` has a line `tests.<reason>` for each reason |
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
 | `release_revoked` | 409 | Nobody trusts its key any more |
 | `release_unusable` | 409 | Its file in the object store is gone or damaged |
 | `comparison_too_large` | 409, when it is compared | What is different between two releases took [too long](#how-long-the-check-may-take) or too much memory |
-| `in_use` | 409, when it is deleted | It is active, has open runs, or the record has runs of it |
+| `in_use` | 409, when it is deleted | It is active, another package uses it, it has open runs, or the record has runs of it |
 | `reason_unusable` | 400 | The reason is empty or has more than 1,000 characters |
 
 Of a release that is refused, nothing is kept except the refusal: its digest, its size and the reason, and its name and version when a trusted key has signed it.

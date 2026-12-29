@@ -3,11 +3,13 @@
  * machine. Only the models, the business systems and the clock are made up.
  */
 import { SQL } from 'bun'
+import { withAsked } from '@nexgile/agent-spec/others'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../../agent-step/index.ts'
 import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
 import { type HarmDesk, harmDesk } from '../../content-checks/index.ts'
 import { type ContentNote, saysSomething } from '../../content-checks/note.ts'
+import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { StoredCalculations } from '../../calculations/index.ts'
 import { CodeDesk } from '../../code/index.ts'
@@ -22,12 +24,13 @@ import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
-import { addRun, addStart, getRun, giveFilesToRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
+import { activateRelease, addRelease, addRun, addStart, type AreaTx, getActiveRelease, getRelease, getRun, giveFilesToRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredKeptValues } from '../../kept-values/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
+import { StoredOthers } from '../../others/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
@@ -99,6 +102,9 @@ export class RunsWorld {
   files!: Files
   private readonly printer = createPrinter(null)
   inner!: StoredInnerRuns
+  /** The budgets of the area. Null: it has none. Only calls of other packages ask them: `start` lets every run begin. */
+  budgets: Budgets | null = null
+  desk!: BudgetDesk
   /** Of the runs that began with `isStart`. */
   repeats!: Repeats
   approvals!: PostgresApprovals
@@ -158,8 +164,13 @@ export class RunsWorld {
         return found.pkg
       },
     }
-    this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     const load = this.packageSource.load
+    const others = new StoredOthers({ store, releases: { open: releases.open, load } })
+    this.desk = new BudgetDesk({
+      store, clock, releases: { load }, others, budgetsOf: () => this.budgets, dearestOf: () => ({ input: '10', output: '50' }), onMore: () => {},
+      limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
+    })
+    this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals, budgets: this.desk, others })
     this.repeats = new Repeats({
       store, clock, record, content, releases: { load }, isTest: false, onWaits: () => {},
       onReady: start => void engine.start({ runId: start.scope.runId, program: PROGRAM, input: start as unknown as Json }),
@@ -169,7 +180,7 @@ export class RunsWorld {
     const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
-      releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
+      releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
@@ -201,11 +212,33 @@ export class RunsWorld {
     return digest
   }
 
+  /** Installs a release of another package, and gives its id. `isActive`: new runs take it from now on. */
+  async install(pkg: AgentPackage, { isActive = true }: { isActive?: boolean } = {}): Promise<string> {
+    const { name, version } = pkg.manifest
+    const digest = sha256(`${name} ${version}`)
+    const id = `finance-${name}-${version}`
+    const at = this.clock.now()
+    this.packages.set(digest, { pkg: withAsked(pkg), releaseId: id })
+    await this.t.store.inArea('finance', async (tx) => {
+      await addRelease(tx, { id, package: name, version, digest, format: 'nexgile.agents/v1', signer: 'test-key', signedAt: at, statement: { name, version }, archive: { digest: sha256(`archive ${name} ${version}`), size: 1000 }, needsConnections: [], keyIds: [], installedBy: 'operator-1', installedAt: at })
+      if (isActive) await this.activate(id, tx)
+    })
+    return id
+  }
+
+  async activate(releaseId: string, tx?: AreaTx): Promise<void> {
+    if (!tx) return this.t.store.inArea('finance', (own) => this.activate(releaseId, own))
+    const release = (await getRelease(tx, releaseId))!
+    const before = await getActiveRelease(tx, release.package)
+    const result = await activateRelease(tx, { releaseId, instead: before?.releaseId ?? null, by: 'operator-1', reason: 'A test.', at: this.clock.now() })
+    if (!result.isActive) throw new Error(`${releaseId} is not active`)
+  }
+
   /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. `files`: those that its input names, by its field. */
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM, files = {} }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string; files?: Record<string, string> } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -229,6 +262,7 @@ export class RunsWorld {
       if (isStart) await putTrigger(tx, { id: triggerId, package: 'refunds', workflow, kind: 'manual', settings: {}, nextAt: null, at: startedAt })
       if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false })
       await giveFilesToRun(tx, Object.entries(files).map(([field, id]) => ({ field, id })), { runId, caseId })
+      await beforeIt?.(tx)
     })
     const start: RunStart = {
       scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,

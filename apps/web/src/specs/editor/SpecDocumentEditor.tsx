@@ -53,6 +53,7 @@ import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useTellsRights } from '../hooks/use-own-rights'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
@@ -164,6 +165,8 @@ export interface SpecDocumentEditorProps {
   guest?: boolean
   /** The guest's page of the document that a link of this text leads to (`guest-links.ts`). */
   guestPathOf?: (href: string) => string | null
+  /** PGE-7: with `shared`, it is a one-page summary (`SpecDocumentContext`). */
+  onePage?: boolean
   /** SGN-7: the person has a role on a part of the project only (`SpecDocumentContext`). */
   part?: boolean
   /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
@@ -196,6 +199,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
   const isNew = useNewScreens()
+  useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -351,6 +355,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
+    ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
     ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
@@ -466,7 +471,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const inPlaceOfText = (
     <>
       {view.kind !== 'live' && (
-        <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
+        <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} withoutSources={guest || part} onAnnounce={announce} />
       )}
       {!frame && unsentBanners}
       {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
@@ -516,7 +521,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       <RuleVariantsHost ctx={ctx} variants={variants} />
       {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
       {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} isDesign={documentInfo.kind === 'design' || documentInfo.kind === 'system_design'} mayDecide={projectAllowed.includes('document.edit') && !guest} />}
-      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
+      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} kind={documentInfo.kind} />}
     </>
   )
   const refused = refusal && <Notice>{refusal.words}</Notice>

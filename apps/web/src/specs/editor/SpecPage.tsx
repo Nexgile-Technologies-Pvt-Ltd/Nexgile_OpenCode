@@ -37,6 +37,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { navigateShell } from '../../shell/router'
@@ -156,6 +157,10 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   })
   const [spec, setSpec] = useState<Loaded<Spec>>(first.spec ? { status: 'ready', value: first.spec } : { status: 'loading' })
   const [shownKind, setShownKind] = useState<SpecDocKind | null>(first.spec ? shownDocumentKind(null, first.spec, false, mayWrite) : null)
+  // read when an answer comes, and no reason to read: the page began anew when somebody's role changed, and with it went what they had
+  // typed offline and the offer to copy it (AC13)
+  const mayWriteNow = useRef(mayWrite)
+  mayWriteNow.current = mayWrite
   const moveOn = useRef(false)
   /** The bar of a document that is loading makes way for the editor's. */
   const menuOpen = useRef(false)
@@ -177,7 +182,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       const own = moveOn.current
       moveOn.current = false
       hold.stay('spec')
-      setShownKind((shown) => shownDocumentKind(shown, value, own, mayWrite))
+      setShownKind((shown) => shownDocumentKind(shown, value, own, mayWriteNow.current))
       setSpec((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== specRound.current) return
@@ -186,7 +191,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
       else setSpec({ status: 'error', error })
     }
-  }, [client, hold, mayWrite, org.orgId, project.id, specSlug])
+  }, [client, hold, org.orgId, project.id, specSlug])
 
   useEffect(() => {
     void loadSpec(false)
@@ -205,16 +210,24 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     if (!documentId) return
     const mine = ++documentRound.current
     const read = () => client.call('specs.document.get', { params: { orgId: org.orgId, documentId } })
-    if (!quiet && !lookAhead(client, 'document', documentId)) setDoc({ status: 'loading' })
+    if (!quiet && !lookAhead(client, 'document', documentId)) {
+      setDoc({ status: 'loading' })
+      // the text comes over its own connection: its ticket is asked for beside the details, not after them
+      if (client === platform) askTicketSoon(org.orgId, documentId)
+    }
     try {
       const value = quiet ? await read() : await aheadOr(client, 'document', documentId, read)
-      if (mine === documentRound.current) setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
+      if (mine !== documentRound.current) return
+      hold.stay('document')
+      setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== documentRound.current) return
       if (quiet && specsProblem(error).retryable) return
-      setDoc(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
+      // the text stays while it holds words that nobody else has; another document may be open by then
+      if (specsProblem(error).gone) hold.leave('document', () => mine === documentRound.current && setDoc({ status: 'notFound' }))
+      else setDoc({ status: 'error', error })
     }
-  }, [client, documentId, org.orgId])
+  }, [client, documentId, hold, org.orgId])
 
   // The document's details once per document: its text is live (SPC-02), and a lock arrives on the socket too
   useEffect(() => {
@@ -326,6 +339,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
+  // building needs the code, the machines and the money of the whole project
+  if (plan && part) return <NotFoundPage />
 
   const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals, words.document)
   const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, words, session?.user.id) : []
@@ -341,7 +356,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const others = kinds.filter(item => !steps.includes(item))
   const hrefOf = (item: SpecDocKind) => specPath(org.slug, project.key, specSlug, item)
   const contractPageHref = (id: string) => specContractPath(org.slug, project.key, specSlug, id)
-  const planPlace = kinds.includes('tasks') ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
+  const planPlace = kinds.includes('tasks') && !part ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
   const onScreen = aside ? null : kind
   const details = ready && (
     <>
@@ -465,7 +480,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               <li key={item.id}>
                 <ShellLink href={contractPageHref(item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
                   {/* a flex box cuts its own text off without the dots */}
-                  <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
+                  <span className="max-w-64 min-w-0 truncate font-mono" dir="auto">{item.name}</span>
                 </ShellLink>
               </li>
             ))}

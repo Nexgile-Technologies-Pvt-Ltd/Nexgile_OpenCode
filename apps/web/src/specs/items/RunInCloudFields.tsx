@@ -9,7 +9,7 @@ import { GitBranch } from 'lucide-react'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { TextField } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { mayChooseModel } from '../model-words/model-words'
+import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { projectSettingsPath } from '../paths'
 import { createWorkspaceHref, workspaceAfterRepository, workspacesFor } from './cloud-run-model'
@@ -70,7 +70,7 @@ export function RunInCloudFields({ orgSlug, projectKey, itemKey, options, values
       <TextField
         id={`${id}-budget`}
         label={t('specs.cloudRun.simple.limit')}
-        hint={t('specs.cloudRun.simple.limitHint', { max: options.maxBudgetUsd })}
+        hint={isWithoutPrice(options, values.model ?? itemModel) ? t('specs.cloudRun.simple.limitWithoutPrice') : t('specs.cloudRun.simple.limitHint', { max: options.maxBudgetUsd })}
         error={budgetProblem ? t(budgetProblem.key, budgetProblem.values) : null}
         value={values.budget}
         inputMode="decimal"

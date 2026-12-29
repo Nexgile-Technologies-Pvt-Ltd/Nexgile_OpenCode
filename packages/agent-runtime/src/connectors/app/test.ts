@@ -1,6 +1,7 @@
 /** The test of a ready connection (CNX-1, #2009): it asks the system whose account this is and what it may do, and changes nothing there. */
 import { type ConnectionTest, notAsked, notTested, type Said, saidNo, saidYes, type TestAsked } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
+import { isProgram } from '@nexgile/agent-connectors/settings'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { aboutSignIn, oldOf, orFailure, TEST_MS, testOverHttp } from '../test-over-http.ts'
 import { type AppAccount, createAppConnector, type AppConnectorOptions } from './connector.ts'
@@ -9,12 +10,12 @@ import { openAppSchema, rightsLackingIn } from './settings.ts'
 /** `account`: what the system said about the account, for whoever keeps that. */
 export async function testApp(options: AppConnectorOptions, { signal, ...asked }: TestAsked): Promise<{ test: ConnectionTest; account: AppAccount }> {
   const { apps } = options
-  const way = new HttpWay(openAppSchema(apps), options)
-  const known = await orFailure(way.lookedUp({ ...asked, forPerson: null }))
+  const line = new HttpWay(openAppSchema(apps), options)
+  const known = await orFailure(line.lookedUp({ ...asked, forPerson: null }))
   // no account is connected yet, or its access has ended: the settings are right, and the first thing to do is known
   if (known instanceof CallFailure) return { test: notAsked(known), account: { ok: false, code: known.code, message: known.message } }
   const { settings: open } = known
-  const { app, url, sign_in: signIn } = open
+  const { app, url, sign_in: signIn, way } = open
   const isOfPeople = typeof signIn === 'object' && 'person' in signIn
   let account: AppAccount | null = null
   const test = await testOverHttp({
@@ -25,15 +26,23 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
       if (!answer.ok) return aboutSignIn(answer) ?? { signIn: notTested('Does the server take the account? Not tested yet.'), canRead: saidNo(answer) }
       return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer) }
     },
-    old: () => oldOf(way.lookedUp({ ...asked, forPerson: isOfPeople ? asked.forPerson : null })),
+    old: () => oldOf(line.lookedUp({ ...asked, forPerson: isOfPeople ? asked.forPerson : null })),
   }, signal)
   const reached = test.steps.find(({ state }) => state === 'no')
   return { test, account: account ?? { ok: false, code: reached?.code ?? 'not_tested', message: reached?.message ?? 'Nobody has asked yet.' } }
 
   function rightsOf({ granted, without = [] }: Extract<AppAccount, { ok: true }>): Said {
-    if (granted === null) return notTested(`${app.name} does not say what the account may do.`, 'not_told')
     const lacks = rightsLackingIn(open, granted)
-    if (!lacks && without.length > 0) return saidNo({ code: 'people_missing', message: `The service account works, but not in the name of ${without.map((one) => `"${one}"`).join(', ')}. ${app.name} has no such person or mailbox any more, or an administrator took them out.` })
+    const closed = without.map((one) => `"${one}"`).join(', ')
+    if (!lacks && closed !== '') {
+      return saidNo({
+        code: 'people_missing',
+        message: way === 'service_account'
+          ? `The service account works, but not in the name of ${closed}. ${app.name} has no such person or mailbox any more, or an administrator took them out.`
+          : `The account works, but it does not get into ${closed}. ${app.name} has no such mailbox any more, or an administrator has not opened it to this account.`,
+      })
+    }
+    if (granted === null) return isProgram(way) && open.acts_for && app.acts_for ? saidYes(`It gets into ${open.acts_for.length === 1 ? 'the mailbox' : `each of the ${open.acts_for.length} mailboxes`} of its settings. ${app.name} does not say what else a program may do.`) : notTested(`${app.name} does not say what the account may do.`, 'not_told')
     return lacks ? saidNo({ code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${lacks.system} gives them here: ${lacks.page}` }) : saidYes('It may do everything that the connection allows.')
   }
 }

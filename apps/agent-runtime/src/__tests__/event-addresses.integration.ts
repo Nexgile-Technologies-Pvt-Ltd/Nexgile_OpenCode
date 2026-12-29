@@ -4,6 +4,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { SHOP_CERTIFICATE } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { ADDRESSES, BY_SHOP, shopFiles } from './event-address-things.ts'
@@ -139,11 +140,10 @@ describe('another system', () => {
   })
 
   test('shows a certificate in the header that the settings name, and in no other', async () => {
-    const { shop } = await import('../../../../packages/agent-runtime/src/event-addresses/__tests__/certificates.fixture.ts')
-    expect((await set(NAME, { ...VALUE, sign: { form: 'certificate', certificates: [shop] } })).status).toBe(200)
+    expect((await set(NAME, { ...VALUE, sign: { form: 'certificate', certificates: [SHOP_CERTIFICATE] } })).status).toBe(200)
     const type = { 'content-type': 'application/json' }
-    expect((await post(JSON.stringify(order()), { ...type, 'x-client-cert': encodeURIComponent(shop) })).status).toBe(401)
-    expect((await post(JSON.stringify(order()), { ...type, 'client-cert': encodeURIComponent(shop) })).status).toBe(202)
+    expect((await post(JSON.stringify(order()), { ...type, 'x-client-cert': encodeURIComponent(SHOP_CERTIFICATE) })).status).toBe(401)
+    expect((await post(JSON.stringify(order()), { ...type, 'client-cert': encodeURIComponent(SHOP_CERTIFICATE) })).status).toBe(202)
     const [{ id }] = await arrivals()
     expect((await ask('GET', `/${BY_SHOP}/arrivals/${id}`, undefined, otto)).body.message.headers).not.toHaveProperty('client-cert')
   })

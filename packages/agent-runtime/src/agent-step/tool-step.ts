@@ -13,6 +13,7 @@ import {
   type ActionResult,
   approvalSignal,
   busyPauseMs,
+  callersOf,
   DAY_USED_UP,
   isBusy,
   longestBusyMs,
@@ -52,7 +53,8 @@ const longestInTalkMs = (result: ActionResult): number => (result.kind === 'fail
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
   | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
-  | { kind: 'unknown'; attemptId: string; ms: number }
+  /** `attemptId`: null when it was done for an agent of another package, whose record has it. `message` says so then. */
+  | { kind: 'unknown'; attemptId: string | null; message?: string; ms: number }
 
 type SavedAct =
   | ToolOutcome
@@ -144,9 +146,9 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
 async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
-  const { scope, requestKey, agentId, calledBy } = request
-  // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
-  const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
+  const { scope, requestKey, agentId } = request
+  // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of an agent that asked holds its helper too
+  const agents = agentId === null ? [] : [agentId, ...callersOf(request)].map((id) => ({ agentId: id }))
   const holding = async () => {
     for (const about of agents.length === 0 ? [{}] : agents) {
       const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, { scope, step: requestKey, again })

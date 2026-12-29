@@ -16,6 +16,7 @@ import { CopyText } from '../../ui/CopyText.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
@@ -178,6 +179,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
                   )}
                   {of !== '' && <span className="text-secondary"> · {of}</span>}
                   {line.callsWithoutPrice > 0 && <span className="block font-medium text-destructive">{t('agents.cost.noPrice.row', { count: line.callsWithoutPrice })}</span>}
+                  {line.across && <Across across={line.across} />}
                 </RowName>
                 <Numbers sums={line} before={before && { month: before.month, costUsd: line.before?.costUsd ?? '0' }} />
                 <Cell of="share">
@@ -202,10 +204,25 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
             </Row>
           </Table>
           {shown.length < found.length && <Button onClick={() => setAll(true)}>{t('agents.cost.all', { count: found.length })}</Button>}
+          {rows.some(({ line }) => (line.across?.others.length ?? 0) > 0) && <p className="text-label text-secondary">{t('usage.across.once')}</p>}
           {rows.reduce((sum, { line }) => sum + line.runs, 0) > total.runs && <p className="text-label text-secondary">{t('usage.runsOfBoth')}</p>}
         </>
       )}
     </div>
+  )
+}
+
+/** What a package has used of others, and what others have used of it. */
+function Across({ across: { others, calledBy } }: { across: NonNullable<Report['lines'][number]['across']> }) {
+  const { t, language } = useTexts()
+  const say = (key: 'usage.across.in' | 'usage.across.for', list: typeof others) =>
+    list.length > 0 && <span className="block text-label-sm text-secondary">{t(key, { list: listOf(list.map(({ package: name, title, costUsd }) => t('usage.across.one', { package: visible(title ?? name), amount: dollarsIn(language, costUsd) }))) })}</span>
+  const listOf = (items: readonly string[]): string => new Intl.ListFormat(language).format(items)
+  return (
+    <>
+      {say('usage.across.in', others)}
+      {say('usage.across.for', calledBy)}
+    </>
   )
 }
 
@@ -224,6 +241,7 @@ function Numbers({ sums, before }: { sums: Pick<Report['total'], 'runs' | 'token
       </Cell>
       <Cell of="usd" className="whitespace-nowrap tabular-nums sm:text-end">
         <span className="font-semibold">{usdIn(language, sums.costUsd)}</span>
+        {sums.runs > 1 && <span className="block text-label-sm text-secondary">{t('usage.perRun', { amount: usdIn(language, String(Number(sums.costUsd) / sums.runs)) })}</span>}
         {before && <span className="block text-label-sm text-secondary">{t('usage.before', { month: shortMonthIn(language, before.month), amount: usdIn(language, before.costUsd) })}</span>}
       </Cell>
     </>

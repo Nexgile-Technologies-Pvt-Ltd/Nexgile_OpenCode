@@ -181,6 +181,8 @@ describe('holdItem', () => {
     expect(holdItem({ module: 'src/checkout', spec: 'Cheaper from 50', rules: [rule({ isChanged: false })] }).purpose).toStartWith('The spec `Cheaper from 50` touches the code of rules that no test holds.');
     expect(purpose).toContain('Assert what the code does today, also when it looks wrong.');
     expect(purpose).toContain('Do not change the code of the product.');
+    // the first test of a repository needs a tool to run it: "no file is changed" alone would forbid that
+    expect(purpose).toContain('- If the repository has no tests yet, set up what its language and its build use most, as small as it can be, and say in the pull request how the tests are run.');
     // Java has no hyphen in names: a check called such a test wrongly named
     expect(purpose).toContain('`testReqChk002` name REQ-CHK-002 too.');
     expect(purpose).toContain('- Each test fails only when its own rule changes.');
@@ -191,7 +193,7 @@ describe('holdItem', () => {
       'A test with REQ-SHOP-003 in its name holds what the code does today at 99.99, 100.00 and 100.01.',
       'A test with REQ-SHOP-004 in its name holds what the code does today at 9, 10 and 11.',
       'Every new test passes on the code as it is, before the change.',
-      'No file of the product is changed: only tests, and what tests read.',
+      'No file of the product is changed: only tests, what tests read, and what it takes to run them.',
     ]);
   });
 
@@ -268,6 +270,8 @@ describe('holdOddityItem', () => {
     expect(item.purpose).toContain('> The export has the total before the name.');
     expect(item.purpose).toContain('> 40 shops read it by position.');
     expect(item.purpose).toContain('Do not change the code of the product.');
+    expect(item.purpose).toContain('- If the repository has no tests yet, set up what its language and its build use most');
+    expect(item.acceptance).toContain('No file of the product is changed: only tests, what tests read, and what it takes to run them.');
     expect(item.purpose.split('\n').filter((l) => l.startsWith('- Code:'))).toEqual([
       '- Code: `src/export.ts` lines 3 to 9 in `acme/shop`',
       '- Code: `src/header.ts` line 5 in `acme/shop`',

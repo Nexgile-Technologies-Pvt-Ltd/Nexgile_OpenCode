@@ -13,7 +13,7 @@ import { documentFileName, type DocumentName } from '../phase'
 /** `needs_reopen`: the person decides suggestions, but the document is approved and they may not reopen it. */
 export type DecideRight = 'yes' | 'no' | 'needs_reopen'
 
-type Place = Pick<SpecDocumentContext, 'allowed' | 'locked' | 'specId' | 'kind' | 'documentId'>
+type Place = Pick<SpecDocumentContext, 'allowed' | 'locked' | 'specId' | 'kind' | 'documentId' | 'part'>
 
 /** The document whose approval an accepted suggestion takes back; null while nothing is approved. */
 export function lockedFileOf(ctx: Pick<Place, 'locked' | 'specId' | 'kind'>, documentName: DocumentName = documentFileName): string | null {
@@ -24,6 +24,8 @@ export function lockedFileOf(ctx: Pick<Place, 'locked' | 'specId' | 'kind'>, doc
 export function decideRight(ctx: Place, approvals: SpecApprovals | null): DecideRight {
   if (!ctx.allowed.includes('suggestion.decide')) return 'no'
   if (lockedFileOf(ctx) === null) return 'yes'
+  // approving, and so reopening, is for people with a role on the whole project; who has a part does not read the approvals
+  if (ctx.part) return 'needs_reopen'
   const phase = approvals?.phases.find((p) => p.documentId === ctx.documentId)
   return phase?.state === 'approved' && !phase.mayReopen ? 'needs_reopen' : 'yes'
 }

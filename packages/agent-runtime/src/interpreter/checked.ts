@@ -9,7 +9,7 @@ import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
-import { type AgentPackage, agentOfStep, durationMs, type ImproveStep, listsInside, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, durationMs, type ImproveStep, listsInside, ownWorkflowOf, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
@@ -201,16 +201,16 @@ export class CheckedWorkflow {
 
   /** Whether this step by itself changes something outside, or what the next run finds. An agent that may act counts. */
   acts(step: Step): boolean {
-    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (agentOfStep(step) !== null && this.pkg.agents[agentOfStep(step)!]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow))
+    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (agentOfStep(step) !== null && this.pkg.agents[agentOfStep(step)!]!.mode === 'act') || (step.kind === 'workflow' && (step.package === undefined ? this.canAct(step.workflow) : step.expects.changes === true))
   }
 
   /** Whether a run of this workflow can change something outside, or what the next run finds. */
   canAct(id: string): boolean {
     let can = false
     for (const workflow of workflowsOf(this.pkg.workflows, id).values()) {
-      // the workflows that it starts are among these
+      // the workflows of this package that it starts are among these
       walkSteps(workflow, step => {
-        can ||= step.kind !== 'workflow' && this.acts(step)
+        can ||= ownWorkflowOf(step) === null && this.acts(step)
       })
     }
     return can
@@ -237,6 +237,8 @@ export class CheckedWorkflow {
     if (typeof step.on_failure === 'object' && step.on_failure.then === 'continue') return step.on_failure.steps.some(one => this.canFail(one, seen))
     if (step.kind === 'repeat' || (step.kind === 'choose' && !step.otherwise)) return true
     if (step.kind === 'workflow') {
+      // what another package does, only that one knows
+      if (step.package !== undefined) return true
       if (seen.has(step.workflow)) return false
       seen.add(step.workflow)
       return this.pkg.workflows[step.workflow]!.steps.some(one => hasStop(one, 'failed') || this.canFail(one, seen))
@@ -271,8 +273,8 @@ export class CheckedWorkflow {
     }
     else if (step.kind === 'classify' || step.kind === 'rank') missing('model', this.pkg.models?.models ?? {}, step.model)
     else if (step.kind === 'workflow') {
-      if (step.package !== undefined) throw new CannotRun(`${place}: this version of the Runtime cannot start a workflow of another package ("${step.package}") yet.`)
-      missing('workflow', this.pkg.workflows, step.workflow)
+      // a flow of another package is looked for when the run begins
+      if (step.package === undefined) missing('workflow', this.pkg.workflows, step.workflow)
     }
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)

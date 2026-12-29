@@ -313,6 +313,57 @@ test('Google Workspace: each person signs in with their own account, and a servi
   await looksRight(page)
 })
 
+test('Microsoft 365: a person signs in and works in a shared mailbox too, and a program works only in the mailboxes of its list', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'chandlery')
+  await open(page, bench, 'chandlery', '/ready/microsoft-365/accounts')
+  await expect(account(page, 'mails')).toContainText('It works in these 2 mailboxes and in no other:')
+  await expect(account(page, 'mails').getByRole('listitem')).toHaveText(['invoices@fabrikam.test', 'service-desk@fabrikam.test'])
+  await expect(account(page, 'mails-of-each')).toContainText('It works in its own mailbox, in this one, and in no other:')
+  await page.getByRole('link', { name: 'Connect your account: mails-of-each' }).click()
+  await agree(page, 'Mia Member')
+  await expect(account(page, 'mails-of-each')).toContainText(/Your account is connected since \d+/)
+  await looksRight(page)
+
+  await page.getByRole('link', { name: 'Test', exact: true }).click()
+  await page.getByRole('button', { name: 'Test “mails”' }).click()
+  await expect(account(page, 'mails').getByRole('definition')).toHaveText([/^Yes/, /^Yes/, /^Yes/])
+  await looksRight(page)
+
+  // an action says which other right it needs for a shared mailbox
+  await page.getByRole('link', { name: 'Actions', exact: true }).click()
+  await expect(row(page, 'Send a mail')).toContainText('Mail.ReadWrite')
+  await expect(row(page, 'Send a mail')).toContainText('With “Mailbox, when it is not the own one”:')
+  await expect(row(page, 'Send a mail')).toContainText('Mail.Send.Shared')
+  // to this right a person cannot agree alone
+  await expect(row(page, 'Find a room')).toContainText('Place.Read.All an administrator agrees over there')
+  await looksRight(page)
+})
+
+test('the page says which rights a program needs at Microsoft, and that they reach every mailbox, in both languages', async ({ page, context, bench }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await asAdministrator(bench, context, 'hatchery')
+  await open(page, bench, 'hatchery', '?system=microsoft-365')
+  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  for (const way of [/as a program, without a person/, /shows a certificate/]) {
+    await setUp.getByRole('radio', { name: way }).check()
+    await expect(setUp).toContainText('These rights reach everybody')
+    await setUp.getByRole('button', { name: 'Copy the rights' }).click()
+    // the names for a program, without a person: nothing of a shared mailbox
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'])
+    await setUp.getByRole('button', { name: 'Copy the lines' }).click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
+    await looksRight(page)
+  }
+  // a person agrees to rights that hold for them alone, so nothing warns there
+  await setUp.getByRole('radio', { name: /Each person/ }).check()
+  await expect(setUp).not.toContainText('These rights reach everybody')
+  await setUp.getByRole('radio', { name: /as a program, without a person/ }).check()
+  await german(page)
+  await expect(main(page)).toContainText('Diese Rechte erreichen alle')
+  await looksRight(page)
+})
+
 test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await asAdministrator(bench, context, 'hatchery')

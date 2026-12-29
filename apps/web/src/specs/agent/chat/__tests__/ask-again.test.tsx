@@ -54,6 +54,14 @@ describe('Ask again', () => {
     expect(view([asked, failed], { setup: 'Set up the agent' })).not.toContain('data-answer-ask-again')
   })
 
+  test('QAL-1: what the AI connection reported stands under the newest answer that failed, and nowhere else', () => {
+    const trouble = (message: AgentChatMessage) => `reported near ${message.id}`
+    const broke: AgentChatMessage = { ...failed, errorCode: 'turn_failed' }
+    expect(view([asked, broke], { trouble })).toContain(`reported near ${failed.id}`)
+    for (const messages of [[asked, broke, msg({ id: ID(4), role: 'person', text: 'Something else' })], [asked, msg({ text: 'Two oddities.' })], [asked, msg({ status: 'streaming' })]])
+      expect(view(messages, { trouble })).not.toContain('reported near')
+  })
+
   test('the question is the one the answer was for: not a steer, and not the answers to a card', () => {
     const steer = msg({ id: ID(5), role: 'person', text: 'Only the crypto folder', delivery: 'steer', steeredInto: failed.id })
     expect(questionToAskAgain([asked, failed], failed.id)).toBe(asked)

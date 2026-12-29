@@ -235,7 +235,7 @@ function givenBy(pkg: AgentPackage, step: Step): unknown {
     case 'rule':
       return pkg.rules[step.rule]?.output ?? null
     case 'workflow':
-      return pkg.workflows[step.workflow]?.output ?? null
+      return step.package === undefined ? (pkg.workflows[step.workflow]?.output ?? null) : (step.expects.output ?? null)
     default:
       return null
   }

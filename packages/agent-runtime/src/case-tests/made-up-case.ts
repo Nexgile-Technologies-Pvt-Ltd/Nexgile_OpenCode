@@ -138,6 +138,10 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
       const { with: asked, gave, message } = data.recorded[at]!
       return { [kind satisfies RecordedKind]: what, with: asked, ...(gave !== undefined && { gave }), ...(code !== undefined && { refused: { code, message } }), after }
     })),
+    others: list((shape.others ?? []).map(({ package: name, kind, id: what, code, takes }, at) => {
+      const { with: asked, gave, message } = data.others![at]!
+      return { package: name, [kind]: what, with: asked, gave: gave === undefined ? undefined : files(gave), ...(code !== undefined && { refused: { code, message } }), takes }
+    })),
     expect: {
       result, state, actions: list(actions),
       // whatever a test does not name may not change, so it says what this case has kept

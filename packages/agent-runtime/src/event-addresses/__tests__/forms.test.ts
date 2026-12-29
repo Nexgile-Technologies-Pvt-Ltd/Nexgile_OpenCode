@@ -97,6 +97,8 @@ describe.each(WAYS)('$name', ({ sign, secret = SECRET, proof, hasTime, isBare, e
   test('without a secret nothing is right, and a short one is none', () => {
     expect(prove(sign, sent().whole(), [])).toBe('no_secret')
     expect(prove(sign, sent().whole(), ['short'])).toBe('short_secret')
+    // also when the other system signs with that one
+    if (sign.form !== 'standard' && !secret.startsWith('whsec_')) expect(prove(sign, sent(NOW, 'short').whole(), ['short'])).toBe('short_secret')
   })
   test('without the proof it is wrong', () => {
     const { headers, query, body } = sent()

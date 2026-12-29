@@ -221,13 +221,42 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     await expect(name(page)).toBeFocused()
   })
 
-  await test.step('What happened: the filters behind one button, and one press that takes them away', async () => {
+  await test.step('What happened: everything that was done, by whom, and where it leads', async () => {
     await openShown(page, team, pageOf(team, '/history'), page.locator('[data-history-day]').first())
     await expect(name(page)).toHaveText(en('specs.menu.tool.history'))
     expect(await topOf(page.locator('[data-history-day]'))).toBeLessThanOrEqual(175)
     expect(await entriesOf(page)).toEqual(['table'])
     // the first Escape empties the search of its files, the second closes it
     await lookAt(page, 'table', 'past-versions-table', 2)
+    // what the owner did themselves is there, not only versions of documents
+    for (const verb of ['specs.change_request.created', 'specs.release.created', 'specs.demand.created', 'specs.spec.created']) await expect(page.locator(`[data-activity-verb="${verb}"]`).first()).toBeVisible()
+    await expect(page.locator('[data-history-row]')).toHaveCount(0)
+    const change = page.locator('[data-activity-verb="specs.change_request.created"] [data-history-place]').filter({ hasText: /^CR-1$/ })
+    await expect(change).toHaveCount(1)
+    await expectNoSeriousViolations(page)
+    // an agent did nothing here, and the owner did
+    const by = page.locator('[data-history-filter="by"]')
+    await page.locator('[data-filters-open]').press('Enter')
+    await by.selectOption('agent')
+    await expect(page.locator('[data-history-empty]')).toHaveText(en('specs.versions.done.none'))
+    await by.selectOption({ index: 1 })
+    await expect(change).toBeVisible()
+    await change.press('Enter')
+    await expect(page).toHaveURL(new RegExp('/changes/CR-1$'))
+    // Back keeps who was chosen
+    await page.goBack()
+    await expect(change).toBeVisible()
+    await expect(page.locator('[data-filters-open="1"]')).toBeVisible()
+  })
+
+  await test.step('What happened, the versions: the filters behind one button, and one press that takes them away', async () => {
+    const versions = page.locator('[data-history-shows="versions"]')
+    await openShown(page, team, pageOf(team, '/history'), page.locator('[data-history-day]').first())
+    await versions.press('Enter')
+    await expect(versions).toHaveAttribute('aria-current', 'page')
+    await expect(versions).toBeFocused()
+    await expect(page.locator('[data-history-row]').first()).toBeVisible()
+    await expect(page.locator('[data-history-entry]')).toHaveCount(0)
     const more = page.locator('[data-filters-open]')
     const kind = page.locator('[data-history-filter="kind"]')
     await expect(kind).toBeHidden()
@@ -243,9 +272,9 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     await expect(kind).toHaveValue('restore')
     await page.locator('[data-filters-clear]').press('Enter')
     await expect(more).toBeFocused()
-    await expect(page.locator('[data-history-day]').first()).toBeVisible()
+    await expect(page.locator('[data-history-row]').first()).toBeVisible()
     await expect(page.locator('[data-filters-clear]')).toHaveCount(0)
-    expect(new URL(page.url()).search).toBe('')
+    expect(new URL(page.url()).search).toBe('?show=versions')
   })
 })
 
@@ -317,7 +346,11 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
       await expect(dialog(touched, 'release-policy')).toBeVisible()
 
       await touched.goto(pageOf(team, '/history'))
-      await expect(touched.locator('[data-history-day]').first()).toBeVisible()
+      await expect(touched.locator('[data-history-entry]').first()).toBeVisible()
+      await expect.poll(() => sideways(touched)).toEqual([])
+      for (const control of ['all', 'versions']) expect((await touched.locator(`[data-history-shows="${control}"]`).boundingBox())!.height, control).toBeGreaterThanOrEqual(44)
+      await touched.locator('[data-history-shows="versions"]').tap()
+      await expect(touched.locator('[data-history-row]').first()).toBeVisible()
       const filters = touched.locator('[data-history-filter]')
       await expect(filters.filter({ visible: true })).toHaveCount(0)
       await touched.locator('[data-filters-open]').tap()

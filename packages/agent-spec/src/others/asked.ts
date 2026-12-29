@@ -37,7 +37,8 @@ function workflowFor({ id, title, description, input, chat, open_to }: AskedAgen
 
 /** The package with a workflow for each agent that others may ask. The same object when there is none. */
 export function withAsked(pkg: AgentPackage): AgentPackage {
-  const agents = Object.values(pkg.agents).filter(isAsked)
+  // a release that stands in for another one in a test has flows of its own in this place
+  const agents = Object.values(pkg.agents).filter(isAsked).filter(({ id }) => !Object.hasOwn(pkg.workflows, askedWorkflowId(id)))
   if (agents.length === 0) return pkg
   const timeZone = Object.values(pkg.workflows)[0]?.time_zone ?? 'UTC'
   return { ...pkg, workflows: { ...pkg.workflows, ...Object.fromEntries(agents.map((agent) => [askedWorkflowId(agent.id), workflowFor(agent, timeZone)])) } }

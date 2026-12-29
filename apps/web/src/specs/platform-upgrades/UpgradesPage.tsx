@@ -239,7 +239,7 @@ function UpgradesOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
       {dialog?.kind === 'upgrade' && value && (
         <UpgradeDialog client={client} params={params} platforms={inventory?.platforms.map((p) => p.platform) ?? []} upgrade={null} onClose={() => setDialog(null)} onStale={() => void load()} onDone={(u) => navigateShell(platformUpgradePath(org.slug, project.key, u.id))} />
       )}
-      {dialog?.kind === 'risk' && <RiskDialog client={client} params={params} platform={dialog.platform} way={dialog.way} onClose={() => setDialog(null)} onStale={() => void load()} onDone={take} />}
+      {dialog?.kind === 'risk' && <RiskDialog client={client} params={params} platform={dialog.platform} way={inventory?.platforms.find((p) => p.platform === dialog.platform)?.ways.find((w) => w.way === dialog.way.way) ?? dialog.way} onClose={() => setDialog(null)} onStale={() => void load()} onDone={take} />}
     </ProjectFrame>
   )
 }

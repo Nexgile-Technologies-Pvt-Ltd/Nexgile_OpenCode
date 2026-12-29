@@ -15,7 +15,7 @@ export function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
     case 'rule':
       return pkg.rules[step.rule]?.input ?? null
     case 'workflow':
-      return pkg.workflows[step.workflow]?.input ?? null
+      return step.package === undefined ? (pkg.workflows[step.workflow]?.input ?? null) : step.expects.input
     case 'script':
       return step.input ?? NOTHING
     default:

@@ -9,7 +9,7 @@ export type Line = Report['lines'][number]
 export type Sums = Report['total']
 
 /** In the order of the page. By day it is the page of the days, and the use of a release is in the file for programs. */
-export const BY = ['agent', 'workflow', 'model', 'person', 'cost_centre'] as const
+export const BY = ['package', 'agent', 'workflow', 'model', 'person', 'cost_centre'] as const
 export type By = (typeof BY)[number]
 
 /** What one person has used is shown to these. The Runtime decides it with each request. */
@@ -53,7 +53,7 @@ export interface Named {
   /** The agent whose page it leads to. */
   agent: { package: string; id: string } | null
 }
-export function nameOf({ t }: Pick<Texts, 't'>, by: By, { payer, package: pkg, workflow, agent, model, costCentres }: Line): Named {
+export function nameOf({ t }: Pick<Texts, 't'>, by: By, { payer, package: pkg, workflow, agent, model, costCentres, across }: Line): Named {
   const centres = costCentres.filter(({ id }) => id !== '').map(({ id, title }) => visible(title ?? id)).join(', ')
   const plain = (key: string, name: string, of = ''): Named => ({ key, name, of, agent: null })
   if (by === 'person' && payer) {
@@ -62,6 +62,7 @@ export function nameOf({ t }: Pick<Texts, 't'>, by: By, { payer, package: pkg, w
     }[payer.kind]
     return plain(`${payer.kind} ${payer.id}`, name, centres)
   }
+  if (by === 'package') return plain(pkg ?? '', visible(across?.title ?? pkg ?? ''), across?.title == null ? '' : visible(pkg ?? ''))
   if (by === 'workflow') return plain(`${pkg}/${workflow?.id}`, visible(workflow?.title ?? workflow?.id ?? ''), visible(pkg ?? ''))
   if (by === 'model') return plain(`${model?.connection}/${model?.model}`, visible(model?.model ?? ''), visible(model?.connection ?? ''))
   if (by === 'cost_centre') {
@@ -74,7 +75,7 @@ export function nameOf({ t }: Pick<Texts, 't'>, by: By, { payer, package: pkg, w
 }
 
 /** What only used tools cost nothing and has no run: it is in the file, and would be an empty row here. */
-export const costs = ({ calls, costUsd }: Pick<Line, 'calls' | 'costUsd'>): boolean => calls > 0 || Number(costUsd) > 0
+export const costs = ({ calls, costUsd, across }: Pick<Line, 'calls' | 'costUsd' | 'across'>): boolean => calls > 0 || Number(costUsd) > 0 || (across?.others.length ?? 0) > 0
 
 /** How much of the whole it is, in per cent. */
 export const shareOf = ({ costUsd }: Pick<Line, 'costUsd'>, total: Pick<Sums, 'costUsd'>): number => (Number(total.costUsd) > 0 ? (Number(costUsd) / Number(total.costUsd)) * 100 : 0)

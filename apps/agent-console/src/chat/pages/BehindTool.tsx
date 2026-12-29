@@ -32,7 +32,7 @@ export function BehindTool({ area, conversation, id, times }: { area: string; co
               <li key={index} className="break-words">
                 <Document title={one.title} address={one.address} />
                 <span className="text-secondary">
-                  {one.changedAt !== null && ` · ${t('chat.tool.changed', { at: times.moment(one.changedAt) })}`}
+                  {one.changedAt !== null && ` · ${t('chat.tool.changed', { at: times.asOf(one.changedAt) })}`}
                   {!one.isUsed && ` · ${t('chat.tool.notUsed')}`}
                 </span>
               </li>

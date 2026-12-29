@@ -224,7 +224,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
   }
   const onSent = ({ results }: Sent): void => say({ result: results[0] ?? null, isExample: true }, asked)
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[88rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <Box id={ADDRESS_HEADING} title={data ? nameOf(data.address) : t('addresses.title')} close={() => address.go(pathTo(area.id, without))}>
         <KnownPart known={known} isSecond>
           {data && (

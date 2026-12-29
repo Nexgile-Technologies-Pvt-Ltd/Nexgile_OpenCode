@@ -10,6 +10,7 @@
  *   **Connect a repository** opens the project's Repositories settings instead: the agent cannot connect one.
  */
 import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomeContractClause, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
+import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatState } from '../agent/chat/store'
 import { demandsHref } from '../demands/model'
@@ -104,7 +105,7 @@ export function blockedHref(key: string, place: HomePlace): string {
 
 /** A spec document's words ("Spec › Requirements"), or a project document's title. */
 export function homeDocumentLabel(d: { specName: string | null; title: string }): string {
-  return d.specName ? `${d.specName} › ${d.title}` : d.title
+  return d.specName ? `${apart(d.specName)} › ${apart(d.title)}` : d.title
 }
 
 /** What the home's box and chips use of the project's chat store (the drawer's). */

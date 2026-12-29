@@ -149,6 +149,7 @@ const NO_VALUE: Readonly<Record<string, string>> = {
 /** The value alone, for a cell of the table. */
 export function resultValue(name: ResultNumberName, n: ResultNumberOf, words: ResultWords): string {
   const { t } = words
+  if (name === 'differences' && n.state === 'none_found' && n.leftOut > 0) return t('specs.results.differences.onlyOld', { count: n.leftOut })
   if (n.state !== 'counted' || n.value === null) return n.state === 'few' ? t(FEW[name], { count: 5 }) : t(NO_VALUE[n.state] ?? 'specs.results.failed')
   switch (name) {
     case 'agreed':
@@ -207,9 +208,12 @@ function fromOf(name: ResultNumberName, n: ResultNumberOf, words: ResultWords): 
       if (n.state === 'no_release') return t('specs.results.tested.noRelease')
       return t('specs.results.tested.from', { part: n.part ?? 0, count: n.from })
     case 'differences': {
-      if (n.state === 'no_release') return t('specs.results.differences.noRelease', { count: n.from })
-      const said = t(isCounted ? 'specs.results.differences.from' : 'specs.results.differences.none')
-      return n.before ? t('specs.results.sentences', { first: said, second: t('specs.results.differences.before', { part: n.before.part ?? 0, count: n.before.from }) }) : said
+      const said =
+        n.state === 'no_release'
+          ? [t('specs.results.differences.noRelease', { count: n.from })]
+          : [t(isCounted ? 'specs.results.differences.from' : 'specs.results.differences.none'), ...(n.before ? [t('specs.results.differences.before', { part: n.before.part ?? 0, count: n.before.from })] : [])]
+      // those of an old handbook are older than every release, so they are no part of the number; without a word of them it reads as if there were none
+      return [...said, ...(n.leftOut > 0 ? [t('specs.results.differences.old', { count: n.leftOut })] : [])].reduce((first, second) => t('specs.results.sentences', { first: first.replace(/\.$/, ''), second }))
     }
     case 'cost': {
       if (!isCounted) return t('specs.results.cost.soFar', { count: n.from })

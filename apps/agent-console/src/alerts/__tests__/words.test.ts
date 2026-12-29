@@ -40,7 +40,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'approval_waits', role: 'approver' }, { forMinutes: 90 }))[0]).toBe('An approval for Approver waits | longer than 1 hour 30 minutes')
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15 }))).toEqual(['A schedule did not start its run | 15 minutes late', 'Ein Zeitplan hat seinen Lauf nicht gestartet | 15 Minuten zu spät'])
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
-  expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret or a key ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis oder ein Schlüssel endet bald | 14 Tage vorher'])
+  expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
 })

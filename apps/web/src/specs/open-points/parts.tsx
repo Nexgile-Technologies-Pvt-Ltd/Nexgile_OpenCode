@@ -18,7 +18,7 @@ import { openPointPath, specPath } from '../paths'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/SourceList'
 import { useVersionTimes } from '../versions/parts'
-import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isOverdue, kindKey, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
 
 export const FIELD = 'min-h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive disabled:opacity-60'
 
@@ -29,29 +29,29 @@ export interface Place {
 }
 
 /** The state in words, never by colour alone. */
-export function PointStateBadge({ state }: { state: OpenPointState }) {
+export function PointStateBadge({ state, label = POINT_STATE_KEYS[state] }: { state: OpenPointState; /** Other words for it (`stateKey`). */ label?: string }) {
   const { t } = useTranslation()
   const look = { proposed: 'border border-dashed border-border', open: 'bg-accent-tint text-accent', decided: 'border border-border', confirmed: 'border border-border', wrong: 'border border-destructive/40 bg-destructive/10', dismissed: 'border border-border text-foreground/70' }[state]
-  return <span className={`shrink-0 rounded px-1.5 py-0.5 text-label-sm ${look}`} data-point-state={state}>{t(POINT_STATE_KEYS[state])}</span>
+  return <span className={`shrink-0 rounded px-1.5 py-0.5 text-label-sm ${look}`} data-point-state={state}>{t(label)}</span>
 }
 
 /** REG-4, RUL-4: what kind of point it is, said of everything but a contradiction: the page was there for those first. */
-export function PointKindBadge({ kind }: { kind: OpenPointKind }) {
+export function PointKindBadge({ point }: { point: Pick<OpenPoint, 'kind' | 'assumed'> }) {
   const { t } = useTranslation()
-  return kind !== 'contradiction' ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-point-kind={kind}>{t(POINT_KIND_KEYS[kind])}</span> : null
+  return point.kind !== 'contradiction' ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-point-kind={point.kind}>{t(kindKey(point))}</span> : null
 }
 
-/** REG-4: what the team goes on with, how it can be checked, and what changes when it is wrong; in the list only the first. */
+/** REG-4: what the team goes on with, how it can be checked, and what changes when it is wrong; in the list only the first. Of a question, for which nothing is assumed yet, only the rest. */
 export function AssumptionTexts({ point, short = false }: { point: Pick<OpenPoint, 'assumed' | 'howToCheck' | 'ifWrong'>; short?: boolean }) {
   const { t } = useTranslation()
-  const shown = ASSUMPTION_FIELDS.filter((f) => (short ? f === 'assumed' && point.assumed : f === 'assumed' || point[f]))
+  const shown = ASSUMPTION_FIELDS.filter((f) => point[f] && (!short || f === 'assumed'))
   if (shown.length === 0) return null
   return (
     <dl className="flex min-w-0 flex-col gap-3" data-point-assumption="">
       {shown.map((field) => (
         <div key={field} className="flex min-w-0 flex-col gap-0.5">
           <dt className="text-label-sm font-medium">{t(ASSUMPTION_LABELS[field].label)}</dt>
-          <dd className={`min-w-0 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3 text-label-sm' : 'text-label'}`} dir="auto" data-point-assumption-field={field}>{point[field] ?? <span className="text-foreground/70">{t('specs.openPoints.assumption.notSaid')}</span>}</dd>
+          <dd className={`min-w-0 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3 text-label-sm' : 'text-label'}`} dir="auto" data-point-assumption-field={field}>{point[field]}</dd>
         </div>
       ))}
     </dl>

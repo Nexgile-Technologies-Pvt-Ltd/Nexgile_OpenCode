@@ -14,9 +14,10 @@
  * Behind the line stands a PostgreSQL, which does the work. Whatever Redshift does not know is refused on the way to it, and what comes back
  * looks as there. A client that goes away is not noticed until the question is over, so only a cancel or the limit of time ends one.
  */
-import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { createServer, type AddressInfo, type Socket } from 'node:net'
 import pg from 'pg'
+import { type AwsAccount, type AwsIdentity, identityReply, keyOf, XML } from './aws.ts'
 import { isOver, isText, pause, Refusal, startHttp, type AskedQuestion, type Call, type Fault, type FaultOrder, type HttpFake, type Reply } from './core.ts'
 import { NATIVE, openStore, ownOf, type Store } from './store.ts'
 import { CannotRead, statementsOf, tokensOf } from './tokens.ts'
@@ -59,12 +60,7 @@ interface Line {
   forms: Array<((value: Buffer) => Buffer) | null> | null
 }
 
-export interface AwsKey {
-  accessKeyId: string
-  secretAccessKey: string
-  sessionToken?: string
-  /** The role of AWS whose key it is. */
-  role: string
+export interface AwsKey extends AwsIdentity {
   /** Whether a rule of AWS lets it ask for a password. */
   mayAsk: boolean
 }
@@ -74,7 +70,7 @@ export interface FakeRedshift extends Pick<HttpFake, 'calls'> {
   port: number
   database: string
   /** The two services of AWS that give a password for a while. */
-  api: { url: string; region: string; cluster: string; workgroup: string; keys: AwsKey[]; /** Which another account of AWS lets somebody take, with the word that its owner gave them. */ roles: Array<{ arn: string; externalId: string; gives: AwsKey }>; /** Seconds. */ holds: number }
+  api: AwsAccount<AwsKey> & { url: string; cluster: string; workgroup: string; /** Seconds. */ holds: number }
   store: Pick<Store, 'query' | 'working'>
   /** As an administrator. Several statements stand one after the other with ";" between them. */
   run(text: string, values?: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>>
@@ -630,25 +626,6 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
   // --- the services of AWS ---
 
   const api: FakeRedshift['api'] = { url: '', region: 'eu-central-1', cluster: 'asks', workgroup: 'asks-serverless', keys: [], roles: [], holds: 900 }
-  const XML = { 'content-type': 'text/xml' }
-  /** https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html, read from the side that checks. */
-  function keyOf(call: Call, service: string, no: (status: number, code: string, message: string) => Refusal): AwsKey {
-    const said = /^AWS4-HMAC-SHA256 Credential=(\w+)\/(\d{8})\/([a-z0-9-]+)\/([a-z0-9-]+)\/aws4_request, ?SignedHeaders=([a-z0-9;-]+), ?Signature=([0-9a-f]{64})$/.exec(call.headers.authorization ?? '')
-    if (!said) throw no(403, 'MissingAuthenticationToken', 'Request is missing Authentication Token')
-    const [, id, day, region, forService, names, signature] = said as unknown as string[]
-    const key = api.keys.find(({ accessKeyId }) => accessKeyId === id)
-    const time = String(call.headers['x-amz-date'] ?? '')
-    if (!key || (key.sessionToken !== undefined && call.headers['x-amz-security-token'] !== key.sessionToken)) throw no(403, 'InvalidClientTokenId', 'The security token included in the request is invalid.')
-    if (region !== api.region || forService !== service) throw no(403, 'SignatureDoesNotMatch', `Credential should be scoped to a valid region and to the service ${service}.`)
-    const at = Date.parse(time.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'))
-    if (!time.startsWith(day!) || !(Math.abs(at - Date.now()) < 5 * 60_000)) throw no(403, 'SignatureDoesNotMatch', 'Signature expired.')
-    const signed = names!.split(';')
-    if (['host', 'x-amz-date', 'content-type'].some((name) => !signed.includes(name))) throw no(403, 'SignatureDoesNotMatch', 'A header is not signed.')
-    const canonical = [call.method, call.path, String(call.query), ...signed.map((name) => `${name}:${String(call.headers[name] ?? '').trim()}`), '', names, sha256(call.text)].join('\n')
-    const own = [day!, region!, service, 'aws4_request'].reduce<string | Buffer>((secret, part) => createHmac('sha256', secret).update(part).digest(), `AWS4${key.secretAccessKey}`)
-    if (createHmac('sha256', own).update(['AWS4-HMAC-SHA256', time, `${day}/${region}/${service}/aws4_request`, sha256(canonical)].join('\n')).digest('hex') !== signature) throw no(403, 'SignatureDoesNotMatch', 'The request signature we calculated does not match the signature you provided.')
-    return key
-  }
   /** The account of a role of AWS, which is there from the first time that somebody asks for it. */
   async function lent(role: string): Promise<{ user: string; password: string; until: number }> {
     const user = `IAMR:${role}`
@@ -658,27 +635,14 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     return { user, password, until }
   }
   async function answer(call: Call): Promise<Reply> {
-    if (call.method === 'GET' && call.path === '/machine') {
-      const [key] = api.keys
-      return { status: 200, body: { AccessKeyId: key!.accessKeyId, SecretAccessKey: key!.secretAccessKey, Token: key!.sessionToken, Expiration: new Date(Date.now() + 3_600_000).toISOString() } }
-    }
-    // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
-    if (call.method === 'POST' && call.path === '/sts') {
-      const no = (status: number, code: string, message: string) => new Refusal(status, `<ErrorResponse><Error><Code>${code}</Code><Message>${message}</Message></Error></ErrorResponse>`, XML)
-      keyOf(call, 'sts', no)
-      const form = new URLSearchParams(call.text)
-      const role = api.roles.find(({ arn, externalId }) => arn === form.get('RoleArn') && externalId === form.get('ExternalId'))
-      if (form.get('Action') !== 'AssumeRole' || !role) throw no(403, 'AccessDenied', 'is not authorized to perform: sts:AssumeRole')
-      if (!api.keys.includes(role.gives)) api.keys.push(role.gives)
-      const { accessKeyId, secretAccessKey, sessionToken } = role.gives
-      return { status: 200, headers: XML, body: `<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>${accessKeyId}</AccessKeyId><SecretAccessKey>${secretAccessKey}</SecretAccessKey><SessionToken>${sessionToken}</SessionToken><Expiration>${new Date(Date.now() + 3_600_000).toISOString()}</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>` }
-    }
+    const own = identityReply(api, call)
+    if (own) return own
     if (call.method !== 'POST' || call.path !== '/') return { status: 404, headers: XML, body: '<ErrorResponse><Error><Code>NotFound</Code></Error></ErrorResponse>' }
     const target = call.headers['x-amz-target']
     if (target !== undefined) {
       const no = (status: number, code: string, message: string) => new Refusal(status, { __type: code, message }, { 'content-type': 'application/x-amz-json-1.1' })
       if (target !== 'RedshiftServerless.GetCredentials' || call.headers['content-type'] !== 'application/x-amz-json-1.1') throw no(400, 'UnknownOperationException', '')
-      const key = keyOf(call, 'redshift-serverless', no)
+      const key = keyOf(api, call, 'redshift-serverless', no)
       const { workgroupName, dbName, durationSeconds = 900 } = JSON.parse(call.text) as Record<string, unknown>
       if (!isText(workgroupName) || !/^[a-z0-9-]{3,64}$/.test(workgroupName) || !(Number(durationSeconds) >= 900 && Number(durationSeconds) <= 3_600)) throw no(400, 'ValidationException', 'Invalid request.')
       if (!key.mayAsk) throw no(400, 'AccessDeniedException', `User: arn:aws:sts::123456789012:assumed-role/${key.role}/x is not authorized to perform: redshift-serverless:GetCredentials`)
@@ -689,7 +653,7 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     }
     const no = (status: number, code: string, message: string) => new Refusal(status, `<ErrorResponse xmlns="http://redshift.amazonaws.com/doc/2012-12-01/"><Error><Type>Sender</Type><Code>${code}</Code><Message>${message}</Message></Error><RequestId>1</RequestId></ErrorResponse>`, XML)
     const form = new URLSearchParams(call.text)
-    const key = keyOf(call, 'redshift', no)
+    const key = keyOf(api, call, 'redshift', no)
     if (form.get('Action') !== 'GetClusterCredentialsWithIAM' || form.get('Version') !== '2012-12-01') throw no(400, 'InvalidAction', 'Could not find operation')
     if (!key.mayAsk) throw no(403, 'AccessDenied', `User: arn:aws:sts::123456789012:assumed-role/${key.role}/x is not authorized to perform: redshift:GetClusterCredentialsWithIAM`)
     if (form.get('ClusterIdentifier') !== api.cluster) throw no(404, 'ClusterNotFound', `Cluster ${form.get('ClusterIdentifier')} not found.`)

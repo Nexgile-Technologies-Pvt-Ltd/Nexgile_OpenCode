@@ -9,7 +9,9 @@ import type { SharedBudget } from '../agent-step/index.ts'
 import { budgetOfChat, chatTurnOf } from './chat-turn.ts'
 import type { AgentRequests, HeldBudget, RunStart } from './services.ts'
 
-export function budgetsOver(start: RunStart, pkg: AgentPackage, retries: number): HeldBudget[] {
+type Held = HeldBudget | SharedBudget
+
+export function budgetsOver(start: RunStart, pkg: AgentPackage, retries: number): Held[] {
   const { scope: { runId }, workflow, budgets = [] } = start
   const turn = chatTurnOf(start)
   if (turn) return [budgetOfChat(turn, workflow)]
@@ -17,6 +19,11 @@ export function budgetsOver(start: RunStart, pkg: AgentPackage, retries: number)
   return pkg.workflows[workflow]!.budget ? [...held, { runId, workflow, key: `case@${retries}` }] : [...held]
 }
 
-export function sharedBudgets(held: readonly HeldBudget[], pkg: AgentPackage, agents: AgentRequests): SharedBudget[] {
-  return held.map(({ runId, workflow, key }) => ({ runId, key, owner: chatAgentOf(workflow) === null ? `The case, by the workflow "${workflow}",` : 'This conversation', ...agents.budgetOf(pkg.workflows[workflow]!.budget!) }))
+/** Those of a run above this one that belong to another package say themselves what they hold: this package has no file about them. */
+export function sharedBudgets(held: readonly Held[], pkg: AgentPackage, agents: AgentRequests): SharedBudget[] {
+  return held.map((one) => {
+    if ('owner' in one) return one
+    const { runId, workflow, key } = one
+    return { runId, key, owner: chatAgentOf(workflow) === null ? `The case, by the workflow "${workflow}",` : 'This conversation', ...agents.budgetOf(pkg.workflows[workflow]!.budget!) }
+  })
 }

@@ -39,7 +39,7 @@ describe('all old specs of a folder', () => {
     const draft = await plan(s)
     expect(draft).toMatchObject({ state: 'draft', name: 'Old specs', kind: 'folder', budgetUsd: null, spentUsd: 0, runs: 0, estimate: { runs: 6, files: 60 }, newFiles: 0, tooMany: 0, allowed: ['start', 'delete'], createdBy: { name: 'Eve Editor' }, startedBy: null })
     expect(draft.counts).toEqual({ differs: 0, agrees: 0, nothing_covered: 0, copy: 0, left_out: 0, failed: 0, waiting: 60 })
-    expect(draft.estimate!.highUsd).toBeGreaterThan(draft.estimate!.lowUsd)
+    expect(draft.estimate).toMatchObject({ lowUsd: 0.12, highUsd: 3, measured: false })
     // making the plan cost nothing
     await settle()
     expect(requests).toHaveLength(at)

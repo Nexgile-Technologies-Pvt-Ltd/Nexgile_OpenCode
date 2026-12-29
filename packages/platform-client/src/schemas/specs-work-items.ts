@@ -577,7 +577,7 @@ export type WorkItemSortKey = (typeof WORK_ITEM_SORT_KEYS)[number]
 export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label', 'spec'] as const
 export type WorkItemGroupField = (typeof WORK_ITEM_GROUP_FIELDS)[number]
 
-/** `due=`: past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date. */
+/** `due=`: past due and not finished, due this week (Monday to Sunday), or before or after a date; today is the one of the query's `tz`, UTC without one. */
 export const WORK_ITEM_DUE_PATTERN = /^(?:overdue|this_week|(?:before|after):\d{4}-\d{2}-\d{2})$/
 
 /**
@@ -858,7 +858,7 @@ export const WorkItemQuery = z
     ...workItemFilterShape,
     limit: z.coerce.number().int().min(1).max(WORK_ITEM_QUERY_LIMITS.pageMax).default(WORK_ITEM_QUERY_LIMITS.pageDefault),
     cursor: z.string().min(1).max(WORK_ITEM_QUERY_LIMITS.cursorChars).optional(),
-    /** WI-5: the viewer's time zone, for the relative phase filters (not part of a saved view). */
+    /** WI-5: the viewer's time zone, for what is due and the relative phase filters (not part of a saved view). */
     tz: TimeZone.optional(),
   })
   .superRefine((q, ctx) => {
@@ -888,7 +888,7 @@ export const WORK_ITEM_EXPORT_LIMITS = {
 /**
  * `GET …/spec-projects/:projectId/work-items/export.csv` (WI-6): the view's filters and sort (as the list takes them),
  * the visible columns in their order (`columns`, the key and title always among them), and the viewer's time zone for
- * the relative phase filters. Strict, as the list's query.
+ * what is due and the relative phase filters. Strict, as the list's query.
  */
 export const WorkItemExportQuery = z
   .strictObject(workItemFilterShape)
@@ -947,7 +947,7 @@ export type WorkItemQueryPage = z.infer<typeof WorkItemQueryPage>
 export const WorkItemGroupsQuery = z.strictObject({
   ...workItemFilterShape,
   groupBy: z.enum(WORK_ITEM_GROUP_FIELDS),
-  /** WI-5: the viewer's time zone, for the relative phase filters. */
+  /** WI-5: the viewer's time zone, for what is due and the relative phase filters. */
   tz: TimeZone.optional(),
 })
 export type WorkItemGroupsQuery = z.input<typeof WorkItemGroupsQuery>

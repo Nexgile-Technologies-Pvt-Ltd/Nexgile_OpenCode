@@ -56,6 +56,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from 
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
+import { apart } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -543,7 +544,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
         title={t('specs.project.settings.label')}
         headingRef={heading}
         state={{ label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
-        fact={t('specs.pageBar.settings.fact', { name: project.name, projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
+        fact={t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}
         actions={actions}

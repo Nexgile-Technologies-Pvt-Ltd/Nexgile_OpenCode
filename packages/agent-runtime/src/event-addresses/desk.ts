@@ -9,7 +9,7 @@ import { CannotDecrypt, type RuntimeKeys } from '../record/case-keys.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { openSecret, sealSecret, SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaActor, type AreaTx, countEventArrivals, endOldEventSecret, type EventArrivalToSee, type EventCounts, type EventOutcome, type EventSecretRow, forgetHiddenValues, getEventArrival, getEventMessage, holdEventAddresses, holdSettings,
+  type AreaActor, type AreaTx, countEventArrivals, endOldEventSecret, type EventArrivalToSee, type EventCounts, type EventOutcome, type EventSecretRow, forgetHiddenValues, getEventArrival, getEventMessage, holdArea, holdEventAddresses, holdSettings,
   listEventAddresses, listEventArrivals, listEventSecrets, listEventSecretTimes, listReleasesInUse, nextEventSecret, putEventSecret, type Store, type TriggerRow,
 } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
@@ -213,6 +213,8 @@ export class AddressDesk {
     const { store, clock, keys } = this.options
     const now = clock.now()
     const done = await store.inArea(areaId, async (tx): Promise<{ secret: string | null } | Exclude<SecretChange['kind'], 'done'>> => {
+      // the area first, as whoever brings its settings here does: otherwise the two wait for each other
+      await holdArea(tx)
       const [row] = await holdEventAddresses(tx, { id })
       const held = row && !(row.goneAt && !row.byArea) ? addressOf(row) : null
       if (!held) return 'not_there'
@@ -241,6 +243,8 @@ export class AddressDesk {
   async endOldSecrets(areaId: string, id: string, by: AddressActor): Promise<AddressToSee | null> {
     const { store, clock } = this.options
     const isThere = await store.inArea(areaId, async (tx) => {
+      // the area first, as whoever brings its settings here does: otherwise the two wait for each other
+      await holdArea(tx)
       const [row] = await holdEventAddresses(tx, { id })
       if (!row) return false
       if (await endOldEventSecret(tx, id, clock.now())) await this.note(tx, 'event_address.old_secret_ended', by, { address: id })
