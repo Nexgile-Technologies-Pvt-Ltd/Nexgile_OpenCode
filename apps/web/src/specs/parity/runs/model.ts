@@ -16,6 +16,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatList, formatNumber, typedNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
+import { limitWords } from '../../refusal-words'
 import { specsProblem } from '../../specs-errors'
 import type { ParityProblem } from '../model'
 
@@ -294,7 +295,7 @@ export function runsProblem(error: unknown): ParityProblem {
   const paths = invalidPaths(error)
   if (code === 'version_conflict') return { key: 'specs.parityRuns.errors.changed', stale: true }
   if (code === 'feature_disabled') return { key: 'specs.parityRuns.errors.off', stale: true }
-  if (code === 'limit_reached') return { key: 'specs.parityRuns.errors.tooManyRules', values: { max: formatNumber(PARITY_RUN_LIMITS.rules) } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.parityRuns.errors.tooManyRules', values: { max: formatNumber(PARITY_RUN_LIMITS.rules) } }
   if (code === 'payload_too_large') return { key: 'specs.parityRuns.errors.tooLarge' }
   if (paths.includes('query.day')) return { key: 'specs.parityRuns.errors.day' }
   if (paths.includes('body.bug.number')) return { key: 'specs.parityRuns.errors.bug' }

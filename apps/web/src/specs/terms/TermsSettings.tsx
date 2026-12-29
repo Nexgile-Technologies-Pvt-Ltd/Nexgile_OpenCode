@@ -371,7 +371,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
             </ul>
           )}
 
-          {scope === 'project' && (
+          {scope === 'project' && enabled && (
             <TermMeanings
               org={org}
               project={project}

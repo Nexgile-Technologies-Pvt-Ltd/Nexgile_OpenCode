@@ -23,6 +23,7 @@ import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
 import { isOwnedBy } from '../code-owners/model'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- the address ----
@@ -341,7 +342,7 @@ export function recoveryProblem(error: unknown): RecoveryProblem {
   if (code === 'version_conflict') return { key: 'specs.recovery.errors.changed', stale: true }
   if (code === 'agent_not_ready') return { key: 'specs.recovery.errors.agentNotReady' }
   if (code === 'not_found') return { key: 'specs.recovery.errors.gone', stale: true }
-  if (code === 'limit_reached') return { key: 'specs.recovery.errors.tooManyAreas', values: { max: RECOVERY_LIMITS.areas } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.recovery.errors.tooManyAreas', values: { max: RECOVERY_LIMITS.areas } }
   return { ...specsProblem(error), ...(code === 'feature_disabled' ? { stale: true } : {}) }
 }
 

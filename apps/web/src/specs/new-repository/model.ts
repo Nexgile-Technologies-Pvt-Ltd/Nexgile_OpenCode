@@ -17,6 +17,7 @@ import {
   type RepositoryTemplateList,
 } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -123,7 +124,7 @@ export function newRepositoryProblem(error: unknown, host: string): NewRepositor
     }
   }
   const code = codeOf(error)
-  if (code === 'limit_reached') return { key: 'specs.newRepository.errors.tooMany', values: { max: REPOSITORY_TEMPLATE_LIMITS.openPerProject } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.newRepository.errors.tooMany', values: { max: REPOSITORY_TEMPLATE_LIMITS.openPerProject } }
   if (code === 'feature_disabled') return { key: 'specs.newRepository.errors.off' }
   return specsProblem(error)
 }

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Download, FolderDown, FolderUp } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL } from '../components/SpecsScreen'
@@ -35,8 +36,9 @@ interface ProjectRepoActionsProps {
 function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: ProjectRepoActionsProps) {
   const [repositories, setRepositories] = useState<RepoChoice[]>([])
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null)
-  const mayExport = !isOff && projectAllows(project, 'repo.export')
-  const mayImport = !isOff && projectAllows(project, 'repo.import')
+  const isOn = useFlag('specs.repo_sync', orgId) && !isOff
+  const mayExport = isOn && projectAllows(project, 'repo.export')
+  const mayImport = isOn && projectAllows(project, 'repo.import')
 
   useEffect(() => {
     if (!mayExport && !mayImport) return

@@ -8,7 +8,7 @@
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
-import { limitWords, refusalWords } from './refusal-words'
+import { limitWords, planWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
 
 export interface SpecsProblem {
@@ -79,7 +79,7 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'limit_reached' && detailString(error, 'limit') === 'title_chars') {
     return { key: 'specs.project.newSpec.nameTooLong', values: { max: detailNumber(error, 'max') ?? 0 }, field: 'name' }
   }
-  const limit = limitWords(error)
+  const limit = limitWords(error) ?? planWords(error)
   if (limit) return limit
   // the file of a system design document is not in the list of product documents: say which kind has it
   if (code === 'name_taken' && detailString(error, 'by') === 'system_design') return { key: 'specs.productDocs.errors.nameOfDesign', field: 'name' }

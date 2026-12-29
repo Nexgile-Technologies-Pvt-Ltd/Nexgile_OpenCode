@@ -7,6 +7,7 @@ import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { sharedToCheck } from '../shared-requirements/to-check'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -349,7 +350,7 @@ export function sourceProblem(error: unknown): SpecsProblem {
   }
   if (reason && Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]! }
   if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
-  if (code === 'limit_reached') return { key: detailString(error, 'limit') === 'figma_frames_per_file' ? 'specs.sources.errors.framesLimit' : 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: detailString(error, 'limit') === 'figma_frames_per_file' ? 'specs.sources.errors.framesLimit' : 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }
   return specsProblem(error)
 }

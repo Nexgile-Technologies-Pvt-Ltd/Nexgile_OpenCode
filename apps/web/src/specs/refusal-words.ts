@@ -4,7 +4,7 @@
  * when it gives a reason that nothing in the app knows.
  */
 import { formatNumber } from '../format'
-import { codeOf, detailNumber, detailString, reasonOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../shell/errors'
 
 /** Where a try a moment later may work. */
 const SOON: ReadonlySet<string> = new Set(['scope_changing', 'object_not_ready', 'at_work'])
@@ -57,6 +57,8 @@ export function refusalWords(error: unknown): { key: string; retryable?: true } 
 /** What there can be no more of (`details.limit` of 422 `limit_reached`), with the number and what to do. */
 export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   comments_per_item: 'specs.refusals.limits.commentsOfItem',
+  comments_per_thread: 'specs.refusals.limits.repliesOfComment',
+  design_categories_per_project: 'specs.designCategories.full',
   design_documents_per_project: 'specs.refusals.limits.designs',
   documents_per_project: 'specs.refusals.limits.documents',
   features_per_project: 'specs.refusals.limits.features',
@@ -76,14 +78,37 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   shares_per_document: 'specs.refusals.limits.shares',
   skills_per_project: 'specs.refusals.limits.skills',
   specs_per_project: 'specs.refusals.limits.specs',
+  threads_per_document: 'specs.refusals.limits.commentsOfDocument',
   transition_features_per_step: 'specs.refusals.limits.featuresOfStep',
   work_items_per_project: 'specs.refusals.limits.workItems',
 }
 
+/** Limits of a size: the server counts bytes, and the page says KB. */
+export const SIZE_KEYS: Readonly<Record<string, string>> = {
+  document_bytes: 'specs.refusals.limits.documentSize',
+  template_bytes: 'specs.refusals.limits.templateSize',
+}
+
 /** Which limit is reached, or null: then the page says that one is. */
-export function limitWords(error: unknown): { key: string; values: { max: string } } | null {
+export function limitWords(error: unknown): { key: string; values: Record<string, string> } | null {
   if (codeOf(error) !== 'limit_reached') return null
   const limit = detailString(error, 'limit')
   const max = detailNumber(error, 'max')
-  return limit && max !== undefined && Object.hasOwn(LIMIT_KEYS, limit) ? { key: LIMIT_KEYS[limit]!, values: { max: formatNumber(max) } } : null
+  if (!limit || max === undefined) return null
+  if (Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]!, values: { max: formatNumber(max) } }
+  return Object.hasOwn(SIZE_KEYS, limit) ? { key: SIZE_KEYS[limit]!, values: { size: formatNumber(Math.floor(max / 1024)) } } : null
+}
+
+/** Limits of the organisation's plan and of its budget (`details.limitKey` of 402 `quota_exceeded`). */
+export const PLAN_KEYS: Readonly<Record<string, string>> = {
+  'storage.bytes.max': 'specs.refusals.limits.storage',
+  'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
+  'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
+}
+
+/** What the plan does not allow any more, or null for another refusal. */
+export function planWords(error: unknown): { key: string } | null {
+  if (codeOf(error) !== 'quota_exceeded' && statusOf(error) !== 402) return null
+  const limit = detailString(error, 'limitKey') ?? ''
+  return { key: Object.hasOwn(PLAN_KEYS, limit) ? PLAN_KEYS[limit]! : 'specs.refusals.limits.plan' }
 }

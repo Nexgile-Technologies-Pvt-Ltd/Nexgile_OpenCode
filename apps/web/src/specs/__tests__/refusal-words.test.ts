@@ -1,7 +1,7 @@
 /**
  * Every refusal says why. The server gives a reason with it (`details.reason`); here each reason that its code can give is looked for in the
  * code of the pages. One that nothing there knows would be read as "This isn't possible as things are now": give it a sentence, in the
- * words of its page or in `refusal-words.ts`, or write below why no person can meet it.
+ * words of its page or in `refusal-words.ts`, or write below why no person can meet it. The limits are in `limit-words.test.ts`.
  */
 import { describe, expect, test } from 'bun:test'
 import { Glob } from 'bun'
@@ -10,8 +10,7 @@ import { join, resolve } from 'node:path'
 import { agentProblem } from '../agent/model'
 import { applyProblem } from '../agent/chat/model'
 import { changeProblem } from '../change-requests/model'
-import { workItemProblem } from '../items/errors'
-import { LIMIT_KEYS, REFUSAL_KEYS } from '../refusal-words'
+import { REFUSAL_KEYS } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import { en } from './fixtures'
 
@@ -91,43 +90,6 @@ function reasonsOfTheServer(): Map<string, string> {
   return found
 }
 
-/** Limits whose page has one sentence for every `limit_reached`, because it is the only one that is reached there. */
-const THE_ONLY_ONE: Readonly<Record<string, string>> = {
-  area_members_per_project: 'specs/areas/model.ts',
-  closing_points: 'specs/parity/closing/model.ts',
-  code_import_versions: 'specs/uploads/model.ts',
-  code_imports_per_project: 'specs/uploads/model.ts',
-  guests_per_document: 'specs/guests/model.ts',
-  measurement_imports: 'specs/measurements/model.ts',
-  own_topics_per_org: 'specs/topics/model.ts',
-  parity_run_rules: 'specs/parity/runs/model.ts',
-  platform_upgrades: 'specs/platform-upgrades/model.ts',
-  quality_entries_per_org: 'specs/quality/entries-problem.ts',
-  question_set_people: 'specs/question-sets/model.ts',
-  question_sets: 'specs/question-sets/model.ts',
-  question_sets_proposed: 'specs/question-sets/model.ts',
-  recovery_areas: 'specs/recovery/model.ts',
-  repository_creations_per_project: 'specs/new-repository/model.ts',
-  repository_templates_per_org: 'settings/pages/repository-templates-model.ts',
-  template_bytes: 'specs/templates/TemplatesSettings.tsx',
-  terms_per_org: 'specs/terms/terms-model.ts',
-  terms_per_project: 'specs/terms/terms-model.ts',
-}
-
-/** Each limit that the server names (`SpecsLimitName`). */
-function limitsOfTheServer(): string[] {
-  const source = readFileSync(join(ROOT, 'apps/platform-api/src/specs/store.ts'), 'utf8')
-  const start = source.indexOf('export type SpecsLimitName =')
-  const lines = source.slice(start).split('\n').slice(1)
-  const names: string[] = []
-  for (const line of lines) {
-    const name = /^ {2}\| '(\w+)'/.exec(line)?.[1]
-    if (name) names.push(name)
-    else if (!/^ {2}\/\//.test(line)) break
-  }
-  return names
-}
-
 describe('the words of a refusal', () => {
   test('every reason that the server can give is known to a page, or says why no person meets it', () => {
     const known = new Set(sourcesOf('apps/web/src').flatMap(({ source }) => [...source.matchAll(/['"](\w+)['"]|\b(\w+):/g)].map(([, quoted, key]) => quoted ?? key)))
@@ -175,27 +137,5 @@ describe('the words of a refusal', () => {
 
   test('the page of a change that the agent proposed is deleted since', () => {
     expect(applyProblem(refusedWith(409, 'conflict', { reason: 'spec_gone' })).key).toBe('specs.agent.chat.errors.applyGone')
-  })
-
-  test('every limit is said with its number and what to do, on its page or here', () => {
-    const known = new Set(sourcesOf('apps/web/src').flatMap(({ source }) => [...source.matchAll(/['"](\w+)['"]|\b(\w+):/g)].map(([, quoted, key]) => quoted ?? key)))
-    const limits = limitsOfTheServer()
-    expect(limits.length).toBeGreaterThan(70)
-    expect(limits.filter((limit) => !known.has(limit) && !Object.hasOwn(THE_ONLY_ONE, limit))).toEqual([])
-    const ofWorkItems = sourcesOf('apps/platform-api/src/specs/work-items').map(({ source }) => source).join('\n')
-    expect(Object.keys(LIMIT_KEYS).filter((limit) => !limits.includes(limit) && !ofWorkItems.includes(`'${limit}'`))).toEqual([])
-    for (const [limit, file] of Object.entries(THE_ONLY_ONE)) {
-      expect(limits, limit).toContain(limit)
-      expect(readFileSync(join(ROOT, 'apps/web/src', file), 'utf8'), limit).toContain("'limit_reached'")
-    }
-    for (const [limit, key] of Object.entries(LIMIT_KEYS)) {
-      const problem = specsProblem(refusedWith(422, 'limit_reached', { limit, max: 2000 }))
-      expect(problem, limit).toEqual({ key, values: { max: '2,000' } })
-      expect(applyProblem(refusedWith(422, 'limit_reached', { limit, max: 2000 })), limit).toEqual({ key, values: { max: '2,000' } })
-      expect(workItemProblem(refusedWith(422, 'limit_reached', { limit, max: 2000 })), limit).toEqual({ key, values: { max: '2,000' } })
-      expect(en(key, problem.values), limit).toMatch(/^[A-Z].* 2,000 .*\. .*\.$/)
-    }
-    // without the number it says that a limit is reached, and not a sentence with a gap
-    expect(specsProblem(refusedWith(422, 'limit_reached', { limit: 'specs_per_project' })).key).toBe('specs.project.errors.limitReached')
   })
 })

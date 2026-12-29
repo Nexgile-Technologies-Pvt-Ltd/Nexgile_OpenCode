@@ -8,6 +8,7 @@ import {
   type SecurityFindingState,
 } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf, statusOf } from '../../shell/errors'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const KIND_KEYS: Readonly<Record<SecurityFindingKind, string>> = {
@@ -71,7 +72,7 @@ export function findingProblem(error: unknown): FindingProblem {
     if (reason === 'last_person') return { key: 'specs.security.errors.lastPerson' }
     if (reason === 'has_work_item') return { key: 'specs.security.errors.hasWorkItem', conflict: true }
   }
-  if (code === 'limit_reached') return { key: 'specs.security.errors.full' }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.security.errors.full' }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
     // `params.userId` (a person added to a finding) is read as `params`

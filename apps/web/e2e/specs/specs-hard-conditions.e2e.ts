@@ -10,6 +10,8 @@
  *   somebody opens before the page is there, a menu or the agent, stays open and keeps the focus.
  * - The network changes while a file is sent: it is sent again, and is there once.
  * - A document whose text is still on its way does not look like one that nobody wrote yet, and says it when the text cannot come.
+ * - The project is full: what makes one more says of what there are too many, how many there can be and what to do, and keeps the words, so
+ *   that the same press makes it once there is room.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
  * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
@@ -471,6 +473,42 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
   // A person may have five live connections to a project
   await Promise.all(ways.slice(0, 4).map(makeOnce))
   await Promise.all(ways.slice(4).map(makeOnce))
+  await context.close()
+})
+
+test('a project that is full says of what, how many there can be and what to do; the words stay, and with room the same press makes it', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, base } = await ownTab(shop)
+  const NAME = 'The one that is too many'
+  const isFull = async ([path, marker, limit, max, key]: readonly [path: string, marker: string, limit: string, max: number, key: string]) => {
+    const page = await context.newPage()
+    await openStill(page, base + path)
+    await (await tool(page, marker)).first().click()
+    const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
+    for (const field of await fields.all()) if ((await field.inputValue()) === '') await field.fill(NAME)
+    const typed = await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))
+    await page.route(API, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { error: { code: 'limit_reached', message: 'Too many', requestId: 'req_full', details: { limit, max } } } }) : route.fallback()))
+    const submit = dialog(page).locator('button[type="submit"]')
+    await submit.click()
+    await expect(dialog(page).getByText(en(key, { max: max.toLocaleString('en') })), path).toBeVisible()
+    expect(await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value)), path).toEqual(typed)
+    await expectNoSeriousViolations(page)
+    await page.unroute(API)
+    const answered = page.waitForResponse((response) => response.request().method() === 'POST' && API.test(response.url()) && response.request().postData()?.includes(NAME) === true)
+    await submit.click()
+    expect((await answered).ok(), path).toBe(true)
+    await expect(submit, path).toHaveCount(0)
+    await page.close()
+  }
+  const ways = [
+    ['/items', '[data-new-item-open]', 'work_items_per_project', 50_000, 'specs.refusals.limits.workItems'],
+    // of all kinds of documents together, for one of them
+    ['/product', '[data-new-project-doc]', 'documents_per_project', 5_000, 'specs.refusals.limits.documents'],
+    ['/features', '[data-new-feature]', 'features_per_project', 200, 'specs.features.errors.tooManyFeatures'],
+  ] as const
+  await Promise.all(ways.map(isFull))
   await context.close()
 })
 

@@ -238,8 +238,9 @@ export function RepoSyncStatus({
     void load()
   }, [load, refreshKey])
 
-  const mayExport = projectAllows(project, 'repo.export')
-  const mayImport = projectAllows(project, 'repo.import')
+  const isOn = useFlag('specs.repo_sync', orgId)
+  const mayExport = isOn && projectAllows(project, 'repo.export')
+  const mayImport = isOn && projectAllows(project, 'repo.import')
   const choices = (statuses ?? []).map(choiceOf)
   const usable = (statuses ?? []).filter((s) => !s.removed && importsFrom(s.provider))
   const isInMenu = useInDocumentMenu('repositories', usable.flatMap((s): Array<Maybe<DocumentMenuEntry>> => [

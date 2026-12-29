@@ -57,7 +57,7 @@ import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
 import { parseCommentInline } from './markdown'
 import { OffersSaid } from './OffersSaid'
-import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
+import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, commentProblem, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
@@ -332,7 +332,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [selected?.id, selected?.unread])
 
   const run: Run = useCallback(
-    async (action, problemOf = (err) => ({ key: commentErrorKey(err) }), retry) => {
+    async (action, problemOf = commentProblem, retry) => {
       setBusy(true)
       setError(null)
       // The same words are read out again, too
@@ -352,7 +352,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
   // so that the same words are not posted twice
   const sendAgain = useRef<(() => void) | null>(null)
-  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ key: commentErrorKey(err, forMembers), existing: existingThreadOf(err) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
+  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ ...commentProblem(err, forMembers), existing: existingThreadOf(err) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
   // the same words to the same place have the same key until they went through: a post whose answer was lost is not made again
   const lastPost = useRef<{ of: string; key: string } | null>(null)
   const postKey = (...of: unknown[]) => {
@@ -571,6 +571,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               drafts,
               busy,
               error: error?.key ?? null,
+              errorValues: error?.values,
               mac: isMac,
               onPost: (body) => post(draft, body),
               onCancel: () => {

@@ -53,7 +53,7 @@ instance keeps the last ones it read; an instance that never read them uses the 
 | The first sign-in | `cloud.signup` and `cloud.beta_allowlist` (`src/beta/allowlist.ts`) |
 | Starting a runner | `cloud.runner.wake` in `RunnerServices.requestRunning` |
 | Spec co-editing | `specs.coediting` in the collaboration ticket route (every ticket `read`) and in each room every 10 s (write connections turn read-only, reason `feature_disabled`), `src/specs/collab/` |
-| The web app | `GET /api/v1/orgs/:orgId/flags` (members only) and `GET /api/v1/me/flags` answer one boolean per key, loaded when a page needs them and every 60 s; a route row with `flag` shows "This feature is turned off for now." (`web.flags.disabled`) instead of its page |
+| The web app | `GET /api/v1/orgs/:orgId/flags` (members only) and `GET /api/v1/me/flags` answer one boolean per key, loaded when a page needs them and every 60 s; a route row with `flag` shows "This feature is turned off for now." (`web.flags.disabled`) instead of its page. While unsent words stand in a field of the page (`shell/kept-typing.ts`), nothing is taken away from it: the platform refuses the form and its sentence says why, and what is off goes once the words are sent or gone. What the page offers and what it asks the server for follow the flag too, so a person does not find out by a refusal |
 
 The two flag routes never return rules, organisation lists or another organisation's values.
 

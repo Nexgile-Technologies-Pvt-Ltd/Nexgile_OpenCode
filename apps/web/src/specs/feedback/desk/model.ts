@@ -29,6 +29,7 @@ import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../../items/model'
 import { trackerOfKey } from '../../trackers/words'
 import { isDocumentKind, ownDocPath, releasePath, specPath, workItemPath } from '../../paths'
 import { detailsOf, feedbackProblem, SOURCE_KEYS, type FeedbackProblem } from '../model'
+import { limitWords } from '../../refusal-words'
 import { dayOf } from './live-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -207,7 +208,7 @@ export function answerProblem(error: unknown): { problem: FeedbackProblem; decid
   if (code === 'version_conflict') return { problem, decided: { current: (detailsOf(error)?.current as ThemeAnswerGiven | null | undefined) ?? null } }
   if (reasonOf(error) === 'theme_archived') return { problem: { key: 'specs.feedback.desk.errors.archived', conflict: true }, decided: null }
   if (code === 'item_closed') return { problem: { key: 'specs.feedback.desk.errors.itemClosed', conflict: true }, decided: null }
-  if (code === 'limit_reached') return { problem: { key: 'specs.feedback.desk.errors.tooMany' }, decided: null }
+  if (code === 'limit_reached') return { problem: limitWords(error) ?? { key: 'specs.feedback.desk.errors.tooMany' }, decided: null }
   // the work item has a ticket in another tracker, which says how urgent it is
   const ticket = code === 'set_in_tracker' ? detailsOf(error)?.key : null
   if (typeof ticket === 'string') return { problem: { key: 'specs.feedback.desk.errors.inTracker', values: { tracker: trackerOfKey(ticket), key: ticket } }, decided: null }

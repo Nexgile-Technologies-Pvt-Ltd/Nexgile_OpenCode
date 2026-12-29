@@ -10,6 +10,7 @@ import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
 
@@ -260,6 +261,11 @@ export function commentErrorKey(error: unknown, membersOnly = false): string {
   const personalData = personalDataErrorKey(error)
   if (personalData) return personalData
   return 'specs.comments.errors.notSent'
+}
+
+/** The same, with how many there can be of what is full. */
+export function commentProblem(error: unknown, membersOnly = false): { key: string; values?: Record<string, string | number> } {
+  return limitWords(error) ?? planWords(error) ?? { key: commentErrorKey(error, membersOnly) }
 }
 
 /** RVW-2: the kind that a new comment is written with, kept beside its words. */
