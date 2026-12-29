@@ -23,10 +23,12 @@ export function bedrockGuardrail({ target, guardrail, version }: Pick<BedrockGua
     longest: 12_000,
     async look(text, place, ask) {
       const answer = objectOf(await ask({ url, body: { source: place === 'to_system' ? 'OUTPUT' : 'INPUT', content: [{ text: { text } }], outputScope: 'INTERVENTIONS' } }))
-      const { action, assessments } = answer
+      const { action, assessments, guardrailCoverage } = answer
       if (action !== 'NONE' && action !== 'GUARDRAIL_INTERVENED') throw new CloudUnclear('The answer has no "action" that is known.')
       const finds = nothingFound()
       for (const assessment of objectsOf(assessments)) assess(assessment, text, finds)
+      const { guarded, total } = objectOf(objectOf(guardrailCoverage).textCharacters)
+      if (typeof guarded === 'number' && typeof total === 'number' && guarded < total) finds.isPartial = true
       // it stopped or changed something, and nothing here says what
       const isHeld = finds.blocked.length > 0 || finds.harms.some(({ isBlocked }) => isBlocked) || finds.values.some(({ kind }) => kind === null)
       if (action === 'GUARDRAIL_INTERVENED' && !isHeld) finds.blocked.push('what this guardrail is for')
@@ -59,8 +61,12 @@ function assess({ topicPolicy, contentPolicy, wordPolicy, sensitiveInformationPo
     if (isBlocked(one)) finds.blocked.push(as)
     else finds.values.push(...placesOf(text, one.match).map((at) => ({ ...at, kind: one.action === 'NONE' ? shapeOf(as) : null, as })))
   }
-  for (const [policy, held] of [['contextual grounding', objectsOf(objectOf(contextualGroundingPolicy).filters)], ['automated reasoning', objectsOf(objectOf(automatedReasoningPolicy).findings)]] as const) {
-    if (held.some(isBlocked)) finds.blocked.push(policy)
+  for (const filter of objectsOf(objectOf(contextualGroundingPolicy).filters).filter(isFound)) tell(filter, 'contextual grounding')
+  // it never holds anything back: each finding has one name, which says how the text stands to the rules
+  for (const finding of objectsOf(objectOf(automatedReasoningPolicy).findings)) {
+    const says = Object.keys(finding)[0]
+    if (isBlocked(finding)) finds.blocked.push('automated reasoning')
+    else if (says === 'invalid' || says === 'impossible') finds.others.push(`automated reasoning: ${says}`)
   }
   for (const [name, policy] of Object.entries(rest)) if (/Policy$/.test(name) && Object.values(objectOf(policy)).some((list) => objectsOf(list).some(isFound))) finds.others.push(nameOf(name))
 }
