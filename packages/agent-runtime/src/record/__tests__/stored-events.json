@@ -2005,6 +2005,114 @@
       },
       "private": "AAGyCMr+duzHAXTPJG9W1NhM+X210+Gm7KGuryxjzjvFrnrfYjcXncNyqUGNqcake71yA98coN/4navlj4MTaXyK9KJilz75pRo4Yz2MLySI4MeRuEOH69Dc7p4sfMkynxIgLSSQt/6Xwg4=",
       "digest": "9ca56da466640c1de3ab384da64bf97931744d64e27fc62ac56e6df6d3067524"
+    },
+    {
+      "number": 78,
+      "key": "example-78",
+      "at": "2026-12-04T10:01:18.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.made",
+      "v": 1,
+      "previousDigest": "9ca56da466640c1de3ab384da64bf97931744d64e27fc62ac56e6df6d3067524",
+      "details": {
+        "type": "plan.made",
+        "v": 1,
+        "step": "offer",
+        "version": 2,
+        "enough": false
+      },
+      "private": "AAHFssYSJ0ywh1xyjeAOEYBDrhCTJ6uM+ROnfSrmu9Jm53x4dOTaAaQ8cfQge68snNkoP3L6RtlLkBuRLOFqUYcgwe9TzJ/74DTyD+PP1Op/2uvbyuf1YGqTwTcA/yAECedxNb3Dcmyt2+p8CK8rpwlmb511tFt65fX4L6YyphI9s46dYQy+g8NcHoXoZQpO9xsEKPbzHXqrdNHpoA0dxYS/JboNGTP/o1G4qNDo3PbGc02ChthaYVvwiKEGyucf/Hfd6nrACWshMEItr+ecA/T4u5Nnzciw8fbup2qQ1KfxxC7P7luce+Pj1+9kCzL1/D9v6wggY4FHKTf14p19+93jNGje7XADS6EL533Q742+lvV7XmJcRz/1yBE4S/YDDvJminfNuULz7S1nnbPKSQENKpVKfNX8FbpagJutRAXLrwzYHTDOmi+gt+EYZfDWQi0g7g==",
+      "digest": "5c9d58ce6c224ebe701014175fa9f9128ecddddd5b40ac42d28f60b411228f55"
+    },
+    {
+      "number": 79,
+      "key": "example-79",
+      "at": "2026-12-04T10:01:19.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "job.asked",
+      "v": 1,
+      "previousDigest": "5c9d58ce6c224ebe701014175fa9f9128ecddddd5b40ac42d28f60b411228f55",
+      "details": {
+        "type": "job.asked",
+        "v": 1,
+        "step": "offer/workers/2",
+        "plan": "offer",
+        "version": 2,
+        "job": "prices",
+        "tools": [
+          "read:get-part"
+        ]
+      },
+      "private": "AAEuD1Kn3E8Gtbopx8nmGgEOysIAXX0MqWLq8Cw0NemrN5mXUVH8QMjOdIrKY+BOkrSKsKP0Qs72s3Vz",
+      "digest": "5d891917810829018c32aeec5601383545fc73247c22d9911a8e0138911361e6"
+    },
+    {
+      "number": 80,
+      "key": "example-80",
+      "at": "2026-12-04T10:01:20.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "job.stopped",
+      "v": 1,
+      "previousDigest": "5d891917810829018c32aeec5601383545fc73247c22d9911a8e0138911361e6",
+      "details": {
+        "type": "job.stopped",
+        "v": 1,
+        "step": "offer/workers/2",
+        "person": "person-4"
+      },
+      "private": null,
+      "digest": "08e6f73b4da766b5448553b871bf06f5552f4c347124a966402b9795b9c7b711"
+    },
+    {
+      "number": 81,
+      "key": "example-81",
+      "at": "2026-12-04T10:01:21.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.told",
+      "v": 1,
+      "previousDigest": "08e6f73b4da766b5448553b871bf06f5552f4c347124a966402b9795b9c7b711",
+      "details": {
+        "type": "plan.told",
+        "v": 1,
+        "step": "offer",
+        "person": "person-4"
+      },
+      "private": "AAERXQIdESQzJW7q79nJohFzcUmYq+k54kFC/EGeVE8CCTbKEsf2Yzqsx1wl9sMMXGzN5oBCxPJ1YcsdrVHC72kKn0A1uKYM",
+      "digest": "81568334ea9bcdaeb34e3403992edf51672fd5c73f39272300db761e0015ac45"
+    },
+    {
+      "number": 82,
+      "key": "example-82",
+      "at": "2026-12-04T10:01:22.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "plan.ended",
+      "v": 1,
+      "previousDigest": "81568334ea9bcdaeb34e3403992edf51672fd5c73f39272300db761e0015ac45",
+      "details": {
+        "type": "plan.ended",
+        "v": 1,
+        "step": "offer",
+        "version": 3,
+        "stopped": "enough",
+        "complete": false
+      },
+      "private": "AAHpybikOOFzKCFV7lHCgYATw92qeQhs+ThyT55F6s6r7MLhodkqRpidXxCt9Djw+2Q/X1p3MIV6BVx3aknt+hx1bw0Y+YkwhewQajcKo511KCdP1qoD1wIwWQ==",
+      "digest": "0b63b0a5f69caf363a62b11b9d3000575440faebc8a3249bff30f3f83b06c6cc"
     }
   ]
 }

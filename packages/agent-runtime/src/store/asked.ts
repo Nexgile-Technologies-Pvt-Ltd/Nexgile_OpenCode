@@ -27,7 +27,8 @@ export interface AskedRow {
 /**
  * The run and everything inside of it, in the order in which it began. Empty when there is no such run. The key of a step says where it
  * stands: `assess/2/attempt-2/payments/3` is the third call of `payments` by the agent of `assess`, for the second item of a loop and in
- * the second attempt. A helper can be named `attempt-2` too, and then a number follows.
+ * the second attempt. A helper can be named `attempt-2` too, and then a number follows. Of a step that plans its own work, `offer` is the
+ * agent that plans and puts together, and `offer/workers` is all workers together.
  */
 export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> {
   const rows = await sqlOf(tx)<Omit<AskedRow, 'workflows'> & { workflows: string }>`
@@ -41,11 +42,11 @@ export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> 
         coalesce(e.details ->> 'step', substring(e.key from '^step[.]finished:(.*):[0-9]+$')) as step,
         e.type = 'model.called' and e.actor_kind = 'workflow' as is_own,
         case when e.type = 'helper.asked' then e.details ->> 'helper' when e.type = 'model.called' then e.actor_id end as agent,
-        case when e.type in ('step.started', 'helper.asked') then 'open' when e.type = 'step.finished' then coalesce(e.details ->> 'result', '') end as state,
-        e.type = 'helper.asked' or e.type = 'step.started' as is_asked,
+        case when e.type in ('step.started', 'helper.asked', 'job.asked') then 'open' when e.type = 'step.finished' then coalesce(e.details ->> 'result', '') end as state,
+        e.type in ('step.started', 'helper.asked', 'job.asked') as is_asked,
         e.type = 'model.called' as is_call, (e.details ->> 'costUsd')::numeric as usd, e.details #>> '{usage,output}' is not null as has_used
       from inside i join run_events e on e.area_id = ${tx.area} and e.run_id = i.id
-      where e.type in ('helper.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' in ('agent', 'improve'))
+      where e.type in ('helper.asked', 'job.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' in ('agent', 'improve', 'plan'))
     ), own as (
       -- a step that asks a model without an agent, such as one that decides between classes: the workflow asks it itself
       select run_id, count(*) as calls, count(*) filter (where usd is null and has_used) as unpriced, coalesce(sum(usd), 0) as usd from told where is_own group by run_id
@@ -64,7 +65,7 @@ export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> 
         count(*) filter (where state = 'canceled') as canceled, count(*) filter (where ended_at is null) as open, coalesce(sum(o.calls), 0) as calls, coalesce(sum(o.unpriced), 0) as unpriced, coalesce(sum(o.usd), 0) as usd, min(created_at) as at
       from inside i left join own o on o.run_id = i.id group by workflows
       union all
-      select workflows, regexp_replace(step, '/([0-9]+|(attempt|back)-[0-9]+(?!/[0-9]))(?=/|$)', '', 'g'), max(agent), count(*) filter (where is_asked), count(*) filter (where is_asked and result = 'done'),
+      select workflows, regexp_replace(step, '/([0-9]+|(attempt|back|plan|together)-[0-9]+(?!/[0-9]))(?=/|$)', '', 'g'), max(agent), count(*) filter (where is_asked), count(*) filter (where is_asked and result = 'done'),
         count(*) filter (where is_asked and result = 'failed'), count(*) filter (where is_asked and result = 'canceled'), count(*) filter (where is_asked and result = 'open'), sum(calls), sum(unpriced), sum(usd), min(at)
       from ended group by 1, 2
     )

@@ -46,6 +46,7 @@ from nexgile_adk.part import (
     title_from,
     written,
 )  # fmt: skip
+from nexgile_adk.planning import LookedAt, OneWorker
 from nexgile_adk.resources import Connection, Model, Template
 from nexgile_adk.scoring import OneClass, Score, SetRight
 from nexgile_adk.scripts import Script
@@ -773,6 +774,61 @@ class Steps:
                 id, "improve", title, description, after, when, agent=self._used.id(agent), with_=input, score=score.value, good_from=maybe_amount(good_from),
                 at_once=at_once, max=max, without_gain=without_gain, budget=written(money=money_fields(budget), tokens=budget_tokens),
                 timeout=maybe_duration(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def plan(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        goal: str,
+        at_once: int,
+        max: int,
+        budget: Money,
+        budget_tokens: int | None = None,
+        tools: Sequence[Read | Action | Rule | str] | None = None,
+        rounds: int | None = None,
+        worker: OneWorker | None = None,
+        approval: LookedAt | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent plan its own work: it writes a list of jobs, workers do them side by side, and it puts the results together.
+
+        ::
+
+            offer = w.plan("offer", offer_writer, {"request": w.input.request}, goal="One offer with a line for each part of the request.",
+                tools=[get_part, get_stock], at_once=8, max=40, budget=money("2.00", "EUR"))
+            w.end("needs-a-person", when=none_of(offer.output.complete))
+
+        At most ``at_once`` of ``max`` workers work at the same time. They are copies of the agent, and use only the ``tools`` that stand here, all
+        of the agent when you leave them out. After each round it looks at the results and may change what is not done yet, ``rounds`` plans at
+        most. `planning.one_worker` says what one of them has at most, and with `planning.looked_at` a person looks at the first plan. The
+        ``budget`` holds for all of it. The step gives ``result``, ``complete``, ``missing``, ``stopped``, ``rounds`` and ``jobs``.
+        """
+        if worker is not None and not isinstance(worker, OneWorker):
+            raise WrongPackage(
+                f'`worker` of the step "{id}" says what one of them has at most: planning.one_worker(model=small, max_model_calls=8).'
+            )
+        if approval is not None and not isinstance(approval, LookedAt):
+            raise WrongPackage(
+                f'`approval` of the step "{id}" says who looks at the plan: planning.looked_at(by=role("sales-lead"), deadline="4h").'
+            )
+        for part in () if worker is None else worker.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "plan", title, description, after, when, agent=self._used.id(agent), goal=goal, with_=input,
+                tools=None if tools is None else [self._used.ref(tool) for tool in tools], at_once=at_once, max=max, rounds=rounds,
+                worker=None if worker is None else worker.value, approval=None if approval is None else approval.value,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=maybe_duration(timeout), on_failure=on_failure,
             ),
         )  # fmt: skip
 
