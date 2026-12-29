@@ -32,7 +32,8 @@ that is worked out and never stored. **What a number points at:** a sort that co
 the comment above it says. The reader counts through the layout of the record, and when that is not among the lines, it says so.
 
 Whoever writes a rule again changes that rule and nothing else, and keeps its number. **At most three times.** After that the rule waits
-for a person, with every text and what was said of each.
+for a person, with every text and what was said of each. A rule stays short on the way: when a later check can replace its result, it names
+that check and what comes of it, and the values of that check stay in the rule about it.
 
 ## Where the new words go
 

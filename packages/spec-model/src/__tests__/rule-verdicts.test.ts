@@ -44,7 +44,7 @@ describe('what a reader is asked', () => {
   });
 
   test('QAL-2: a message that a later line replaces is no whole rule, a figure that nobody keeps no result, and a position is counted through the record', () => {
-    for (const words of ['people then see only what was written last', '("unless a later check finds something too") is `not_whole`', 'What is worked out and never stored, shown or sent happens for nobody', 'Only what replaces the result of this decision belongs to it', "`OMIT COND=(85,1,CH,EQ,C'O')`", 'the field in which the count ends', 'the file or record whose layout it is']) expect(prompt).toContain(words);
+    for (const words of ['people then see only what was written last', '("unless a later check finds something too") is `not_whole`', 'One that says so is whole there', 'another part of the same sum', 'What is worked out and never stored, shown or sent happens for nobody', 'Only what replaces the result of this decision belongs to it', "`OMIT COND=(85,1,CH,EQ,C'O')`", 'the field in which the count ends', 'the file or record whose layout it is']) expect(prompt).toContain(words);
   });
 
   test('it has an empty memory: nothing says who wrote the rules, how often they were read, or what somebody else found', () => {
@@ -89,7 +89,13 @@ describe('what a reader is asked', () => {
 
 describe('what a writer is asked', () => {
   test('QAL-2: what takes the result away again further down stands in the rule', () => {
-    expect(buildRewriteRulesPrompt({ rules: [{ ...OLD, reading: { verdict: 'not_whole', says: 'x', why: 'y' } }], code, language: 'English' })).toContain('What sets the result of this decision again further down is no other step: say it in a few words');
+    expect(buildRewriteRulesPrompt({ rules: [{ ...OLD, reading: { verdict: 'not_whole', says: 'x', why: 'y' } }], code, language: 'English' })).toContain('What sets the result of this decision again further down is no other step: say in a few words what does that and what the result is then');
+  });
+
+  test('QAL-2: a rule does not grow with every round: the values of another step stay in the rule of that step', () => {
+    const words = buildRewriteRulesPrompt({ rules: [{ ...OLD, reading: { verdict: 'not_whole', says: 'x', why: 'y' } }], code, language: 'English' });
+    expect(words).toContain('leave the values and conditions of that step to its own rule');
+    expect(words).toContain('When the rule below already tells what other rules decide, take that out.');
   });
 
   const prompt = buildRewriteRulesPrompt({ rules: [{ ...OLD, reading: { verdict: 'wrong', says: 'Over 60 is refused.', why: 'The rule says 65, the code 60.' } }, { ...YOUNG, reading: { verdict: 'not_whole', says: 'x', why: 'Children of staff are left out.' } }], code, language: 'English' });
