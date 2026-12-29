@@ -1,11 +1,11 @@
 /** What a table that agents may ask, its columns and a number say, in the words of the page as it was drawn (DAT-4). Any field of a draft can hold anything. */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { rowsOfNote } from '@nexgile/agent-ontology/entry'
+import { lacksClock, rowsOfNote, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { sameWord } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioAskedNumber, StudioMapEntry, StudioMapPoint } from '@nexgile/platform-client'
-import { activeLanguage, formatDay, formatNumber, numberFormat } from '../../../format'
+import { activeLanguage, formatDay, formatNumber, numberFormat, zoneName } from '../../../format'
 import * as v from '../../changes/values'
 import { speakerOf } from '../../data-words'
 
@@ -72,6 +72,13 @@ const sentence = (text: string | null): string | null => (text === null ? null :
 /** What stands under the name of a table: where it lies, and how many rows the last check found. */
 export function placeOfTable({ content, checks }: Pick<StudioMapEntry, 'content' | 'checks'>): { table: string | null; connection: string | null; rows: { rows: number; isGuess: boolean } | null } {
   return { table: textOf(content.table), connection: textOf(fieldsOf(content.questions).connection), rows: rowsOfNote(checks?.results.find(({ name }) => name === 'table')?.note) }
+}
+
+/** By which clock a day begins, for a table that has a column with a time. Null: it makes no difference. */
+export function clockWords(t: TFunction, content: Entry['content']): string | null {
+  if (lacksClock(content as unknown as EntryContent)) return t('studio.map.questions.table.clockUnsaid')
+  const zone = textOf(fieldsOf(content.questions).time_zone)
+  return zone === null ? null : t('studio.map.questions.table.clock', { zone: written(zoneName(zone)) })
 }
 
 export interface RoleRow { who: string; rows: string; sees: 'all' | 'some' | 'unclear' }

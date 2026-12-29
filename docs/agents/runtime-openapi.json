@@ -115886,11 +115886,32 @@
                                   },
                                   "title": {
                                     "type": "string"
+                                  },
+                                  "about": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "formula": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "where": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "title"
+                                  "title",
+                                  "about",
+                                  "formula",
+                                  "where"
                                 ],
                                 "additionalProperties": false
                               }
@@ -115910,6 +115931,25 @@
                                 "title"
                               ],
                               "additionalProperties": false
+                            },
+                            "partly": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "person": {
                               "type": "object",
@@ -115954,6 +115994,12 @@
                                 "null"
                               ]
                             },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "most": {
                               "type": "object",
                               "properties": {
@@ -115987,6 +116033,7 @@
                             "ms",
                             "readBytes",
                             "statedBytes",
+                            "notes",
                             "most"
                           ],
                           "additionalProperties": false

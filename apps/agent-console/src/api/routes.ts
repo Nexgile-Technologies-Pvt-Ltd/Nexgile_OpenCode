@@ -14541,11 +14541,18 @@ export interface ApiRoutes {
         numbers: Array<{
           id: string
           title: string
+          about: string | null
+          formula: string | null
+          where: string | null
         }>
         example?: {
           id: string
           title: string
         }
+        partly?: Array<{
+          id: string
+          title: string
+        }>
         person: {
           id: string
           name: string
@@ -14554,6 +14561,7 @@ export interface ApiRoutes {
         ms: number | null
         readBytes: number | null
         statedBytes: number | null
+        notes: Array<string>
         most: {
           rows: number
           bytes: number | null

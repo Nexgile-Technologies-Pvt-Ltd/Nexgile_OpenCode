@@ -718,6 +718,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       today: name,
       limits: z.strictObject({ rows: count, bytes: count.nullable() }),
       example: name.optional(),
+      partly: z.array(name).max(1_000).optional(),
     }),
   },
   'other_agent.told': {

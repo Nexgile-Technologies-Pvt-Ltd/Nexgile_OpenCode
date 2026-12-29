@@ -56,6 +56,29 @@ describe('what may be asked', () => {
     expect([rowsFor(broken, ['sales-de']), rowsFor(broken, ['x', 'sales-de'])]).toEqual([null, null])
   })
 
+  test('of whom only some rows are for the person, that is said, with the rule, and of nothing else', () => {
+    const asks = (roles: string[], query: string, objects = FIGURES.objects) => {
+      const found = checkQuestion(query, askableOf({ ...FIGURES, objects }, TABLES, TODAY, roles), { today: TODAY, limit: 100 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      return { partly: found.question.used.partly, notes: found.question.notes }
+    }
+    expect(asks(['sales-de'], 'select count(*) from order')).toEqual({
+      partly: ['order'], notes: ['The person who asks may see only some rows of "Orders": those with region == "DE". This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".'],
+    })
+    expect(asks(['sales-de', 'sales-at'], 'select count(*) from order').notes[0]).toContain('those with (region == "DE") or (region == "AT"). This')
+    for (const roles of [['finance-lead'], ['sales-de', 'finance-lead']]) expect(asks(roles, 'select count(*) from order')).toEqual({ partly: [], notes: [] })
+    // a table with all of its rows beside it, and the same table twice
+    expect(asks(['sales-de'], 'select count(*) from order o join customer c on o.customer = c.customer_no').partly).toEqual(['order'])
+    // agents never hear of such a column, and nobody reads a rule as long as a page
+    const { order } = FIGURES.objects
+    const told = (rows: string, fields = order!.fields) => asks(['sales-de'], 'select count(*) from order', { ...FIGURES.objects, order: { ...order!, fields, questions: { ...order!.questions!, rows: [{ who: 'role:sales-de', where: rows }] } } }).notes
+    const closed = { ...order!.fields, region: { ...order!.fields.region!, agents_may: [] } }
+    for (const [note] of [asks(['sales-de', 'sales-person'], 'select count(*) from order').notes, told('region == "DE"', closed), told(Array.from({ length: 40 }, (_, at) => `region == "R${at}"`).join(' or '))]) {
+      expect(note).toStartWith('The person who asks may see only some rows of "Orders". This answer is about those rows alone.')
+      expect(note).not.toMatch(/region|sales_person/)
+    }
+  })
+
   test('a table without a row for the person is refused, wherever it stands', () => {
     const own = askableOf(FIGURES, TABLES, TODAY, ['sales-de'])
     for (const query of ['select count(*) from invoice', 'select pieces_sold', 'select c.name, count(*) from customer c join invoice i on i.customer = c.customer_no group by c.name', 'select o.region from order o left join complaint k on k.about_no = o.order_no']) expect(said(query, own)[0]).toMatch(/^no_rows: The person who asks may see no row of "(invoice|order_line|complaint)"\. Say so/)

@@ -66,6 +66,7 @@ export function Changes({ lines }: { lines: readonly ChangeLine[] }) {
         <li key={index} dir="auto" className="min-w-0 wrap-anywhere">
           {line.form === 'sentence' ? (
             <>
+              {line.inside.length > 0 && <span className="block text-label-sm text-secondary" data-inside=""><bdi>{line.inside.join(' › ')}</bdi></span>}
               {line.risk === 'riskier' && <TriangleAlert aria-label={t('studio.map.changes.riskier')} role="img" className="me-1 inline size-4 text-destructive" />}
               {line.sentence.pieces.map(({ text, value }, piece) => (value ? <strong key={piece} className="font-semibold">{text}</strong> : <span key={piece}>{text}</span>))}
               {line.sentence.below && <Below below={line.sentence.below} />}

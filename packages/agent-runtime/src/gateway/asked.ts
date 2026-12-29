@@ -78,7 +78,7 @@ export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, 
       // the check lets no question through to a table of which this person sees nothing
       if (!seen) throw new Error(`Nobody has said which rows of "${id}" this person sees.`)
       const given = places.get(id)
-      return { id, place, key, fields, zone, seen, ...(given && { given }) }
+      return { id, place, key, fields, zone, seen: { where: seen.where }, ...(given && { given }) }
     }),
     asker: { id: asker.id, email: asker.email },
     limit: asks.limit,

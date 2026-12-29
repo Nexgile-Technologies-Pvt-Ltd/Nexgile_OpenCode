@@ -114,6 +114,10 @@ describe('what changed', () => {
     expect(lines.join()).not.toMatch(RAW)
     const action = example('refund/book-refund.yaml').content
     const more = withValue(withValue(action, ['title'], 'Pay it out'), ['limit', 'max'], '9000.00') as Record<string, unknown>
+    // a sentence about a field names it, also when the field has no title
+    const orders = { id: 'order', title: 'Orders', key: ['id'], fields: { id: { type: 'integer' } } }
+    const [column] = changeLines(t, 'object', orders, { ...orders, fields: { ...orders.fields, express: { type: 'boolean' } } })
+    expect(column).toMatchObject({ form: 'sentence', inside: ['Field express'] })
     const risky = changeLines(t, 'action', action, more)
     expect(risky.map((line) => line.form === 'sentence' && line.risk)).toEqual(['riskier', 'neutral'])
     expect(textOf(risky)[0]).toMatch(/^The limit was raised\. .*9,000\.00.*5,000\.00/)

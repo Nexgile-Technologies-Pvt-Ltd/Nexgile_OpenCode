@@ -1587,7 +1587,7 @@ export class Gateway implements ActionGateway {
     const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
       type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
-      person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }),
+      person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(question.used.partly.length > 0 && { partly: question.used.partly }),
     }
     const digest = inputDigest({ system, sql, values }).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/database/${digest}`, actor: { kind: 'system' }, event })

@@ -51,3 +51,11 @@ export function startOf(search: string): ChatStart | null {
 }
 
 export const queryOfStart = ({ agent, runtime, area, models }: ChatStart): Record<string, string> => ({ chat: NEW_CHAT, agent, runtime, area, models: models.join(',') })
+
+/** The agent with which a new conversation begins, when the address names it alone: where a page has just given it something to answer with. */
+export const queryOfAgent = (agent: string): Record<string, string> => ({ chat: NEW_CHAT, agent })
+export function agentOf(search: string): string | null {
+  const query = new URLSearchParams(search)
+  const agent = query.get('agent') ?? ''
+  return query.get('chat') === NEW_CHAT && !query.has('runtime') && NAME.test(agent) ? agent : null
+}

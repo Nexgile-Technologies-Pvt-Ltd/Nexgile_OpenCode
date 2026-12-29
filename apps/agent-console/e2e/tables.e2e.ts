@@ -76,6 +76,8 @@ test('the normal way: two years beside each other under the sentence, their line
   await expect(how).toContainText('The values, in the order of their signs: cancelled')
   await expect(how).toContainText('It uses what your company has agreed on for: Turnover.')
   await expect(how).toContainText('for the rows that you may see')
+  await expect(how).toContainText('Worked out as sum(net_amount), of the rows with state != "cancelled".')
+  await expect(how).toContainText(/The tables were read on \d+ \w+ \d{4}/)
   await looksRight(page)
 
   // a second question gets its own answer, and the first one keeps its own
@@ -172,6 +174,8 @@ test('each role sees its own rows, and one without the table sees none', async (
   await expect(austria.page.locator('[data-table-answer]')).toBeVisible()
   // one line is no chart
   await expect(cards(austria.page).getByRole('row')).toHaveText([/^Region/, /^AT/])
+  // nobody takes these numbers for those of the company
+  await expect(cards(austria.page)).toContainText('Only the rows of Orders count that you may see.')
   await austria.close()
   // those who only see complaints
   const care = await seen(['care'], 'You cannot see this table.')

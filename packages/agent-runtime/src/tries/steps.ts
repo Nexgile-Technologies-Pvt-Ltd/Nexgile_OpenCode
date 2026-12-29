@@ -308,17 +308,22 @@ export class TrySteps {
         return
       }
       case 'database.asked': {
-        const { system, sql, values, tables, numbers, today, limits, example } = event
+        const { system, sql, values, tables, numbers, today, limits, example, partly } = event
         const found = toolOf(event.requestKey)
         if (found) found.tool.query = {
           system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          ...(example !== undefined && { example }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          meanings: numbers.slice(0, L.perStep).flatMap((id) => {
+            const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
+            return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
+          }),
         }
         return
       }
       case 'action.done': {
         const found = toolOf(event.requestKey)
         const query = found?.tool.query
+        if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => note.slice(0, L.text)) }) })
         if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
         // the lines of a table are what the person wants to see

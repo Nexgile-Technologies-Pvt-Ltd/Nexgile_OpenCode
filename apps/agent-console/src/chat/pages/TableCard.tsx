@@ -9,6 +9,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { momentIn } from '../../ui/time.ts'
 
 type Query = NonNullable<Answer<'conversations.tool'>['query']>
 
@@ -38,6 +39,7 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
           <p className="min-w-0 break-words text-secondary">{query ? t('figures.from', { tables: named(query.tables) }) : visible(data.title)}</p>
           {query && <Pill tone="good">{t('figures.checked')}</Pill>}
         </div>
+        {query?.partly && <p className="break-words text-label" data-only-some-rows="">{t('figures.partly', { tables: named(query.partly) })}</p>}
       </TableAnswerCard>
       {query && (
         <HowItWasAsked
@@ -46,11 +48,15 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
           sql={visible(query.sql)}
           values={query.values.map(visible)}
           valuesLabel={t('figures.how.values')}
-          facts={(answer.facts ?? []).map(visible)}
+          numbers={query.numbers.map(({ title, about, formula, where }) => ({
+            title: visible(title), about: about === null ? null : visible(about),
+            formula: formula === null ? null : where === null ? t('figures.how.formula', { formula: visible(formula) }) : t('figures.how.formulaWhere', { formula: visible(formula), where: visible(where) }),
+          }))}
+          facts={[...(answer.facts ?? []), ...query.notes].map(visible)}
           factsLabel={t('figures.how.facts')}
         >
           <p className="text-label text-secondary">
-            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{query.example && `${t('figures.how.example', { example: visible(query.example.title) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
+            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{query.example && `${t('figures.how.example', { example: visible(query.example.title) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })} {t('figures.how.at', { at: momentIn(language, Date.parse(data.at)) })}
           </p>
         </HowItWasAsked>
       )}

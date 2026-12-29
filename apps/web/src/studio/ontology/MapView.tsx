@@ -24,7 +24,7 @@ import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
-import { queryOf as triedAt } from '../try/place'
+import { queryOf as triedAt, queryOfAgent } from '../try/place'
 import { AnswersNotRight } from './AnswersNotRight'
 import { Decisions, type DecisionsHandle } from './Decisions'
 import { EntryStore } from './entry-store'
@@ -38,6 +38,7 @@ import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
 import { AskedList } from './questions/AskedList'
+import { AskersPage } from './questions/AskersPage'
 import { AskedStore, isWaiting, nextAsked, waitingIn } from './questions/asked-store'
 import { isAsked } from './questions/asked-words'
 import { CheckNow } from './questions/CheckNow'
@@ -259,6 +260,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
                 <ShellLink href={path({ page: 'database' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="database">{t('studio.map.questions.database.title')}</ShellLink>
                 <AddTablesButton client={client} params={params} read={read} version={version} agent={null} role={null} onReload={onReload} />
                 {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'number' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="number">{t('studio.map.questions.newNumber.title')}</ShellLink>}
+                {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'asking' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="asking">{t('studio.map.questions.asking.title')}</ShellLink>}
               </>
             )}
           </AskedList>
@@ -323,6 +325,12 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           />
         )}
         {page === 'number' && mayEdit && hasQuestions && <NumberPage client={client} params={params} asked={asked} roles={roles} onDone={() => { void list.read(filters); return tables.read().then(() => tables.getSnapshot().asked) }} onOpen={(key) => { move(); navigateShell(path({ view: 'questions', entry: key })) }} />}
+        {page === 'asking' && mayEdit && hasQuestions && (
+          <AskersPage
+            client={client} params={params} files={files} model={read.package.model} version={version} asked={asked} onReload={onReload} onClose={() => navigateShell(path({ view: 'questions' }))}
+            tryHref={(agent) => studioProjectPath(org.slug, project.id, 'try', queryOfAgent(agent))} agentsHref={studioProjectPath(org.slug, project.id)}
+          />
+        )}
         {page === 'drafts' && mayEdit && <FilePage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
         {openKey === null && page === null && (isAboutQuestions || (view === 'all' && listed.about)) && (

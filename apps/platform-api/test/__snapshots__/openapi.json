@@ -91151,6 +91151,10 @@
                     ],
                     "additionalProperties": false
                   },
+                  "timeZone": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
                   "entries": {
                     "minItems": 1,
                     "maxItems": 20000,

@@ -70,9 +70,19 @@ describe('a draft for questions in plain language', () => {
     for (const id of ['order', 'customer']) expect(ObjectSchema.safeParse({ ...entry(map, id).content, owner: 'role:sales', valid: { from: '2026-01-01', until: null }, state: 'draft' }).error?.issues ?? []).toEqual([])
   })
 
+  test('asks by which clock a day begins, for a table that holds times, unless somebody has said it', async () => {
+    const { drafts, placed: { map } } = await draft()
+    expect(entry(map, 'order').open!.find(({ code }) => code === 'time_zone')).toMatchObject({ field: 'questions.time_zone', text: expect.stringMatching(/^By which clock does a day begin, for "ordered_at"\? .* UTC/) })
+    expect(codes(entry(map, 'customer').open)).not.toContain('time_zone')
+    const said = await placeDrafts(EMPTY_MAP, memoryDatabase(sales()), drafts, BY, AT, { ask: 'warehouse', time_zone: 'Europe/Berlin' })
+    expect(entry(said.map, 'order').content.questions).toEqual({ connection: 'warehouse', rows: [], time_zone: 'Europe/Berlin' })
+    expect(entry(said.map, 'customer').content.questions).toEqual({ connection: 'warehouse', rows: [] })
+    expect(codes(entry(said.map, 'order').open)).not.toContain('time_zone')
+  })
+
   test('is only made when somebody names a connection: a draft of before says nothing about questions', async () => {
     const { placed: { map, notNumbers } } = await draft({ ask: undefined, model: model(MEANINGS) })
-    expect(JSON.stringify(map)).not.toMatch(/agents_may|"questions"|rows_of_roles/)
+    expect(JSON.stringify(map)).not.toMatch(/agents_may|"questions"|rows_of_roles|time_zone/)
     expect([map.entries.filter(({ kind }) => kind === 'number'), notNumbers]).toEqual([[], []])
   })
 

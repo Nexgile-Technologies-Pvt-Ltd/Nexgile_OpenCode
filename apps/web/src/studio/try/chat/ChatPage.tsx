@@ -60,6 +60,8 @@ export interface ChatPageProps {
   chatId: string
   /** With what the new one begins, when the address says it. */
   begin: ChatStart | null
+  /** The agent alone. */
+  withAgent: string | null
   /** `studio.gaps.mdl`: models of a Runtime can come by the address, and one more has room. */
   takesModels: boolean
   read: ReadResult
@@ -113,7 +115,7 @@ const filesToSend = (files: readonly GivenFile[]): StudioTryMessageFile[] => fil
 })
 const COLUMNS: readonly string[] = ['', '', 'min-[60rem]:grid-cols-2', 'min-[60rem]:grid-cols-3', 'min-[60rem]:grid-cols-2 min-[90rem]:grid-cols-4']
 
-export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, read, version, mayEdit, mayManageRuntimes, isApart, desk, heading, hrefOf, onMove, onArrived, onReload, onTestMade }: ChatPageProps) {
+export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, takesModels, read, version, mayEdit, mayManageRuntimes, isApart, desk, heading, hrefOf, onMove, onArrived, onReload, onTestMade }: ChatPageProps) {
   const { t } = useTranslation()
   const { model } = read.package
   const isNew = chatId === NEW_CHAT
@@ -162,6 +164,11 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
     write({ wish: { agent: begin.agent, place: placeKey({ runtimeId: begin.runtime, area: begin.area }), models: begin.models.map((one) => (one === own ? null : one)).slice(0, most) } }, NEW_CHAT)
     navigateShell(hrefOf({ chat: NEW_CHAT }), { replace: true })
   }, [begin]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each such address
+  useEffect(() => {
+    if (withAgent === null) return
+    write({ wish: { ...wish, agent: withAgent } }, NEW_CHAT)
+    navigateShell(hrefOf({ chat: NEW_CHAT }), { replace: true })
+  }, [withAgent]) // eslint-disable-line react-hooks/exhaustive-deps -- the same
   const { ready, notReady } = useMemo(() => (runtimes.value ? areasFor(runtimes.value, isApart) : { ready: [], notReady: [] }), [runtimes.value, isApart])
   const places = ready.filter(({ takesChat }) => takesChat)
   const talker = isNew ? (talkers.find(({ id }) => id === wish.agent) ?? talkers[0] ?? null) : (talkers.find(({ id }) => id === chat?.agent) ?? null)

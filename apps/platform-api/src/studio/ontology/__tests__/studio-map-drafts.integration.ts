@@ -123,6 +123,27 @@ describe('drafts of a program', () => {
       expect(entry).toMatchObject({ owner: `person:${m.c.members.A.admin.email}`, content: { fields, valid: FROM }, blocks: [] })
     })
 
+    test('by which clock a day begins too, and a table that is read again keeps what people have said about its questions', async () => {
+      const id = await m.project([])
+      const time = { type: 'string', format: 'date-time', agents_may: ['show', 'group'] }
+      const orders = (more: object = {}) => bare('orders', { fields: { id: { type: 'integer', agents_may: ['show', 'join'] }, placed_at: time, note: { type: 'string', agents_may: ['show'] }, ...more }, questions: { connection: 'warehouse', rows: [] } })
+      await said(id, [orders(), bare('days', { questions: { connection: 'warehouse', rows: [] } })], { owner: 'role:shop-lead', valid: FROM, timeZone: 'europe/berlin' })
+      const first = await m.entry(id, 'object/orders')
+      expect([first.content.questions, (await m.entry(id, 'object/days')).content.questions]).toEqual([{ connection: 'warehouse', rows: [], time_zone: 'Europe/Berlin' }, { connection: 'warehouse', rows: [] }])
+      // a person says who sees what, and closes a column
+      const rows = [{ who: 'role:finance-lead', all: true }]
+      const fields = { ...(first.content.fields as object), note: { type: 'string', agents_may: 'never' } }
+      await m.decide(id, 'object/orders', { decision: 'change', revision: first.revision, content: { ...first.content, fields, questions: { ...(first.content.questions as object), rows } } })
+      // months later the table has one more column, and the program that reads it knows nothing of all this
+      const late = { type: 'boolean', agents_may: ['show', 'group'] }
+      expect(await said(id, [orders({ late })], { timeZone: 'America/New_York' })).toMatchObject({ proposed: 1 })
+      const { proposals, revision } = await m.entry(id, 'object/orders')
+      expect(proposals[0]!.changes.map(({ path }) => path)).toEqual([['fields', 'late']])
+      const { entry } = await m.decide(id, 'object/orders', { decision: 'take', revision, proposal: proposals[0]!.digest })
+      expect(entry.content).toMatchObject({ fields: { ...fields, late }, questions: { connection: 'warehouse', rows, time_zone: 'Europe/Berlin' } })
+      for (const timeZone of ['', 'Berlin', 5, null]) expect((await say(id, [orders()], { timeZone })).status, String(timeZone)).toBe(400)
+    })
+
     test('an owner who is not here or may not approve, and days that cannot be, are refused, and nothing is taken in', async () => {
       const id = await m.project([])
       const why = async (standing: Record<string, unknown>) => { const { status, body } = await say(id, [bare('one')], standing); return [status, body.error.details?.reason ?? body.error.code] }

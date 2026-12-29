@@ -40,6 +40,9 @@ Then give the person this list. Say nothing about where to press.
 8. Let the computer look whether it comes to the same answer in the database.
 9. Approve the orders and the turnover.
 
+When the project also has an agent with which people talk, and the Runtime takes the order `try`, one more task shows what all of this is good for: let that
+agent ask the three tables, and ask it for the turnover of 2025 in **Try it**, with the role `sales-head`.
+
 ## What you write down
 
 The time at the end of each task, every place where the person stops for more than ten seconds, every word that they ask about, and every wrong turn.

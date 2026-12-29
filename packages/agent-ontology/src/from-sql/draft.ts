@@ -8,7 +8,7 @@
 import type { Validity } from '@nexgile/agent-spec/schema'
 import type { Actor, BusinessMap } from '../entry/entry.ts'
 import { keyOf } from '../entry/entry.ts'
-import { mergeDrafts, type Find, type MergeReport } from '../entry/merge.ts'
+import { mergeDrafts, withStanding, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
@@ -311,14 +311,16 @@ export interface SaidForAll {
   valid?: Validity
   /** The connection through which agents shall answer questions out of these tables (`questions` of an object). */
   ask?: string
+  /** By which clock a day begins in them. */
+  time_zone?: string
 }
 
 /**
  * Puts the drafts into a map: first the objects, then the links with the ids that the objects have there. What a person wrote stays
  * (`mergeDrafts`).
  */
-export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string, { ask, ...said }: SaidForAll = {}): Promise<PlacedDrafts> {
-  const withSaid = (find: Find): Find => ({ ...find, content: { ...find.content, ...said } })
+export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string, { ask, time_zone, ...said }: SaidForAll = {}): Promise<PlacedDrafts> {
+  const withSaid = (find: Find): Find => ({ ...find, content: withStanding({ ...find.content, ...said }, time_zone === undefined ? {} : { time_zone }) })
   const names = new Names(drafts.tables)
   const made = drafts.tables.map((table) => {
     const name = tableKey(table)

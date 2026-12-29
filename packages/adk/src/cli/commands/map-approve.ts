@@ -1,4 +1,4 @@
-import { approve, contentText, entryDigest, keyOf, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { approve, contentText, entryDigest, keyOf, withKnown, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { bytesOfDraft, readPackage } from '@nexgile/agent-spec/files'
 import { keySigner, type Signer } from '@nexgile/agent-spec/release'
 import { PACKAGE_LIMITS, PersonSchema, sourcesOf } from '@nexgile/agent-spec/schema'
@@ -25,7 +25,7 @@ function shownEntry(entry: MapEntry, text: string, place: string): string[] {
     ]),
     ...(outdated ? [`  It is outdated: ${outdated.reason}`] : []),
     ...(open ?? []).map(({ risk, text: point }) => `  Open, ${risk} risk: ${point}`),
-    ...(proposals ?? []).map((one) => `  The source says something else now: ${difference(says(content), says(one.content), MOST_WORDS) || 'only its words changed'}`),
+    ...(proposals ?? []).map((one) => `  The source says something else now: ${difference(says(content), says(withKnown(one.content, content)), MOST_WORDS) || 'only its words changed'}`),
     ...(inUse ? [`  Changed since ${inUse.approved.by} approved it on ${inUse.approved.at.slice(0, 10)}: ${difference(says(inUse.content), says(content), MOST_WORDS) || 'only its source'}`] : []),
     '',
     ...text.trimEnd().split(/\r?\n/).map((line) => `  ${line}`),

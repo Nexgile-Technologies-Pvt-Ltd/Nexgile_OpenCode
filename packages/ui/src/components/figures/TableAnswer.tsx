@@ -106,7 +106,9 @@ export interface HowItWasAskedProps {
   sql: string
   values: readonly string[]
   valuesLabel: string
-  /** What a program has worked out from the lines and told the agent, in English as everything that an agent hears. */
+  /** What each number with one meaning is that the query uses: in words, and as it is worked out. */
+  numbers?: ReadonlyArray<{ title: string; about: string | null; formula: string | null }>
+  /** What a program has told the agent about the lines, in English as everything that an agent hears. */
   facts: readonly string[]
   factsLabel: string
   /** Who wrote it, what it is about, whose rows it read. */
@@ -114,7 +116,7 @@ export interface HowItWasAskedProps {
   isOpen?: boolean
 }
 
-export function HowItWasAsked({ title, about, sql, values, valuesLabel, facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
+export function HowItWasAsked({ title, about, sql, values, valuesLabel, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
   return (
     <details open={isOpen} className="min-w-0 rounded-md bg-sunken px-3 py-2" data-how-asked="">
       <summary className="min-h-6 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
@@ -126,6 +128,11 @@ export function HowItWasAsked({ title, about, sql, values, valuesLabel, facts, f
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-how-values="">{valuesLabel} {values.map((value, at) => <span key={at}>{at > 0 && ', '}<code className="font-mono text-mono-ui">{value}</code></span>)}</p>
         )}
         {children}
+        {numbers.length > 0 && (
+          <ul role="list" className="list-disc ps-4 text-label-sm text-secondary" data-how-numbers="">
+            {numbers.map(({ title, about, formula }, at) => <li key={at} dir="auto" className="wrap-anywhere"><span className="font-medium text-primary">{title}</span>{about !== null && <> {about}</>}{formula !== null && <> {formula}</>}</li>)}
+          </ul>
+        )}
         {facts.length > 0 && (
           <div className="text-label-sm">
             <p className="font-medium">{factsLabel}</p>

@@ -29,7 +29,7 @@ export const QUERY_RULES = [
   "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. year(…), quarter(…), month(…) and weekday(…) bring the same month of several years together.",
   "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference between them, so you never work it out yourself.",
   '- JOIN only along the links below. After "show" a column can stand in the answer, after "group" one line for each of its values, after "add up" its sum. Everything else is refused.',
-  '- Rows that the person may not see are left out by the program. Never write a condition for that, and never say that you have left something out.',
+  '- Rows that the person may not see are left out by the program. Never write a condition for that. When the answer comes with a note that they see only some rows of a table, say so beside the numbers.',
   '- When a query is refused, you are told why. Put it right and ask again, twice at most.',
   '- When a word of the person can mean two of these numbers or columns, and nothing said so far tells which, do not ask the tables. Ask the person back and name the two or three meanings.',
   '- When nothing here holds what the person asks for, say so: "I cannot answer this from these tables", and what is missing. Never answer another question in its place.',

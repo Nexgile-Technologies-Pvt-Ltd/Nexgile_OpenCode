@@ -1213,6 +1213,8 @@ interface DatabaseAsked {
   limits: { rows: number; bytes: number | null }
   /** The example of a right answer whose query this is, with other values (DAT-6). */
   example?: string
+  /** Those of `tables` of which the person may see only some rows. Not there: every row of each of them, or it was written before #1965. */
+  partly?: string[]
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */

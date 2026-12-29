@@ -42,6 +42,8 @@ The place is the kind of the source, which one, and where in it; for a document 
 
 No machine knows who answers for an entry and from when it holds. A person says both once for all finds: `mergeDrafts(map, finds, by, at, { owner, valid })`. They fill what a find does not say itself, in new entries and in drafts that nobody touched. A proposal says only what its source says, and `takeProposal` keeps the owner and the days that the entry has.
 
+The same holds for a table that agents may be [asked about](questions.md): by which clock a day begins is said once for all of them (`time_zone`), and a table that has a clock keeps it. `takeProposal` keeps the rows of each role, the clock, the rights of each column and the words of people (`withKnown`), and what the page shows as the difference is without them.
+
 Within one list, finds name each other by the ids that they wish for: an action its object, its way back and the read that checks it, a link its two ends. When the map gives an entry another id (`customer-2` for the customer of the second system), all of these follow. So a list gives each find of a kind an id of its own.
 
 An id stays when the title changes. An entry that went leaves its id behind, so that an old approval never points to something else.

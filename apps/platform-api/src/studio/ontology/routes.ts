@@ -82,7 +82,7 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       authz: EDIT,
       rateLimit: IMPORTS,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid }, ...(body.only && { only: body.only }) }),
+      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid, time_zone: body.timeZone }, ...(body.only && { only: body.only }) }),
     },
     'studio.map.compare': {
       authz: EDIT,

@@ -97,6 +97,8 @@ const tool = z.object({
     numbers: z.array(Id).max(L.perStep),
     /** The example of a right answer whose query this is, with other values. Not there: it follows none, or the Runtime is from before #2008. */
     example: Id.optional(),
+    /** Those of the tables of which the person may see only some rows. Not there: every row of each, or the Runtime is from before #1965. */
+    partly: z.array(Id).max(L.perStep).optional(),
     /** The day that was "today" in it. */
     today: z.iso.date(),
     most: z.object({ rows: z.int().min(0), bytes: z.number().min(0).nullable() }),
@@ -104,6 +106,12 @@ const tool = z.object({
     ms: Milliseconds.nullable(),
     readBytes: z.number().min(0).nullable(),
     statedBytes: z.number().min(0).nullable(),
+    /** What each of the numbers means, in the package of this try. This and the next two are not there of a Runtime from before #1965. */
+    meanings: z.array(z.object({ id: Id, about: Text.nullable(), formula: Text, where: Text.nullable() })).max(L.perStep).optional(),
+    /** When the answer had come. */
+    at: At.optional(),
+    /** What the agent was told beside the lines, such as that the database is a copy which can be some minutes behind. */
+    notes: z.array(Text).max(L.perStep).optional(),
   }).optional(),
 })
 

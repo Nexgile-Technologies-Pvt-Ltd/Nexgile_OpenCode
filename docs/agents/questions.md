@@ -135,7 +135,8 @@ days_between(order_day, shipped_day) > 14
 
 ## Let an agent ask
 
-A read whose `call` has `question` lets an agent ask the tables that it names. This is `ontology/reads/ask-figures.yaml` of the package
+In Studio, **Let an agent ask** above **Tables and numbers** does it: [choose the agent and its tables](#let-an-agent-ask-in-studio). In the files, a read
+whose `call` has `question` lets an agent ask the tables that it names. This is `ontology/reads/ask-figures.yaml` of the package
 [`figures`](../../packages/agent-spec/fixtures/v1/figures):
 
 ```yaml
@@ -247,12 +248,15 @@ release with such a read is not active there.
 
 ### What the person sees
 
-In a [conversation](conversations.md) of the Console the answer stands there in three parts:
+In a [conversation](conversations.md) of the Console the answer stands there in these parts:
 
 - **The sentence** of the agent, such as "In 2027 the turnover in DACH is 312,400.00 EUR so far, 8.1 % more than in the same months of 2026".
 - **The lines** below it, as a table or as a chart. A chart is there when the lines have an order in time, or are few groups of one number: bars for groups, a line for
   many months, and never more than what the eye tells apart. **Table** shows the same numbers with every digit, in the words of the language of the page. **Save as CSV** gives
   the file, in which a text that a spreadsheet would run as a formula is only a text.
+- **Of whom only some rows count** stands above the lines: "Only the rows of Orders count that you may see." It is there when a rule about rows lets this person see
+  only a part of a table, and never when they see all of it. The agent is told the same with the rule, such as `region == "north"`, and says it beside the numbers, so that
+  nobody takes the turnover of their own region for that of the company. A rule that names a column of which agents never hear is not told to it.
 - **How this was asked**: the query that ran, its values, the tables, the numbers with one meaning, how many lines came back, how much was read of how much, and which day was "today".
 
 When a word of the question can mean two things in the map, the agent asks the person back and names them. When the tables do not hold what somebody asks for, it says "I
@@ -320,6 +324,9 @@ number, the time or the rows, and one line why. It goes to whoever answers for t
 - The page **Changed sources** (`areas/<area>/sources`) has a section **Answers that were not right**, and the inbox a line that leads there: each number and table with how often somebody said it and
   what was wrong, and the cases, for whoever may see them. No question, no value and no word of a person stands there or in the email.
 - The owner presses **I have looked at it**. The record of the area keeps that (`map.answers_seen`), and the entry comes back when somebody says it again.
+
+A thumb up in the Console counts for the quality of the agent and makes no example by itself: the question of a person there is about their own work, and it does not leave the Runtime. Whoever
+changes the package asks the same question in a conversation with the draft in Studio, with values that anybody may read, and presses **Right** there.
 
 A meaning is changed in Studio and comes with the next release, as every entry of the map. For a program: `quality.mark` takes `wrong` (`number`, `time` or `rows`), `sources.list_not_right` lists it and
 `sources.end_not_right` ends it ([runtime-openapi.json](runtime-openapi.json)).
@@ -401,12 +408,32 @@ that are worked out from its rows, and which rows each role sees. Everything is 
 Whoever changes something makes a draft of it, and the [approval](map-review.md) is the same as for every entry. This part of Studio is behind the
 switch `studio.gaps.dat`; a package can hold tables and numbers whatever the switch says.
 
+**Draft from the database** asks for what no program can know, once for all tables: who is responsible, from which day the entries hold, and by which clock a
+day begins, when a column holds a time. The clock of the organisation (**Settings**, **General**) is suggested, and without one that of the person. It matters
+for every number by month: an order of half past midnight on 1 July is one of 30 June in UTC. The page of a table says by which clock its days begin, and
+**Change** sets another one.
+
+When a table is read again, because it has a new column, what people have said about its questions stays: which rows each role sees, the clock, what an
+agent may do with each column, and their words. A column that somebody has closed is never opened by it. The new column waits beside the entry until
+somebody takes it.
+
 After an approval the page stays at the entry and offers the next one that waits. A question of the draft opens the form at the field that it is
 about, and a guess needs no answer: the approval says that it is right. An amount can be typed as a report has it, `4,812,330.10`, and the form
 shows how it was read.
 
 [Three tables and one number in 20 minutes](questions-in-20-minutes.md) is a script to try all of this with somebody who knows the business and no
 SQL.
+
+### Let an agent ask, in Studio
+
+When the map holds a table, **Let an agent ask** stands beside **Write a number**. A person chooses an agent and ticks the tables that it may ask. An agent
+that asks nothing yet has all of them ticked. **Save** makes one version with everything that the files need: a read for each database, the read among the
+tools of the agent, and a [policy](policies.md) for the agent and for the roles that see rows of these tables, because an agent does only what the person
+behind it may do too. The page then leads to a conversation with this agent in **Try it**.
+
+- A tick that is taken out takes the table away again.
+- Another agent is never changed: when two agents have the same read, the one that is changed gets a read of its own.
+- The page says which tables wait for approval, and of which no role sees a row yet.
 
 ### Add a file with tables
 
