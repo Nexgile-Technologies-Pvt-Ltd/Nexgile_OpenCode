@@ -137,7 +137,7 @@ An email that comes back an hour later because a mailbox is full comes to the ad
 
 Beside `flows` in `features`, the Runtime needs a mail server: `mail` in [runtime.md](runtime.md#settings). Without one nobody outside is asked, and the page says so. The addresses under `/answer` and `/api/v1/outside` have to be reachable from outside your network. All others can stay inside: a proxy in front of the Runtime can let these two through and nothing else, together with the files of the Console under `/assets`.
 
-After a [restore](restore.md) every page that was open is closed, and each link asks for a new code. A link that was taken back since the backup is good again, so look at what is asked outside and take it back once more.
+After a [restore](restore.md) every page that was open is closed, and each link asks for a new code. A link that was taken back since the backup is good again, so look at what is asked outside and take it back once more. Do it before you open the area: until then no email leaves, but for the code that somebody asks for. An email that waited in the backup counts as sent, because it has most likely gone out since, and the reminder brings the same words again.
 
 ## What the record keeps
 

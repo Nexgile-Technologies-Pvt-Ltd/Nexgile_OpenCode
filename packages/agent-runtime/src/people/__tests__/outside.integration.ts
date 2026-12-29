@@ -4,7 +4,7 @@ import { untilWords } from '@nexgile/agent-spec/mails'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import type { AskedOutside, ContentAnswer, Json, OutsidePerson } from '../../contracts/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
-import { addStop, endStop, giveFilesToRun, listOutside, listTroubles, putReceivers, type OutsideRow } from '../../store/index.ts'
+import { addStop, beginRecoveries, endStop, giveFilesToRun, listOutside, listTroubles, openAfterRestore, putReceivers, type OutsideRow } from '../../store/index.ts'
 import { eventCounter, Follower, MetricsSender, traces } from '../../telemetry/index.ts'
 import { startReceiver } from '../../telemetry/testing/index.ts'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
@@ -675,6 +675,29 @@ describe('when the email does not arrive', () => {
     await round()
     expect(mails.filter(({ to }) => to === 'jonas@weber.test')).toHaveLength(1)
     expect(await statesOf(a)).toEqual(['asked'])
+  })
+
+  test('the database comes back from a backup: no email leaves until the area is open, and one that waited in the backup is not sent a second time', async () => {
+    const [waited, reminded] = [await askQuestion(), await askQuestion(outsideFor({ ...jonas, email: 'eva@weber.test' }))]
+    await w.sql`update outside_mails set ended_at = created_at, result = 'sent', next_at = null where outside_id = ${(await invited(reminded))[0]!.id}`
+    w.clock.forward(MINUTE)
+    await w.t.store.asAdministrator((tx) => beginRecoveries(tx, { id: 'back', why: 'older', at: w.clock.now(), backTo: null }))
+    w.clock.forward(MINUTE)
+    const later = await askQuestion(outsideFor({ ...jonas, email: 'new@weber.test' }))
+    await round()
+    expect(mails.map(({ to }) => to)).toEqual([])
+    await w.t.store.inArea('finance', (tx) => openAfterRestore(tx, 'back', { by: 'otto', reason: 'Compared.', at: w.clock.now(), lookUntil: w.clock.now() }), 'test')
+    await round()
+    await round()
+    expect(mails.map(({ to }) => to)).toEqual(['new@weber.test'])
+    const told = async ({ runId }: Asked) => (await outsideEvents(runId)).filter(([type]) => type === 'outside.sent').map(([, details]) => (details as { unsure?: true }).unsure === true)
+    expect([await told(waited), await told(later)]).toEqual([[true], [false]])
+    // whoever has not got it gets the same words with the reminder, and the link opens the page
+    w.clock.forward(12 * HOUR)
+    await round()
+    await round()
+    expect(mails.map(({ to }) => to).filter((to) => to.endsWith('@weber.test')).sort()).toEqual(['eva@weber.test', 'jonas@weber.test', 'new@weber.test', 'new@weber.test'])
+    expect((await desk.sendCode(linkTo('jonas@weber.test'))).kind).toBe('sent')
   })
 
   test('two programs send at the same moment, and one stops after the mail server took it', async () => {

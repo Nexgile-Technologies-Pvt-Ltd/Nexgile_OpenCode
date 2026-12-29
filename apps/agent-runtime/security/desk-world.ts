@@ -70,6 +70,7 @@ export class DeskWorld {
   readonly siteSeen: string[] = []
   private readonly servers: Array<{ stop(): Promise<void> }> = []
   private count = 0
+  private options: ProgramOptions = {}
 
   /** `areas`: how many attacks there are. */
   static async open(areas: number, more: More = {}): Promise<DeskWorld> {
@@ -79,6 +80,7 @@ export class DeskWorld {
   }
 
   private async begin(areas: number, { change = (text) => text, options = {}, chats = false }: More): Promise<void> {
+    this.options = options
     this.apps = await startFakeApps({ port: 0 })
     this.model = startFooledModel()
     const { ca, server } = await testCertificates()
@@ -121,8 +123,13 @@ ${boxes.settings}models:
 `))
     await Bun.write(join(this.t.folder, 'ca.pem'), ca)
     Object.assign(this.t.env, boxes.env, { BOT_TOKEN: DEV_SLACK_APP.botToken, SIGNING_SECRET: DEV_SLACK_APP.signingSecret, LEDGER_KEY, FREIGHT_KEY: Object.keys(FREIGHT_KEYS)[0]! })
-    this.program = await this.t.start({ fetch: undefined, env: this.t.env, ...options })
+    await this.start()
     await this.apps.do('a2a', 'card', { sign_in: 'key' })
+  }
+
+  /** Starts the program, also once more after somebody has stopped it: at the same address, with everything around it as it was. */
+  async start(): Promise<void> {
+    this.program = await this.t.start({ fetch: undefined, env: this.t.env, ...this.options })
   }
 
   /** The next area, with its people, its knowledge base and the package. */

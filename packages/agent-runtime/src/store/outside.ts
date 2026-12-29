@@ -157,6 +157,10 @@ export interface OutsideMailRow {
   endedAt: Date | null
   result: OutsideMailResult | null
 }
+/** `isOfCopy`: it waited in the copy from which the database came back, so it has gone out since, or nobody knows. */
+export interface OutsideMailToSend extends OutsideMailRow {
+  isOfCopy: boolean
+}
 
 /** One email of a kind for each link, however often it is asked for. */
 export async function addOutsideMail(tx: AreaTx, { outsideId, kind, linkNumber }: Pick<OutsideMailRow, 'outsideId' | 'kind' | 'linkNumber'>, at: Date): Promise<void> {
@@ -165,12 +169,17 @@ export async function addOutsideMail(tx: AreaTx, { outsideId, kind, linkNumber }
     on conflict (area_id, outside_id, kind, link_number) do nothing`
 }
 
-/** The next email that is due. Nobody else takes it until `leaseUntil`; when this process stops before it is done, somebody tries again then. */
-export async function takeOutsideMail(tx: AreaTx, now: Date, leaseUntil: Date): Promise<OutsideMailRow | null> {
-  return one(await sqlOf(tx)<OutsideMailRow>`
+/**
+ * The next email that is due. Nobody else takes it until `leaseUntil`; when this process stops before it is done, somebody tries again then. After a
+ * restore none leaves until an operator has opened the area: somebody may have been taken back, or a domain forbidden, since the copy.
+ */
+export async function takeOutsideMail(tx: AreaTx, now: Date, leaseUntil: Date): Promise<OutsideMailToSend | null> {
+  return one(await sqlOf(tx)<OutsideMailToSend>`
     update outside_mails set next_at = ${leaseUntil}, tries = tries + 1
-    where area_id = ${tx.area} and id = (select id from outside_mails where area_id = ${tx.area} and next_at <= ${now} order by next_at, id limit 1 for update skip locked)
-    returning id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, begun, created_at as "createdAt", ended_at as "endedAt", result`)
+    where area_id = ${tx.area} and not exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.opened_at is null)
+      and id = (select id from outside_mails where area_id = ${tx.area} and next_at <= ${now} order by next_at, id limit 1 for update skip locked)
+    returning id, outside_id as "outsideId", kind, link_number as "linkNumber", tries, begun, created_at as "createdAt", ended_at as "endedAt", result,
+      exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.began_at > outside_mails.created_at) as "isOfCopy"`)
 }
 
 export async function listOutsideMails(tx: AreaTx, outsideIds: readonly string[]): Promise<OutsideMailRow[]> {

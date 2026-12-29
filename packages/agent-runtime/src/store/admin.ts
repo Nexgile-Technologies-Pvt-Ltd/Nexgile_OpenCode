@@ -808,12 +808,16 @@ export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
 /**
  * What waited in a chat program when the backup was made may have been answered since, and nobody can take a message back. So nothing of it is
  * sent, and a link of that time leads nowhere.
+ *
+ * An approval or a question that was open then is open again, whatever became of it since. Its card may say "Lena said yes", and nobody would look for
+ * it any more: so whoever is asked gets a new card, and the old one says where it is.
  */
 export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
   const sql = sqlOf(tx)
   const events = await sql`update channel_events set state = 'done', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state <> 'done' returning 1 as ok`
   const messages = await sql`update channel_messages set state = 'ended', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state in ('waits', 'sending') returning 1 as ok`
   await sql`update channel_offers set ended_at = ${at} where ended_at is null`
+  await sql`update channel_cards set wanted = round + 1, look_at = '-infinity', touches = touches + 1, tries = 0 where state = 'open' and round > 0`
   return events.length + messages.length
 }
 
