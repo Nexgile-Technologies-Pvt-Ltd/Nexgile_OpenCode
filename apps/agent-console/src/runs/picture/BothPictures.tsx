@@ -104,7 +104,7 @@ function Drawn({ sides, comparison, compared, open, rounds, onStep, times, arran
   }))), [steps, compared, t])
   const opened = SIDES.map((side) => keyIn(open, side))
   return (
-    <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4" data-both-pictures="">
+    <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4 print:static print:h-auto print:max-h-none print:min-h-0 print:overflow-visible" data-both-pictures="">
       <PictureTools texts={texts} found={found} onFound={(all) => setFound(new Set(all))} onStep={(key) => { choose(key); go(key) }} zoom={zoom} onZoom={setZoom} size={arrangement} room={room}>
         {(unused > 0 || isWhole) && <Button aria-pressed={isWhole} title={t('picture.compare.whole.more', { count: unused })} onClick={() => setWhole(!isWhole)}>{t('picture.compare.whole')}</Button>}
       </PictureTools>

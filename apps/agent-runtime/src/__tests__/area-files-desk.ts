@@ -7,7 +7,7 @@ import { installedRelease } from './installed-release.ts'
 import { scopeOf } from './recorded-run.ts'
 
 /** What the settings say of each. The files of `hatbox` may take one megabyte together, and those of `casket` stay for no more than 90 days. */
-export const DRAWER_AREAS: Readonly<Record<string, string>> = { drawer: '', dresser: '', bureaus: '', sideboard: '', armoire: '', cubby: '', wardrobe: '', satchel: '', hatbox: '    files: { spaceGb: 0.001 }\n', casket: '    fileDays: 90\n    locked: [fileDays]\n' }
+export const DRAWER_AREAS: Readonly<Record<string, string>> = { drawer: '', dresser: '', bookcase: '', bureaus: '', sideboard: '', armoire: '', cubby: '', wardrobe: '', satchel: '', hatbox: '    files: { spaceGb: 0.001 }\n', casket: '    fileDays: 90\n    locked: [fileDays]\n' }
 
 export interface CaseOfFiles {
   key: string

@@ -142,11 +142,40 @@
     overflow: visible;
   }
 
-  main :is([class*="truncate"], [class*="line-clamp-"]) {
+  /* A field shows as many lines as it holds */
+  main textarea {
+    field-sizing: content;
+    height: auto;
+    max-height: none;
+  }
+
+  /* A step on a picture has a card of its size, and the page has its words in full beside it */
+  main :is([class*="truncate"], [class*="line-clamp-"]):not([data-canvas-sheet] *) {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
     -webkit-line-clamp: none;
+  }
+
+  /* A window that is open is printed once and whole, without the page behind it. It would stand on each sheet of that page */
+  :has(dialog:modal) > :not(dialog:modal, :has(dialog:modal)) {
+    display: none;
+  }
+
+  dialog:modal {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  dialog:modal > * {
+    max-height: none;
+  }
+
+  /* The buttons for what is chosen stay in view on a screen: here they would lie over a line of each sheet */
+  [data-kept-bar] {
+    position: static;
   }
 
   /* The end of a sheet does not cut a line in two, and leaves no heading alone */

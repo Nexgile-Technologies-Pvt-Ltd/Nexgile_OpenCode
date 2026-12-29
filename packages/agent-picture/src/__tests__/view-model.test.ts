@@ -1,7 +1,7 @@
 /** The keys, the search and the sizes of the picture. */
 import { describe, expect, test } from 'bun:test'
 import type { Fields, Picture } from '../picture.ts'
-import { findSteps, fitZoom, MOVES, moveFrom, nextZoom, startZoom, ZOOMS, type Move } from '../view-model.ts'
+import { findSteps, fitZoom, MOVES, moveFrom, nextZoom, paperZoom, startZoom, ZOOMS, type Move } from '../view-model.ts'
 import { madeUpWorkflow, picture, steps } from './workflows.ts'
 
 const step = (id: string, more: Fields = {}): Fields => ({ id, title: id, kind: 'read', read: 'x', ...more })
@@ -75,4 +75,6 @@ test('the sizes: steps up and down end at the limits, and a wide picture begins 
   expect(nextZoom(2, 1)).toBe(2)
   expect([startZoom(500, 1000), startZoom(1250, 1000), startZoom(9000, 1000), startZoom(500, 0)]).toEqual([1, 0.8, 0.67, 1])
   expect([fitZoom({ width: 500, height: 4000 }, { width: 1000, height: 1000 }), fitZoom({ width: 10, height: 10 }, { width: 1000, height: 1000 }), fitZoom({ width: 90_000, height: 10 }, { width: 1000, height: 1000 })]).toEqual([0.25, 1, 0.25])
+  // small, wide, long and still to be read on one sheet, and so long that it goes on on the next one
+  expect([paperZoom({ width: 300, height: 400 }), paperZoom({ width: 1280, height: 400 }), paperZoom({ width: 600, height: 1200 }), paperZoom({ width: 800, height: 4000 })]).toEqual([1, 0.5, 0.65, 0.8])
 })

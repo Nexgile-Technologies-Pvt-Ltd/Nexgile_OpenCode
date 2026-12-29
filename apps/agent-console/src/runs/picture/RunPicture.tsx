@@ -165,7 +165,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
         {on.elsewhere.length > 0 && <Notice>{t('picture.elsewhere', { steps: words.list([...new Set(on.elsewhere.map(({ key }) => words.stepTitle(key)))]) })}</Notice>}
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-        <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4" data-run-picture="">
+        <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4 print:static print:h-auto print:max-h-none print:min-h-0 print:overflow-visible" data-run-picture="">
           <PictureTools texts={texts} found={found} onFound={(keys) => setFound(new Set(keys))} onStep={go} zoom={zoom} onZoom={setZoom} size={arrangement} room={room}>
             <Button aria-expanded={isBeside} onClick={() => setBeside(!isBeside)}>{t('picture.beside')}</Button>
           </PictureTools>
