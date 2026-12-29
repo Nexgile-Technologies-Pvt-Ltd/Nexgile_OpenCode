@@ -24,7 +24,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { mayChooseModel } from '../model-words/model-words'
+import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
@@ -175,7 +175,9 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </label>
           ))}
         </div>
-        {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
+        {isWithoutPrice(options, choice.model ?? null)
+          ? <p data-build-no-price="">{t('specs.cloudRun.simple.limitWithoutPrice')}</p>
+          : stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
       </fieldset>
       {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
       <NobodyBuilds place={place} tasks={alone} />

@@ -12385,6 +12385,7 @@
   "specs.cloudRun.simple.branchRead": "The branch that the agent reads. Leave empty for {{branch}}.",
   "specs.cloudRun.simple.limit": "Stop and ask me after (US dollars)",
   "specs.cloudRun.simple.limitHint": "The agent stops when it has spent this much, and asks you whether it may spend more. At most {{max}}.",
+  "specs.cloudRun.simple.limitWithoutPrice": "This does not stop the run: nobody entered a price for the model, so what it spends is not known. The price is entered in Settings, under AI.",
   "specs.cloudRun.simple.may": "What the agent may do",
   "specs.cloudRun.simple.mayRead": "Only read: it answers and changes nothing",
   "specs.cloudRun.simple.mayWrite": "Write the code",

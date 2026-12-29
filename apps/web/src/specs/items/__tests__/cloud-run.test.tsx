@@ -388,12 +388,29 @@ describe('the dialog on the new screens', () => {
   /** The words that stand there before anybody unfolds anything. */
   const atFirst = (html: string) => textOf(html.replace(/<details[\s\S]*<\/details>/, ''))
 
+  test('a model without a price: it is said before the start that the limit stops nothing, for the word that is chosen now', () => {
+    const [promise, truth] = [en('specs.cloudRun.simple.limitHint', { max: 50 }), en('specs.cloudRun.simple.limitWithoutPrice')]
+    const old = en('specs.cloudRun.dialog.budgetHint', { max: 50 })
+    const opts = options({ ...oneRepository, withoutPrice: ['strong'] })
+    const says = (overrides: FormOverrides, isNew: boolean) => {
+      const text = textOf(form({ options: opts, ...overrides }, isNew))
+      return { promises: text.includes(isNew ? promise : old), warns: text.includes(truth) }
+    }
+    for (const isNew of [true, false]) {
+      expect(says({}, isNew)).toEqual({ promises: true, warns: false })
+      expect(says({ itemModel: 'strong' }, isNew)).toEqual({ promises: false, warns: true })
+      expect(says({ itemModel: 'strong', values: { model: 'quick' } }, isNew)).toEqual({ promises: true, warns: false })
+      expect(says({ values: { model: 'strong' } }, isNew)).toEqual({ promises: false, warns: true })
+    }
+  })
+
   test('one repository and the limit stand there; workspace, branch and what it may do are folded away', () => {
     const html = form({ options: options(oneRepository) }, true)
     const text = atFirst(html)
     expect(text).toContain('acme-dev/specs-demo')
     expect(text).toContain(en('specs.cloudRun.simple.limit'))
     expect(text).toContain(en('specs.cloudRun.simple.limitHint', { max: 50 }))
+    expect(text).not.toContain(en('specs.cloudRun.simple.limitWithoutPrice'))
     for (const word of ['orkspace', 'ranch', 'hread', 'Mode', 'pull request']) expect(text).not.toContain(word)
     expect(html).toMatch(/<details[^>]*data-run-more=""/)
     expect(html).not.toMatch(/<details[^>]*open=""/)

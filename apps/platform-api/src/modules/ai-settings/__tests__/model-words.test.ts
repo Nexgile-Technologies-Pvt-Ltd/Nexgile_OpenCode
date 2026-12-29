@@ -3,7 +3,7 @@ import { modelKindFor, runModelKindFor } from '@nexgile/platform-client'
 import { canChoose, fitting, gone, nextAfter, standing, suggestWords, type Offer } from '../model-words.ts'
 
 const offer = (models: string[], first: string | null = models[0] ?? null, connection = 'main'): Offer => ({
-  models: models.map((model) => ({ connection, connectionName: 'Main', model, isDirect: true })),
+  models: models.map((model) => ({ connection, connectionName: 'Main', model, isDirect: true, hasNoPrice: false })),
   default: first === null ? null : { connection, model: first },
 })
 const names = (o: Offer) => {
@@ -66,7 +66,7 @@ describe('a start worked out from the names of the models', () => {
     expect(names(offer(['gemini-3-pro', 'gemini-3-flash']))).toEqual(['gemini-3-pro', 'gemini-3-pro', 'gemini-3-flash'])
   })
   test('the connection of the default goes before another one with the same size', () => {
-    const two: Offer = { ...offer(['claude-sonnet-5-5']), models: [{ connection: 'aaa', connectionName: 'Aaa', model: 'claude-opus-9', isDirect: true }, { connection: 'main', connectionName: 'Main', model: 'claude-sonnet-5-5', isDirect: true }, { connection: 'main', connectionName: 'Main', model: 'claude-opus-5-5', isDirect: true }] }
+    const two: Offer = { ...offer(['claude-sonnet-5-5']), models: [{ connection: 'aaa', connectionName: 'Aaa', model: 'claude-opus-9', isDirect: true, hasNoPrice: false }, { connection: 'main', connectionName: 'Main', model: 'claude-sonnet-5-5', isDirect: true, hasNoPrice: false }, { connection: 'main', connectionName: 'Main', model: 'claude-opus-5-5', isDirect: true, hasNoPrice: false }] }
     expect(suggestWords(two)!.strong).toEqual({ connection: 'main', model: 'claude-opus-5-5' })
   })
 })
@@ -103,7 +103,7 @@ describe('what a word stands for now', () => {
   })
   test('the same chat goes on with a model of the same kind of connection only; an agent that begins a chat of its own takes the best', () => {
     const o = offer(['claude-opus-5-5', 'claude-haiku-4-5'])
-    const house = { connection: 'house', connectionName: 'House', model: 'claude-opus-4-1', isDirect: false }
+    const house = { connection: 'house', connectionName: 'House', model: 'claude-opus-4-1', isDirect: false, hasNoPrice: false }
     const both: Offer = { ...o, models: [...o.models, house] }
     const now = standing('strong', both, chosen)!
     expect(nextAfter(now, both)).toEqual({ connection: 'house', model: 'claude-opus-4-1' })
