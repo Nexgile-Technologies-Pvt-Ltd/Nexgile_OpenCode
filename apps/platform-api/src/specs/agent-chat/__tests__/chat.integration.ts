@@ -708,8 +708,8 @@ describe('AGT-4: the references of a question', () => {
     }
     expect(await messageCount(chatId)).toBe(count)
     // a client cuts a passage to a length, also in the middle of an emoji (`wellFormed` of http/bind-routes.ts)
-    const cut = await withRefs(P.editor, chatId, [{ kind: 'document', id: docId, passage: 'half \uD83D' }])
-    expect([cut.status, cut.body.question?.references?.[0]?.passage?.quote]).toEqual([202, 'half \uFFFD'])
+    const cut = await withRefs(P.editor, chatId, [{ kind: 'document', id: docId, passage: 'ha\uD83Dlf \uD83D' }])
+    expect([cut.status, cut.body.question?.references?.[0]?.passage?.quote]).toEqual([202, 'ha\uFFFDlf'])
   })
 
   test('the largest question fits: 30 references, 64 KB of passages written six bytes to a character, and the longest text', async () => {
