@@ -21,6 +21,7 @@ import {
 } from '../store/index.ts'
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
+import { withWords } from '../claims/index.ts'
 import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, type RawEvent, type Read, type SaidBefore, type SignsIn } from './channel.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, NEVER, noteProblem, type OutboxDeps, sendNextMessage, wordOf } from './outbox.ts'
@@ -725,7 +726,8 @@ export class ChannelDesk {
     await end('answered_privately', privately === null ? [this.words(at, 'for_you_alone_here', { name: person.name }, true)] : [...whole(privately), this.words(at, 'for_you_alone', { name: person.name })])
   }
 
-  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text, agent, sources, files, link, seenBy }: TalkAnswer): Message[] {
+  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, link, seenBy }: TalkAnswer): Message[] {
+    const text = withWords(bare, unsourced, `*(${say(language, 'no_source')})*`)
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
     return [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) }))]
   }

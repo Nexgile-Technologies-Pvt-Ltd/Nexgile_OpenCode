@@ -14,6 +14,7 @@ import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
+import { SftpSettingsSchema } from '@nexgile/agent-runtime/connectors/sftp'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
@@ -64,6 +65,8 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
+          // files over SSH, behind the switch "files" (docs/agents/file-places.md#sftp)
+          z.strictObject({ kind: z.literal('sftp'), settings: SftpSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // the sites that may be opened, and who searches them (docs/agents/web.md)
@@ -71,7 +74,7 @@ export const connectionsSchema = z
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), secretPlace).default({}), test: testOrWorlds }),
         ],
-        { error: 'is not a kind of connection that this version knows: a2a, app, http, mcp, servicenow, sharepoint, sql, web or worker' },
+        { error: 'is not a kind of connection that this version knows: a2a, app, http, mcp, servicenow, sftp, sharepoint, sql, web or worker' },
       )
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
@@ -129,6 +132,8 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (kind === 'web' && !features.includes('web')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is the web, which is off in this area. Write "features: [web]" beside "connections" to switch it on', input: undefined })
     const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
+    const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
+    if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
     if (features.includes('connections')) continue
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     const newWay = kind === 'http' ? newInHttp(settings) : null
@@ -189,7 +194,7 @@ export interface TestWorlds {
 
 export interface ConnectionSettings {
   name: string
-  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'web' | 'worker'
+  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
   settings: JsonObject
   /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean
@@ -424,10 +429,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, web, clock, office }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, web, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -445,7 +450,7 @@ export async function createConnectors({ now, settings, store, network, secrets,
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), and the web (CNX-10, #2018). */

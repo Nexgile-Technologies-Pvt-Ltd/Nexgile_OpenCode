@@ -97,6 +97,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'step.finished':
     case 'rule.decided':
     case 'answer.scored':
+    case 'sentences.checked':
     case 'memory.used':
     case 'memory.proposed':
     case 'kept.found':
@@ -192,6 +193,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
           return isAll(number) || event.observationIds.some((id) => receipts.has(id)) || (event.problem !== null && number > begun)
         case 'rule.decided':
         case 'answer.scored':
+        // it quotes the sources of an answer
+        case 'sentences.checked':
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
         case 'memory.proposed':
@@ -267,7 +270,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
-      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
+      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       if (event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made') return isBefore(number) && number < (foreign ?? Infinity)
       // the end of a run does not name the reads on which it rests

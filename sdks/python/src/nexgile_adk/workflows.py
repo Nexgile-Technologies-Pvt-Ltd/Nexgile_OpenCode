@@ -13,7 +13,7 @@ from types import TracebackType
 from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.agents import Agent
+from nexgile_adk.agents import Agent, AnswerSources, sources_of
 from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.errors import WrongPackage
@@ -397,6 +397,7 @@ class Steps:
         agent: Agent | str,
         input: Input | None = None,
         *,
+        sources: AnswerSources | bool | None = None,
         title: str | None = None,
         description: str | None = None,
         after: Sequence[StepReference | str] | None = None,
@@ -405,8 +406,14 @@ class Steps:
         timeout: Duration | None = None,
         on_failure: OnFailure | None = None,
     ) -> Step:
-        """An agent works: ``letter = w.agent("read-letter", reader, {"letter": w.input.letter})``."""
-        return self._work(id, "agent", agent, input, title, description, after, when, retry, timeout, on_failure)
+        """An agent works: ``letter = w.agent("read-letter", reader, {"letter": w.input.letter})``.
+
+        ``sources`` holds for this step in place of what the file of the agent says: ``every_sentence(least="1")``, or ``False``.
+        """
+        held = sources_of(sources)
+        for part in () if held is None else held.uses:
+            self._used.id(part)
+        return self._work(id, "agent", agent, input, title, description, after, when, retry, timeout, on_failure, None if held is None else held.value)
 
     def read(
         self,
@@ -470,9 +477,11 @@ class Steps:
         retry: Retry | None,
         timeout: Duration | None,
         on_failure: OnFailure | None,
+        sources: Mapping[str, Json] | None = None,
     ) -> Step:
         named = {kind: self._used.id(part)}
         rest = {
+            "sources": sources,
             "with_": input,
             "retry": None if retry is None else retry.value,
             "timeout": maybe_duration(timeout),

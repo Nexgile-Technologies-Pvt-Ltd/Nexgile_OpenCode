@@ -1,0 +1,13 @@
+connections:
+  contracts:
+    kind: sharepoint
+    title: The contracts of all suppliers
+    access: person
+  tickets:
+    kind: servicenow
+    title: The tickets of the legal desk
+    access: itself
+  archive:
+    kind: sftp
+    title: The server of the archive
+    access: itself

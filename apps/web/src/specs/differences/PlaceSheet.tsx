@@ -85,6 +85,7 @@ function Code({ side: { place, marks }, code }: { side: SideView; code: NonNulla
     <div className="flex min-w-0 flex-col gap-2 text-label-sm">
       <p className="wrap-anywhere text-foreground/80">{[code.repository, t('specs.sources.code.commit', { commit: code.commit.slice(0, 7) })].filter(Boolean).join(' · ')}</p>
       {place.gone && <p data-difference-gone="">{t('specs.differences.sides.gone')}</p>}
+      {!place.gone && code.unread && <p data-difference-unread={code.unread.why}>{t('specs.differences.sides.unread')}</p>}
       {place.says !== null && (
         <pre dir="ltr" tabIndex={0} role="group" aria-label={t('specs.differences.place.code', { path: code.path })} className="max-w-full min-w-0 overflow-auto rounded-md border border-border bg-foreground/5 p-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-difference-code="">
           <MarkedWords says={place.says} marks={marks} />

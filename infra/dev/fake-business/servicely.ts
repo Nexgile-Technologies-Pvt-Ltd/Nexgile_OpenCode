@@ -9,6 +9,10 @@
  *   GET    /api/now/table/{table}/{sys_id}   one record
  *   PATCH  /api/now/table/{table}/{sys_id}   changes a record (PUT does the same)
  *   DELETE /api/now/table/{table}/{sys_id}   an administrator only
+ *   GET    /api/now/attachment               the files of records: sysparm_query, sysparm_limit, sysparm_offset
+ *   GET    /api/now/attachment/{sys_id}      what is known of one file, and with /file behind it its bytes
+ *   POST   /api/now/attachment/file          the bytes of a new one: table_name, table_sys_id and file_name stand in the address
+ *   DELETE /api/now/attachment/{sys_id}      takes it away
  *   GET    /oauth_auth.do                    the page on which a user agrees that a program works in their name (OAuth 2.0)
  *   POST   /oauth_token.do                   a token for a user: grant_type=authorization_code, password or refresh_token
  *
@@ -31,11 +35,15 @@
  *   - A field that the user may not read is missing in the answer. That is not the same as an empty field.
  *   - A journal field (`comments`, `work_notes`) takes text and gives back nothing: the text is in `sys_journal_field`,
  *     or in the display value of the field.
+ *   - Two files of one record can have the same name, and a POST of a file that is sent twice makes two. A name that is too long is cut without a
+ *     word. Whoever may read a record may read its files, and whoever may change it may add to them and take from them.
  *   - Every value is a string. A reference is `{ link, value }`. Times are UTC, and their display value is in the time
  *     zone of the user who asks.
  *
  * `SERVICELY_RIGHTS` says who may do what. `GET /_dev/state` shows every record, and the parts of queries and writes
  * that were ignored.
+ *
+ * The Attachment API was read on 28 December 2026: https://www.servicenow.com/docs/r/zurich/api-reference/rest-apis/c_AttachmentAPI.html
  *
  * A world (`POST /_dev/worlds`) can name the records that its Servicely starts with, and the columns that are closed:
  * `SERVICELY_START_TABLES`, `load` and `closedIn` below.
@@ -263,6 +271,13 @@ export const SERVICELY_TABLES: readonly ServicelyTable[] = [
     virtual: true,
     fields: [text('name', 'Table', 80), text('element', 'Element', 80), text('element_id', 'Record', 32), text('value', 'Value', 4000)],
   },
+  {
+    name: 'sys_attachment',
+    label: 'Attachment',
+    display: 'file_name',
+    virtual: true,
+    fields: [text('file_name', 'File name', 100), text('table_name', 'Table name', 80), text('table_sys_id', 'Table sys ID', 32), text('content_type', 'Content type', 100), { name: 'size_bytes', label: 'Size bytes', type: 'integer' }, text('hash', 'SHA256 hash', 64)],
+  },
 ]
 
 const TABLE_BY_NAME = new Map(SERVICELY_TABLES.map(table => [table.name, table]))
@@ -467,6 +482,19 @@ export interface Servicely extends MadeUpSystem {
   tokensOf(userName: string, now: Date): object | null
 }
 
+/** A file of a record. */
+interface Attachment {
+  sys_id: string
+  file_name: string
+  table_name: string
+  table_sys_id: string
+  content_type: string
+  bytes: Uint8Array
+  hash: string
+  sys_created_on: string
+  sys_created_by: string
+}
+
 interface JournalEntry {
   sys_id: string
   name: string
@@ -486,6 +514,11 @@ export const SERVICELY_START_TABLES = ['incident', 'sc_request', 'sysapproval_ap
 export const SERVICELY_MOST_START_ROWS = 1000
 /** Beside the records: the columns that are closed. A start that names nothing else keeps the made-up records. */
 export const SERVICELY_CLOSED = 'closed_columns'
+/** The files that a world begins with, each `{ record, file_name, content_type?, text? or base64? }`. A record is its number or its sys_id. */
+export const SERVICELY_FILES = 'sys_attachment'
+/** How this instance takes files: `{ says_hash: false }` for one that does not say a digest, `refused_endings` and `most_bytes`. */
+export const SERVICELY_FILE_RULES = 'attachment_rules'
+const LARGEST_FILE = 60 * 1024 * 1024
 const SYS_ID = /^[0-9a-f]{32}$/
 const isTime = (text: string) => TIME.test(text) && !Number.isNaN(new Date(`${text.replace(' ', 'T')}Z`).getTime())
 
@@ -506,6 +539,9 @@ export function createServicely(start?: unknown): Servicely {
   let codes = new Map<string, { user: string; until: number; redirectUri: string; challenge: string | null }>()
   let codesMade = 0
   let closed: ClosedColumn[] = []
+  let attachments: Attachment[] = []
+  let attached = 0
+  let fileRules: { saysHash: boolean; refusedEndings: string[]; mostBytes: number } = { saysHash: true, refusedEndings: [], mostBytes: LARGEST_FILE }
 
   const rowsOf = (table: string): Row[] => (HOLDERS.get(table) ?? []).flatMap(holder => tables.get(holder) ?? [])
   const userId = (userName: string) => sysId(`sys_user:${userName}`)
@@ -544,6 +580,9 @@ export function createServicely(start?: unknown): Servicely {
     tokensMade = 0
     codes = new Map()
     codesMade = 0
+    attachments = []
+    attached = 0
+    fileRules = { saysHash: true, refusedEndings: [], mostBytes: LARGEST_FILE }
     const add = (table: string, key: string, values: Row, by = 'adam.admin', at = SEED_TIME): Row => {
       const row = { ...fresh(table, sysId(`${table}:${key}`), at, by), ...values }
       tables.get(table)?.push(row)
@@ -552,11 +591,22 @@ export function createServicely(start?: unknown): Servicely {
     for (const [userName, user] of Object.entries(DEV_SERVICELY.users)) add('sys_user', userName, { user_name: userName, name: user.name, email: user.email, title: user.title, time_zone: user.timeZone, mobile_phone: `+00 000 ${1000 + Object.keys(DEV_SERVICELY.users).indexOf(userName)}` })
     // Somebody who left: a requester does not see them any more
     add('sys_user', 'lee.left', { user_name: 'lee.left', name: 'Lee Left', email: 'lee@servicely.test', title: 'Former agent', time_zone: 'UTC', active: 'false' })
-    const desk = add('sys_user_group', 'desk', { name: 'Service Desk', description: 'The first line', manager: userId('olivia.owner') }).sys_id as string
-    const finance = add('sys_user_group', 'finance', { name: 'Finance Systems', description: 'Questions about invoices and refunds', manager: userId('adam.admin') }).sys_id as string
+    add('sys_user_group', 'desk', { name: 'Service Desk', description: 'The first line', manager: userId('olivia.owner') })
+    add('sys_user_group', 'finance', { name: 'Finance Systems', description: 'Questions about invoices and refunds', manager: userId('adam.admin') })
     add('sys_user_group', 'facilities', { name: 'Facilities', description: 'Buildings and desks' })
     closed = closedIn(start)
-    if (start !== undefined && !(isRecord(start) && Object.keys(start).join() === SERVICELY_CLOSED)) return load(start)
+    const { [SERVICELY_FILES]: files, [SERVICELY_FILE_RULES]: rulesOfFiles, ...others } = isRecord(start) ? start : ({} as Record<string, unknown>)
+    if (start !== undefined && !(isRecord(start) && Object.keys(start).length > 0 && Object.keys(others).every(name => name === SERVICELY_CLOSED))) {
+      load(isRecord(start) ? others : start)
+      return loadFiles(files, rulesOfFiles)
+    }
+    makeUp(add)
+    loadFiles(files, rulesOfFiles)
+  }
+
+  /** The records that are there when a start names none. */
+  function makeUp(add: (table: string, key: string, values: Row, by?: string, at?: string) => Row): void {
+    const [desk, finance] = [sysId('sys_user_group:desk'), sysId('sys_user_group:finance')]
 
     const incident = (n: number, caller: string, short: string, category: string, impact: string, urgency: string, state: string, more: Row = {}) => {
       const closed: Row = state === '6' || state === '7' ? { close_code: 'solved', close_notes: 'Done as asked.', resolved_at: '2026-12-10 09:00:00' } : {}
@@ -604,6 +654,27 @@ export function createServicely(start?: unknown): Servicely {
     throw new BadStart(`servicely: ${words}`)
   }
   const inQuotes = (text: string) => JSON.stringify(text.slice(0, 60))
+
+  function loadFiles(given: unknown, rulesOf: unknown): void {
+    const { says_hash: saysHash = true, refused_endings: refusedEndings = [], most_bytes: mostBytes = LARGEST_FILE } = isRecord(rulesOf) ? rulesOf : {}
+    if (typeof saysHash !== 'boolean' || !Array.isArray(refusedEndings) || typeof mostBytes !== 'number') bad(`${SERVICELY_FILE_RULES} has "says_hash", "refused_endings" and "most_bytes"`)
+    fileRules = { saysHash: saysHash as boolean, refusedEndings: (refusedEndings as unknown[]).map(String), mostBytes: mostBytes as number }
+    if (given !== undefined && !Array.isArray(given)) bad(`${SERVICELY_FILES} is a list of files`)
+    for (const [index, one] of ((given ?? []) as unknown[]).entries()) {
+      const where = `${SERVICELY_FILES}[${index}]`
+      const { record, file_name: name, content_type: type = 'text/plain', text: words, base64, ...more } = isRecord(one) ? one : {}
+      if (typeof name !== 'string' || name === '' || typeof type !== 'string' || Object.keys(more).length > 0) bad(`${where} is { record, file_name, content_type, text or base64 }`)
+      const home = ['incident', 'sc_request', 'kb_knowledge'].flatMap(table => (tables.get(table) ?? []).map(row => ({ table, row }))).find(({ row }) => row.sys_id === record || row.number === record)
+      if (!home) bad(`${where}.record is ${inQuotes(String(record))}, the number or the sys_id of no record`)
+      attach(home!.table, home!.row.sys_id as string, name as string, type as string, typeof base64 === 'string' ? new Uint8Array(Buffer.from(base64, 'base64')) : new Uint8Array(Buffer.from(typeof words === 'string' ? words : '')), SEED_TIME, 'adam.admin')
+    }
+  }
+
+  function attach(table: string, record: string, name: string, type: string, bytes: Uint8Array, at: string, by: string): Attachment {
+    const file: Attachment = { sys_id: sysId(`attachment:${++attached}`), file_name: name.slice(0, 100), table_name: table, table_sys_id: record, content_type: type, bytes, hash: createHash('sha256').update(bytes).digest('hex'), sys_created_on: at, sys_created_by: by }
+    attachments.push(file)
+    return file
+  }
 
   function closedIn(given: unknown): ClosedColumn[] {
     const list = isRecord(given) ? (given[SERVICELY_CLOSED] ?? []) : []
@@ -842,6 +913,10 @@ export function createServicely(start?: unknown): Servicely {
         const parent = findRow(row.name as string, row.element_id as string)
         return parent !== undefined && mayRead(who, row.name as string, parent)
       }
+      case 'sys_attachment': {
+        const parent = findRow(row.table_name as string, row.table_sys_id as string)
+        return parent !== undefined && mayRead(who, row.table_name as string, parent)
+      }
       default:
         return true
     }
@@ -922,6 +997,7 @@ export function createServicely(start?: unknown): Servicely {
     if (table === 'sys_choice') {
       return SERVICELY_TABLES.flatMap(t => t.fields.flatMap(field => Object.entries(field.choices ?? {}).map(([value, label], index) => ({ ...sys(`${t.name}.${field.name}.${value}`), name: t.name, element: field.name, value, label, sequence: String(index), language: 'en', inactive: 'false' }))))
     }
+    if (table === 'sys_attachment') return attachments.map(({ bytes, hash, ...file }) => ({ ...file, size_bytes: String(bytes.length), hash: fileRules.saysHash ? hash : '', sys_updated_on: file.sys_created_on, sys_updated_by: file.sys_created_by, sys_mod_count: '0' }))
     if (table === 'sys_journal_field') return journal.map(entry => ({ ...entry, sys_updated_on: entry.sys_created_on, sys_updated_by: entry.sys_created_by, sys_mod_count: '0' }))
     return []
   }
@@ -1245,11 +1321,63 @@ export function createServicely(start?: unknown): Servicely {
     return { status: 204 }
   }
 
+  // ── The files of records ──
+
+  function filesOf(call: Call, who: Who, id: string | undefined, isContent: boolean): Answer {
+    const about = (row: Row) => {
+      const { sys_id, file_name, table_name, table_sys_id, content_type, size_bytes, hash, sys_created_on, sys_created_by, sys_updated_on, sys_updated_by, sys_mod_count } = row
+      return { size_bytes, file_name, sys_mod_count, average_image_color: '', image_width: '', sys_updated_on, sys_tags: '', table_name, sys_id, image_height: '', sys_updated_by, download_link: `${call.base}/api/now/attachment/${sys_id}/file`, content_type, sys_created_on, size_compressed: size_bytes, compressed: 'true', state: 'available', table_sys_id, chunk_size_bytes: '700000', ...(fileRules.saysHash && { hash }), sys_created_by }
+    }
+    const rows = allRows('sys_attachment')
+    if (id === undefined) {
+      if (call.method !== 'GET') return failure(405, 'Method not Supported', 'The files take GET. A new one goes to /attachment/file', { allow: 'GET' })
+      const query = parseQuery(call.query.get('sysparm_query') ?? '', path => searchable('sys_attachment', path))
+      for (const part of query.ignored) remember(call, who, 'sys_attachment', 'sysparm_query', part.part, part.why)
+      const found = rows.filter(row => query.alternatives.some(groups => groups.every(group => group.some(condition => holds(row[condition.field] ?? '', condition)))))
+      const [first] = query.order
+      if (first) found.sort((a, b) => compare(a[first.field] ?? '', b[first.field] ?? '') * (first.down ? -1 : 1))
+      const limit = Math.min(Number(call.query.get('sysparm_limit') ?? 1000) || 1000, 1000)
+      const offset = Number(call.query.get('sysparm_offset') ?? 0) || 0
+      return { status: 200, headers: { 'x-total-count': String(found.length) }, body: { result: found.slice(offset, offset + limit).filter(row => mayRead(who, 'sys_attachment', row)).map(about) } }
+    }
+    if (id === 'file' && !isContent) {
+      if (call.method !== 'POST') return failure(405, 'Method not Supported', 'A new file takes POST', { allow: 'POST' })
+      const [table = '', record = '', name = ''] = ['table_name', 'table_sys_id', 'file_name'].map(field => call.query.get(field) ?? '')
+      if (table === '' || record === '' || name === '') return failure(400, 'Exception while reading request', 'table_name, table_sys_id and file_name stand in the address')
+      const type = call.headers['content-type'] ?? ''
+      if (type === '' || /^multipart\//i.test(type)) return failure(415, 'Unsupported Media Type', 'Content-Type names the kind of the file')
+      const row = findRow(table, record)
+      if (!row || !mayRead(who, table, row)) return NOT_FOUND()
+      if (!mayChange(who, table, row)) return refused('Insert')
+      if (call.body.length === 0) return failure(400, 'Exception while reading request', 'The body is empty')
+      if (call.body.length > fileRules.mostBytes) return failure(413, 'Request Entity Too Large', `A file has at most ${fileRules.mostBytes} bytes`)
+      if (fileRules.refusedEndings.some(ending => name.toLowerCase().endsWith(ending))) return failure(403, 'Operation Failed', 'Attachment type is not allowed')
+      const file = attach(table, record, name, type, new Uint8Array(call.body), stamp(call.now), who.userName)
+      const made = allRows('sys_attachment').find(one => one.sys_id === file.sys_id) as Row
+      return { status: 201, headers: { location: `${call.base}/api/now/attachment/${file.sys_id}` }, body: { result: about(made) } }
+    }
+    const row = rows.find(one => one.sys_id === id)
+    if (!row || !mayRead(who, 'sys_attachment', row)) return NOT_FOUND()
+    const file = attachments.find(one => one.sys_id === id) as Attachment
+    if (isContent) return call.method === 'GET' ? { status: 200, headers: { 'content-type': file.content_type }, body: file.bytes } : failure(405, 'Method not Supported', 'The bytes take GET', { allow: 'GET' })
+    if (call.method === 'GET') return { status: 200, body: { result: about(row) } }
+    if (call.method !== 'DELETE') return failure(405, 'Method not Supported', 'A file takes GET and DELETE', { allow: 'GET, DELETE' })
+    const parent = findRow(file.table_name, file.table_sys_id)
+    if (!parent || !mayChange(who, file.table_name, parent)) return refused('Delete')
+    attachments = attachments.filter(one => one !== file)
+    return { status: 204 }
+  }
+
   function handle(call: Call): Answer {
     if (call.path === DEV_SERVICELY.oauth.authorizePath) return call.method === 'GET' ? authorizePage(call) : failure(405, 'Method not Supported', 'The page takes GET', { allow: 'GET' })
     if (call.path === DEV_SERVICELY.oauth.tokenPath) return call.method === 'POST' ? token(call) : failure(405, 'Method not Supported', 'The token route takes POST', { allow: 'POST' })
+    const ofFiles = /^\/api\/now\/(?:v1\/)?attachment(?:\/([^/]+)(\/file)?)?\/?$/.exec(call.path)
+    if (ofFiles) {
+      const who = signedIn(call)
+      return who ? filesOf(call, who, ofFiles[1], ofFiles[2] !== undefined) : NOT_SIGNED_IN()
+    }
     const route = /^\/api\/now\/(?:v[12]\/)?table\/([^/]+)(?:\/([^/]+))?\/?$/.exec(call.path)
-    if (!route) return failure(404, 'Requested URI does not represent any resource', `${call.path.slice(0, 120)}: Servicely has /api/now/table/{table} and /api/now/table/{table}/{sys_id}`)
+    if (!route) return failure(404, 'Requested URI does not represent any resource', `${call.path.slice(0, 120)}: Servicely has /api/now/table/{table}, /api/now/table/{table}/{sys_id} and /api/now/attachment`)
     const who = signedIn(call)
     if (!who) return NOT_SIGNED_IN()
     const [, table, id] = route as unknown as [string, string, string | undefined]
@@ -1276,6 +1404,8 @@ export function createServicely(start?: unknown): Servicely {
       users: Object.entries(DEV_SERVICELY.users).map(([userName, user]) => ({ user_name: userName, roles: user.roles, email: user.email })),
       tables: Object.fromEntries([...tables].map(([name, rows]) => [name, rows.map(row => ({ ...row }))])),
       journal: journal.map(entry => ({ ...entry })),
+      // by the digest a test compares the two sides
+      ...(attachments.length > 0 && { attachments: attachments.map(({ bytes, hash, ...file }) => ({ ...file, size: bytes.length, sha256: hash })) }),
       ignored: ignored.map(entry => ({ ...entry })),
       tokens: accessTokens.size,
     }),

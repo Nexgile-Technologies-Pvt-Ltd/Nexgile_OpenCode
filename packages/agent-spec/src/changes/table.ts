@@ -2,6 +2,7 @@
  * How each field of the format is compared: the one list that `describeChanges` follows. A new field of PKG-1 needs a line here, and
  * `__tests__/table.test.ts` fails until it has one.
  */
+import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
@@ -194,7 +195,9 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'change' in call ? 'record' : 'table')
+/** A folder, or a record that has files. */
+const FILE_PLACE = { covers: ['table', 'record'] }
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -227,6 +230,8 @@ const READ_CALL: Shape = {
       browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
+      files: { name: 'call', fields: { files_in: value(unclear, FILE_PLACE), named: value(unclear, optional), limit: rows.limit } },
+      fetch: { name: 'call', fields: { fetch: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
     },
   },
 }
@@ -243,6 +248,18 @@ const ACTION_CALL: Shape = {
       record: { name: 'call', fields: { table: value(unclear), change: value(unclear), record: value(unclear, optional), values: { as: 'values', one: unclear } } },
       function: FUNCTION,
       app: { name: 'call', fields: APP },
+      put: {
+        name: 'call',
+        fields: {
+          put: value(unclear),
+          into: value(unclear, FILE_PLACE),
+          name: value(unclear, optional),
+          // what takes the place of another file can lose something
+          when_there: value(more(level((way) => (way === 'replace' ? 2 : way === 'rename' || way === 'both' ? 1 : 0))), absent('refuse')),
+        },
+      },
+      make_folder: { name: 'call', fields: { make_folder: value(unclear) } },
+      remove_file: { name: 'call', fields: { remove_file: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
     },
   },
 }
@@ -440,6 +457,21 @@ const budget = (name: string): Shape => ({
   fields: { money: value(more(money), { covers: ['amount', 'currency'], same: (a, b) => money(a, b) === 0 }), tokens: value(more(count), optional) },
 })
 
+/** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
+const answerSources = (name: string): Field => ({
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 1 : -1))),
+  shape: {
+    name,
+    fields: {
+      every_sentence: value(less(yes)),
+      least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
+      // after its second try, a person decides too
+      below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),
+      model: value(neutral, optional),
+    },
+  },
+})
+
 const AGENT: Shape = {
   name: 'agent',
   fields: {
@@ -480,6 +512,7 @@ const AGENT: Shape = {
     },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
+    sources: answerSources('agent.sources'),
     chat: {
       as: 'group',
       optional: true,
@@ -630,7 +663,7 @@ export const STEP: Shape = {
     // from a person or a rule that decides to a step that does something
     risk: otherKind,
     shapes: {
-      agent: step({ agent: value(unclear), ...working }),
+      agent: step({ agent: value(unclear), sources: answerSources('step.sources'), ...working }),
       read: step({ read: value(forAction), ...working }),
       rule: step({ rule: value(unclear), with: with_, on_failure }),
       action: step({ action: value(unclear), ...working }),

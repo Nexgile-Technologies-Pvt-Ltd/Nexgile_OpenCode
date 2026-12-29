@@ -433,8 +433,9 @@ test('a person makes a base, chooses documents and takes them out with the keybo
   await onto(dialog(page).getByRole('button', { name: 'Make it' }))
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeFocused()
-  await onto(main(page).getByRole('button', { name: 'Add files' }))
+  // asked for before the keyboard comes there: the browser needs a moment until it hands a chooser over
   const chooser = page.waitForEvent('filechooser')
+  await onto(main(page).getByRole('button', { name: 'Add files' }))
   await page.keyboard.press('Enter')
   await (await chooser).setFiles(['a', 'b', 'c'].map((name) => ({ name: `${name}.md`, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}`) })))
   await expect(main(page).locator('[data-document]')).toHaveCount(3)

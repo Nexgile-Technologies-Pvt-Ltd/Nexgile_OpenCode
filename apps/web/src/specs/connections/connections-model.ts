@@ -422,13 +422,11 @@ export function hrefOfNode(node: OpenConnectionNode, at: { orgSlug: string; proj
       return key === null ? null : inside(workItemPath(at.orgSlug, at.projectKey, key))
     case 'test':
       return key === null ? null : inside(testCasePath(at.orgSlug, at.projectKey, Number(key.replace(/^TC-/, ''))))
-    case 'source':
-      if (node.source === 'open_point' && key !== null) return OPEN_POINT_KEY_PATTERN.test(key) ? inside(openPointPath(at.orgSlug, at.projectKey, Number(key.slice(3)))) : null
-      return place.url ? { href: place.url, isOutside: true } : null
     case 'pull_request':
     case 'code':
       return place.url ? { href: place.url, isOutside: true } : null
     case 'source': {
+      if (node.source === 'open_point' && key !== null) return OPEN_POINT_KEY_PATTERN.test(key) ? inside(openPointPath(at.orgSlug, at.projectKey, Number(key.slice(3)))) : null
       if (!place.url) return null
       const { pathname, hash } = new URL(place.url)
       return ownPageKind(node) !== null && pathname.startsWith(`/o/${at.orgSlug}/specs/${at.projectKey}/`) ? inside(pathname + hash) : { href: place.url, isOutside: true }

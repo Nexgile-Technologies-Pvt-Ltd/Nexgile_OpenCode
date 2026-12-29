@@ -161,6 +161,11 @@ describe('pairing', () => {
       state: 'connected', lastSeenAt: new Date(w.clock.now).toISOString(), clockBehindMs: null, takes: ['releases', 'try'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'model.gone', count: 2 }] },
       areas: [{ ...REAL_AREA, models: [] }, TEST_AREA],
     })
+    // what an area for tests says for other pages does not show here, and does not break the page
+    const before = (await shown(runtime.id)).areas
+    program.areas = [REAL_AREA, { ...TEST_AREA, databases: ['warehouse'], systems: [{ connection: 'crm', app: 'salesforce' }], improves: [REAL_AREA.id] }]
+    await program.news({ health: { ready: false, parts: ['engine'], troubles: [{ code: 'model.gone', count: 2 }] } })
+    expect((await shown(runtime.id)).areas).toEqual(before)
     w.clock.now += L.silentMinutes * MINUTE + 1
     expect(await shown(runtime.id)).toMatchObject({ state: 'silent' })
     expect(await actions(runtime.id)).toEqual(['studio.runtime.created', 'studio.runtime.paired'])

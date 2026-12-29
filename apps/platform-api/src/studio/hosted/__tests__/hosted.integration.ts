@@ -11,6 +11,7 @@ import type { RunnerHostErrorCode } from '../../../modules/runners/providers/run
 import { stepTrial, watchTrials } from '../jobs.ts'
 import { TRIAL_RUNTIME_NAME } from '../service.ts'
 import { AFTER_END_MS, DAY, GIVE_UP_MS, workOnTrial } from '../steps.ts'
+import { claimTrial, Moved, readTrial, setUrl } from '../store.ts'
 import { trialsWorld, type TrialsWorld } from './trials-world.ts'
 
 const MINUTE = 60_000
@@ -177,10 +178,12 @@ describe('the switches', () => {
     // with a place, and without the switch of the organisation
     const shut = w.app({ config: { trials: all.config }, deps: { flags: new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: w.deps.logger }) } })
     for (const [method, more, body] of [['GET', '', undefined], ['POST', '', {}], ['GET', '/enter', undefined]] as const) expect((await shut.call(owner, method, path + more, body)).body.error.code).toBe('feature_disabled')
-    // the switch goes off while one is there: it sleeps, and costs nothing any more
+    // the switch goes off while one is there: it sleeps at once, and costs nothing any more
     const off = all.another({ isOn: () => false })
     w.clock.now += MINUTE
+    const before = w.clock.now
     await all.run(trial!.id, 'sleeping', off)
+    expect(w.clock.now - before).toBeLessThan(MINUTE)
     await all.run(trial!.id, '', off, () => all.host.sandboxes.size === 0)
     // and is deleted on its last day all the same
     await all.run(trial!.id, 'ended', off)
@@ -206,6 +209,22 @@ describe('at the same moment, and over the limit', () => {
     expect((await all.look()).trial!.state).toBe('ready')
     expect(all.host.requests.filter(({ op }) => op === 'createSandbox')).toHaveLength(1)
   }, 60_000)
+
+  test('one program at a time has it, for as long as it is heard of, and only that one changes it', async () => {
+    const { w, c, env } = all
+    const id = (await all.ask()).trial!.id
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()]
+    const at = (seconds: number) => new Date(w.clock.now + seconds * 1000)
+    const change = (me: string, more: { state?: 'waking' } = {}) => w.t.db.withOrg(c.orgA.id, async (tx) => setUrl(tx, me, { ...(await readTrial(tx, id))!, ...more }, 'http://127.0.0.1:1'))
+    expect(await claimTrial(env.db, first, at(0))).toEqual({ id, orgId: c.orgA.id })
+    expect([await claimTrial(env.db, second, at(59)), await claimTrial(env.db, second, at(59), id), await workOnTrial(env, id, 0)]).toEqual([null, null, null])
+    await change(first)
+    // nothing was heard of the first one for a minute
+    expect(await claimTrial(env.db, second, at(61))).toEqual({ id, orgId: c.orgA.id })
+    await expect(change(first)).rejects.toBeInstanceOf(Moved)
+    await expect(change(second, { state: 'waking' })).rejects.toBeInstanceOf(Moved)
+    await change(second)
+  })
 
   test('three for each organisation, and no more at once than there are places', async () => {
     const { w, c } = all
@@ -252,9 +271,11 @@ describe('the end', () => {
     await all.run(id, '', all.env, () => w.clock.now >= ends - 3 * DAY + 2 * 3_600_000)
     const people = (await told()).map((row: { user_id: string }) => row.user_id).sort()
     expect(people).toEqual([c.members.A.owner, c.members.A.admin, c.members.A.editor].map(({ userId }) => userId).sort())
+    const { told_at: once } = await rowOf(id)
     await all.run(id, 'ended')
     expect(w.clock.now - ends).toBeLessThan(MINUTE)
     expect(await told()).toHaveLength(3)
+    expect((await rowOf(id)).told_at).toEqual(once)
     expect((await all.look()).trial).toMatchObject({ ended: { why: 'over', by: null } })
     expect(all.left()).toEqual([])
   }, 60_000)
@@ -301,8 +322,10 @@ describe('the end', () => {
     const id = await all.ready(c.members.B.owner, c.orgB.id)
     await w.t.admin`update organizations set suspended_at = now(), suspended_reason = 'test', suspended_by = 'test' where id = ${c.orgB.id}`
     w.clock.now += MINUTE
+    const before = w.clock.now
     try {
       await all.run(id, 'sleeping')
+      expect(w.clock.now - before).toBeLessThan(MINUTE)
     } finally {
       await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${c.orgB.id}`
     }
@@ -336,7 +359,22 @@ describe('what goes wrong', () => {
     await all.run(id, 'waking')
     await all.run(id, 'ready')
     expect([...host.volumes.keys()]).toEqual([volume!])
+    expect(host.requests.filter(({ op }) => op === 'deleteVolume')).toEqual([])
     expect(host.sandboxes.size).toBe(1)
+  }, 60_000)
+
+  test('one that slept and cannot wake with its first machine gets another one, and keeps what is in it', async () => {
+    const { w, c, host } = all
+    const id = await all.ready()
+    const [volume] = host.volumes.keys()
+    await all.run(id, 'sleeping')
+    await all.run(id, '', all.env, () => host.sandboxes.size === 0)
+    all.wrong.push('ends')
+    expect((await w.call(c.members.A.owner, 'POST', `/api/v1/orgs/${c.orgA.id}/studio/trial/wake`, {})).status).toBe(200)
+    await all.run(id, 'ready')
+    expect(all.keys).toHaveLength(3)
+    expect([...host.volumes.keys()]).toEqual([volume!])
+    expect(host.requests.filter(({ op }) => op === 'deleteVolume')).toEqual([])
   }, 60_000)
 
   test('a machine that belongs to no trial is deleted, and those of the trials are not', async () => {

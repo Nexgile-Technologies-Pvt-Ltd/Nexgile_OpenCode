@@ -279,7 +279,7 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
   writeFiles: { kinds: ['docx', 'csv'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(
     {
@@ -345,7 +345,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     onFailure: (f) => f.end('failed', { state: 'failed' }),
   },
   (w) => {
-    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
     const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
     const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
     const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })

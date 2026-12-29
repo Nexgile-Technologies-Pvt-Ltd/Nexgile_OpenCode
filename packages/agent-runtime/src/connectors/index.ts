@@ -17,6 +17,7 @@ import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAll
 import { baseOfAccount } from './knowledge/account.ts'
 import { mayGoOn } from './secret-look.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
+import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
@@ -56,6 +57,8 @@ export interface ConnectorsParts {
   fetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
   documentsFetch?: McpConnectorOptions['fetch']
+  /** In the tests of a package, what stands in place of a connector: the files of a test lie in the test. */
+  insteadOf?(areaId: string, connection: string, connector: ToolConnector): ToolConnector
   /** The knowledge bases of the area (`KNOWLEDGE`). They stand in no settings, so their names are those of `baseAccount`. Null: they are switched off there. */
   basesOf?(areaId: string): ToolConnector | null
   /** The connectors of the other kinds of connections, such as `worker`. */
@@ -116,11 +119,11 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsWithoutBrowser, titleOfDatabase, type WayToSignIn } from './forms.ts'
+export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsOfArea, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, documents, dayLimits, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -178,6 +181,16 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     },
     fetch, now, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
   })
+  const sftp = createSftpConnector({
+    async connectionOf(areaId, name) {
+      const row = await rowOf(areaId, name)
+      if (row?.kind !== 'sftp') return null
+      if (row.secret === null) return { settings: row.settings, secret: null }
+      const { value, old } = await secretsOf(areaId, row, row.secret)
+      return { settings: row.settings, secret: value, old }
+    },
+    now,
+  })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
@@ -199,7 +212,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     now,
   })
   const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app], ['web', web]])
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['web', web]])
   return {
     async of(areaId, connection) {
       if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
@@ -211,7 +224,8 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
         return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
       }
       if (row?.kind === 'web') return mayReadWeb?.(areaId) ? { ...web, hides: (row.settings as unknown as WebSettings).hide ?? USUALLY_HIDDEN } : null
-      return (row && byKind.get(row.kind)) ?? null
+      const connector = row && byKind.get(row.kind)
+      return connector ? (insteadOf?.(areaId, connection, connector) ?? connector) : null
     },
     inspectDatabase: sql.inspect,
     async test(asked) {

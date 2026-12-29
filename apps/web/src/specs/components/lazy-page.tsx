@@ -3,8 +3,11 @@
  * page that was opened without a network would stay "could not be loaded" with the network back. Here `tryFailedPagesAgain` gives each page
  * that did not arrive a new one. `PageCatch` calls it once the page has made room for its message: made in the middle of drawing, the new
  * one would be asked for at once, fail again, and so on without an end.
+ *
+ * `there` gives the page when something else has fetched it already (`shell/read-ahead.ts`): it is then drawn at once. A `lazy` waits
+ * for its promise in any case, and what stands there meanwhile, a menu and a grey outline, would be drawn for nothing.
  */
-import { lazy, type ComponentType } from 'react'
+import { lazy, useState, type ComponentType } from 'react'
 
 const failed = new Set<() => void>()
 
@@ -13,7 +16,9 @@ export function tryFailedPagesAgain(): void {
   failed.clear()
 }
 
-export function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
+type PageModule<P> = { default: ComponentType<P> }
+
+export function lazyPage<P extends object>(load: () => Promise<PageModule<P>>, there: () => PageModule<P> | null = () => null): ComponentType<P> {
   const again = () => { Page = make() }
   const make = () => lazy(() => load().catch((error: unknown) => {
     failed.add(again)
@@ -21,6 +26,8 @@ export function lazyPage<P extends object>(load: () => Promise<{ default: Compon
   })) as unknown as ComponentType<P>
   let Page = make()
   return function LazyPage(props: P) {
-    return <Page {...props} />
+    // decided once for each time it is opened: another component in its place would begin the page anew
+    const [Shown] = useState<ComponentType<P>>(() => there()?.default ?? Page)
+    return <Shown {...props} />
   }
 }

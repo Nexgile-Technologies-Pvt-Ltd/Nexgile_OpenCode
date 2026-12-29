@@ -202,6 +202,10 @@ test('a program that people wrote and one of an agent are told in words, with wh
   const program = 'print(1 + 2)\n'
   const asked = (writtenBy: string, language: string) => ({ type: 'code.asked', step: 'analyst', language, writtenBy, program, files: [] })
   const ended = (result: string, more: object) => ({ type: 'code.ended', step: 'analyst', result, limit: null, refusal: null, output: '', errors: '', files: [], ...more })
+  const looked = (says: object, are: string[]) => ({
+    type: 'sentences.checked', step: 'reply', answer: 1, least: '0.8', below: 'person', person: null, without: null, ...says,
+    output: { texts: [{ field: '', text: 'A-17 is paid. You get a voucher.' }], passages: [], sources: [], sentences: are.map((is, at) => ({ field: '', start: [0, 14][at], end: [13, 32][at], is, missing: [], by: [] })) },
+  })
   const events = [
     began({}),
     asked('people', 'javascript'),
@@ -213,6 +217,9 @@ test('a program that people wrote and one of an agent are told in words, with wh
     ended('broke_off', { limit: 'seconds' }),
     { type: 'answer.scored', step: 'reply', number: 1, round: 1, answer: { text: 'Hello' }, score: '3.8', most: '5', reason: 'It names no date.', judges: [] },
     { type: 'answer.scored', step: 'reply', number: 2, round: 1, answer: { text: 'Hi' }, score: '120', most: null, reason: '', judges: [] },
+    looked({ claims: 0, held: 0, percent: 100, became: 'enough' }, []),
+    looked({ claims: 2, held: 1, percent: 50, became: 'asks' }, ['held', 'none']),
+    looked({ claims: 2, held: 0, percent: 0, became: 'said', without: 'unavailable' }, ['unknown', 'none']),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
   const lines: string[] = []
@@ -233,6 +240,9 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 analyst: the program was broken off (seconds)',
     'INV-1 reply: answer 1 has a score of 3.8 of 5: It names no date.',
     'INV-1 reply: answer 2 has a score of 120',
+    'INV-1 reply: says nothing that needs a source',
+    'INV-1 reply: 1 of 2 sentences have a source (50 %): a person is asked. No source says "You get a voucher."',
+    'INV-1 reply: 0 of 2 sentences have a source (0 %): the answer goes on and says so. The model that compares the meaning was not there (unavailable). No source says "A-17 is paid.", "You get a voucher."',
     'INV-1: done',
   ])
 })

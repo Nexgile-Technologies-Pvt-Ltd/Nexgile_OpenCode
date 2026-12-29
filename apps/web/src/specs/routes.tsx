@@ -9,6 +9,7 @@
 import { useEffect } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { documentPage } from '../shell/read-ahead'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
@@ -72,7 +73,7 @@ const ProjectHomePage = lazyPage(() => import('./pages/ProjectHomePage'))
 const ProjectSettingsPage = lazyPage(() => import('./pages/ProjectSettingsPage'))
 const NewChangePage = lazyPage(() => import('./new-change/NewChangePage'))
 const RequirementsPage = lazyPage(() => import('./pages/RequirementsPage'))
-const SpecPage = lazyPage(() => import('./editor/SpecPage'))
+const SpecPage = lazyPage(() => import('./editor/SpecPage'), () => documentPage.there)
 const SharedDocumentPage = lazyPage(() => import('./shares/SharedDocumentPage'))
 const KnowledgeNotePage = lazyPage(() => import('./knowledge/KnowledgeNotePage'))
 const ProductPage = lazyPage(() => import('./product-docs/ProductPage'))

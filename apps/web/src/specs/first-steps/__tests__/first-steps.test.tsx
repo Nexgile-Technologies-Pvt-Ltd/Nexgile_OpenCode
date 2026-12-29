@@ -28,6 +28,16 @@ describe('the steps', () => {
     expect([doneOf(with_()), doneOf(with_('requirement', 'build'))]).toEqual([0, 2])
   })
 
+  test('a change that is begun goes on without documents, but not without code', () => {
+    expect(nextOf(with_('code'))).toBe('documents')
+    expect(nextOf(with_('code', 'requirement'))).toBe('design')
+    expect(nextOf(with_('code', 'requirement', 'design'))).toBe('work_items')
+    expect(nextOf(with_('documents', 'requirement'))).toBe('code')
+    expect(nextOf(with_('requirement', 'design', 'work_items'))).toBe('documents')
+    // the change is built: they are what is left
+    expect(nextOf(with_('code', 'requirement', 'design', 'work_items', 'build'))).toBe('documents')
+  })
+
   test('all six are done, not five and not an empty list', () => {
     expect(isAllDone(with_(...PROJECT_FIRST_STEPS))).toBe(true)
     expect(isAllDone(with_('documents', 'code', 'requirement', 'design', 'work_items'))).toBe(false)

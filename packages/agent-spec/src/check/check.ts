@@ -28,6 +28,7 @@ import { checkRights } from './rights.ts'
 import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
+import { checkAnswerSources } from './answer-sources.ts'
 import { WrittenFiles } from './written-files.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
@@ -148,6 +149,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkScripts(known, add)
   checkCalculations(known, add)
+  checkAnswerSources(known, add)
   checkScores(known, add)
   between()
   writtenFiles.check()

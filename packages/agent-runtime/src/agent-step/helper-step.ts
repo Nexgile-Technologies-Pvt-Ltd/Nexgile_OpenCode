@@ -10,6 +10,7 @@ import type { SharedBudget } from './budget.ts'
 import { markAsData, shorten } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
+import type { ReadThing } from './read-here.ts'
 import type { ToolOutcome } from './tool-step.ts'
 import type { AgentStepRequest, AgentStepResult, AgentStepServices } from './types.ts'
 
@@ -26,6 +27,8 @@ export interface StepHelper {
   takes: ObjectData
   /** It has an action. Such helpers work one after the other. */
   writes: boolean
+  /** Every sentence of its answer needs a source, so it hears what the agent that asks has read. */
+  needsSources?: true
   /** The objects that it may change while it works. */
   handsOver: readonly string[]
   /** The step of the helper for one call. */
@@ -49,6 +52,9 @@ export interface Asking {
   sameQuestions: SameQuestions
   /** How long the agent that asks may still work. */
   leftMs: number
+  /** What the agent that asks has read so far, and whether it needs to hear what its helpers read. */
+  things: readonly ReadThing[]
+  collects: boolean
   /** `runAgentStep`. */
   run: (request: AgentStepRequest, services: AgentStepServices) => Promise<AgentStepResult>
 }
@@ -86,7 +92,7 @@ export async function refuseHelper({ request, services }: Pick<Asking, 'request'
 const keyOf = (event: RunEvent, key: string, retries: number): string => (event.type === 'helper.asked' ? `${event.type}:${key}` : `${event.type}:${key}:${retries}`)
 
 export async function askHelper(asking: Asking, { helper, key, input, observationIds }: HelperCall): Promise<HelperAnswer> {
-  const { request, services, budgets, sameQuestions, leftMs, run } = asking
+  const { request, services, budgets, sameQuestions, leftMs, things, collects, run } = asking
   const { ctx, record, rights } = services
   const { scope, agent, until = null, waitsForModel = false, waitsForRepair = [] } = request
   const { agentId, handsOver } = helper
@@ -114,7 +120,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
   const of = helper.requestFor({ key, input, observationIds })
   const { limits } = of.agent
   const result = await run(
-    { ...of, until, allowed: request.allowed, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
+    { ...of, until, allowed: request.allowed, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, ...(helper.needsSources && { readBefore: things }), ...(collects && { tellsThings: true }), agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
     services,
   )
   await ctx.step(

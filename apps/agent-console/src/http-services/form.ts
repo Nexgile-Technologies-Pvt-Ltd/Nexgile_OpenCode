@@ -184,16 +184,16 @@ export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
       else values[here] = Array.isArray(value) ? value.join('\n') : value === true ? YES : String(value)
     }
   }
-  put(form.fields, settings, '')
+  put([...form.fields, ...form.account], settings, '')
   const { sign_in: signIn, ...others } = settings
   if (form.system) {
-    put([...form.account, ...form.signIn.flatMap(({ fields }) => fields)], settings, '')
+    put(form.signIn.flatMap(({ fields }) => fields), settings, '')
     return { way: typeof signIn === 'string' ? signIn : usualOf(form), values, pairs, test }
   }
-  const known = form.fields.map(({ name }) => name)
+  const known = [...form.fields, ...form.account].map(({ name }) => name)
   const more = Object.fromEntries(Object.entries(others).filter(([name]) => !known.includes(name)))
   const rest = { pairs, test, ...(Object.keys(entries).length > 0 && { entries }), ...(Object.keys(more).length > 0 && { more }) }
-  const [way, given] = isObject(signIn) ? Object.entries(signIn)[0]! : [String(signIn ?? 'none'), {}]
+  const [way, given] = isObject(signIn) ? Object.entries(signIn)[0]! : [String(signIn ?? (form.signIn.some(({ isUsual }) => isUsual) ? usualOf(form) : 'none')), {}]
   const own = form.signIn.find((one) => one.way === way)
   put(own?.fields ?? [], own?.isOne ? { [own.fields[0]!.name]: given } : isObject(given) ? given : {}, way)
   if (way === 'none' && settings[SHOWS_CERTIFICATE] === true) {
@@ -220,9 +220,9 @@ export function partsIn(form: Form, draft: Draft): SecretPart[] {
 }
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['url', 'search', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['url', 'search', 'host', 'port', 'user', 'host_key', 'next_host_key', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
 /** Whoever writes down what holds anyway changes nothing. */
-const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false }
+const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false, port: 22, sign_in: 'password' }
 /** Whether another administrator has to agree. The number of a client leads nowhere (`isOtherClient`). */
 export function leadsElsewhere(before: Settings, after: Settings): boolean {
   if (before.system !== undefined) return inOrder(wayOfDatabase(before)) !== inOrder(wayOfDatabase(after))
@@ -291,7 +291,7 @@ export function placeOf(form: Form, way: string, field: string): string | null {
     const own = form.signIn.find((one) => one.way === way)
     return own?.isOne ? `${way}.${own.fields[0]!.name}` : (deepest(own?.fields ?? [], path.slice(2), way) ?? 'way')
   }
-  return path[0] === SHOWS_CERTIFICATE ? SHOWS_CERTIFICATE : deepest(form.fields, path, '')
+  return path[0] === SHOWS_CERTIFICATE ? SHOWS_CERTIFICATE : deepest([...form.fields, ...form.account], path, '')
 }
 /** `aws.region`, and of a value in a field with names that field. */
 function deepest(fields: readonly FormField[], [name, ...rest]: readonly string[], place: string): string | null {

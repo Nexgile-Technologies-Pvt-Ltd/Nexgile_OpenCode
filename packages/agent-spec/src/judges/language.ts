@@ -32,6 +32,9 @@ const LISTS = Object.entries(WORDS).map(([language, words]) => [language as Judg
 const SHARED = new Map<string, number>()
 for (const [, words] of LISTS) for (const word of words) SHARED.set(word, (SHARED.get(word) ?? 0) + 1)
 
+/** "The", "und", "pour": a word that every sentence of a language has. */
+export const isSmallWord = (word: string): boolean => SHARED.has(word.toLowerCase())
+
 /** Enough of a text to know its language. */
 const LOOKED_AT = 20_000
 /** The best one has to be so much better than the next one. */

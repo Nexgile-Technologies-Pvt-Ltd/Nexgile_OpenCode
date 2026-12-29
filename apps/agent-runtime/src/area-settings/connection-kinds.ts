@@ -138,6 +138,22 @@ interface WebRules {
   browser: boolean
 }
 
+/** Whether a folder is the other one, or lies below it. One without "/" in front begins where the account begins, and nobody here knows where that is. */
+function isBelow(folder: string, above: string): boolean {
+  const [own, other] = [folder, above].map((path) => path.replace(/^\.(\/|$)/, '').replace(/\/+$/, '')) as [string, string]
+  if (other === '') return folder.startsWith('/') === above.startsWith('/')
+  return own === other || own.startsWith(`${other}/`)
+}
+/** More files than before, or a change of them. `at`: where the two fields stand. */
+function filesAllowMore(from: JsonObject | undefined, to: JsonObject | undefined, at: string[]): Problem[] {
+  if (!to) return []
+  if (!from) return [{ path: at, message: 'is new: agents would reach files there' }]
+  return [
+    ...(isBelow(to.folder as string, from.folder as string) ? [] : [{ path: [...at, 'folder'], message: 'does not lie below the folder that holds now' }]),
+    ...(to.may_write === true && from.may_write !== true ? [{ path: [...at, 'may_write'], message: 'is on: agents would change files there, and now they only read them' }] : []),
+  ]
+}
+
 const http = service('connections')
 const agent = service('a2a')
 
@@ -166,7 +182,14 @@ const KINDS = {
   mcp: service('mcp'),
   servicenow: http,
   // the sites are words of a search, and nothing is sent there
-  sharepoint: http,
+  sharepoint: { ...http, allowsMore: (from, to) => filesAllowMore(from.files as JsonObject | undefined, to.files as JsonObject | undefined, ['settings', 'files']) },
+  sftp: {
+    switch: 'files',
+    addresses: (settings) => [{ path: ['settings', 'host'], address: databaseAddress(settings) }],
+    way: ({ host, port, user, sign_in: signIn, host_key: key, next_host_key: next }) =>
+      Object.entries({ host, port: port ?? 22, user, sign_in: signIn ?? 'password', host_key: key, next_host_key: next ?? null }).map(([field, value]) => [['settings', field], value]),
+    allowsMore: (from, to) => filesAllowMore(from, to, ['settings']),
+  },
   sql: {
     switch: 'connections',
     addresses: (settings) => [

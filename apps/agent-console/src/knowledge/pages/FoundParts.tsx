@@ -145,6 +145,14 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
           <span className="text-secondary">
             {/* the heading of a short document is its title, which stands in front */}
             {[part.place !== '' && part.place !== document.title && placeText(texts, part.place), at === null ? t('bases.version.short', { version: document.version }) : t('bases.test.version', { version: document.version, day: at })].filter(Boolean).join(' · ')}
+            {part.address !== null && /^https?:\/\//.test(part.address) && (
+              <>
+                {' · '}
+                <a href={part.address} target="_blank" rel="noreferrer" aria-label={t('bases.test.original.of', { title: visible(document.title) })} className="underline underline-offset-2">
+                  {t('bases.document.original')}
+                </a>
+              </>
+            )}
           </span>
         </h3>
         <Pill tone={BY_TONES[by]}>

@@ -64,7 +64,7 @@ export function whatChanged(texts: T, { what, backTo, added, changed, removed, n
 export const VERSION_TONES: Record<Version['state'], PillTone> = { answers: 'good', waits: 'info', refused: 'bad', before: 'none' }
 
 /** Who made something: a person, an access key, or a source that is read by itself. */
-export const makerName = ({ t }: T, { kind, id, name }: Base['madeBy']): string => (kind === 'access_key' ? t('bases.by.key', { name: visible(id) }) : kind === 'system' ? t('bases.by.itself') : visible(name ?? id))
+export const makerName = ({ t }: T, { kind, id, name }: Base['madeBy']): string => (kind === 'access_key' ? t('bases.by.key', { name: visible(id) }) : kind === 'system' && !name ? t('bases.by.itself') : visible(name ?? id))
 
 /** `finance-head`, or the name of a person: who may read a document. */
 export function readerName({ t }: T, reader: string, people: ReadonlyArray<{ id: string; name: string | null }> = []): string {

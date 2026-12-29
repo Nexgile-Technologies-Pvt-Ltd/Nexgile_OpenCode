@@ -1,0 +1,22 @@
+id: contract-of-ticket
+title: Fetch a contract that came with a ticket
+description: People know the file by its name. Of two with one name it is the newer one.
+object: document
+connection: tickets
+call: { fetch: "${input.name}", from: { table: incident, record: "${input.ticket}" } }
+input:
+  type: object
+  properties:
+    ticket: { type: string, title: Ticket, minLength: 1, maxLength: 40 }
+    name: { type: string, title: Name of the file, minLength: 1, maxLength: 200 }
+  required: [ticket, name]
+output:
+  type: object
+  properties:
+    file: { type: string, title: The contract, format: file, types: [application/pdf], max_bytes: 25000000 }
+    name: { type: string, title: Its name }
+  required: [file, name]
+state: approved
+source: { kind: service, ref: tickets }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

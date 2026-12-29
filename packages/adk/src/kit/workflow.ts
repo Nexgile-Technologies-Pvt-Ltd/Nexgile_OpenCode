@@ -7,7 +7,7 @@
  * a value of the case is the step `choose`.
  */
 import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
-import type { AgentEntry } from './agent.ts'
+import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
 import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
@@ -119,6 +119,11 @@ export interface StepOptions<I extends Shape = Shape> {
   when?: Condition
   /** What happens when this step fails: stop, continue, or steps of its own and then one of the two. */
   onFailure?: 'stop' | 'continue' | { steps: Steps<I>; then: 'stop' | 'continue' }
+}
+/** Of a step in which an agent works. */
+export interface AgentOptions<I extends Shape = Shape> extends WorkOptions<I> {
+  /** Whether every sentence of the answer needs a source, in place of what the file of the agent says: `{ everySentence: true, least: '1' }`. */
+  sources?: AnswerSourcesSpec
 }
 export interface WorkOptions<I extends Shape = Shape> extends StepOptions<I> {
   /** Trying again after a failure. Without it, there is one attempt. An action is only repeated when it is proven that nothing has happened. */
@@ -233,7 +238,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * @example
    * const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
    */
-  agent<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, ...rest: {} extends With<AI> ? [input?: With<AI>, options?: WorkOptions<I>] : [input: With<AI>, options?: WorkOptions<I>]): Step<ObjectExpr<AO>>
+  agent<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, ...rest: {} extends With<AI> ? [input?: With<AI>, options?: AgentOptions<I>] : [input: With<AI>, options?: AgentOptions<I>]): Step<ObjectExpr<AO>>
   /**
    * Reads from a business system.
    *
@@ -660,20 +665,20 @@ class Builder {
     return Object.freeze(step) as Step<never> & More
   }
 
-  private target(kind: 'agent' | 'read' | 'rule' | 'action' | 'workflow', id: string, ref: Ref<Entry>, input: unknown, options: WorkOptions | undefined, output: (entry: never) => unknown): Step<never> {
+  private target(kind: 'agent' | 'read' | 'rule' | 'action' | 'workflow', id: string, ref: Ref<Entry>, input: unknown, options: WorkOptions | undefined, output: (entry: never) => unknown, own: readonly string[] = [], more: () => object = () => ({})): Step<never> {
     const part = `${kind}s` as 'agents'
     const entry = this.whole.compiler.use(ref, `the ${kind} of the step "${id}"`, part)
     // a rule decides at once and another workflow has its own steps: neither is tried again, and neither has a time of its own
-    const known = kind === 'rule' || kind === 'workflow' ? FAILING : STEP_OPTIONS
-    return this.add(id, kind, options, () => said({ [kind]: entry.id, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => output(entry as never), known)
+    const known = kind === 'rule' || kind === 'workflow' ? FAILING : [...STEP_OPTIONS, ...own]
+    return this.add(id, kind, options, () => said({ [kind]: entry.id, ...more(), with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => output(entry as never), known)
   }
 
   private out(id: string, schema: unknown, of: string): unknown {
     return root(`steps.${id}.output`, schema as never, `the output of the step "${id}" (${of})`)
   }
 
-  agent(id: string, ref: Ref<AgentEntry>, input?: unknown, options?: WorkOptions) {
-    return this.target('agent', id, ref, input, options, (entry: AgentEntry) => this.out(id, objectOf(entry.output), `the agent "${entry.id}"`))
+  agent(id: string, ref: Ref<AgentEntry>, input?: unknown, options?: AgentOptions) {
+    return this.target('agent', id, ref, input, options, (entry: AgentEntry) => this.out(id, objectOf(entry.output), `the agent "${entry.id}"`), ['sources'], () => (options?.sources === undefined ? {} : { sources: sourcesOf(options.sources, `"sources" of the step "${id}"`) }))
   }
   read(id: string, ref: Ref<ReadEntry>, input?: unknown, options?: WorkOptions) {
     return this.target('read', id, ref, input, options, (entry: ReadEntry) => this.out(id, dataOf(entry.output), `the read "${entry.id}"`))

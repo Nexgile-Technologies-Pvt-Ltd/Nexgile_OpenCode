@@ -973,6 +973,98 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "files_in": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "The table of the record: \"incident\"."
+                    },
+                    "record": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000,
+                      "description": "The id of the record: \"${input.ticketId}\"."
+                    }
+                  },
+                  "required": [
+                    "table",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Where the files are. A folder below the one that the settings of the connection name: \"Claims/${input.year}\". \"/\" is that folder itself. For ServiceNow a record: { table: incident, record: \"${input.ticketId}\" }."
+            },
+            "named": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only files with this name. \"*\" stands for any signs: \"*.pdf\". Small and capital letters are the same."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "The most files. The newest come first."
+            }
+          },
+          "required": [
+            "files_in",
+            "limit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fetch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "One file: its \"id\", as a list or an action gives it, or for a folder its path: \"Claims/2026/Contract.pdf\". For a record its name, and then the newest with that name."
+            },
+            "from": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The table of the record: \"incident\"."
+                },
+                "record": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000,
+                  "description": "The id of the record: \"${input.ticketId}\"."
+                }
+              },
+              "required": [
+                "table",
+                "record"
+              ],
+              "additionalProperties": false,
+              "description": "Only for ServiceNow, and needed there: the record that the file belongs to. Then nobody gets a file of another record with a number."
+            }
+          },
+          "required": [
+            "fetch"
+          ],
+          "additionalProperties": false
         }
       ]
     },

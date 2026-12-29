@@ -135,6 +135,7 @@ export class StoredChatTurns implements ChatTurns {
     const history: Said[] = []
     const near: Array<[Extract<Said, { by: 'person' }>, Extract<Said, { by: 'agent' }>]> = []
     const messages: OlderMessage[] = []
+    const shown: NonNullable<ChatMessage['shown']>[number][] = []
     let now: ChatMessage | null = null
     const files: { this: InputFile[]; earlier: InputFile[] } = { this: [], earlier: [] }
     for (const row of rows) {
@@ -160,6 +161,7 @@ export class StoredChatTurns implements ChatTurns {
         continue
       }
       const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
+      if (end === 'answered' && answer!.held) shown.push(answer!.held)
       near.push([{ by: 'person', text, sentAt }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
     }
     if (now === null) return null
@@ -174,7 +176,7 @@ export class StoredChatTurns implements ChatTurns {
         keep: (holds, upTo) => this.keepSummary(scope, conversation, before, summary, holds, upTo),
       }
     }
-    return { message: { ...now, sources: sources.all() }, files: [...files.this, ...files.earlier] }
+    return { message: { ...now, sources: sources.all(), ...(shown.length > 0 && { shown }) }, files: [...files.this, ...files.earlier] }
   }
 
   /** With their inputs, because a person asks later what it was that somebody has approved. */

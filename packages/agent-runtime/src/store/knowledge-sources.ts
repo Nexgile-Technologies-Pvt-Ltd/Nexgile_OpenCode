@@ -530,7 +530,7 @@ const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = n
 export async function listPages(tx: AreaTx, source: string, { after = null, limit, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<ReportedPage[]> {
   return all(await sqlOf(tx)<Omit<ReportedPage, 'marks'> & { marks: string }>`
     select p.address, p.title, p.result as "group", p.result_why as why, p.same_as as "sameAs", p.leads_to as "leadsTo", p.status, p.found_on as "foundOn", p.depth, p.missed, to_jsonb(p.marks)::text as marks, p.change, p.left_out_by as "leftOutBy"
-    from knowledge_source_pages p where ${whichPages(tx, source, filter)} and (${after}::text is null or p.address > ${after}::text) order by p.address limit ${pageSize(limit, 200, 50)}`).map(({ marks, ...page }) => ({ ...page, marks: JSON.parse(marks) as string[] }))
+    from knowledge_source_pages p where ${whichPages(tx, source, filter)} and (${after}::text is null or p.address > ${after}::text) order by p.address limit ${pageSize(limit, 201, 50)}`).map(({ marks, ...page }) => ({ ...page, marks: JSON.parse(marks) as string[] }))
 }
 
 export async function countPages(tx: AreaTx, source: string, filter: PageFilter = {}): Promise<{ groups: Record<string, number>; marked: number }> {

@@ -1,0 +1,20 @@
+id: open-year
+title: Open the folder of a year
+time_zone: Europe/Berlin
+case: { key: "${input.year}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    year: { type: integer, title: Year, minimum: 2000, maximum: 2100 }
+  required: [year]
+steps:
+  - id: open
+    title: Make the folder
+    kind: action
+    action: open-folder
+    with: { folder: "Claims/${input.year}" }
+    on_failure: stop
+  - { id: opened, title: The folder is there, kind: end, result: opened, message: "The folder for ${input.year} is there." }
+deadline: 1d

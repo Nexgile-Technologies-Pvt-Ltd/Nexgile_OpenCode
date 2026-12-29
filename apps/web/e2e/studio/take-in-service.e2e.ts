@@ -307,7 +307,7 @@ test.describe('commands and collections', () => {
     const project = await emptyProject(page, org)
     await openPage(page, org, project)
     for (const [content, code] of [
-      ['', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['<html><body>Sign in</body></html>', 'not_openapi'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"3.1.0","paths":{}}', 'nothing_there'], ['curl --help', 'no_address'], ['curl ftp://files.acme.test/x', 'other_address'],
+      ['', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['{"name":"shop"}', 'not_openapi'], ['<html><body>Sign in</body></html>', 'not_readable'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"3.1.0","paths":{}}', 'nothing_there'], ['curl --help', 'no_address'], ['curl ftp://files.acme.test/x', 'other_address'],
       ['<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>', 'only_types'], [PLANNING.replace('?>', '?><!DOCTYPE a [<!ENTITY b SYSTEM "file:///etc/passwd">]>'), 'not_readable'], [PLANNING.slice(0, 2_000), 'not_readable'], ['<description xmlns="http://www.w3.org/ns/wsdl"/>', 'other_version'],
     ] as const) {
       await giveFile(page, asFile('file.json', content))

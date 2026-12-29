@@ -9,6 +9,7 @@ import type {
   Decimal,
   DurableContext,
   HarmFinding,
+  HeldSentences,
   Json,
   JsonObject,
   ModelClient, ModelRequest,
@@ -18,6 +19,7 @@ import type {
   RunRecord,
   RunScope,
   SeenBy,
+  SentenceShare,
   Stops,
   ToolRef,
 } from '../contracts/index.ts'
@@ -42,6 +44,8 @@ import type { StepMemory } from './memory-step.ts'
 import type { StepCalculate } from './calculate-step.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { StepWrites } from './write-step.ts'
+import type { LookedAt, StepSources } from './sentences-step.ts'
+import type { ReadThing } from './read-here.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 
 /** A read or an action that the agent's file names. */
@@ -67,6 +71,8 @@ export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
   history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
   sources: readonly Source[]
+  /** What the earlier answers have shown of their sources (SAF-5). */
+  shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>
   /** What stands before them. Left out: nothing does. */
   older?: OlderMessages
   /** What the person says now. */
@@ -115,7 +121,10 @@ export interface StoredSummary {
 
 /** What the step gives in a conversation. */
 /** `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. */
-export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area' }
+/** `held`: whether each of its sentences has a source, when the package wants that (SAF-5). */
+export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area'; held?: HeldInAnswer }
+/** `became`: a person has let it go, or has taken sentences out. */
+export type HeldInAnswer = SentenceShare & HeldSentences & { became: 'enough' | 'said' | 'let_go' | 'taken_out'; without: string | null }
 
 /** A prompt of a server that belongs to the instructions of the agent. People have approved it with a sign in place of each value. */
 export interface StepPrompt {
@@ -153,6 +162,8 @@ export interface AgentStepRequest {
     opensFiles?: true
     /** It may write files into the case. */
     writes?: StepWrites
+    /** Every sentence of its answer needs a source. Left out: nobody looks. */
+    sources?: StepSources
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
@@ -221,6 +232,10 @@ export interface AgentStepRequest {
   isTrial?: true
   /** It is one of several answers to the same input, and the best one is used (FLW-6). */
   draft?: Draft
+  /** For a helper: what the agent that asks it has read. Its own input was written by that agent, and is no source. */
+  readBefore?: readonly ReadThing[]
+  /** For a helper: the agent that asks it needs to know what it has read (`AgentStepResult.things`). */
+  tellsThings?: true
   /** For a helper: what others of its team ask a person too. */
   sameQuestions?: SameQuestions
 }
@@ -289,6 +304,8 @@ export type AgentStepFailure =
   | 'not_wanted'
   /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
   | 'in_circles'
+  /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
+  | 'not_sourced'
   /** The time of the run was over. What was under way came to its end. */
   | 'overdue'
 
@@ -305,8 +322,11 @@ export type AgentStepResult = {
   models: string[]
   /** The text of the files that its input names, as the model got it. */
   read: readonly SourceText[]
+  /** What it has read that a sentence can rest on. Empty when nobody needs it. */
+  things: readonly ReadThing[]
 } & (
-  | { kind: 'done'; output: Json }
+  /** `sentences`: whether they have a source, when that was looked at. */
+  | { kind: 'done'; output: Json; sentences?: LookedAt }
   /** `attemptId` is set for `action_unknown`. */
   /** `harms`: what can hurt people in the messages, when the area did not let them go to a model for that. */
   | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }

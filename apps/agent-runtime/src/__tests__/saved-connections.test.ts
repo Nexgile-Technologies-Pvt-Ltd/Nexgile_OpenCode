@@ -279,6 +279,38 @@ describe('the other kinds', () => {
     expect(said(web({ sites: ['*.corp.example.com'], inside: ['*.corp.example.com'] }, {}), '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual(['settings.inside.0: is a whole part of your network, and only the settings file can open one'])
   })
 
+  test('a server for files: only with its own switch, to a machine out of the network, and another machine or more files need a second administrator', () => {
+    const KEY = `SHA256:${'A'.repeat(43)}`
+    const settings = { host: 'files.example.com', user: 'agents', host_key: KEY, folder: '/claims' }
+    const files = (more: { [name: string]: Json } = {}): Json => ({ kind: 'sftp', settings: { ...settings, ...more }, ...KEPT })
+    expect(said(files(), '', 'files')).toEqual([])
+    expect(said(files(), '', ON)).toEqual([expect.stringMatching(/^kind: /)])
+    for (const host of ['10.0.0.1', '127.0.0.1', 'localhost', '169.254.169.254']) expect([host, said(files({ host }), '', 'files')]).toEqual([host, [expect.stringMatching(/^settings\.host: leads into the network/)]])
+    expect(said(files({ host: 'files.corp' }), '    connectionHosts: [files.corp]\n', 'files')).toEqual([])
+    const own = kind('', 'files')
+    const read = (value: Json) => (own.read('finance', value, 'archive') as { value: ConnectionSettings }).value
+    const looser = (from: { [name: string]: Json }, to: { [name: string]: Json }) => own.looser!(read(files(from)), read(files(to))).map(({ path }) => path.join('.'))
+    const each = (all: Array<{ [name: string]: Json }>) => all.map((to) => looser({}, to))
+    expect(each([{ host: 'other.example.com' }, { port: 2222 }, { user: 'other' }, { host_key: `SHA256:${'B'.repeat(43)}` }, { next_host_key: KEY }, { sign_in: 'key' }])).toEqual([['settings.host'], ['settings.port'], ['settings.user'], ['settings.host_key'], ['settings.next_host_key'], ['settings.sign_in']])
+    expect(each([{ port: 22, sign_in: 'password' }, { at_once: 2 }, { folder: '/claims/2026' }, { folder: '/claims/' }, { may_write: false }])).toEqual([[], [], [], [], []])
+    expect([looser({}, { folder: '/' }), looser({}, { folder: '/claims-of-others' }), looser({}, { folder: 'claims' }), looser({}, { may_write: true }), looser({ may_write: true }, {})]).toEqual([['settings.folder'], ['settings.folder'], ['settings.folder'], ['settings.may_write'], []])
+  })
+
+  test('a folder of SharePoint for files: only with the switch, and more files need a second administrator', () => {
+    const folder = 'https://example.sharepoint.com/sites/legal/Shared%20Documents/Claims'
+    const sites = (files: Json | null, scope = 'offline_access Sites.Read.All'): Json => ({
+      kind: 'sharepoint', ...KEPT,
+      settings: { sites: ['https://example.sharepoint.com/sites/legal'], ...(files !== null && { files }), sign_in: { person: { authorize_url: 'https://login.example.com/a', token_url: 'https://login.example.com/t', client_id: 'one', scope } } },
+    })
+    expect(said(sites({ folder }), '', ON)).toEqual([expect.stringMatching(/^settings\.files: /)])
+    const own = kind('', 'connections, files')
+    const read = (value: Json) => (own.read('finance', value, 'contracts') as { value: ConnectionSettings }).value
+    const looser = (from: Json, to: Json) => own.looser!(read(from), read(to)).map(({ path }) => path.join('.'))
+    const WRITES = 'offline_access Sites.ReadWrite.All'
+    expect([looser(sites(null), sites({ folder })), looser(sites({ folder }), sites(null)), looser(sites({ folder }), sites({ folder: `${folder}/2026` })), looser(sites({ folder }), sites({ folder: folder.replace('/Claims', '') }))]).toEqual([['settings.files'], [], [], ['settings.files.folder']])
+    expect(looser(sites({ folder }), sites({ folder, may_write: true }, WRITES))).toContain('settings.files.may_write')
+  })
+
   test('a worker with the secrets of its functions, each kept in the Runtime', () => {
     const worker = (more: { [name: string]: Json } = {}): Json => ({ kind: 'worker', settings: { functions: { 'send-tax': { secrets: ['tax-key'] } } }, secrets: { 'tax-key': 'stored' }, ...more })
     same(worker())

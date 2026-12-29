@@ -3,6 +3,7 @@
  * and however many come at once, and that the maker's key is nowhere but on the way to the maker.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { watchTrials } from '../jobs.ts'
 import { TRIAL_MODELS_PATH } from '../models.ts'
 import { MODEL_KEY, trialsConfig, trialsWorld, type TrialsWorld } from './trials-world.ts'
 
@@ -30,7 +31,7 @@ const maker = Bun.serve({
 })
 
 const usual = { model: 'claude-sonnet-5-6', max_tokens: 1_000, stream: true, messages: [{ role: 'user', content: 'Hello' }] }
-const ask = (more: Record<string, unknown> = {}, { key = mine, path = '/v1/messages', ...init }: RequestInit & { key?: string; path?: string; ip?: string } = {}) =>
+const ask = (more: Record<string, unknown> = {}, { key = mine, path = '/v1/messages', ...init }: RequestInit & { key?: string; path?: string; ip?: string; isOff?: boolean } = {}) =>
   all.front(`http://localhost:8080${TRIAL_MODELS_PATH}${path}`, { method: 'POST', body: JSON.stringify({ ...usual, ...more }), ...init, headers: { 'x-api-key': key, 'content-type': 'application/json', ...(init.headers as Record<string, string>) } })!
 const refusal = async (res: Response) => [res.status, ((await res.json()) as { error: { type: string } }).error.type]
 const money = async () => {
@@ -140,7 +141,8 @@ describe('what does not pass', () => {
     const other = await all.ready(c.members.B.owner, c.orgB.id)
     const theirs = all.keys.at(-1)!.models
     expect([await works(), await works(theirs)]).toEqual([200, 200])
-    const secret = (key: string) => key.split('_')[2]!
+    expect((await ask({}, { isOff: true })).status).toBe(401)
+    const secret = (key: string) => key.split('_').slice(2).join('_')
     for (const key of ['', 'x', MODEL_KEY, mine.slice(0, -1), `${mine}x`, `ngt_${other}_${secret(mine)}`, `ngt_${crypto.randomUUID()}_${secret(mine)}`]) expect([key.length, await works(key)]).toEqual([key.length, 401])
     await w.t.admin`update studio_trials set state = 'sleeping' where id = ${id}`
     expect(await works()).toBe(401)
@@ -219,10 +221,13 @@ describe('the limit', () => {
     await w.t.admin`insert into studio_trial_calls (org_id, trial_id, id, usd, at) values (${c.orgA.id}, ${id}, gen_random_uuid(), 3, ${new Date(w.clock.now)})`
     expect((await all.look()).trial!.spentUsd).toBe('3')
     expect((await money()).spent).toBe(0)
-    w.clock.now += 3 * 3_600_000
-    await w.t.admin`update studio_trials set last_used_at = ${new Date(w.clock.now)}, next_at = ${new Date(w.clock.now)} where id = ${id}`
-    await all.run(id, '', all.env, async () => (await money()).open === 0)
-    expect(await money()).toEqual({ spent: 3, open: 0 })
+    // as long as it can still answer, it waits
+    for (const [minutes, then] of [[19, { spent: 0, open: 1 }], [2, { spent: 3, open: 0 }]] as const) {
+      w.clock.now += minutes * 60_000
+      await w.t.admin`update studio_trials set last_used_at = ${new Date(w.clock.now)} where id = ${id}`
+      await watchTrials(all.env)
+      expect(await money()).toEqual(then)
+    }
   })
 })
 

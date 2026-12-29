@@ -15,6 +15,7 @@ import { approvedTextChanged } from '../../specs/approvals.ts'
 import { deciderName } from '../../specs/decider-names.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage, filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
+import { unreadJson } from '../../specs/repo-sync/unread.ts'
 import type { SpecsAction } from '../../specs/authz.ts'
 import { readDriftSettings } from '../settings.ts'
 import { nextStep } from './asked-too.ts'
@@ -150,7 +151,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       anchor: null,
       heading: null,
       agreed: null,
-      code: { repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null },
+      code: { repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null, unread: repo?.isConnected ? unreadJson(repo) : null },
     }
   }
 

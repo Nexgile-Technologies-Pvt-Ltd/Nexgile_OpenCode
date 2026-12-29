@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { StudioTrialLook } from '@nexgile/platform-client'
 import { orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { FlagService } from '../../../flags/flags.ts'
+import { dbFlagSource } from '../../../flags/store.ts'
 import type { RunnerStatus } from '../../../modules/runners/provider.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from '../../../modules/runners/providers/hosted-security.ts'
 import { CREDENTIAL_FILE_NAME, HostedRunnerProvider } from '../../../modules/runners/providers/hosted.ts'
@@ -83,8 +85,8 @@ export interface TrialsWorld {
   clear(): Promise<void>
   /** Everything at the place: machines, volumes, secrets and copies. */
   left(): string[]
-  /** What the public listener answers before its own routes; null when the request is for somebody else. */
-  front(address: string, init?: RequestInit & { ip?: string }): Promise<Response> | null
+  /** What the public listener answers before its own routes; null when the request is for somebody else. `isOff`: for no organisation the switch is on. */
+  front(address: string, init?: RequestInit & { ip?: string; isOff?: boolean }): Promise<Response> | null
   /** Opens the trial as this person, as the page does it: the cookie of their browser, and the page where the machine's sign-in leads. */
   enter(who?: Person, to?: string, org?: string): Promise<{ address: string; cookie: string; to: string }>
   close(): Promise<void>
@@ -141,7 +143,8 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
   })
   const calls = { tlsCa: () => null, proxy: null }
   const env = trialEnv(w.deps, config, machinesOf(provider, IMAGE), calls)
-  const front = trialFront(w.deps)!
+  const front = trialFront(w.deps, w.deps.config, { streamMs: 50 })!
+  const shut = trialFront({ ...w.deps, flags: new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: w.deps.logger }) })!
 
   const stateOf = async (id: string) => (await w.t.admin`select state, next_at as next, held_until as held from studio_trials where id = ${id}`)[0] as { state: string; next: Date | null; held: Date | null }
   /** People came by in the meantime. */
@@ -191,10 +194,10 @@ export async function trialsWorld(options: { config?: Partial<TrialsConfig>; hos
       for (const all of [wrong, came, keys, sent, says, host.requests]) all.length = 0
     },
     left: () => [host.sandboxes, host.volumes, host.secrets, host.snapshots].flatMap((all) => [...all.keys()]),
-    front(address, { ip = '10.8.0.1', ...init } = {}) {
+    front(address, { ip = '10.8.0.1', isOff = false, ...init } = {}) {
       const headers = new Headers(init.headers)
       headers.set('host', new URL(address).host)
-      return front(new Request(address, { redirect: 'manual', ...init, headers }), { requestId: 'test', clientIp: ip, allowSilence: () => {} } satisfies DoorMeta)
+      return (isOff ? shut : front)(new Request(address, { redirect: 'manual', ...init, headers }), { requestId: 'test', clientIp: ip, allowSilence: () => {} } satisfies DoorMeta)
     },
     async enter(who = c.members.A.owner, to = '/areas', org = c.orgA.id) {
       const out = await w.fetch(`http://localhost:8080/api/v1/orgs/${org}/studio/trial/enter?${new URLSearchParams({ to })}`, { headers: { cookie: who.cookie }, redirect: 'manual' })

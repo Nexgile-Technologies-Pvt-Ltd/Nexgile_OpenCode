@@ -1,5 +1,6 @@
 /** What happens in the runs of a folder, as lines for whoever sits before `dev`: also of those that the Console, an event or the clock started. */
 import { personNeedOf } from '@nexgile/agent-spec/changes'
+import { type CheckedTexts, linesOf } from '@nexgile/agent-spec/claims'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { listed } from '../releases.ts'
@@ -36,6 +37,16 @@ interface Listed {
   createdAt: string
   endedAt: string | null
 }
+/** Which sentences of an answer have a source. */
+interface CheckedAnswer {
+  claims: number
+  held: number
+  percent: number
+  became: string
+  without: string | null
+  output: CheckedTexts
+}
+
 /** An event as the Runtime has it. A newer one can say more. */
 export type Event = { type: string; step?: string } & Record<string, any>
 interface Page {
@@ -309,6 +320,13 @@ export class Runs {
       case 'answer.scored': {
         const { number, score, most, reason } = event as unknown as { number: number; score: string; most: string | null; reason: string }
         return `answer ${number} has a score of ${score}${most === null ? '' : ` of ${most}`}${reason === '' ? '' : `: ${reason}`}`
+      }
+      case 'sentences.checked': {
+        const { claims, held, percent, became, without, output } = event as unknown as CheckedAnswer
+        if (claims === 0) return 'says nothing that needs a source'
+        const next = { enough: 'that is enough', said: 'the answer goes on and says so', again: 'it has to answer once more', asks: 'a person is asked', let_go: 'a person lets it go', taken_out: 'a person has taken sentences out', stopped: 'nobody lets it go' }[became] ?? became
+        const missing = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown').map(({ text }) => JSON.stringify(text))
+        return `${held} of ${claims} sentences have a source (${percent} %): ${next}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${missing.length === 0 ? '' : `. No source says ${missing.join(', ')}`}`
       }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box${event.writtenBy === 'agent' ? `, which it wrote itself: ${valueText(event.program)}` : ''}`

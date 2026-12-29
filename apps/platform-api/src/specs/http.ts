@@ -17,6 +17,7 @@ import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
+import { unreadJson } from './repo-sync/unread.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
 /** The `audit` of every specs write route: `recordSpecsEvent` writes the audit row with the change. */
@@ -129,6 +130,7 @@ export function repositoryJson(r: RepositoryView) {
     provider: r.provider,
     defaultBranch: r.defaultBranch,
     removed: r.removed,
+    unread: unreadJson(r),
     specsRoot: r.specsRoot,
     steeringRoot: r.steeringRoot,
     agentReads: r.agentReads,

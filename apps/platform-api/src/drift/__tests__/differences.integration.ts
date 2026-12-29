@@ -16,7 +16,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
-import { DIFFERENCE_LIMITS } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, DifferenceOverview } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
@@ -719,6 +719,69 @@ describe('what goes away', () => {
     // the next push brings what was missed
     await push(s, { [`${s.dir}/other.ts`]: 'export {}\n' })
     expect((await one(s)).state).toBe('gone')
+  })
+
+  test('a repository that Nexgile may not read for a while: its differences wait on, say so, and go on where they stopped', async () => {
+    const s = await scene()
+    await record(s, byAutomation(s), basket(s, { passages: [requirement(s)] }))
+    const overview = async (as: Person = P.owner) => {
+      const res = await app.call(as, 'GET', path(s, '/overview?show=waiting'))
+      expect(res.status).toBe(200)
+      return DifferenceOverview.parse(res.body)
+    }
+    const listed = async () => (await app.call(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/repositories`)).body.items.map((r: { removed: boolean; unread: unknown }) => [r.removed, r.unread])
+    const since = new Date(Date.now() - 3_600_000)
+    const iso = since.toISOString()
+    const [{ id: app_ }] = (await w.t.admin`select installation_id as id from repositories where id = ${git.github}`) as [{ id: string }]
+    const back = async () => {
+      await w.t.admin`update repositories set removed_at = null where id = ${git.github}`
+      await w.t.admin`update git_installations set removed_at = null, suspended_at = null where id = ${app_}`
+      await w.t.admin`delete from git_token_credentials where installation_id = ${app_}`
+    }
+    expect((await overview()).unread).toEqual([])
+    expect((await one(s)).places[1]!.code!.unread).toBeNull()
+    expect(await listed()).toEqual([[false, null]])
+    const ends: Array<[string, () => Promise<unknown>, { why: string; since: string | null }]> = [
+      ['the app is taken away from it', () => w.t.admin`update repositories set removed_at = ${since} where id = ${git.github}`, { why: 'removed', since: iso }],
+      ['the app is uninstalled', () => w.t.admin`update git_installations set removed_at = ${since} where id = ${app_}`, { why: 'removed', since: iso }],
+      ['the app is suspended', () => w.t.admin`update git_installations set suspended_at = ${since} where id = ${app_}`, { why: 'suspended', since: iso }],
+      [
+        'the host refuses the token',
+        () => w.t.admin`insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, state, validated_at) values (${app_}, ${A}, 'https://git.example.test', 'git.example.test', 'x', 'x', '\\x00', 'invalid', now())`,
+        { why: 'refused', since: null },
+      ],
+    ]
+    try {
+      for (const [what, end, unread] of ends) {
+        await end()
+        const now = await overview()
+        expect([what, now.unread]).toEqual([what, [{ repository: GITHUB, provider: 'github', ...unread }] as never])
+        // nobody changed the code or the document: it is still a question, and its last lines are there
+        expect([what, now.counts.waiting, now.items.length]).toEqual([what, 1, 1])
+        expect(await one(s)).toMatchObject({ waits: true, state: 'open', places: [{ gone: false }, { gone: false, says: 'const KEEP_DAYS = 60', code: { repository: GITHUB, unread } }] })
+        expect(await listed()).toEqual([[what === ends[0]![0], unread]])
+        await back()
+        expect([what, (await overview()).unread]).toEqual([what, []])
+      }
+      // somebody can answer meanwhile, and take it back
+      await w.t.admin`update repositories set removed_at = ${since} where id = ${git.github}`
+      expect((await decide(s, P.owner, { answer: 'not_a_difference', reason: 'The law says 60 days here.' })).status).toBe(200)
+      expect((await overview()).counts).toMatchObject({ waiting: 0, decided: 1 })
+      expect((await overview()).unread).toHaveLength(1)
+      expect((await reopen(s, P.owner)).status).toBe(200)
+      expect((await overview()).counts.waiting).toBe(1)
+      // a repository that a person takes out of the project is not one that cannot be read
+      expect((await app.call(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${s.at}`)).status).toBeLessThan(300)
+      expect(await overview()).toMatchObject({ unread: [], counts: { waiting: 0 } })
+      expect((await one(s)).places[1]).toMatchObject({ gone: true, code: { unread: null } })
+      await back()
+      expect((await app.call(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: git.github })).status).toBe(201)
+      expect((await overview()).counts.waiting).toBe(1)
+      await push(s, { [s.file]: CODE(90) })
+      expect((await one(s)).state).toBe('gone')
+    } finally {
+      await back()
+    }
   })
 
   test('two documents that differ do not need a repository', async () => {

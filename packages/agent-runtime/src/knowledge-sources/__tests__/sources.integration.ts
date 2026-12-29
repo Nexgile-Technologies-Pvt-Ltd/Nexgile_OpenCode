@@ -659,6 +659,10 @@ describe('what stands in a page', () => {
     const { id } = await w.add({ most: 60 })
     await w.round()
     const { pages } = await w.sources.report(AREA, OLGA, BASE, id, { limit: 200 })
+    // a page that holds the last ones says that there are no more, also when it is full
+    const { length } = pages
+    const at = async (limit: number, after: string | null = null) => ((found) => [found.pages.length, found.next])(await w.sources.report(AREA, OLGA, BASE, id, { limit, after }))
+    expect([await at(length), await at(length + 1), await at(length - 1), await at(1, pages.at(-2)!.address)]).toEqual([[length, null], [length, null], [length - 1, pages.at(-2)!.address], [1, null]])
     const said = new Map(pages.map(({ address, group, why, title }) => [address.replace(w.origin, ''), [group, why, title]]))
     expect(Object.fromEntries(Object.keys(odd).map((path) => [path, said.get(path)?.slice(0, 2)]))).toEqual({
       '/a%00b.html': ['new', null], '/nul': ['new', null], '/long': ['new', null], '/deep': ['new', null], '/script-title': ['new', null], '/open': ['unreadable', 'empty'], '/many': ['new', null],

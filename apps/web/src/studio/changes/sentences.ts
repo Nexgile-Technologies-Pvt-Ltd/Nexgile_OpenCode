@@ -42,7 +42,6 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title class.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('browser.browse browser.steps call.about call.page', PLAIN),
   ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
@@ -63,7 +62,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model', PLAIN),
+  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.votes', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
@@ -78,7 +77,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
-  ...all('agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
+  ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('agent_call.data call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
@@ -88,6 +87,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
+  ...all('browser.browse browser.steps call.about call.page call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
+  ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),
   // emails in the words of the package, and people outside who answer
@@ -153,6 +154,9 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.input', { as: v.fieldNames }],
   ['agent.memory', { as: v.memory }],
   ['agent.memory.propose', { as: v.proposes }],
+  ...all('agent.sources step.sources', { as: v.sourcesOfAnswer }),
+  ...all('agent.sources.least step.sources.least', { as: v.share }),
+  ...all('agent.sources.below step.sources.below', { as: v.word('sourcesBelow') }),
   ['agent.prompts', { as: v.prompt }],
   ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],
@@ -193,6 +197,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.language', { as: v.languageOf }],
   ['step.as', { as: v.word('written') }],
   ['call.as', { as: v.word('sentFile') }],
+  ['call.when_there', { as: v.word('when_there') }],
   ['step.columns', { as: v.columns }],
   ['step.limits', { as: v.scriptLimits }],
   ['step.limits.memory_mb', { as: v.megabytes }],

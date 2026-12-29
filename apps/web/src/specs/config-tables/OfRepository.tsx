@@ -5,6 +5,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { UnreadOfProject } from '../components/UnreadRepositories'
 import { usesRepositories } from '../code-uses/CodeUsesPage'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -36,9 +37,16 @@ export function OfRepository({ org, project, client, repository: named, onChoose
   const repository = repositories.find((r) => r.id === chosen) ?? repositories[0] ?? null
   if (!repository)
     return (
-      <p className="text-label-sm" data-config-no-repository="">
-        {t('specs.codeUses.errors.noRepository')} {projectAllows(project, 'repositories.manage') && <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={USES_LINK}>{t('specs.codeUses.connect')}</ShellLink>}
-      </p>
+      <UnreadOfProject
+        client={client}
+        org={org}
+        project={project}
+        none={
+          <p className="text-label-sm" data-config-no-repository="">
+            {t('specs.codeUses.errors.noRepository')} {projectAllows(project, 'repositories.manage') && <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={USES_LINK}>{t('specs.codeUses.connect')}</ShellLink>}
+          </p>
+        }
+      />
     )
   return (
     <>

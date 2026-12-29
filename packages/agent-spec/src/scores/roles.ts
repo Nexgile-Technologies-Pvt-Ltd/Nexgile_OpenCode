@@ -4,9 +4,10 @@ import type { PackageJudge } from '../schema/judges.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { type Step, walkSteps } from '../schema/workflows.ts'
 
-/** Roles of `models.yaml`: of a step that decides or ranks, and of the judges that score the answers of an agent in real work. */
+/** Roles of `models.yaml`: of a step that decides or ranks, of the judges that score the answers of an agent in real work, and of the one that holds an answer against its sources. */
 export function rolesOfStep(step: Step, judges: Readonly<Record<string, PackageJudge>>): string[] {
   if (step.kind === 'classify' || step.kind === 'rank') return [step.model]
+  if (step.kind === 'agent') return step.sources?.every_sentence && step.sources.model !== undefined ? [step.sources.model] : []
   if (step.kind !== 'improve' || !('judges' in step.score)) return []
   return [...new Set(step.score.judges.flatMap((id) => {
     const judge = Object.hasOwn(judges, id) ? judgeOf(judges[id]!) : null

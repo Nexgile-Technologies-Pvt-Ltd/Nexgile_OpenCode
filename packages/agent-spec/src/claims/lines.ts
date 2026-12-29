@@ -1,0 +1,41 @@
+/** The sentences of an answer as a person reads them, one below the other: the words, whether a source says them, and which one. */
+
+/** What was found out about an answer, as the record of a run keeps it. `quote` is null where the reader has to open the source itself. */
+export interface CheckedTexts {
+  texts: ReadonlyArray<{ field: string; text: string }>
+  sentences: ReadonlyArray<{ field: string; start: number; end: number; is: 'held' | 'none' | 'nothing' | 'unknown'; missing: readonly string[]; by: readonly number[]; says?: string | undefined }>
+  passages: ReadonlyArray<{ source: number; place: string; quote: string | null }>
+  sources: ReadonlyArray<{ kind: string; title: string; tool: string | null; receipt: string | null; document?: { page: string; version: string; address: string } | undefined }>
+}
+
+export interface SentenceLine {
+  field: string
+  /** Without the marks of a list or of bold words. */
+  text: string
+  is: 'held' | 'none' | 'nothing' | 'unknown'
+  /** What of it no source says. */
+  missing: string[]
+  /** What the sources say instead. Empty: nothing is known. */
+  says: string
+  /** The passages that say it. With `none`: those that say something else about it. */
+  by: Array<{ kind: string; title: string; tool: string | null; receipt: string | null; place: string; quote: string | null; document: { page: string; version: string; address: string } | null }>
+}
+
+const HEAD = /^\s*(?:#{1,6}\s+|>\s*|[-*•]\s+|\d{1,3}[.)]\s+)+/u
+const plain = (words: string): string => words.replace(HEAD, '').replace(/\*\*|__|~~|`/gu, '').replace(/\s+/gu, ' ').trim()
+
+/** The numbers of an array that is not from here can point to nothing: then this passage is left out. */
+export function linesOf({ texts, sentences, passages, sources }: CheckedTexts): SentenceLine[] {
+  const textOf = new Map(texts.map(({ field, text }) => [field, text]))
+  return sentences.map(({ field, start, end, is, missing, by, says = '' }) => ({
+    field, is, missing: [...missing], says,
+    text: plain((textOf.get(field) ?? '').slice(start, end)),
+    by: by.flatMap((number) => {
+      const passage = passages[number]
+      const source = passage && sources[passage.source]
+      if (!passage || !source) return []
+      const { kind, title, tool, receipt, document = null } = source
+      return [{ kind, title, tool, receipt, place: passage.place, quote: passage.quote, document }]
+    }),
+  }))
+}

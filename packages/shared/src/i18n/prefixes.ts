@@ -256,6 +256,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   doNotTouch: 'specs',
   // PGE-6: what is open on a page, said beside it
   alerts: 'specs',
+  // QAL-2: a repository that cannot be read now, on the pages that say what its code does
+  unread: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',

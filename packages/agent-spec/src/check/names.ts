@@ -1,7 +1,7 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
-import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -84,6 +84,7 @@ export function checkNames(known: Known, add: Add): void {
     inside(from, ['model'], 'models', agent.model)
     if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     if (agent.memory?.propose?.model !== undefined) inside(from, ['memory', 'propose', 'model'], 'models', agent.memory.propose.model)
+    if (agent.sources?.model !== undefined) inside(from, ['sources', 'model'], 'models', agent.sources.model)
     for (const list of ['tools', 'knows'] as const) {
       agent[list]?.forEach((ref, index) => {
         const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }
@@ -114,6 +115,7 @@ export function checkNames(known: Known, add: Add): void {
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, used.field], used.part, used.id)
+      if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
@@ -289,6 +291,7 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 
 /** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
+  if (isFileCall(call)) return Object.keys(WAYS_OF_KIND) as ConnectionKind[]
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('skill' in call) return ['a2a']
@@ -307,8 +310,9 @@ const CALL_OF: Record<ConnectionKind, string> = {
   mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
   a2a: '"skill" and "digest", with "message" or "data",',
   sql: '"table" with "columns", "query" or "question"',
-  sharepoint: '"search"',
-  servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
+  sharepoint: '"search", "files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
+  sftp: '"files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
+  servicenow: '"table" with "columns", "files_in" or "fetch" for a read, or "table" with "change" and "values", "put" or "remove_file" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   app: '"action" and "version"',

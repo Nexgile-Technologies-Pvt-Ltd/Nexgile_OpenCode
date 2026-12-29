@@ -6,7 +6,7 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { isScriptLanguage, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -187,6 +187,13 @@ export const proposes: Phrase = (value, say) => {
   const { kinds, ask } = fieldsOf(value)
   return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
 }
+/** "0.8" is 80 %. */
+export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
+/** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
+export const sourcesOfAnswer: Phrase = (value, say) => {
+  const { every_sentence: isOn, least = USUAL_LEAST, below = USUAL_BELOW } = fieldsOf(value)
+  return isOn === false ? say.t('studio.changes.value.sourcesOff') : say.t('studio.changes.value.sources', { least: share(least, say), below: word('sourcesBelow')(below, say) })
+}
 /** What an agent remembers when a test begins. */
 export const remembered: Phrase = (value, say) =>
   itemsOf(value).map((one) => {
@@ -263,8 +270,13 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
+}
+/** A folder, or the record that has the files. */
+export const filePlace: Phrase = (value, say) => {
+  const { table, record } = fieldsOf(value)
+  return has(table) ? say.t('studio.changes.value.filesOfRecord', { table: raw(table), record: any(record, say) }) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {
   if (typeof value === 'string') return wordOf('person', value, say)

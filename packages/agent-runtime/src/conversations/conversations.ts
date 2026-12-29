@@ -33,6 +33,7 @@ import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { FIND_AT_ONCE, FIND_FOR_MS, foundIn, wordsOfSearch } from './find.ts'
 import { type CheckedMessage, checkMessage, type HeldMessage, saidOf, tooMany, wrongText } from './message.ts'
+import { heldPart } from './held.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
@@ -600,7 +601,7 @@ export class Conversations {
       ]
       messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
       const state = stateOf(turn)
-      const written = answer && (turn.answered || answer.text !== '') ? { text: isOwn ? await eyes.read(answer.text) : answer.text, sources: answer.sources } : null
+      const written = answer && (turn.answered || answer.text !== '') ? { text: isOwn ? await eyes.read(answer.text) : answer.text, sources: answer.sources, held: answer.held } : null
       const steps = answer?.steps ?? NO_STEPS
       // what the person reads can be shorter or longer than what is kept: a sign stands for a name
       const placeOf = async (from: number): Promise<number> => (isOwn && from > 0 ? (await eyes.read(answer!.text.slice(0, from))).length : from)
@@ -622,7 +623,7 @@ export class Conversations {
         later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: await placeOf(from), after }))),
         parts: [
           ...did,
-          ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title }))))] : []),
+          ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title })))), ...(written.held ? [{ kind: 'held' as const, ...(await heldPart(written.held, shown, placeOf)) }] : [])] : []),
           ...(await Promise.all(made.filter(({ runId }) => runId === turn.runId).map(async ({ id, name, type, size }): Promise<MessagePart> => ({ kind: 'file', id, name: await shown(name), type, size })))),
         ],
       })

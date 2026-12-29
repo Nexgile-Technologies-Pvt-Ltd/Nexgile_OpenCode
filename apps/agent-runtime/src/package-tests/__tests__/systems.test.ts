@@ -127,12 +127,21 @@ test('a fault names the request that a call of the package makes', async () => {
   await tickets.fault({ fault: 'error_500', times: 1, call: { table: 'incident' }, delayMs: null })
   await tickets.fault({ fault: 'late', times: 1, call: { table: 'incident', change: {} }, delayMs: 5000 })
   await tickets.fault({ fault: 'twice', times: 1, call: { table: 'incident', change: {}, record: '${input.id}' }, delayMs: null })
+  const of = { table: 'incident', record: '${input.id}' }
+  await tickets.fault({ fault: 'error_500', times: 1, call: { files_in: of, limit: 5 }, delayMs: null })
+  await tickets.fault({ fault: 'error_500', times: 1, call: { fetch: '${input.name}', from: of }, delayMs: null })
+  await tickets.fault({ fault: 'lost_answer', times: 1, call: { put: '${input.letter}', into: of }, delayMs: null })
+  await tickets.fault({ fault: 'error_500', times: 1, call: { remove_file: '${input.file}', from: of }, delayMs: null })
   expect(seen).toEqual([
     { system: 'ledgerly', fault: 'slow', times: 2, ms: 1500 },
     { system: 'ledgerly', fault: 'limit_429', times: 1, retry_after: 2, method: 'GET', pattern: '/invoices/{invoiceId}' },
     { system: 'servicely', fault: 'error_500', times: 1, method: 'GET', pattern: '/api/now/table/incident' },
     { system: 'servicely', fault: 'late', times: 1, after_ms: 5000, method: 'POST', pattern: '/api/now/table/incident' },
     { system: 'servicely', fault: 'twice', times: 1, method: 'PATCH', pattern: '/api/now/table/incident/{record}' },
+    { system: 'servicely', fault: 'error_500', times: 1, method: 'GET', pattern: '/api/now/attachment' },
+    { system: 'servicely', fault: 'error_500', times: 1, method: 'GET', pattern: '/api/now/attachment/{file}/file' },
+    { system: 'servicely', fault: 'lost_answer', times: 1, method: 'POST', pattern: '/api/now/attachment/file' },
+    { system: 'servicely', fault: 'error_500', times: 1, method: 'DELETE', pattern: '/api/now/attachment/{file}' },
   ])
   expect(await problem(tools.fault({ fault: 'slow', times: 1, call: { tool: 'find' }, delayMs: null }))).toEqual(['bad_fault', 'The test orders "slow" for one read or action of a connection of the kind "mcp". There, only an order without "tool" is possible.'])
   expect(await problem(ledgerly.fault({ fault: 'twice', times: 1, call: null, delayMs: 5 }))).toEqual(['bad_fault', 'The test orders "twice" with a "delay", and it takes none.'])

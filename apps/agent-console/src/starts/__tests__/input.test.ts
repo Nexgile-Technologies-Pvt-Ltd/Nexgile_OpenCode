@@ -229,7 +229,7 @@ describe('an example that fills the form in', () => {
         rows: { type: 'array', items: { type: 'object', required: ['sku'], properties: { sku: { type: 'string' }, constructor: { type: 'string' } } } },
       },
     } as unknown as ObjectData
-    const input = { on: true, off: false, count: -3, price: '12.500', at: '2027-01-15T09:30:20.000Z', day: '2027-01-15', none: null, level: 2, tags: ['a', 'c'], rows: [{ sku: 'x' }, { sku: 'y', constructor: 'z' }] }
+    const input: Record<string, unknown> = { on: true, off: false, count: -3, price: '12.500', at: '2027-01-15T09:30:20.000Z', day: '2027-01-15', none: null, level: 2, tags: ['a', 'c'], rows: [{ sku: 'x' }, { sku: 'y', constructor: 'z' }] }
     const { input: again, unclear } = inputOf(schema, draftOf(schema, input))
     expect(unclear).toEqual([])
     // the same number, written so that nobody takes it for a thousand

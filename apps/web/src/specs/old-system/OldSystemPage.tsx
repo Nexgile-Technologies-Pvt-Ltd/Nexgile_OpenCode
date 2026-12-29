@@ -23,6 +23,7 @@ import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
+import { UnreadOfProject } from '../components/UnreadRepositories'
 import { focusControl } from '../first-steps/focus-control'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -248,6 +249,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
       ) : (
         <>
           {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
+          {view && <UnreadOfProject client={client} org={org} project={project}>{t('specs.oldSystem.unread')}</UnreadOfProject>}
           {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} takesUploads={takesUploads} onAdd={() => setDialog('new')} />}
           {view && (system || isOther) && (
             <div className="flex min-w-0 flex-col gap-4" data-old-system={system?.id ?? ''} aria-busy={isOther || undefined}>

@@ -4,13 +4,14 @@ import { describe, expect, test } from 'bun:test'
 import { WorkerSettingsSchema } from '../../workers/index.ts'
 import { appSettingsProblem, appSettingsSchema } from '../app/index.ts'
 import { describe as described, type Described, type FormField } from '../form-fields.ts'
-import { type ConnectionForm, connectionForms, formsWithoutBrowser } from '../forms.ts'
+import { type ConnectionForm, connectionForms, formsOfArea } from '../forms.ts'
 import { httpSettingsProblem, HttpSettingsSchema } from '../http/index.ts'
 import { McpSettingsSchema } from '../mcp/index.ts'
 import { serviceNowSettingsProblem, ServiceNowSettingsSchema } from '../servicenow/index.ts'
 import { problemIn } from '../settings.ts'
 import { sharePointSettingsProblem, SharePointSettingsSchema } from '../sharepoint/index.ts'
 import { webSettingsProblem, WebSettingsSchema } from '../web/index.ts'
+import { sftpSettingsProblem, SftpSettingsSchema } from '../sftp/index.ts'
 import { settingsProblem, SqlSettingsSchema } from '../sql/index.ts'
 
 const formsOf = (kind: ConnectionForm['kind']): ConnectionForm[] => connectionForms().forms.filter((one) => one.kind === kind)
@@ -91,7 +92,7 @@ const placesOfForm = ({ fields, account, signIn }: ConnectionForm): string[] => 
 ]
 
 describe('a page can set up every kind completely', () => {
-  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema, worker: WorkerSettingsSchema }
+  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, sftp: SftpSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema, worker: WorkerSettingsSchema }
   /** What a page does not ask for, and why. */
   const LEFT_OUT: Partial<Record<string, string[]>> = {
     // the Runtime as its own machine: only whoever runs the machine says that
@@ -117,7 +118,7 @@ describe('a page can set up every kind completely', () => {
     }
   })
   test('there is a form for each kind that the settings file knows', () => {
-    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'web', 'worker'])
+    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
   })
 })
 
@@ -127,10 +128,23 @@ describe('a form that is filled in is right', () => {
     const given = way.isOne ? (way.fields[0]!.choices?.[0] ?? valueOf(way.fields[0]!)) : of(way.fields)
     return { ...of(form.fields), ...of(form.account), ...(!way.isUsual && { sign_in: way.isBeside || way.fields.length === 0 ? way.way : { [way.way]: given } }), ...(way.isBeside && of(way.fields)) }
   }
+  test('a server for files, with a password and with a key', () => {
+    const [form] = formsOf('sftp')
+    const values = { host: 'files.acme.test', port: 2222, user: 'agents', host_key: `SHA256:${'A'.repeat(43)}`, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: '/claims' }
+    for (const way of form!.signIn) {
+      for (const isWhole of [true, false]) {
+        const settings = some(form!, values, way, isWhole)
+        expect([way.way, settings.sign_in, sftpSettingsProblem(settings)]).toEqual([way.way, way.isUsual ? undefined : way.way, null])
+        expect(partsOfKind('sftp', settings).map(({ name }) => name)).toEqual(way.way === 'key' ? ['private_key', 'private_key_password'] : ['password'])
+      }
+    }
+    // what a person has to give is what the settings need
+    expect([...form!.fields, ...form!.account].filter(({ isRequired }) => isRequired).map(({ name }) => name).sort()).toEqual(['folder', 'host', 'host_key', 'user'])
+  })
   test('ServiceNow, SharePoint and MCP servers', () => {
     const KINDS = [
       ['servicenow', serviceNowSettingsProblem, { url: 'https://acme.service-now.com', attempt_column: 'correlation_id' }],
-      ['sharepoint', sharePointSettingsProblem, { url: 'https://graph.microsoft.com/v1.0', sites: ['https://example.sharepoint.com/sites/handbook'], scope: 'offline_access Sites.Read.All' }],
+      ['sharepoint', sharePointSettingsProblem, { url: 'https://graph.microsoft.com/v1.0', sites: ['https://example.sharepoint.com/sites/handbook'], scope: 'offline_access Sites.ReadWrite.All', files: { folder: 'https://example.sharepoint.com/sites/handbook/Shared%20Documents', may_write: true } }],
       ['mcp', (settings: unknown) => problemIn(McpSettingsSchema, settings), { pass_on: ['x-tenant'], issuer: 'https://login.example.com', resource: 'https://ledger.example.com/api' }],
     ] as const
     for (const [kind, problem, values] of KINDS) {
@@ -138,7 +152,8 @@ describe('a form that is filled in is right', () => {
       for (const way of form!.signIn) {
         for (const isWhole of [true, false]) {
           // without a permission to read, SharePoint finds nothing, and the schema says so by itself
-          const settings = kind === 'sharepoint' ? { ...some(form!, values, way, isWhole), sign_in: { person: { ...(some(form!, values, way, true).sign_in as any).person } } } : some(form!, values, way, isWhole)
+          // and one to write only where files are put
+          const settings = kind === 'sharepoint' ? { ...(!isWhole && { files: values.files }), ...some(form!, values, way, isWhole), sign_in: { person: { ...(some(form!, values, way, true).sign_in as any).person } } } : some(form!, values, way, isWhole)
           expect([kind, way.way, isWhole, problem(settings)]).toEqual([kind, way.way, isWhole, null])
           if (way.way !== 'none') expect(partsOfKind(kind, settings).length).toBe(1)
         }
@@ -155,7 +170,7 @@ describe('a form that is filled in is right', () => {
     expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }], []])
   })
   test('without a browser nobody is asked about one, and nothing else is missing', () => {
-    const [whole, less] = [connectionForms(), formsWithoutBrowser()]
+    const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser: false })]
     const gone = whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
     expect(gone).toEqual(['web.browser', 'web.forms'])
   })

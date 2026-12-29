@@ -69,6 +69,7 @@ const OTHERS: Record<string, string> = {
   'packages/agent-runtime/src/knowledge/desk.ts ToolConnector.document': 'the same',
   'apps/agent-runtime/src/try-read.ts ToolConnector.read': 'a command with which somebody tries a connection with their own password, without a Runtime and before an agent has it',
   'apps/agent-runtime/src/package-tests/room.ts ToolConnector.read': 'the tests of a package look at how a system for tests ended (EVL-1): in the name of the test and not of its run, whose rights and observations would hide what is true',
+  'apps/agent-runtime/src/package-tests/stored-files.ts ToolConnector.read': 'a connector itself, which only the gateway calls (FIL-5): in the tests of a package its files stand in place of those of the server, and a search for documents goes on to the connector of the made-up ones',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.read': 'the command check-map: does the system answer as a draft of the business map says? With the password of the person who starts it, before anybody has approved the draft',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.look': 'the same command: the check of an action is a read. It never calls the action',
 }

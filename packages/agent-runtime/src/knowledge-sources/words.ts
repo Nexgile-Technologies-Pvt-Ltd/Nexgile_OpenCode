@@ -10,7 +10,7 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   noindex: 'The page asks programs not to keep its text ("noindex").',
   sign_in: 'The page is behind a sign-in.',
   forbidden: 'The site does not show this page to everybody.',
-  not_found: 'There is no such page any more.',
+  not_found: 'There is no such page.',
   status: 'The site answers with an error.',
   other_site: 'The page leads to another site, which this source does not read.',
   loop: 'The page leads back to itself.',

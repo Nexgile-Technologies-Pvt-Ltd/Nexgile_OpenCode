@@ -3,12 +3,14 @@ import type { OrgTx } from '@nexgile/db'
 import type { GitProvider } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { repositoryUrlSql } from '../../specs/code-imports/address.ts'
+import { unreadColumns, type UnreadColumns } from '../../specs/repo-sync/unread.ts'
 
-export interface RepositoryRow {
+export interface RepositoryRow extends UnreadColumns {
   id: string
   fullName: string
   provider: GitProvider | null
   htmlUrl: string | null
+  /** It is one of the project's, also while it cannot be read (`unreadWhy`). */
   isConnected: boolean
 }
 
@@ -16,7 +18,7 @@ export async function repositoriesOf(tx: OrgTx, projectId: string, ids: readonly
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.repositories_of')<RepositoryRow>`
     select r.id, r.full_name as "fullName", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl",
-      r.removed_at is null and exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${projectId} and c.git_repository_id = r.id) as "isConnected"
+      exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${projectId} and c.git_repository_id = r.id) as "isConnected", ${unreadColumns(tx)}
     from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
   return new Map(rows.map((r) => [r.id, r]))
 }

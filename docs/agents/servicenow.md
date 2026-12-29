@@ -142,6 +142,10 @@ call:
 
 A business rule that runs later, as a job of the instance, can still change a field after this look.
 
+## The files of a record
+
+An agent and a workflow list the files of a record, fetch one, put one there and take one away: [file-places.md](file-places.md#servicenow).
+
 ## Try it
 
 `try-read` reads the way an agent reads. It needs no settings of the Runtime and no database, and it changes nothing. There is no such command for actions: try them in an area for tests, with an instance for tests.

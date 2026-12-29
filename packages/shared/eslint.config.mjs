@@ -46,6 +46,9 @@ export default [
       'craft-shared/no-direct-open-import': 'error',
       // Prevent inline source.config.isAuthenticated checks — use isSourceUsable() instead
       'craft-shared/no-inline-source-auth-check': 'error',
+      // Two equal cases or conditions: only the first is ever reached. A merge of two changes leaves such a pair, and the type check is silent
+      'no-duplicate-case': 'error',
+      'no-dupe-else-if': 'error',
     },
   },
 ]

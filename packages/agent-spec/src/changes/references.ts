@@ -33,6 +33,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('models', agent.model, ['model'])
     add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
     add('models', agent.memory?.propose?.model, ['memory', 'propose', 'model'])
+    add('models', agent.sources?.model, ['sources', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
@@ -50,6 +51,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       const here = { id: step.id, title: step.title }
       const agent = agentOfStep(step)
       if (agent !== null) add('agents', agent, [...path, 'agent'], here)
+      if (step.kind === 'agent') add('models', step.sources?.model, [...path, 'sources', 'model'], here)
       if (step.kind === 'read') add('reads', step.read, [...path, 'read'], here)
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)

@@ -46,7 +46,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
+import { GIT_PROVIDERS, RepositoryUnread, SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { OPEN_POINT_TITLE_CHARS, OpenPointTitle, ReliedOnBy } from './specs-open-point-words.ts'
 
 export const DIFFERENCE_LIMITS = {
@@ -82,6 +82,8 @@ export const DIFFERENCE_LIMITS = {
   atWork: 5,
   others: 10,
   checkedRepositories: 100,
+  /** Repositories that cannot be read now: as many as a project can have. */
+  unread: 200,
 } as const
 
 const L = DIFFERENCE_LIMITS
@@ -160,6 +162,8 @@ export const DifferencePlace = z.strictObject({
       lineTo: z.number().int().min(1),
       /** The lines on the Git host's own page. */
       url: Url,
+      /** Why its repository cannot be read now: what stands here is from the last time that it could. Null while it can; absent from an older server. */
+      unread: RepositoryUnread.nullable().optional(),
     })
     .nullable(),
   /** Since when it says so, and who wrote it, as far as that is known. */
@@ -505,6 +509,11 @@ export const DifferenceOverview = z.strictObject({
   counts: DifferenceCounts.pick({ mine: true, waiting: true, decided: true, gone: true }),
   /** When a check looked at the code last, and at which commit; without the commit for a reader who may not see the code. Null: none did. */
   checked: z.strictObject({ at: Timestamp, commit: Commit.nullable(), commitUrl: Url, repository: z.string().max(512).nullable(), pullRequest: z.number().int().min(1).nullable() }).nullable(),
+  /**
+   * The project's repositories that cannot be read now: nobody knows what their code says since then, so an empty list does not mean that
+   * code and documents say the same. Only those whose code the reader may see. Absent from an older server.
+   */
+  unread: z.array(RepositoryUnread.extend({ repository: z.string().max(512), provider: z.enum(SPECS_REPOSITORY_PROVIDERS) })).max(L.unread).optional(),
   atWork: z.array(DifferencesAtWork).max(L.atWork),
   /** Whether the reader can answer several together: that the designs follow the code, and that items are made. */
   may: z.strictObject({ changeDesigns: z.boolean(), makeItems: z.boolean() }),

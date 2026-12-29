@@ -756,6 +756,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
   },
   {
+    code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
+    changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
+  },
+  {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
     changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
   },

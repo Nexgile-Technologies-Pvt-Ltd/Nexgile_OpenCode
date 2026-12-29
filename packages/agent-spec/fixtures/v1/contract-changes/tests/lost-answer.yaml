@@ -1,0 +1,30 @@
+id: lost-answer
+title: The folder does not answer after the comparison was put there, and it stands there once
+workflow: compare-contract
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  contracts:
+    files:
+      - { folder: Contracts/Nordwind, name: Contract.pdf, text: "%PDF-1.7\nWe deliver for two years.\n%%EOF\n" }
+  tickets:
+    incident:
+      - { number: INC0010012, short_description: New contract with Nordwind, caller_id: mia.member }
+faults:
+  - { connection: contracts, tool: put-comparison, fault: lost_answer }
+input:
+  ticket: INC0010012
+  supplier: Nordwind
+  contract: { name: Contract 2027.pdf, text: We deliver for three years. }
+  folder: Claims/2027
+answers:
+  - { step: tell, by: role:legal-desk, answer: "yes" }
+expect:
+  result: compared
+  actions:
+    - { action: put-comparison, times: 1 }
+    - { action: add-to-ticket, times: 1 }
+    - { action: hand-to-archive, times: 1 }
+  systems:
+    - read: look-in-folder
+      with: { folder: Claims/2027, name: Comparison }
+      expect: len(${output}) == 1

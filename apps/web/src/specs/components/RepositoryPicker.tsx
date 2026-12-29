@@ -49,7 +49,7 @@ import { NewChecksOffer } from '../differences/ChecksOffer'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
-import { RepositoryFolders } from './ConnectedRepositories'
+import { RepositoryFolders, WhyUnread } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -225,7 +225,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       cell: r => (
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
-          {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          <WhyUnread repository={r} />
           {!r.removed && relayNote(r.gitRepositoryId)}
           {!r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {choosesReads && !r.removed && (

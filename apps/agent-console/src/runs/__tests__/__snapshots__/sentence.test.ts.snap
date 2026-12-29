@@ -842,6 +842,67 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)"
 ,
   
+"sentences.checked: In the answer of “Letter reader”, 1 of 2 sentences have a source.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: In the answer of “Letter reader”, 1 of 2 sentences have a source. It goes on and says which have none.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: “Letter reader” answers once more: in its answer, 1 of 2 sentences have a source.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences have a source.
+    (waiting)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: The answer of “Letter reader” does not go on: 1 of 2 sentences have a source, and nobody decided in time.
+    (bad)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor let the answer of “Letter reader” go on as it is. In it, 1 of 2 sentences have a source.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor took sentences without a source out of the answer of “Letter reader”. Now 1 of 2 have one.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor stopped the answer of “Letter reader”: 1 of 2 sentences have a source.
+    (bad)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: The answer of “Letter reader” claims nothing that needs a source.
+    (plain)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences have a source.
+    (waiting)
+    No source says this: “It comes in 2 days.” (no source says: 2 days)
+    Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example.
+    The model that compares the meaning did not answer: unavailable"
+,
+  
 "sources.compared: The approved sources were compared, and they say clearly what holds.
     (plain)
     What holds: days 14
@@ -1092,6 +1153,26 @@ exports[`every event has a sentence in every language en 1`] = `
 ,
   
 "model.level: “refund” works with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because too few sentences of the answer of the model for easy requests had a source.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because too few sentences of the answer of the model for easy requests had a source (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because too few sentences of the answer of the model for easy requests had a source (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because too few sentences of the answer of the model for easy requests had a source.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because too few sentences of the answer of the model for easy requests had a source.
     (plain)"
 ,
   
@@ -2815,6 +2896,67 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)"
 ,
   
+"sentences.checked: In der Antwort von „Letter reader“ haben 1 von 2 Sätzen eine Quelle.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: In der Antwort von „Letter reader“ haben 1 von 2 Sätzen eine Quelle. Sie geht weiter und sagt, welche keine haben.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: „Letter reader“ antwortet noch einmal: In seiner Antwort haben 1 von 2 Sätzen eine Quelle.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eine Person entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen haben eine Quelle.
+    (waiting)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht nicht weiter: 1 von 2 Sätzen haben eine Quelle, und niemand hat rechtzeitig entschieden.
+    (bad)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ so weitergehen lassen, wie sie ist. Darin haben 1 von 2 Sätzen eine Quelle.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat Sätze ohne Quelle aus der Antwort von „Letter reader“ genommen. Jetzt haben 1 von 2 eine.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ angehalten: 1 von 2 Sätzen haben eine Quelle.
+    (bad)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ behauptet nichts, was eine Quelle braucht.
+    (plain)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"sentences.checked: Eine Person entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen haben eine Quelle.
+    (waiting)
+    Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
+    Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example.
+    Das Modell, das den Sinn vergleicht, hat nicht geantwortet: unavailable"
+,
+  
 "sources.compared: Die freigegebenen Quellen wurden verglichen, und sie sagen klar, was gilt.
     (plain)
     Was gilt: days 14
@@ -3065,6 +3207,26 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil zu wenige Sätze in der Antwort des Modells für einfache Anfragen eine Quelle hatten.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil zu wenige Sätze in der Antwort des Modells für einfache Anfragen eine Quelle hatten (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil zu wenige Sätze in der Antwort des Modells für einfache Anfragen eine Quelle hatten (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil zu wenige Sätze in der Antwort des Modells für einfache Anfragen eine Quelle hatten.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil zu wenige Sätze in der Antwort des Modells für einfache Anfragen eine Quelle hatten.
     (plain)"
 ,
   

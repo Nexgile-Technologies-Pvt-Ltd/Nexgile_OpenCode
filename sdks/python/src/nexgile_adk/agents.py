@@ -34,6 +34,7 @@ from nexgile_adk.resources import Model, Skill, Template
 
 __all__ = [
     "Agent",
+    "AnswerSources",
     "Calculate",
     "Chat",
     "FilledTemplate",
@@ -46,6 +47,7 @@ __all__ = [
     "agent",
     "calculate",
     "chat",
+    "every_sentence",
     "fill_template",
     "helper",
     "history",
@@ -132,6 +134,31 @@ def memory(what: str, *, keep: Duration, about: str | None = None, propose: Prop
     return Memory(
         written(about=about, what=what, keep=maybe_duration(keep), propose=propose and propose.value), propose.uses if propose else ()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerSources:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
+
+
+def every_sentence(
+    *, least: Amount | None = None, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None
+) -> AnswerSources:
+    """Every sentence of an answer rests on what the agent has read: ``sources=every_sentence(least="0.8", below="person", model=small)``.
+
+    A program compares numbers, days and names, and a model says whether a source says the same. ``least`` is the share of the sentences that need
+    a source, "0.8" when nothing is written; "Kind regards" does not count. ``below`` says what becomes of an answer under it: a ``person``
+    decides and can take sentences out, ``say_so`` lets it go on and says which they are, and with ``try_again`` the agent answers once more
+    before a person decides. ``model`` compares the meaning; without it, the model of the agent does.
+    """
+    used = Used()
+    return AnswerSources(written(every_sentence=True, least=maybe_amount(least), below=below, model=used.id(model)), tuple(used.parts))
+
+
+def sources_of(sources: AnswerSources | bool | None) -> AnswerSources | None:
+    """``True`` is every sentence with what holds when nothing is written, and ``False`` in a step switches it off there."""
+    return AnswerSources({"every_sentence": sources}) if isinstance(sources, bool) else sources
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +320,7 @@ def agent(
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
+    sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
     team: Team | None = None,
     budget: Money,
@@ -322,9 +350,11 @@ def agent(
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
+    With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
     """
     used = Used()
+    held = sources_of(sources)
     asked = None if prompts is None else [one if isinstance(one, Prompt) else prompt(one) for one in prompts]
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
@@ -334,7 +364,7 @@ def agent(
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
         calculate=None if calculate is None else calculate.value, write_files=None if write_files is None else write_files.value,
-        input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
+        input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
@@ -350,5 +380,6 @@ def agent(
             *(() if write_files is None else write_files.uses),
             *(() if chat is None else chat.uses),
             *(() if memory is None else memory.uses),
+            *(() if held is None else held.uses),
         ),
     )

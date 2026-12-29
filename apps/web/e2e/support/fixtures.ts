@@ -440,6 +440,15 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
   }
 }
 
+/**
+ * Leaves the page at the end of a test, and with it the answers that the test gives itself (`page.route`): a page asks again
+ * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
+ */
+export async function pageEnds(page: Page): Promise<void> {
+  await page.goto('about:blank').catch(() => {})
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
+}
+
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
   browser: [async ({ browser }, use) => use(withSizeShown(withErrorsInWords(withLateDrawing(browser, lateDrawing())))), { scope: 'worker' }],
@@ -499,7 +508,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     }
     // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
     // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
-    await page.goto('about:blank').catch(() => {})
+    await pageEnds(page)
     await deleteOrg(created)
   },
 

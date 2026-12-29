@@ -86,7 +86,7 @@ export const eachKind = workflow(
   },
   (w) => {
     const with_ = { ticketId: w.input.ticketId }
-    const sort = w.agent('sort', sorter, with_, { retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('sort-failed'), then: 'stop' } })
+    const sort = w.agent('sort', sorter, with_, { sources: { everySentence: true, below: 'person' }, retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('sort-failed'), then: 'stop' } })
     const look = w.read('look', getTicket, with_, { retry: { ...TRY, errors: 'before_effect' }, onFailure: { steps: (f) => f.end('look-failed'), then: 'stop' } })
     const judge = w.rule('judge', mayClose, { status: look.output.status }, { onFailure: { steps: (f) => f.end('judge-failed'), then: 'stop' } })
     w.action('close', closeTicket, with_, { when: judge.output.yes, retry: { ...TRY, errors: 'before_effect' }, onFailure: { steps: (f) => f.end('close-failed'), then: 'continue' } })

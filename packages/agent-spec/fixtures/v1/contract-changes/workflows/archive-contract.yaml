@@ -1,0 +1,33 @@
+id: archive-contract
+title: Hand a contract that came with a ticket to the archive
+time_zone: Europe/Berlin
+case: { key: "${input.ticket}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    ticket: { type: string, title: Ticket, minLength: 1, maxLength: 40 }
+    supplier: { type: string, title: Supplier, minLength: 1, maxLength: 80 }
+    name: { type: string, title: Name of the file, minLength: 1, maxLength: 200 }
+  required: [ticket, supplier, name]
+steps:
+  - id: ticket
+    title: Find the ticket
+    kind: read
+    read: find-ticket
+    with: { number: "${input.ticket}" }
+  - { id: no-ticket, title: There is no such ticket, kind: end, result: no-ticket, when: "is_missing(${steps.ticket.output})", message: "Nobody has a ticket ${input.ticket}." }
+  - id: contract
+    title: Fetch the contract
+    kind: read
+    read: contract-of-ticket
+    with: { ticket: "${steps.ticket.output.id}", name: "${input.name}" }
+  - id: archive
+    title: Hand it to the archive
+    kind: action
+    action: hand-to-archive
+    with: { supplier: "${input.supplier}", contract: "${steps.contract.output.file}" }
+    on_failure: stop
+  - { id: archived, title: The archive has it, kind: end, result: archived, message: "${steps.contract.output.name} is in the archive as ${steps.archive.output.name}." }
+deadline: 1d

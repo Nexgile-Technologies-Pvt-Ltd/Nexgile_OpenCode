@@ -34,7 +34,7 @@ const ENDED: StudioTrial = {
 }
 const OFFER: StudioTrialLook['offer'] = { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 3 }
 const ALL = { use: true, end: true, operate: false }
-const lookOf = (trial: StudioTrial | null, over: Partial<StudioTrialLook> = {}): StudioTrialLook => StudioTrialLook.parse({ trial, offer: OFFER, may: ALL, ...over })
+const lookOf = (trial: StudioTrial | null, over: Partial<StudioTrialLook> = {}): StudioTrialLook => StudioTrialLook.parse({ trial, release: null, offer: OFFER, may: ALL, ...over })
 
 const nothing = () => {}
 const row = (over: Partial<TrialForOperators> = {}): TrialForOperators => ({

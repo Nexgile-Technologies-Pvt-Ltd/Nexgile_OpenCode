@@ -14,11 +14,12 @@ import { choiceWords, fieldWords, type FormWords, partWords, wayWords, wordsOfKi
 import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
 import { allowsMore, otherWay } from '../../apps/agent-runtime/src/area-settings/connection-kinds.ts'
 import { appSettingsProblem } from '../../packages/agent-runtime/src/connectors/app/settings.ts'
-import { connectionForms } from '../../packages/agent-runtime/src/connectors/forms.ts'
+import { connectionForms, formsOfArea } from '../../packages/agent-runtime/src/connectors/forms.ts'
 import { mcpSettingsProblem } from '../../packages/agent-runtime/src/connectors/mcp/settings.ts'
 import { serviceNowSettingsProblem } from '../../packages/agent-runtime/src/connectors/servicenow/settings.ts'
 import { sharePointSettingsProblem } from '../../packages/agent-runtime/src/connectors/sharepoint/settings.ts'
 import { USUALLY_HIDDEN, webSettingsProblem } from '../../packages/agent-runtime/src/connectors/web/index.ts'
+import { sftpSettingsProblem } from '../../packages/agent-runtime/src/connectors/sftp/settings.ts'
 import { WorkerSettingsSchema } from '../../packages/agent-runtime/src/workers/settings.ts'
 
 /** Over the line, as the page gets them. */
@@ -30,6 +31,7 @@ const CLIENT = { token_url: 'https://id.house.example/token', client_id: 'agents
 const PERSON = { ...CLIENT, authorize_url: 'https://id.house.example/authorize' }
 const READS = 'offline_access Sites.Read.All'
 const OF_SERVER = { issuer: 'https://id.house.example', resource: 'https://tools.house.example/mcp' }
+const KEY_OF_SERVER = `SHA256:${'A'.repeat(43)}`
 /** One of each way with every field that it has, and one with what is needed alone. */
 const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: unknown): string | null; settings: Settings[] }> = {
   servicenow: {
@@ -44,6 +46,16 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
     settings: [
       { sites: ['https://house.sharepoint.example/sites/policies'], sign_in: { person: { token_url: PERSON.token_url, client_id: 'agents', scope: READS, authorize_url: PERSON.authorize_url } } },
       { url: 'https://graph.house.example/v1.0', sites: ['https://house.sharepoint.example/sites/policies', 'https://house.sharepoint.example/sites/forms'], tls: 'verify', at_once: 4, per_second: 10, sign_in: { person: { ...PERSON, scope: READS } } },
+      ...[{ scope: READS, more: {} }, { scope: 'offline_access Sites.ReadWrite.All', more: { may_write: true } }].map(({ scope, more }) => ({
+        sites: ['https://house.sharepoint.example/sites/policies'], files: { folder: 'https://house.sharepoint.example/sites/policies/Shared%20Documents/Claims', ...more }, sign_in: { person: { ...PERSON, scope } },
+      })),
+    ],
+  },
+  sftp: {
+    problem: sftpSettingsProblem,
+    settings: [
+      { host: 'files.house.example', user: 'agents', host_key: KEY_OF_SERVER, folder: '/claims', sign_in: 'password' },
+      { host: 'files.house.example', port: 2222, user: 'agents', host_key: KEY_OF_SERVER, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: 'claims', may_write: true, at_once: 2, sign_in: 'key' },
     ],
   },
   mcp: {
@@ -94,7 +106,7 @@ function lacking(form: Form, words: FormWords, drafts: Draft[]): string[] {
 describe('each kind has its words and its form', () => {
   test('the forms are those of the kinds that this page knows, and each has a name and says for whom it is', () => {
     const kinds = [...new Set(known.forms.map(({ kind }) => kind))]
-    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'web', 'worker'])
+    expect(kinds.toSorted()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
     const t = ((key: string) => key) as unknown as Parameters<typeof kindName>[0]
     for (const kind of [...kinds, 'a2a']) for (const key of [kindName(t, kind), kindMore(kind)]) expect([kind, Object.values(LOCALES).every((texts) => Boolean((texts as Record<string, string>)[key!]))]).toEqual([kind, true])
     expect([kindName(t, 'later'), kindMore('later'), kindName(t, 'constructor'), kindMore('__proto__')]).toEqual(['later', null, 'constructor', null])
@@ -120,6 +132,20 @@ describe('settings become a form, and the form becomes the same settings', () =>
       }
     })
   }
+  test('a server for files: who signs in stands beside the way, and what nobody writes is the usual', () => {
+    const form = of('sftp')
+    const { sign_in: _, ...settings } = FULL.sftp.settings[0]!
+    const shown = draftOf(form, settings, false)
+    expect([shown.way, shown.values.user, shown.more, waysOf(form)]).toEqual(['password', 'agents', undefined, ['password', 'key']])
+    expect([{ ...settings, port: 22 }, { ...settings, folder: '/other', may_write: true }, { ...settings, host: 'files.other.example' }, { ...settings, port: 2222 }, { ...settings, user: 'other' }, { ...settings, host_key: 'x' }, { ...settings, next_host_key: 'x' }, { ...settings, sign_in: 'key' }].map((next) => leadsElsewhere(FULL.sftp.settings[0]!, next))).toEqual([false, false, true, true, true, true, true, true])
+    expect(['settings.user', 'settings.folder', 'settings.sign_in', 'settings.host_key'].map((field) => placeOf(form, 'password', field))).toEqual(['user', 'folder', 'way', 'host_key'])
+    expect(partsIn(form, { ...shown, way: 'key' })).toEqual([{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }])
+  })
+  test('without the switch for files, nobody is asked about files in another system', () => {
+    const [on, off] = [true, false].map((hasFiles) => formsOfArea({ hasFiles, hasBrowser: true }).forms)
+    const asks = (forms: typeof on) => [forms!.some(({ kind }) => kind === 'sftp'), forms!.find(({ kind }) => kind === 'sharepoint')!.fields.some(({ name }) => name === 'files')]
+    expect([asks(on), asks(off), off!.length]).toEqual([[true, true], [false, false], on!.length - 1])
+  })
   test('a token of Entra stays OAuth where the kind can show no certificate', () => {
     const settings = { url: OF_SERVER.resource, sign_in: { oauth: { token_url: known.entra.token_url.replace('{tenant}', 'house.example'), client_id: '7d1', scope: 'api://tools/.default' } } }
     const shown = draftOf(of('mcp'), settings, false)

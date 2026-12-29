@@ -5,6 +5,7 @@ import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
+import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, ReadUse } from './tools.ts'
 
 /**
@@ -39,6 +40,7 @@ export type RunEvent =
   | MemoryProposed
   | KeptFound
   | SourcesCompared
+  | SentencesChecked
   | CodeAsked
   | CodeEnded
   | CodeKept
@@ -455,6 +457,29 @@ interface MemoryProposed {
   facts: Array<{ as: 'waits' | 'kept' | 'known' | 'waited' | 'left_out' | 'try'; proposal?: string; entry?: string; against?: string; why?: string }>
   /** `facts`: in the same order, what the model wrote, and the sentence of the case that says it. */
   output: JsonObject
+}
+
+/**
+ * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
+ * a person has decided: the last one of a step says what holds.
+ */
+interface SentencesChecked extends SentenceShare {
+  type: 'sentences.checked'
+  v: 1
+  step: string
+  /** Which answer of the step it is, from 1 on. */
+  answer: number
+  below: BelowLeast
+  /**
+   * `enough`: so many sentences have a source as the package wants. `said`: too few, and the answer goes on and says which. `again`: the agent answers
+   * once more. `asks`: a person is asked. Then `let_go`, `taken_out`, after which `texts` are those without these sentences, or `stopped`: `person` said so, or
+   * nobody did in time.
+   */
+  became: 'enough' | 'said' | 'again' | 'asks' | 'let_go' | 'taken_out' | 'stopped'
+  person: string | null
+  /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
+  without: string | null
+  output: CheckedSentences
 }
 
 /**
@@ -1105,6 +1130,7 @@ export const RUN_EVENTS = {
   'memory.proposed': [1],
   'kept.found': [1],
   'sources.compared': [1],
+  'sentences.checked': [1],
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],

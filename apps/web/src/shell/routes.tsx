@@ -15,6 +15,7 @@ import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { withEditorStyles } from '../specs/editor/editor-styles'
+import { documentPage, projectAddress, startReadAhead } from './read-ahead'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -111,8 +112,19 @@ const CoworkPage = lazy(loadCowork)
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
-/** The Specs area with its strings and the styles of its documents, which the shell does not load at its start (build/locale-split.ts). */
-const loadSpecs = withEditorStyles(withSpecsStrings(i18n, () => import('../specs/routes')))
+/**
+ * The Specs area with its strings and the styles of its documents, which the shell does not load at its start (build/locale-split.ts).
+ * At the address of a project its first answers, and for a document the page too, come at the same time, not after the area (`read-ahead.ts`).
+ */
+const loadDocumentPage = withSpecsStrings(i18n, () => import('../specs/editor/SpecPage'))
+const loadArea = withEditorStyles(withSpecsStrings(i18n, () => import('../specs/routes')))
+const loadSpecs = () => {
+  const { pathname } = window.location
+  startReadAhead(pathname)
+  // the area asks for the page again, and says it when it does not come
+  if (projectAddress(pathname)?.spec) loadDocumentPage().then((page) => { documentPage.there = page }, () => undefined)
+  return loadArea()
+}
 const SpecsArea = lazy(loadSpecs)
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
 async function loadStudio() {

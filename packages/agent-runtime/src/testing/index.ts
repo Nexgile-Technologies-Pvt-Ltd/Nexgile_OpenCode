@@ -28,6 +28,7 @@ export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from '.
 export * from './made-up-scores.ts'
 export { likelyLetter, type LikelyText, logprobsOf, sayingHowLikely } from './made-up-chances.ts'
 export * from './made-up-vectors.ts'
+export { asksForSources, type Knows, verdictsFor } from './made-up-verdicts.ts'
 export * from './machine-clock.ts'
 export * from './manual-clock.ts'
 export * from './memory-connector.ts'
