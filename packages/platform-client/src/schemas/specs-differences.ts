@@ -611,6 +611,14 @@ const DifferenceParams = z.strictObject({ orgId: Id, projectId: Id, number: z.co
 const DifferenceTestParams = DifferenceParams.extend({ testId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/differences'
 
+/** The change of the lines that the person looked at (`code.changedAt`), or of lines that no push changed the words of the place that they read (`anchorText`). */
+export const DifferenceFromSourceBody = z
+  .strictObject({ changedAt: Timestamp.optional(), words: z.string().min(1).max(1000).optional() })
+  .refine((b) => (b.changedAt === undefined) !== (b.words === undefined), { message: 'Send changedAt, or words for lines that no push changed.' })
+export type DifferenceFromSourceBody = z.infer<typeof DifferenceFromSourceBody>
+export const DifferenceFromSource = z.strictObject({ number: z.number().int().min(1), state: z.enum(DIFFERENCE_STATES), isNew: z.boolean() })
+export type DifferenceFromSource = z.infer<typeof DifferenceFromSource>
+
 export const SPECS_DIFFERENCE_ROUTES = {
   'specs.differences.list': defineRoute({
     id: 'specs.differences.list',
@@ -639,6 +647,20 @@ export const SPECS_DIFFERENCE_ROUTES = {
     params: ProjectParams,
     query: DifferenceOverviewQuery,
     response: DifferenceOverview,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * QAL-2: a person saw that lines of code which a source names, those of now, do not do what the place says: they are written down as a
+   * difference, and there somebody says which side is right. One that is known is answered as it is.
+   */
+  'specs.differences.fromSource': defineRoute({
+    id: 'specs.differences.fromSource',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/difference',
+    params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
+    body: DifferenceFromSourceBody,
+    response: DifferenceFromSource,
     auth: 'session',
     scope: 'org',
   }),

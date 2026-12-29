@@ -28,6 +28,7 @@ import { mayOnTests } from '../../testing/authz.ts'
 import { checksCost, checksNotNow, differenceChecks, keptHosts, switchChecksOn, type ChecksEnv } from './checks.ts'
 import { decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
 import { differencesEnv } from './env.ts'
+import { differenceFromSource } from './from-source.ts'
 import { lookAfter, lookedAfter } from './looked-after.ts'
 import { differenceOverview } from './overview.ts'
 import { actionsOf } from './rights.ts'
@@ -115,6 +116,18 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.overview': {
       ...read,
       handle: (ctx, { params, query }) => asCaller(ctx, params, 'specs.differences.overview', (tx, reader) => differenceOverview(tx, params.projectId, query, reader)),
+    },
+
+    'specs.differences.fromSource': {
+      // who may confirm the source: `sourceToJudge`
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, difference } = await differenceFromSource(differencesEnv(deps), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
+        traceProject(ctx, projectId)
+        return difference
+      },
     },
 
     'specs.differences.decideTogether': {

@@ -136,9 +136,9 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
 }
 
 /** A source of the kind `code`. */
-export const code = (over: Partial<typeof CODE> = {}) => {
+export const code = (over: Partial<typeof CODE> = {}, source_: Partial<RequirementSource> = {}) => {
   const lines = { ...CODE, ...over }
-  return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null, documentState: null })
+  return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null, documentState: null, ...source_ })
 }
 
 /** A source of the kind `frame`. */

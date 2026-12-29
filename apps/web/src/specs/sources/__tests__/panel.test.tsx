@@ -109,6 +109,18 @@ describe('a source in the list', () => {
     expect(textOf(off)).not.toContain('A test: it says')
     expect(view([code()])).not.toContain('data-source-test')
   })
+  test('QAL-2: lines that are known to say something else: that, the way to the difference, and nobody can say that they are still right', () => {
+    const known = (state: 'open' | 'asked' | 'code_wrong') => view([code({ ...CHANGED }, { difference: { number: 3, state } })], { onStillRight: noop, onNoLonger: noop })
+    const wrong = known('code_wrong')
+    expect(textOf(wrong)).toContain('Somebody decided that this code is wrong. Until it is changed, it is no proof of this text. Open difference 3')
+    expect(wrong).toContain('href="/o/acme/specs/SHOP/differences/3"')
+    for (const state of ['open', 'asked'] as const) expect(textOf(known(state))).toContain('This code and this text say different things, and nobody has decided yet which side is right.')
+    for (const markup of [wrong, known('open'), known('asked')]) for (const part of ['data-source-still-right', 'data-source-no-longer', 'data-source-contrary']) expect(markup).not.toContain(part)
+    // for somebody the document is only shared with there is no page of it
+    const shared = view([code({ ...CHANGED }, { difference: { number: 3, state: 'open' } })], { pathname: '/shared/x' })
+    expect(textOf(shared)).toContain('Difference 3')
+    expect(shared).not.toContain('/differences/3')
+  })
   test('RUL-1.2: lines that a push changed: old and new, each with its place and link, the lines that differ with a sign; still right for who may say so', () => {
     const markup = view([code({ ...CHANGED })], { onStillRight: noop })
     const said = textOf(markup)
@@ -123,6 +135,22 @@ describe('a source in the list', () => {
     expect(markup).toContain('aria-label="Still right: src/billing/refund.ts:41-43"')
     expect(view([code({ ...CHANGED })], { onStillRight: noop, confirming: 'another' })).not.toMatch(/<button[^>]*disabled=""[^>]*data-source-still-right/)
     expect(view([code({ ...CHANGED })])).not.toContain('data-source-still-right')
+    // the text has the number of the old lines (QAL-2): that is said, and the button that does no harm comes first
+    const both = view([code({ ...CHANGED })], { onStillRight: noop, onNoLonger: noop })
+    expect(textOf(both)).toContain('This text says 14, as the old lines did. The new lines have 30.')
+    expect(both.indexOf('data-source-no-longer')).toBeGreaterThan(0)
+    expect(both.indexOf('data-source-no-longer')).toBeLessThan(both.indexOf('data-source-still-right'))
+    expect(both).toContain('aria-label="No longer right: src/billing/refund.ts:41-43"')
+    // a text without that number: nothing is said, and the usual order
+    const silent = view([code({ ...CHANGED }, { anchor: '1.2', anchorText: B })], { onStillRight: noop, onNoLonger: noop })
+    expect(silent).not.toContain('data-source-contrary')
+    expect(silent.indexOf('data-source-still-right')).toBeLessThan(silent.indexOf('data-source-no-longer'))
+    expect(silent.indexOf('data-source-still-right')).toBeGreaterThan(0)
+    // lines nobody changed, lines that are gone, another kind of source, and somebody who may not say it
+    for (const calm of [code(), code({ state: 'gone' }), source()]) expect(view([calm], { onStillRight: noop, onNoLonger: noop })).not.toContain('data-source-no-longer')
+    expect(view([code({ ...CHANGED })], { onStillRight: noop })).not.toContain('data-source-no-longer')
+    expect(view([code({ ...CHANGED })], { onNoLonger: noop, codeOn: false })).not.toContain('data-source-no-longer')
+    expect(view([code({ earlier: true })], { onNoLonger: noop })).toContain('data-source-no-longer')
     // a refusal stands at the source it is about
     const [mine, other] = [code({ ...CHANGED }), code({ ...CHANGED, path: 'src/other.ts' })]
     const refused = view([mine, other], { onStillRight: noop, confirmProblem: { sourceId: other.id, problem: { key: 'specs.sources.errors.changedAgain' } } })

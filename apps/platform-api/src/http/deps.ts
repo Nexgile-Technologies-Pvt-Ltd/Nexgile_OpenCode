@@ -312,6 +312,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     configRows: flags.isEnabled('specs.config_tables', { orgId }),
     measurements: flags.isEnabled('specs.measurements', { orgId }),
     shared: flags.isEnabled('specs.shared_requirements', { orgId }),
+    differences: flags.isEnabled('specs.drift_differences', { orgId }),
   }))
   const authorizer =
     overrides.authorizer ??

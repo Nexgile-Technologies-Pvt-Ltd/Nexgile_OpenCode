@@ -977,6 +977,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
 |---|---|---|
 | `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
 | `POST /documents/:documentId/sources/:sourceId/confirm` | `specs.sources.confirm` | `specs.document.edit` |
+| `POST /documents/:documentId/sources/:sourceId/difference` `{ changedAt }` or `{ words }` | `specs.differences.fromSource` (QAL-2: the lines of code that a source names do something else than the text says; answers the number of the difference) | as `specs.sources.confirm` |
 | `GET /documents/:documentId/code-files` | `specs.sources.codeFiles` | `specs.document.read` and a role on the project |
 
 - **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;

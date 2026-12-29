@@ -497,7 +497,7 @@ into a renamed file is the same place.
 
 | State | What it means | How it gets there |
 | --- | --- | --- |
-| Open | Nobody has said yet which side is right. | A check or a person found it; or it was opened again. |
+| Open | Nobody has said yet which side is right. | A check or a person found it, also with [**No longer right**](rule-evidence.md#sources-to-check) at a source; or it was opened again. |
 | Asked | Somebody else has to say. | A person asked a colleague, with or without a few words. |
 | The code is wrong | The documents are right, and the code has to change. | A person who may change work items decided it. |
 | A text is wrong | The code is right, or one document is, and a document has to change. | A person who may decide on suggestions decided it. |

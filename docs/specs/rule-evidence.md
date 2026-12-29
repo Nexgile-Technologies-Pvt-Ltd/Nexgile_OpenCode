@@ -199,6 +199,13 @@ open page. Everyone who may edit the document has the button; on an approved doc
 push changed the lines again after the page was loaded, nothing is confirmed and the page shows the newest lines. When
 the rule is no longer right, change its text, or remove the source and add the right one.
 
+**When the new lines do something else than the rule says**, they must not become its proof. A number that the rule and the old lines had,
+and the new ones have no more, is told above the buttons ("This text says 60, as the old lines did. The new lines have 45."), and **No longer
+right** then stands first. It writes both sides down as a [difference](drift-checks.md#differences) and opens its page, where a person
+says which side is right. While a difference about these lines waits, and after somebody decided that the code is wrong, the source says so
+with the way there, and nobody can press **Still right**: the API answers 409 `known_difference`. It can be pressed again after any other
+answer, and once the code was repaired nobody is asked any more. With `specs.drift_differences` off, neither is shown.
+
 The agent of **Detect code drift** ([drift-checks.md](drift-checks.md#drift-on-push)) is given the rules whose code a
 push touched by their ids, so it compares those first, and a feature whose evidence is in a changed file is checked also
 when no link of the document covers the file ([mcp.md](mcp.md#list_linked_documents)).
@@ -371,7 +378,8 @@ before, and only a person confirms it.
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Confirm**: `{ text }`, the words the person saw. 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line is gone |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since. 409 `known_difference`, with `details.difference` and `details.state`, while [a difference](#sources-to-check) about these lines waits or says that the code is wrong |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/difference` | **No longer right**: `{ changedAt }` or `{ words }`, as above; answers the `number` and the `state` of the difference and whether it `isNew`. 409 as above, and `repository_not_connected`, `place_not_found` or `too_many_waiting` |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, `named` with what the document names for the rule besides its code, and `notRead` with what did not answer |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |

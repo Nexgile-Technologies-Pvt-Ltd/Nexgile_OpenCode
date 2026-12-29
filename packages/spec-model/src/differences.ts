@@ -225,6 +225,28 @@ function betweenNumbers(text: string, side: DifferenceSide): string {
   return (out + digits.slice(from)).replace(/\s+/g, ' ').trim();
 }
 
+/** Where a comparison with a whole number ends, the same for `> 60` and `>= 61`, and for `< 61` and `<= 60`; null for a number alone. */
+const edgeOf = ({ is, bound }: Amount): string | null => {
+  const n = Number(is);
+  if (!Number.isInteger(n) || bound === null || bound === 'after') return null;
+  return bound[0] === '>' ? `>${bound === '>=' ? n - 1 : n}` : `<${bound === '<=' ? n + 1 : n}`;
+};
+
+/**
+ * The number that a text says and its lines of code had, and the one that they have now: 60 and 45 when `> 60` became `> 45`. Null while the
+ * lines still have every number of the text that they had, when they say the same in another way (`>= 61`), and when nobody can tell which number took its place.
+ */
+export function changedAgainst(text: string, before: string, now: string): { text: string; code: string } | null {
+  const said = new Set(numbersOf(text, 'requirement'));
+  const [was, is] = [numbersIn(before, 'code'), numbersIn(now, 'code')];
+  const has = (all: readonly Amount[], n: Amount) => all.some((x) => x.is === n.is);
+  const lost = was.filter((n) => said.has(n.is) && !has(is, n));
+  const came = is.filter((n) => !has(was, n));
+  if (new Set(lost.map((n) => n.is)).size !== 1 || new Set(came.map((n) => n.is)).size !== 1) return null;
+  const [old, next] = [lost[0]!, came[0]!];
+  return edgeOf(old) !== null && edgeOf(old) === edgeOf(next) ? null : { text: old.is, code: next.is };
+}
+
 const nthEnd = (n: number): string => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
 const BOUND_WORDS: Readonly<Record<NonNullable<Bound>, string>> = { '>': 'more than', '>=': 'at least', '<': 'less than', '<=': 'at most', after: 'after' };
 

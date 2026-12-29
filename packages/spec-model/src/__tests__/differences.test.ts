@@ -1,6 +1,7 @@
 /** DFT-1: the fingerprint of a difference, the value of a side, and when the sides agree. */
 import { describe, expect, test } from 'bun:test';
 import {
+  changedAgainst,
   codeIdentity,
   differenceFingerprint,
   followValue,
@@ -289,5 +290,30 @@ describe('where a quoted sentence stands', () => {
     expect(one(twice, 'Saved basket')).toEqual(['#emails', '#again']);
     expect(one('A basket is kept for 90 days.', 'Emails')).toBe('#saved-basket');
     expect(one('nobody wrote this', 'Emails')).toBeNull();
+  });
+});
+
+describe('lines that changed against what a text says (QAL-2)', () => {
+  const TEXT = 'A contract is lapsed when it is more than 60 days late and at least two reminders have been written.';
+  const LINE = 'IF WS-DAYS-LATE > 60 AND POL-REMINDERS >= 2';
+  const now = (line: string, text = TEXT) => changedAgainst(text, LINE, line);
+  test('the number of the text that is no longer in them, and the one that took its place', () => {
+    expect(now(LINE.replace('60', '45'))).toEqual({ text: '60', code: '45' });
+    expect(now(LINE.replace('>= 2', '>= 3'))).toEqual({ text: '2', code: '3' });
+    // a number of the text in words is one too, and a comment of the lines is none
+    expect(changedAgainst('It is sent after sixty days.', '* 60 days\n IF D > 60', '* 60 days\n IF D > 45')).toEqual({ text: '60', code: '45' });
+  });
+  test('nothing while the lines say the same: other names, another way to write the limit, a number that no text says', () => {
+    expect(now(LINE.replace('WS-DAYS-LATE', 'DAYS-LATE'))).toBeNull();
+    expect(now(LINE.replace('> 60', '>= 61'))).toBeNull();
+    expect(changedAgainst('Within 60 days.', 'IF D <= 60', 'IF D < 61')).toBeNull();
+    expect(changedAgainst('A letter is sent.', LINE, LINE.replace('60', '45'))).toBeNull();
+    // the other end of the limit is another limit
+    expect(now(LINE.replace('> 60', '>= 60'))).toBeNull();
+    expect(now(LINE.replace('> 60', '< 61'))).toEqual({ text: '60', code: '61' });
+  });
+  test('nothing when nobody can tell which one took its place', () => {
+    expect(now('IF WS-DAYS-LATE > 45 AND POL-REMINDERS >= 3')).toBeNull();
+    expect(now('IF WS-DAYS-LATE > WS-LIMIT AND POL-REMINDERS >= 2')).toBeNull();
   });
 });

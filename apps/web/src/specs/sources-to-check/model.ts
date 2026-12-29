@@ -40,11 +40,11 @@ export const REQUEST_KEYS: Record<Asked, string> = { change: 'specs.sourcesToChe
 /** What "Still right" says before it is said. */
 export const CONFIRM_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.confirm.text', withdrawn: 'specs.sourcesToCheck.confirm.textWithdrawn', validity: 'specs.sourcesToCheck.confirm.textEnds', measured: 'specs.sourcesToCheck.confirm.textMeasured' }
 
-/** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place. */
+/** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place, and **Still right** not of lines that are known to say something else (QAL-2). */
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
   const { code, frame, configRow, change } = item.source
   const gone = code ? code.now === null : (frame ?? configRow ?? change)?.state === 'gone' || isUnchanged(item)
-  return (['confirm', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
+  return (['confirm', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'confirm' || !item.source.difference) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string

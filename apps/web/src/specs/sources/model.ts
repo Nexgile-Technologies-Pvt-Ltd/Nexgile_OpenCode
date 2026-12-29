@@ -4,6 +4,7 @@
  */
 import type { CodeSourceState, ConfirmRequirementSourceBody, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
 import { writtenFor } from '@nexgile/shared/specs/comment-author'
+import { changedAgainst } from '@nexgile/spec-model/differences'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { sharedToCheck } from '../shared-requirements/to-check'
@@ -191,6 +192,11 @@ export function stillRightOf(source: RequirementSource): ConfirmRequirementSourc
   return changedAt === null ? null : { changedAt }
 }
 
+/** QAL-2: the number that the lines of code had with the place, and have no more since a push changed them; null when their numbers say nothing of the kind, or when a difference is known already. */
+export function contraryOf({ code, anchorText, difference }: Pick<RequirementSource, 'code' | 'anchorText' | 'difference'>): { text: string; code: string } | null {
+  return code?.now && code.text !== null && !difference ? changedAgainst(anchorText, code.text, code.now.text) : null
+}
+
 /** What is asked of a source: of one in a knowledge file, in the server's order, its words changed, its file was withdrawn, or what it says ends (TRC-4); of a measurement, it was measured again (IMP-8). */
 export type Asked = 'change' | 'withdrawn' | 'validity' | 'measured'
 export const askedOf = ({ change, withdrawn, validity, measurement }: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'> & Partial<Pick<RequirementSource, 'measurement'>>): Asked =>
@@ -334,6 +340,10 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_frame: 'specs.sources.errors.noFrame',
   no_row: 'specs.sources.errors.noRow',
   no_measurement: 'specs.sources.errors.noMeasurement',
+  // lines that become a difference instead (difference-from-source.ts)
+  place_not_found: 'specs.sources.errors.anchorNotFound',
+  repository_not_connected: 'specs.sources.errors.repositoryNotConnected',
+  too_many_waiting: 'specs.sources.errors.tooManyDifferences',
 }
 
 /** The words for a source that could not be added, read or taken away. */
@@ -348,10 +358,11 @@ export function sourceProblem(error: unknown): SpecsProblem {
     const name = detailString(error, 'by')
     return name ? { key: 'specs.sources.errors.removedBy', values: { name } } : { key: 'specs.sources.errors.removed' }
   }
+  if (reason === 'known_difference') return { key: detailString(error, 'state') === 'code_wrong' ? 'specs.sources.errors.codeIsWrong' : 'specs.sources.errors.knownDifference', values: { number: detailNumber(error, 'difference') ?? 0 } }
   if (reason && Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]! }
   if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
   if (code === 'limit_reached') return limitWords(error) ?? { key: detailString(error, 'limit') === 'figma_frames_per_file' ? 'specs.sources.errors.framesLimit' : 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
-  if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }
+  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.drift_differences' ? 'specs.sources.errors.differencesOff' : 'specs.sources.errors.off' }
   return specsProblem(error)
 }
 
