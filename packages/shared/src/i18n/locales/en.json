@@ -47997,7 +47997,7 @@
   "studio.runtimes.sent.cases": "A test made from a real case, with made-up data in the place of people, when two people there have agreed. And the name of a package whose tests are wanted again.",
   "studio.runtimes.sent.console": "The address of its Console, only when its settings say so, so that a number here can open the runs behind it.",
   "studio.runtimes.sent.heading": "Everything that a Runtime sends here",
-  "studio.runtimes.sent.itself": "About itself: its public key, its version, whether it is ready, which of its parts cannot work or need a repair, how far its clock is off, how much it can still take on, and what its settings let Studio send.",
+  "studio.runtimes.sent.itself": "About itself: its public key, its version, whether it is ready, which of its parts cannot work or need a repair, how far its clock is off, which requests from here it works on and which of them wait, how many more it can take on, and what its settings let Studio send.",
   "studio.runtimes.sent.never": "It never sends what comes in or goes out in the real work: no text, no document, no name of a person and no error message. Studio has no message that could ask for it.",
   "studio.runtimes.sent.now": "For each area, how many runs wait for a person and since when, and what is left of its budget.",
   "studio.runtimes.sent.numbers": "Numbers for each day, area, package and agent: how many runs began, how they ended, what their models cost and what points judges gave. Also when an agent worked last, and whether it answers.",
